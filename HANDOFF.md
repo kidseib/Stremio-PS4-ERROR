@@ -4,15 +4,18 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.5.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.5.0-preview.1)
+Latest preview: [ps4-1.5.0-preview.2](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.5.0-preview.2)
 — `prism-ps4-1.5.0.pkg`, APP_VER `01.05`, 39,714,816 bytes, SHA256
-`02153d66d52f3405af92c1adf67218b9a7056b0665cbc6aaa63bef9c2d6e6739` — built from
-`bf91d9ab24d0e7cd88c9794eb692a0dd0ac45f20` by run
-[47117112870](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47117112870)
+`4be26d2f949b447fa0f12d83c2af06f5b792b4ba9f7306dbb5d5931a8ec1daf1` — built from
+`891c86796d093873472ac07a3efcae171c36107f` by run
+[47121843041](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47121843041)
 (green: PS4 package validated, desktop build and 96 unit + 44 live checks
 passed, publish job verified the public download against that checksum; the
 tag resolves to the same commit). **This preview has not run on a PS4 or a real
 Jellyfin server.** The hardware checklist below is the owner's next step.
+`ps4-1.5.0-preview.1` is superseded by this package (it had the invalid Settings
+window bound and rail labels that collided at three identical accounts); both
+tags remain available for comparison.
 
 Previous package, accepted by the owner on GoldHEN 14.02:
 [ps4-1.4.0-preview.2](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.4.0-preview.2)
