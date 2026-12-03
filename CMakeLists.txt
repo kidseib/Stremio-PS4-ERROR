@@ -110,6 +110,7 @@ if(STREMIO_TESTS)
         tests/test_http_range.cpp
         tests/test_json.cpp
         tests/test_models.cpp
+        tests/test_nav_policy.cpp
         tests/test_nv12.cpp
         tests/test_stremio.cpp
         tests/test_stream_selection.cpp

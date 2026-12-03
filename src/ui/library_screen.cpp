@@ -3,6 +3,7 @@
 #include "../core/stremio.h"
 #include "../platform/platform.h"
 #include "components.h"
+#include "nav_policy.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -170,6 +171,12 @@ void LibraryScreen::update(double dt, uint32_t pressed) {
 	Stremio &s = stremio();
 	if (s.library_rev != seen_library_rev_ || s.notifications_rev != seen_notifications_rev_) rebuild(true);
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
+	// Back from the library content focuses the rail; the filter, card and
+	// scroll position are kept.
+	if ((pressed & platform::BUTTON_BACK) && nav::focuses_rail({ zone_ == BAR })) {
+		zone_ = BAR;
+		pressed &= ~platform::BUTTON_BACK;
+	}
 	if (zone_ == BAR) {
 		if ((pressed & platform::BUTTON_RIGHT) && !cards_.empty()) {
 			zone_ = GRID;

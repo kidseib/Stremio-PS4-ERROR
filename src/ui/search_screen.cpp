@@ -3,6 +3,7 @@
 #include "../core/stremio.h"
 #include "../platform/platform.h"
 #include "components.h"
+#include "nav_policy.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -138,6 +139,7 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 
 	if (area_ == BAR) {
+		pressed &= ~platform::BUTTON_BACK; // on the rail: Back stays inert
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
 		if (pressed & platform::BUTTON_UP) area_ = KEYBOARD;
 	} else if (area_ == KEYBOARD) {
@@ -146,10 +148,17 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_UP) move_keyboard(0, -1);
 		if (pressed & platform::BUTTON_DOWN) move_keyboard(0, 1);
 		if (pressed & platform::BUTTON_ACCEPT) press_key(keys_[key_]);
-		// ○ deletes while typing, like a backspace; on an empty query it does nothing.
-		if ((pressed & platform::BUTTON_BACK) && !query_.empty()) {
-			query_.pop_back();
-			search_delay_ = SEARCH_DELAY;
+		// ○ keeps its backspace meaning while there is text to delete. With an
+		// empty query there is nothing left to cancel, so Back focuses the rail
+		// instead of doing nothing (1.5.0 navigation policy).
+		if (pressed & platform::BUTTON_BACK) {
+			if (!query_.empty()) {
+				query_.pop_back();
+				search_delay_ = SEARCH_DELAY;
+			} else if (nav::focuses_rail({ false })) {
+				area_ = BAR;
+			}
+			pressed &= ~platform::BUTTON_BACK;
 		}
 	} else {
 		if (pressed & platform::BUTTON_LEFT) move_results(-1, 0);

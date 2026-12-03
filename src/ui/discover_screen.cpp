@@ -3,6 +3,7 @@
 #include "../core/stremio.h"
 #include "../platform/platform.h"
 #include "components.h"
+#include "nav_policy.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -201,6 +202,12 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		update_menu(pressed);
 	} else {
 		if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
+		// Back from the grid focuses the rail; the catalog, filter and card
+		// stay exactly where they were.
+		if ((pressed & platform::BUTTON_BACK) && nav::focuses_rail({ zone_ == BAR })) {
+			zone_ = BAR;
+			pressed &= ~platform::BUTTON_BACK;
+		}
 		if (zone_ == BAR) {
 			if ((pressed & platform::BUTTON_RIGHT) && !cards_.empty()) {
 				zone_ = GRID;

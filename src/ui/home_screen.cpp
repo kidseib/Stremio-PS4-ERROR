@@ -4,6 +4,7 @@
 #include "../net/images.h"
 #include "../platform/platform.h"
 #include "components.h"
+#include "nav_policy.h"
 #include "prism.h"
 #include "theme.h"
 
@@ -138,6 +139,11 @@ float HomeScreen::row_top(int index) const {
 	return y;
 }
 
+const Card *HomeScreen::shown_card() const {
+	if (const Card *c = focused_card()) return c;
+	return has_rail_card_ ? &rail_card_ : nullptr;
+}
+
 const Card *HomeScreen::focused_card() const {
 	if (focus_row_ < 0 || focus_row_ >= (int)rows_.size()) return nullptr;
 	const CardRow &row = rows_[focus_row_];
@@ -194,11 +200,24 @@ void HomeScreen::request_hero_meta(const Card &c) {
 
 // --- input ------------------------------------------------------------------------
 
+// Back and the left edge of the first card both hand over to the rail. The
+// selected title keeps the artwork on screen and the exact scroll position, so
+// returning to the content lands where the user was.
+void HomeScreen::enter_rail() {
+	if (const Card *c = focused_card()) {
+		rail_card_ = *c;
+		has_rail_card_ = true;
+	}
+	if (focus_row_ >= 0) rail_from_row_ = focus_row_;
+	focus_row_ = -1;
+	user_moved_ = true;
+}
+
 void HomeScreen::move(int dx, int dy) {
 	if (focus_row_ < 0) return; // the rail handles its own keys
 	CardRow &row = rows_[focus_row_];
 	if (dx < 0 && row.selected == 0) { // left off the first card: the rail
-		focus_row_ = -1;
+		enter_rail();
 		return;
 	}
 	if (dx != 0) {
@@ -219,10 +238,17 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 		rebuild_rows();
 	}
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
+	// Back hands the focus to the rail. The rows keep their catalog, card and
+	// scroll position, so accepting Home again returns to exactly this spot.
+	if ((pressed & platform::BUTTON_BACK) && nav::focuses_rail({ focus_row_ < 0 })) {
+		enter_rail();
+		pressed &= ~platform::BUTTON_BACK;
+	}
 	if (focus_row_ < 0) {
 		if ((pressed & platform::BUTTON_RIGHT) && next_row_with_cards(rows_, -1, 1) >= 0) {
 			focus_row_ = next_row_with_cards(rows_, -1, 1);
 			user_moved_ = true;
+			rail_from_row_ = -2; // back in the content: the panel follows it again
 			return;
 		}
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
@@ -269,8 +295,11 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 			request_hero_meta(*c);
 		}
 	}
-	// The panel gives way to the rows as the user browses deeper.
-	const float target_hero = focus_row_ <= 0 ? S(HERO_EXPANDED) : S(HERO_COLLAPSED);
+	// The panel gives way to the rows as the user browses deeper; while the rail
+	// has the focus it keeps the height the page had, so nothing shifts under
+	// the user just because Back was pressed.
+	const int hero_row = focus_row_ >= 0 ? focus_row_ : rail_from_row_ >= 0 ? rail_from_row_ : 0;
+	const float target_hero = hero_row <= 0 ? S(HERO_EXPANDED) : S(HERO_COLLAPSED);
 	hero_h_ = ui::approach(hero_h_, target_hero, dt);
 
 	const float view = footer_top() - hero_h_ - S(40) - row_title_h();
@@ -313,7 +342,7 @@ void HomeScreen::draw(Renderer &r) {
 	const float w = view_w();
 	const float rows_top = hero_h_ + S(40) - content_scroll_;
 
-	const Card *card = focused_card();
+	const Card *card = shown_card();
 	const float collapse = std::clamp((hero_h_ - S(HERO_COLLAPSED)) / (S(HERO_EXPANDED) - S(HERO_COLLAPSED)), 0.0f, 1.0f);
 
 	// Artwork behind everything: the focused title's own backdrop, edge to edge

@@ -27,8 +27,12 @@ private:
 	};
 	void rebuild_rows();
 	void move(int dx, int dy);
+	void enter_rail(); // hands focus to the rail, keeping the artwork
 	float row_top(int index) const;
 	const Card *focused_card() const;
+	// The card whose artwork the page shows: the focused one, or the one the
+	// rail was entered from (the artwork must never blink out on Back).
+	const Card *shown_card() const;
 	const Hero &hero_for(const Card &c);
 	void request_hero_meta(const Card &c);
 
@@ -38,6 +42,9 @@ private:
 	tabs::TabBar bar_{ tabs::HOME };
 	int focus_row_ = -1; // index into rows_, or -1 for the rail
 	bool user_moved_ = false;
+	Card rail_card_;          // what the page showed when Back entered the rail
+	bool has_rail_card_ = false;
+	int rail_from_row_ = -2;  // row Back left from (-2: not from content)
 	float content_scroll_ = 0;
 	int seen_library_rev_ = -1, seen_board_rev_ = -1, seen_notifications_rev_ = -1;
 

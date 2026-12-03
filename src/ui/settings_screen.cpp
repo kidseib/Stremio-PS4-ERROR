@@ -4,6 +4,7 @@
 #include "../platform/platform.h"
 #include "../video/video_player.h"
 #include "components.h"
+#include "nav_policy.h"
 #include "profile_screen.h"
 #include "theme.h"
 
@@ -298,6 +299,13 @@ void SettingsScreen::activate() {
 
 void SettingsScreen::update(double dt, uint32_t pressed) {
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
+	// Back from the main Settings list focuses and expands the rail; the list
+	// keeps its row. Sub-settings screens are pushed, so they pop instead.
+	if ((pressed & platform::BUTTON_BACK) && nav::focuses_rail({ on_bar_ })) {
+		on_bar_ = true;
+		sign_out_armed_ = 0; // leaving the list also cancels a pending sign-out
+		pressed &= ~platform::BUTTON_BACK;
+	}
 	if (on_bar_) {
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
 		if (pressed & platform::BUTTON_UP) on_bar_ = false;
