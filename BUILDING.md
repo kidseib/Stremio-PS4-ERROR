@@ -62,7 +62,7 @@ Settings, and the PS4 package's version is derived from it (`01.00` for
 - `VERSION` is `MAJOR.MINOR.PATCH` and the package is
   `prism-ps4-<VERSION>.pkg`;
 - APP_VER is `MM.mm` from MAJOR.MINOR, so a new MAJOR.MINOR is what makes the
-  console accept a package as an update of `CSTV12642`;
+  console accept a package as an update of `PRSM00001`;
 - the new version is not older than, and does not repeat, the last line of
   `docs/releases/package-history.txt` — a patch-only bump (1.4.1) keeps APP_VER
   `01.04` and the console would refuse it as a newer install, so it is a hard
@@ -78,7 +78,9 @@ GitHub Actions (`.github/workflows/build.yml`) is the release pipeline; it
 runs on pushes to `main`, `develop` and `freebuff/**`, on `v*` tags, on pull
 requests, and on manual dispatch. Every run builds the PS4 package inside the
 pinned Docker image, validates it with `PkgTool.Core pkg_validate`, checks that
-the title and content IDs are still `CSTV12642`, and uploads the package and
+the title and content IDs are still `PRSM00001` and
+`IV0000-PRSM00001_00-PRISMPS4CLIENT01` (and never Catalog Stream's
+`CSTV12642`), and uploads the package and
 `SHA256SUMS.txt` as the `prism-ps4-<version>` artifact (kept 90 days). It also
 rejects a package whose `eboot.bin` contains the demo-session fixture strings,
 so development data cannot ship. A

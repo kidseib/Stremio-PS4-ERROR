@@ -1,5 +1,9 @@
 # Catalog Stream 1.2.0 Preview 2
 
+> **Historical.** This was the Catalog Stream package under title `CSTV12642`.
+> From Prism 1.6.0 the app has its own title, `PRSM00001`, and installs beside
+> Catalog Stream. The steps below still describe the 1.2.0 package.
+
 ## Board synchronization
 
 Preview 1 could discard a received Board vector when the catalog feature
