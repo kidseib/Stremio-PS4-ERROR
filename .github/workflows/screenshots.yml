@@ -1,0 +1,62 @@
+name: Screenshots
+
+# Renders the real screens headlessly (Xvfb + Mesa llvmpipe) from a developer
+# build and uploads the PNGs. Manual only: it is a visual-evidence tool, not a
+# gate on every push. Pairs with the artifact from `Build` for review.
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "STREMIO_PS4_SCRIPT steps (frame counts, not seconds)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: Render screens
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake g++ pkg-config libsdl2-dev libgles-dev \
+            libfreetype-dev libharfbuzz-dev libcurl4-openssl-dev libavformat-dev libavcodec-dev libswscale-dev \
+            libswresample-dev libavutil-dev xvfb xauth libgl1-mesa-dri libegl1
+
+      # STREMIO_DEV is what adds the scripted runner, the demo session and the
+      # screenshot writer; it is never part of a PS4 package.
+      - name: Build with developer tools
+        run: ./build.sh desktop --dev
+
+      - name: Render
+        env:
+          INPUT_SCRIPT: ${{ inputs.script }}
+        run: |
+          set -euo pipefail
+          mkdir -p shots
+          script="${INPUT_SCRIPT:-}"
+          if [ -z "$script" ]; then
+            # Home -> Discover -> Search, then type "a" on the keyboard. The
+            # waits are frames (60 per second), the app needs a moment for
+            # artwork and catalog requests.
+            script="wait 420; shot shots/01-home.png; r1; wait 120; shot shots/02-discover.png; r1; wait 120; shot shots/03-search-empty.png; accept; wait 30; shot shots/04-search-typing.png; wait 420; shot shots/05-search-results.png; r1; wait 120; shot shots/06-library.png; r1; wait 180; shot shots/07-settings.png; quit"
+          fi
+          echo "script: $script"
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            env STREMIO_PS4_DEMO=1 STREMIO_PS4_WINDOW=1920x1080 STREMIO_PS4_DATA="$PWD/.demo-data" \
+                LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 SDL_VIDEO_X11_FORCE_EGL=1 \
+                STREMIO_PS4_SCRIPT="$script" ./build/stremio_ps4
+          ls -l shots
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
+          if-no-files-found: error
+          retention-days: 30
