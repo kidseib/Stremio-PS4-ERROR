@@ -58,6 +58,15 @@ The workflow now:
   therefore has a verified asset.
 - appends the changelog from `docs/releases/<version>.md` to the release notes.
 
+Visual evidence is a separate manual workflow, `.github/workflows/screenshots.yml`:
+it builds the developer app, drives it through the tabs under Xvfb with Mesa and
+uploads `screenshots` as an artifact. Start it from the Actions tab, or
+`gh workflow run screenshots.yml --ref develop`. Note that GitHub only lists a
+workflow for dispatch when the file exists on the **default branch**, which is
+why that one file is also on `main`; the run still renders the ref it is
+dispatched with. Downloads of the artifact need a token (the connector's
+artifact download works).
+
 Publish a preview without touching a console or a local toolchain:
 
 ```sh
@@ -130,8 +139,14 @@ Nothing here has run on a PS4 yet.
 nothing to list — "Search your catalogs" before typing, an animated
 "Searching…" while the debounce is still running or catalogs are answering, and
 "No results" with the query and what to try next. Previously the results column
-was blank and a single muted line sat above nothing. Compiled for the PS4
-target; not in `ps4-1.3.0-preview.1`.
+was blank and a single muted line sat above nothing.
+
+Verified: `47049262251` (`1b54368`) is green — PS4 package built, validated and
+uploaded, desktop build plus unit tests passed. The `Screenshots` workflow
+rendered the real screen (`docs/screenshots/search.png`, and
+`docs/screenshots/search-results.png` for a query with hits). **Not** in
+`ps4-1.3.0-preview.1`: bump `VERSION` (1.3.1) before cutting the next package so
+PS4 treats it as an update of the same title ID.
 
 ## Preview 3 range hardening (unchanged in 1.3.0)
 
@@ -154,6 +169,19 @@ target; not in `ps4-1.3.0-preview.1`.
   package. See "Cloud build and release pipeline" above for publishing.
 - Update this file and push each stable checkpoint. Keep unfinished work
   explicit. Do not record assumed hardware results.
+
+## Next work (not started)
+
+- **Search result row titles.** Rows in Search are labelled with the catalog's
+  own name ("Popular - Movie"), so a search result looks like a board row. They
+  should name the add-on that answered (or say "Search results").
+- **Home hero spacing.** At 1080p the `S2 · E5 · 27 min left` line sits very
+  close under the two-line synopsis. Worth a few pixels when the hero is next
+  touched.
+- **NoTorrent 404 / `0x80951D78`.** Untouched since Preview 3; needs a console
+  trace or a diagnostics export, not a guess.
+- **Compatibility labels.** Audit that every `smart::Rating` reads honestly on a
+  10-foot screen before the next release notes claim anything about filtering.
 
 ## Remaining console validation
 

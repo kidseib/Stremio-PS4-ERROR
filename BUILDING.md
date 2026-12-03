@@ -83,6 +83,16 @@ again and checks its SHA256 against the built file, so a release that appears
 in the list has a verified asset. The changelog in `docs/releases/<version>.md`
 is appended to the release notes; add one for each version.
 
+### Screenshots
+
+`.github/workflows/screenshots.yml` builds the developer app, runs it under
+Xvfb with Mesa's software renderer, drives the tabs with `STREMIO_PS4_SCRIPT`
+and uploads the PNGs as the `screenshots` artifact. It is manual only (Actions
+→ Screenshots → Run workflow, or `gh workflow run screenshots.yml --ref develop`).
+GitHub only offers a workflow for manual dispatch once its file exists on the
+default branch, and that is the only reason this file is also on `main`; the
+run renders whichever ref it is dispatched with.
+
 To release a stable version:
 
 1. Update `VERSION` and add `docs/releases/<version>.md`, then commit.
