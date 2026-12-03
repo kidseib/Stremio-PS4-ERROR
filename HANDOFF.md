@@ -3,7 +3,7 @@
 Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch gives the exact
 current handoff commit. The latest shipped source checkpoint is
-`aa3b926f5669feec1ea3e632038ed451c5a4a295` (Preview 2).
+`9dc338b20ed68d0fa14482f10c77ba58b63dd326` (Preview 3).
 
 ## Rollback
 
@@ -40,13 +40,29 @@ public download SHA256 matched, and 61 host tests passed.
   mismatched offsets, ignored ranges, denied responses, and POST redirect
   containment. Run it through CTest with Python 3 installed, or directly:
   `c++ -std=c++17 tests/http_transport_fixture.cpp src/net/{http_curl,urls}.cpp $(curl-config --cflags --libs) -o /tmp/catalog-http-test && python3 tests/http_transport_fixture.py /tmp/catalog-http-test`.
-- PS4 package and hardware checks are pending. The target for this milestone
-  is `ps4-1.2.0-preview.3`. A live NoTorrent trace has not been supplied.
+- [Preview 3](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.2.0-preview.3)
+  is published. The exact source commit is `9dc338b20ed68d0fa14482f10c77ba58b63dd326`.
+  OpenOrbis validated the package and confirmed title ID `CSTV12642`.
+  The public download matched SHA256
+  `25adaba60a30b6b48c47362e784f1f20071555eb55af6675f957449ab06cef5c`.
+  Package and checksum are pinned to asset commit
+  `3ea47af11e24f5c90f7e445ba26c2f243287dc90` because live release uploads
+  still returned 401. A live NoTorrent trace has not been supplied.
 
 ## Reproduce and publish
 
 - Host build and tests: `./build.sh desktop && ctest --test-dir build --output-on-failure`.
-  Dependencies and the lower-level build commands are in [BUILDING.md](BUILDING.md).
+  Dependencies are in [BUILDING.md](BUILDING.md). On a shell with only g++,
+  the HarfBuzz headers from the PS4 dependency build, and the host HarfBuzz
+  runtime, reproduce the 66-test run with:
+  ```sh
+  g++ -std=c++17 -O1 -pthread -Iharfbuzz_ps4/install/include/harfbuzz \
+    -o /tmp/catalog-stream-tests tests/main.cpp tests/fakes.cpp tests/test_*.cpp \
+    src/core/{charset,diagnostics,json,models,stremio,stream_selection,subtitles}.cpp \
+    src/render/bidi.cpp src/net/{urls,range_reader}.cpp \
+    src/torrent/{bencode,magnet,sha1}.cpp -l:libharfbuzz.so.0
+  /tmp/catalog-stream-tests
+  ```
 - PS4 build: `./build.sh ps4`, or `OO_PS4_TOOLCHAIN=/path/to/PS4Toolchain ./build.sh ps4 --local`.
   Use the pinned OpenOrbis 0.5.4/LLVM 18 toolchain. Validate with
   `"$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_validate <pkg>` and generate
@@ -67,3 +83,11 @@ profile isolation. Verify NoTorrent and startup/seek performance against
 Preview 1. For an anomaly, capture the step, HTTP status or exact on-screen
 error, and export `/data/catalog_stream_ps4/diagnostics.txt`. Native Kids
 profile restrictions and inactivity re-locking are unverified.
+
+For the next playback checkpoint, compare the same NoTorrent title/source
+between Preview 2 and Preview 3, then repeat on a known-good source. A 200
+response to a nonzero seek indicates a provider that ignores ranges. A 403
+or 429 should be investigated as provider authorization or rate limiting.
+Invalid or changing Content-Range feeds should be reproduced locally
+before changing the reader. Keep Preview 1 as the last explicitly tested
+rollback package.
