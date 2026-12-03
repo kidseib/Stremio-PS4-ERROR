@@ -10,29 +10,32 @@ itself.
 It was called Catalog Stream until 1.4.0. Through 1.5.0 the package reused
 Catalog Stream's console title, so installing it replaced that app. From 1.6.0
 Prism has its own title, `PRSM00001`, and installs beside Catalog Stream and
-older Prism builds. It still uses `/data/catalog_stream_ps4/`, so your
-sign-in, profiles, catalogs, library, watch progress and connected servers
-carry over.
+older Prism builds. Through 1.6.0 it shared `/data/catalog_stream_ps4/`; from
+1.6.1 it owns `/data/prism_ps4/` and copies your sign-in, profiles, Jellyfin
+connections and settings there once on first launch, leaving the old folder
+untouched.
 
 ## Current preview
 
-[**PS4 1.6.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1) —
-`prism-ps4-1.6.0.pkg` (39.7 MB), title ID `PRSM00001`, APP_VER `01.06`, SHA256
-`70836752febb17a31eac4db60f91ced63048beddf9ab21557e3ead7e96c56bb7` (built
-from `157175a`, validated with `PkgTool.Core pkg_validate`, and the public
-download was re-checked against that checksum by the publishing job). This is
-the first package with Prism's own console title: it installs beside Catalog
-Stream and older Prism builds instead of replacing them, and keeps its data in
-`/data/catalog_stream_ps4/`. The features are those of 1.5.0; the
-[release notes](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
-carry the details.
+[**PS4 1.6.1 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.1-preview.1) —
+`prism-ps4-1.6.1.pkg` (39.7 MB), title ID `PRSM00001`, APP_VER `01.06`, SHA256
+`3e16003fa124d591ae7e9e067f808bcb51fd9c15cfe9a922e616bd446a72dd28` (built
+from `c149501`, validated with `PkgTool.Core pkg_validate`, and the public
+download was re-checked against that checksum by the publishing job). It fixes
+the Jellyfin sign-in that succeeded and then failed on every library request,
+moves Prism's data to `/data/prism_ps4/` without asking for the accounts again,
+and rebuilds the controller keyboard (Circle is backspace, Shift gives
+capitals, Symbols and Show/Hide are explicit keys). The
+[release notes](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.1-preview.1)
+carry the details and the console checklist.
 
 The package is built and validated by GitHub Actions on every release. The
 owner reports **1.4.0 works on a real PS4 on GoldHEN 14.02**; the detailed
 console results below are from
 [1.3.0 Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
-which remains the tested rollback package. 1.5.0 and 1.6.0 have not been on a
-console yet, and the separate home-screen entry has not been checked there.
+which remains the tested rollback package. The 1.6.0 Jellyfin failure was
+reported from the owner's console, but 1.6.1 itself and the 1.6.0 home-screen
+entry have not been checked on one.
 
 Screens rendered from this source (demo session, not a mockup):
 [Home](docs/screenshots/home-hero.png),

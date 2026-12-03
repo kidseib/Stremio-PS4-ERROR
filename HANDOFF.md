@@ -4,15 +4,23 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.6.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
-— `prism-ps4-1.6.0.pkg`, APP_VER `01.06`, 39,714,816 bytes, SHA256
-`70836752febb17a31eac4db60f91ced63048beddf9ab21557e3ead7e96c56bb7` — built from
-`157175a8efba5778c205b2686e446cfe91a3bbb9` by run
-[47125890456](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47125890456)
-(green: PS4 package validated, desktop build and 96 unit + 44 live checks
+Latest preview: [ps4-1.6.1-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.1-preview.1)
+— `prism-ps4-1.6.1.pkg`, APP_VER `01.06`, 39,714,816 bytes, SHA256
+`3e16003fa124d591ae7e9e067f808bcb51fd9c15cfe9a922e616bd446a72dd28` — built from
+`c149501d9bdc2d9114a82ca057db28dd4fea4938` by run
+[47177961451](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47177961451)
+(green: PS4 package validated, desktop build and 105 unit + 44 live checks
 passed, publish job verified the public download against that checksum; the
 tag resolves to the same commit). **This preview has not run on a PS4 or a real
-Jellyfin server.** The hardware checklist below is the owner's next step.
+Jellyfin server.** It is a patch release over 1.6.0 with the same APP_VER: it
+fixes the Jellyfin session header, moves data to `/data/prism_ps4/` and rebuilds
+the keyboard; the 1.6.1 checklist below is the owner's next step.
+
+The previous package,
+[ps4-1.6.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
+(`70836752…56bb7`, 39,714,816 bytes, run 47125890456), has the same features but
+the Jellyfin bug: its device login succeeded and every library request was
+refused. 1.6.1 supersedes it.
 
 This is the first package with Prism's **own** console identity: title
 `PRSM00001`, content `IV0000-PRSM00001_00-PRISMPS4CLIENT01`, APP_VER `01.06`.
