@@ -145,6 +145,9 @@ jobs:
             echo
             echo "Built and validated in GitHub Actions run [$GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) from \`$GITHUB_SHA\`."
             echo
+            # The changelog for a version lives with the source it describes.
+            if [ -f "docs/releases/$VERSION.md" ]; then cat "docs/releases/$VERSION.md"; fi
+            echo
             echo '### Package'
             echo '```'
             cat dist/SHA256SUMS.txt

@@ -45,7 +45,10 @@ export OO_PS4_TOOLCHAIN=/path/to/OpenOrbis/PS4Toolchain
 ```
 
 This runs `tools/build_ffmpeg_ps4.sh` and `tools/build_harfbuzz_ps4.sh` once,
-then `make -f Makefile.ps4`.
+then `make -f Makefile.ps4`. It finishes by validating the package with the
+toolchain's own `PkgTool.Core pkg_validate` and writing
+`build_ps4/SHA256SUMS.txt`, so a broken package is never mistaken for a
+release. `make -f Makefile.ps4 validate` repeats that on an existing build.
 
 ## Versions and releases
 
@@ -53,12 +56,36 @@ The version lives in `VERSION` (`major.minor.patch`). It's shown in
 Settings, and the PS4 package's version is derived from it (`01.00` for
 1.0.x).
 
-GitHub Actions (`.github/workflows/build.yml`) builds the package on every
-push. Pushing a tag such as `v1.0.3` builds `stremio-ps4-1.0.3.pkg` (the
-version comes from the tag, not from `VERSION`) and attaches it to a GitHub
-release. To release:
+GitHub Actions (`.github/workflows/build.yml`) is the release pipeline; it
+runs on pushes to `main`, `develop` and `freebuff/**`, on `v*` tags, on pull
+requests, and on manual dispatch. Every run builds the PS4 package inside the
+pinned Docker image, validates it with `PkgTool.Core pkg_validate`, checks that
+the title and content IDs are still `CSTV12642`, and uploads the package and
+`SHA256SUMS.txt` as the `stremio-ps4-<version>` artifact (kept 90 days). A
+second job builds the desktop app and runs the unit tests. FFmpeg and HarfBuzz
+are cached, so a warm run packages in a few minutes.
 
-1. Update `VERSION` to the new version and commit, so local builds match.
+Branches that only need a testable build need no tag: push, then download the
+artifact from the run.
+
+To publish a release, either push a `v*` tag (stable, named after the tag) or
+dispatch the workflow by hand for a preview:
+
+```sh
+gh workflow run build.yml --ref develop \
+  -f version=1.3.0 -f release_tag=ps4-1.3.0-preview.1 -f prerelease=true
+```
+
+A manual run uses the same pinned image and publishes the built package, its
+`SHA256SUMS.txt` and the main screenshots to
+the given tag as a prerelease. The last step downloads the published package
+again and checks its SHA256 against the built file, so a release that appears
+in the list has a verified asset. The changelog in `docs/releases/<version>.md`
+is appended to the release notes; add one for each version.
+
+To release a stable version:
+
+1. Update `VERSION` and add `docs/releases/<version>.md`, then commit.
 2. Tag the commit you want to release (usually the latest on `main`) and
    push the tag:
 
