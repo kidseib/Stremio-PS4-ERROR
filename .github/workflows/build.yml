@@ -152,12 +152,15 @@ jobs:
           set -euo pipefail
           python3 tools/mock_jellyfin.py 8096 &
           server=$!
-          trap 'kill $server' EXIT
+          python3 tools/mock_jellyfin.py 8097 --token other-token --name "Mock Two" &
+          second=$!
+          trap 'kill $server $second' EXIT
           for i in $(seq 1 50); do
-            if curl -s -o /dev/null http://127.0.0.1:8096/Users/user-1/Views; then break; fi
+            if curl -s -o /dev/null http://127.0.0.1:8096/Users/user-1/Views &&
+               curl -s -o /dev/null http://127.0.0.1:8097/Users/user-1/Views; then break; fi
             sleep 0.2
           done
-          ./build/jellyfin_live http://127.0.0.1:8096
+          ./build/jellyfin_live http://127.0.0.1:8096 http://127.0.0.1:8097
       - name: Build with developer tools
         run: |
           rm -rf build

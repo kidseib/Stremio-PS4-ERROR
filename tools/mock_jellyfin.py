@@ -16,6 +16,7 @@ sign-in must carry X-Emby-Token, so a client that puts the token in a URL
 fails the test instead of quietly working.
 
     python3 tools/mock_jellyfin.py 8096 [--user owner] [--password prism]
+                                       [--token TOKEN] [--name "Server name"]
 """
 import argparse
 import hashlib
@@ -26,7 +27,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
 
-TOKEN = "mock-jellyfin-token"
+DEFAULT_TOKEN = "mock-jellyfin-token"
 
 MOVIES = [
     {"Id": "m1", "Name": "Dune: Part Two", "Type": "Movie", "ProductionYear": 2024,
@@ -70,6 +71,8 @@ COLOURS = {
 class Handler(BaseHTTPRequestHandler):
     user = "owner"
     password = "prism"
+    token = DEFAULT_TOKEN
+    server_name = "Mock Jellyfin"
     seen = []
 
     def log_message(self, fmt, *args):
@@ -84,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def authorised(self):
-        return self.headers.get("X-Emby-Token") == TOKEN
+        return self.headers.get("X-Emby-Token") == self.token
 
     def do_GET(self):
         url = urlparse(self.path)
@@ -142,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "invalid credentials"}, 401)
                 return
             self.send_json({"User": {"Id": "user-1", "Name": self.user},
-                            "AccessToken": TOKEN, "ServerName": "Mock Jellyfin",
+                            "AccessToken": self.token, "ServerName": self.server_name,
                             "ServerVersion": "10.9.6"})
             return
         if not self.authorised():
@@ -168,10 +171,13 @@ def main():
     parser.add_argument("port", type=int)
     parser.add_argument("--user", default="owner")
     parser.add_argument("--password", default="prism")
+    parser.add_argument("--token", default=DEFAULT_TOKEN)
+    parser.add_argument("--name", default="Mock Jellyfin")
     args = parser.parse_args()
     Handler.user, Handler.password = args.user, args.password
+    Handler.token, Handler.server_name = args.token, args.name
     server = HTTPServer(("127.0.0.1", args.port), Handler)
-    print("mock jellyfin on http://127.0.0.1:%d (user %s)" % (args.port, args.user), flush=True)
+    print("mock jellyfin on http://127.0.0.1:%d (%s, user %s)" % (args.port, args.name, args.user), flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -72,9 +72,12 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
 
 **Verified in this checkpoint**
 - `93 tests, 0 failed checks` (18 new provider/storage tests + 5 Back-policy).
-- `build/jellyfin_live` against `tools/mock_jellyfin.py`: 20/20 checks over real
-  HTTP (sign-in, rejection, libraries, items, progress mapping, episodes,
-  playback URL, unauthorised refusal). Wired into the desktop CI job.
+- `build/jellyfin_live` against two `tools/mock_jellyfin.py` instances: 34/34
+  checks over real HTTP — sign-in, rejection, libraries, items, progress
+  mapping, episodes, playback URL, unauthorised refusal, and two independent
+  servers (distinct tokens, a token refused by the other server, stable ids
+  when both share a name, removing one leaving the other intact). Wired into
+  the desktop CI job.
 - Rendered from the real UI against the mock server: provider grid and rail
   (`docs/screenshots/jellyfin-library.png`, `jellyfin-rail.png`), connected
   services and the on-screen keyboard (`jellyfin-services.png`,
@@ -88,8 +91,8 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   reader; the client prefers a direct source and says so when none is offered.
 - No provider search, favourites, unified views or local profiles without
   Stremio yet. Those are the next milestones (C/D), not shipped.
-- Two servers are independent in storage, rail and pages, but the two-server
-  live test (conflicting ids, reorder, reconnect) is still pending.
+- Two servers are independent in storage, rail, pages and the live test, but
+  two *real* servers on one console, reorder and reconnect are still pending.
 - NoTorrent `404` / `0x80951D78` remains unresolved.
 
 ## 1.4.0 — the Prism rebrand

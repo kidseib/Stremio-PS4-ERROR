@@ -4,6 +4,12 @@
 //   python3 tools/mock_jellyfin.py 8096 &
 //   build/jellyfin_live http://127.0.0.1:8096
 //
+// Pass a second mock URL to cover two independent servers (distinct tokens,
+// cross-token refusal, and stable ids when both are called the same):
+//
+//   python3 tools/mock_jellyfin.py 8097 --token other-token --name "Mock Two" &
+//   build/jellyfin_live http://127.0.0.1:8096 http://127.0.0.1:8097
+//
 // It exercises the same code paths the UI uses: sign-in, libraries, paged
 // items, episodes, playback negotiation and progress reports — over HTTP, not
 // a fake transport.
@@ -144,6 +150,66 @@ int main(int argc, char **argv) {
 		check(!ok, "a request without a token is refused");
 	});
 	check(wait_for([&] { return unauth_done; }), "refused request answers");
+
+	// --- two independent servers -------------------------------------------------
+	const std::string base2 = argc > 2 ? argv[2] : "";
+	if (!base2.empty()) {
+		providers::Connection c2 = c;
+		c2.id.clear();
+		c2.base_url = base2;
+		c2.token.clear();
+		c2.user_id.clear();
+
+		bool second_done = false;
+		jellyfin::Auth second;
+		jellyfin::login(c2, "owner", "prism", [&](bool ok, const jellyfin::Auth &a, const std::string &) {
+			second_done = true;
+			if (ok) second = a;
+		});
+		check(wait_for([&] { return second_done; }), "second server answers");
+		check(!second.token.empty() && second.token != auth.token,
+				"each server issues its own token");
+		check(!second.server_name.empty() && second.server_name != auth.server_name,
+				"each server identifies itself");
+
+		c2.token = second.token;
+		c2.user_id = second.user_id;
+		bool views2_done = false;
+		std::vector<jellyfin::Library> views2;
+		jellyfin::fetch_views(c2, [&](bool ok, std::vector<jellyfin::Library> &list, const std::string &) {
+			views2_done = true;
+			if (ok) views2 = list;
+		});
+		check(wait_for([&] { return views2_done; }), "second library list answers");
+		check(views2.size() == 2, "second server lists its own libraries");
+
+		providers::Connection crossed = c2;
+		crossed.token = c.token; // the first server's token, used against the second
+		bool cross_done = false, cross_ok = true;
+		jellyfin::fetch_views(crossed, [&](bool ok, std::vector<jellyfin::Library> &, const std::string &) {
+			cross_done = true;
+			cross_ok = ok;
+		});
+		check(wait_for([&] { return cross_done; }), "cross-server request answers");
+		check(!cross_ok, "a token from one server is refused by another");
+
+		// Two servers with the same display name are still two connections.
+		providers::Store two;
+		c.id.clear();
+		c2.id.clear();
+		c.label = "Mock Jellyfin";
+		c2.label = "Mock Jellyfin";
+		const providers::Connection stored_a = two.add(c);
+		const providers::Connection stored_b = two.add(c2);
+		check(stored_a.id != stored_b.id, "same-named servers get distinct ids");
+		check(two.find(stored_a.id) && two.find(stored_a.id)->base_url == base,
+				"the first id still finds the first server");
+		check(two.find(stored_b.id) && two.find(stored_b.id)->base_url == base2,
+				"the second id still finds the second server");
+		check(two.rail_shortcuts().size() == 2, "both servers have a rail shortcut");
+		check(two.remove(stored_a.id) && two.find(stored_b.id) != nullptr,
+				"removing one server leaves the other intact");
+	}
 
 	std::printf("\n%s (%d failures)\n", failures == 0 ? "PASS" : "FAILED", failures);
 	std::fflush(stdout);

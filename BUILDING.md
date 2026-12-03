@@ -274,8 +274,11 @@ The Jellyfin client is covered twice:
   progress over real libcurl:
 
       python3 tools/mock_jellyfin.py 8096 &
-      ./build/jellyfin_live http://127.0.0.1:8096
+      python3 tools/mock_jellyfin.py 8097 --token other-token --name "Mock Two" &
+      ./build/jellyfin_live http://127.0.0.1:8096 http://127.0.0.1:8097
 
-  CI runs this in the desktop job. The mock also stands in for a real server
+  With the second URL the test also covers two independent servers: separate
+  tokens, a token refused by the other server, and stable ids when both
+  servers share a display name. CI runs this in the desktop job. The mock also stands in for a real server
   when rendering provider screenshots (`tools/demo_addon.py` for Stremio,
   `tools/mock_jellyfin.py` for Jellyfin).
