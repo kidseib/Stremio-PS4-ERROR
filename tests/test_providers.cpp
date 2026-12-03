@@ -58,6 +58,17 @@ TEST(provider_url_rejects_bad_addresses) {
 	CHECK(!providers::normalize_base_url("two words", out, error));
 }
 
+TEST(provider_artwork_url_has_one_query_string) {
+	const std::string url = jellyfin::artwork_url("http://host:8096", "m1", "t-m1", 480, false, "p1");
+	CHECK(url.find("/Items/m1/Images/Primary?maxWidth=480") != std::string::npos);
+	CHECK_EQ(url.find('?') != std::string::npos && url.find('?', url.find('?') + 1) == std::string::npos, true);
+	CHECK(url.find("&prism=p1") != std::string::npos);
+	CHECK(url.find("tag=t-m1") != std::string::npos);
+	const std::string wide = jellyfin::artwork_url("https://h/jf", "m2", "", 1920, true, "p2");
+	CHECK(wide.find("/Images/Backdrop/0?maxWidth=1920") != std::string::npos);
+	CHECK(wide.find("&prism=p2") != std::string::npos);
+}
+
 // --- Store -------------------------------------------------------------------------
 
 TEST(provider_store_round_trips_and_keeps_identity) {

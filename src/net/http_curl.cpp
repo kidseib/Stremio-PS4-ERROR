@@ -37,47 +37,62 @@ bool backend_init() {
 
 Response perform(const Request &request) {
 	Response res;
-	CURL *curl = curl_easy_init();
-	if (!curl) {
-		res.error = "curl init failed";
-		return res;
-	}
-	curl_slist *headers = nullptr;
-	for (const std::string &h : request.headers) {
-		headers = curl_slist_append(headers, h.c_str());
-	}
-	curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
-	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, request.method == "GET" ? 1L : 0L);
-	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 8L);
-	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
-	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
-	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-	curl_easy_setopt(curl, CURLOPT_USERAGENT, "StremioPS4/" APP_VERSION);
-	curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
-	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_body);
-	Body body{ &res.body, request.max_body, false };
-	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-	curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)request.max_body); // refuses a large Content-Length early
-	// curl itself drops Authorization and Cookie on a redirect to another host.
-	if (request.method == "POST") {
-		curl_easy_setopt(curl, CURLOPT_POST, 1L);
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request.body.c_str());
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)request.body.size());
-	}
-	const CURLcode rc = curl_easy_perform(curl);
-	if (body.too_large || rc == CURLE_FILESIZE_EXCEEDED) {
-		res.error = "Response too large";
+	const bool get = request.method == "GET";
+	std::string url = request.url;
+	std::vector<std::string> headers = request.headers;
+
+	// Redirects are followed by hand for GETs. A provider token lives in a
+	// custom header, and libcurl would keep sending it to the redirect target;
+	// urls::redirect_headers drops it when the origin changes.
+	for (int hop = 0; hop < 8; hop++) {
+		CURL *curl = curl_easy_init();
+		if (!curl) {
+			res.error = "curl init failed";
+			return res;
+		}
+		curl_slist *list = nullptr;
+		for (const std::string &h : headers) list = curl_slist_append(list, h.c_str());
 		res.body.clear();
-	} else if (rc != CURLE_OK) {
-		res.error = curl_easy_strerror(rc);
-	} else {
+		curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+		curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+		curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+		curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+		curl_easy_setopt(curl, CURLOPT_USERAGENT, "StremioPS4/" APP_VERSION);
+		curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
+		curl_easy_setopt(curl, CURLOPT_HTTPHEADER, list);
+		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_body);
+		Body body{ &res.body, request.max_body, false };
+		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+		curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)request.max_body);
+		if (!get) {
+			curl_easy_setopt(curl, CURLOPT_POST, 1L);
+			curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request.body.c_str());
+			curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)request.body.size());
+		}
+		const CURLcode rc = curl_easy_perform(curl);
 		long status = 0;
+		char *location = nullptr;
 		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-		res.status = (int)status;
+		curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &location);
+		std::string next;
+		if (get && status >= 300 && status < 400 && location) {
+			next = urls::resolve_http_redirect(url, location);
+		}
+		if (body.too_large || rc == CURLE_FILESIZE_EXCEEDED) {
+			res.error = "Response too large";
+			res.body.clear();
+		} else if (rc != CURLE_OK) {
+			res.error = curl_easy_strerror(rc);
+		} else {
+			res.status = (int)status;
+		}
+		curl_slist_free_all(list);
+		curl_easy_cleanup(curl);
+		if (next.empty()) break;
+		headers = urls::redirect_headers(url, next, headers);
+		url = next;
 	}
-	curl_slist_free_all(headers);
-	curl_easy_cleanup(curl);
 	return res;
 }
 
@@ -107,8 +122,9 @@ public:
 		curl_easy_reset(curl_); // keeps the connection
 		curl_easy_setopt(curl_, CURLOPT_URL, url_.c_str());
 		curl_easy_setopt(curl_, CURLOPT_RANGE, range);
-		curl_easy_setopt(curl_, CURLOPT_FOLLOWLOCATION, 1L);
-		curl_easy_setopt(curl_, CURLOPT_MAXREDIRS, 8L);
+		// Redirects are resolved here, not by curl: the next hop must not inherit
+		// a provider token when it leaves this origin.
+		curl_easy_setopt(curl_, CURLOPT_FOLLOWLOCATION, 0L);
 		curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT, 15L);
 		curl_easy_setopt(curl_, CURLOPT_LOW_SPEED_LIMIT, 1L);
 		curl_easy_setopt(curl_, CURLOPT_LOW_SPEED_TIME, 30L);
@@ -124,7 +140,19 @@ public:
 		curl_easy_setopt(curl_, CURLOPT_XFERINFODATA, &t);
 		const CURLcode rc = curl_easy_perform(curl_);
 		long status = 0;
+		char *location = nullptr;
 		curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &status);
+		curl_easy_getinfo(curl_, CURLINFO_REDIRECT_URL, &location);
+		if (status >= 300 && status < 400 && location && redirects_ < 8) {
+			const std::string next = urls::resolve_http_redirect(url_, location);
+			if (!next.empty() && next != url_) {
+				set_headers(urls::redirect_headers(url_, next, header_list_));
+				url_ = next;
+				redirects_++;
+				out.clear();
+				return fetch(start, end, out, total, cancel, error);
+			}
+		}
 		// A write "error" is us stopping once we have the range.
 		const bool ignored_range = status == 200 && start != 0;
 		const bool intentionally_stopped = rc == CURLE_WRITE_ERROR &&
@@ -147,12 +175,11 @@ public:
 		}
 		if (total) *total = resource_size;
 		// Request the redirect target directly from now on (debrid links go
-		// through the add-on's resolver first).
+		// through the add-on's resolver first). Credential headers were already
+		// re-evaluated by the loop above when the origin changed.
 		char *effective = nullptr;
 		if (curl_easy_getinfo(curl_, CURLINFO_EFFECTIVE_URL, &effective) == CURLE_OK && effective && url_ != effective) {
-			set_headers(urls::redirect_headers(url_, effective, header_list_));
 			url_ = effective;
-			platform::log("range: followed redirect");
 		}
 		return (int)status;
 	}
@@ -201,6 +228,7 @@ private:
 	}
 
 	std::string url_;
+	int redirects_ = 0;
 	CURL *curl_ = nullptr;
 	std::vector<std::string> header_list_;
 	curl_slist *headers_ = nullptr;

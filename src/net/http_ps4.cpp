@@ -60,7 +60,12 @@ Response perform(const Request &request) {
 		res.error = describe(tpl);
 		return res;
 	}
-	http_set_auto_redirect(tpl, post ? 0 : 1); // authenticated API POST bodies stay at their configured endpoint
+	// A request carrying a provider token must not be redirected automatically:
+	// SceHttp would send the custom header to the new origin. It is refused
+	// below instead, so a token can never leave its server.
+	bool credentials = false;
+	for (const std::string &h : request.headers) credentials = credentials || urls::is_credential_header(h);
+	http_set_auto_redirect(tpl, (post || credentials) ? 0 : 1);
 	sceHttpSetConnectTimeOut(tpl, 10 * 1000 * 1000);
 	http_set_recv_timeout(tpl, 30 * 1000 * 1000);
 	int conn = sceHttpCreateConnectionWithURL(tpl, request.url.c_str(), 1);
@@ -86,6 +91,8 @@ Response perform(const Request &request) {
 		}
 		if (rc < 0) {
 			res.error = describe(rc);
+		} else if (!post && credentials && status >= 300 && status < 400) {
+			res.error = "The server redirected; enter its final address instead";
 		} else {
 			res.status = status;
 			std::vector<char> buf(64 * 1024); // heap: keep big buffers off thread stacks

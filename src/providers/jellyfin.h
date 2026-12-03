@@ -75,6 +75,12 @@ std::string items_path(const std::string &user_id, const std::string &library_id
 std::string episodes_path(const std::string &user_id, const std::string &series_id);
 std::string item_path(const std::string &user_id, const std::string &item_id);
 std::string image_path(const std::string &item_id, const std::string &tag, int max_width, bool backdrop);
+// Full artwork URL: image_path under `base_url`, with an opaque `scope` added
+// as a query parameter (the decoded-texture cache keys on the URL, and two
+// accounts on one host must not share an entry). Handles existing query
+// strings, so the result always has exactly one '?'.
+std::string artwork_url(const std::string &base_url, const std::string &item_id, const std::string &tag,
+		int max_width, bool backdrop, const std::string &scope);
 std::string progress_body(const std::string &item_id, const std::string &media_source_id, int64_t position_ticks,
 		bool paused, const std::string &play_method);
 // A message for the UI: what actually went wrong, not "request failed".

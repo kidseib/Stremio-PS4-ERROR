@@ -46,9 +46,14 @@ std::string time_label(int64_t ticks) {
 // Wide artwork comes from the server behind the token header; the URL is only
 // the cache key, so no credential enters it.
 std::string backdrop_url(const providers::Connection &c, const jellyfin::Item &item) {
-	const std::string tag = item.backdrop_tag.empty() ? item.image_tag : item.backdrop_tag;
-	if (tag.empty()) return std::string();
-	return c.base_url + jellyfin::image_path(item.id, tag, 1920, true) + "?prism=" + c.id;
+	if (!item.backdrop_tag.empty())
+		return jellyfin::artwork_url(c.base_url, item.id, item.backdrop_tag, 1920, true, c.id);
+	// A server can offer a poster without a backdrop. Asking for
+	// /Images/Backdrop/0 with the poster's tag would 404 on a real Jellyfin,
+	// so use the poster route and let image_cover crop it.
+	if (!item.image_tag.empty())
+		return jellyfin::artwork_url(c.base_url, item.id, item.image_tag, 1920, false, c.id);
+	return std::string();
 }
 
 } // namespace

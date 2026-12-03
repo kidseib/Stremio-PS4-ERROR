@@ -101,10 +101,26 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         path, query = url.path, parse_qs(url.query)
+        if path.endswith("/echo"):
+            # Test-only: what actually arrived after a redirect (no auth, so a
+            # stripped token is observable rather than a 401).
+            self.send_json({"token": self.headers.get("X-Emby-Token", ""),
+                            "test": self.headers.get("X-Prism-Test", "")})
+            return
         if not self.authorised():
             self.send_json({"error": "missing token"}, 401)
             return
         Handler.seen.append(path)
+        if path.endswith("/redirect"):
+            target = (query.get("to") or [""])[0]
+            if not target.startswith("http://127.0.0.1:"):
+                self.send_json({"error": "target not allowed"}, 400)
+                return
+            self.send_response(302)
+            self.send_header("Location", target)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path.endswith("/Views"):
             self.send_json({"Items": [
                 {"Id": "lib-movies", "Name": "Movies", "CollectionType": "movies"},

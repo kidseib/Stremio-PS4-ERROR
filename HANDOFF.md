@@ -84,16 +84,17 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   profile system (that remains Milestone C).
 
 **Verified in this checkpoint**
-- `95 tests, 0 failed checks` (20 new provider/storage/URL tests + 5
+- `96 tests, 0 failed checks` (21 new provider/storage/URL/artwork tests + 5
   Back-policy).
 - `build/jellyfin_live` over real HTTP: 29 checks against one
-  `tools/mock_jellyfin.py`, 41 against two instances — sign-in, rejection,
+  `tools/mock_jellyfin.py`, 44 against two instances — sign-in, rejection,
   libraries, items, detail metadata (synopsis and wide-artwork tag), progress
   mapping, episodes, playback URL, unauthorised refusal, a real MP4 stream
-  through the byte reader (Range/206, `ftyp`), and two independent servers
+  through the byte reader (Range/206, `ftyp`), two independent servers
   (distinct tokens, a token refused by the other server, stable ids when both
-  share a name, removing one leaving the other intact). Wired into the desktop
-  CI job.
+  share a name, removing one leaving the other intact), and a cross-origin
+  redirect that keeps ordinary headers but drops `X-Emby-Token`. Wired into
+  the desktop CI job.
 - Playback proved through the real UI, not just the client: the mock served
   `tools/fixtures/jellyfin-test.mp4` with Range, the player logged
   `range: 5790 bytes (HTTP 206)`, `ffmpeg: opened … video h264 480x270, audio aac`,
@@ -107,12 +108,19 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   details (`jellyfin-details.png`).
 - After the audits: Search's rail is no longer a dead end (Right returns to
   results, or the keyboard when there are none), Settings' version line moved
-  to the header so it cannot collide with the footer at larger UI scales, a
-  library switch clears the previous posters, returning from the player
-  refreshes resume positions, provider artwork URLs carry the connection id so
-  two accounts on one host cannot share a decoded-texture entry, a server
-  address with a `#fragment` is refused, and Home's rail return prefers the
-  exact title id over a row number.
+  to the header and its list now scrolls at larger UI scales, a library switch
+  clears the previous posters, returning from the player refreshes resume
+  positions, a server address with a `#fragment` is refused, and Home's rail
+  return prefers the exact title id over a row number.
+- Second audit pass fixed the real-server failures: returning from details or
+  the player refreshes the whole loaded window (not page one), so a card on
+  page 3 keeps its selection and scroll; artwork uses one well-formed query
+  (`…&prism=<id>`) and a poster-without-backdrop falls back to the Primary
+  route instead of a 404 Backdrop request; GET redirects are resolved by hand
+  so a provider token is stripped on a cross-origin hop (desktop follows,
+  PS4 refuses the hop with a readable message), with a live test that records
+  what the target actually received. Identical host+port connections are
+  numbered in the rail.
 - After the first audit: returning from the rail lands on the row and card the
   rail was entered from (Home) and Right returns to the Settings list, proven
   by before/after renders; rail order survives a save/load cycle (new test);

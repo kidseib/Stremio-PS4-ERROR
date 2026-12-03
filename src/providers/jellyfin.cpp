@@ -178,6 +178,14 @@ std::string image_path(const std::string &item_id, const std::string &tag, int m
 	return path;
 }
 
+std::string artwork_url(const std::string &base_url, const std::string &item_id, const std::string &tag,
+		int max_width, bool backdrop, const std::string &scope) {
+	std::string url = base_url + image_path(item_id, tag, max_width, backdrop);
+	url += url.find('?') == std::string::npos ? "?" : "&";
+	url += "prism=" + scope;
+	return url;
+}
+
 std::string progress_body(const std::string &item_id, const std::string &media_source_id, int64_t position_ticks,
 		bool paused, const std::string &play_method) {
 	Json j = Json::object();

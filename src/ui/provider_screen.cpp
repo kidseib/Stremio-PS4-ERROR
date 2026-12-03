@@ -30,7 +30,7 @@ std::string poster_url(const providers::Connection &c, const jellyfin::Item &ite
 	if (item.image_tag.empty()) return std::string();
 	// The connection id in the URL keeps two accounts on one host from sharing
 	// a decoded-texture cache entry (the URL is the cache key).
-	return c.base_url + jellyfin::image_path(item.id, item.image_tag, 480, false) + "?prism=" + c.id;
+	return jellyfin::artwork_url(c.base_url, item.id, item.image_tag, 480, false, c.id);
 }
 
 Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
@@ -320,7 +320,7 @@ void ProviderScreen::select_library(int index) {
 	load_items();
 }
 
-void ProviderScreen::load_items() {
+void ProviderScreen::load_items(bool keep_window) {
 	if (libraries_.empty()) return;
 	const jellyfin::Library &lib = libraries_[library_];
 	const int gen = ++request_gen_;
@@ -330,8 +330,11 @@ void ProviderScreen::load_items() {
 	status_ = "Loading " + lib.name + "\xE2\x80\xA6";
 	std::weak_ptr<int> alive = alive_;
 	const std::string keep = selected_ < (int)items_.size() ? items_[selected_].id : "";
-	jellyfin::fetch_items(connection_, lib.id, 0, ITEMS_PER_PAGE,
-			[this, alive, keep, gen](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
+	// A return from details/player refreshes the window the user had loaded,
+	// not just page one: dropping page 3 would reset focus on a real library.
+	const int limit = keep_window ? std::max(ITEMS_PER_PAGE, (int)items_.size()) : ITEMS_PER_PAGE;
+	jellyfin::fetch_items(connection_, lib.id, 0, limit,
+			[this, alive, keep, gen, limit](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
 				if (alive.expired() || gen != request_gen_) return; // a newer library won
 				loading_items_ = false;
 				status_.clear();
@@ -341,7 +344,7 @@ void ProviderScreen::load_items() {
 				}
 				error_.clear();
 				items_ = items;
-				no_more_ = items.size() < ITEMS_PER_PAGE;
+				no_more_ = items.size() < limit;
 				selected_ = 0;
 				for (int i = 0; i < (int)items_.size(); i++) {
 					if (!keep.empty() && items_[i].id == keep) selected_ = i;
@@ -407,16 +410,13 @@ void ProviderScreen::open_selected() {
 
 void ProviderScreen::on_show() {
 	// Resume positions changed on the server while a details page or the
-	// player covered this grid; reload the page the user is looking at.
-	if (!loading_items_ && !items_.empty()) load_items();
+	// player covered this grid; refresh exactly the window already loaded so
+	// the selected card and scroll survive on a multi-page library.
+	if (!loading_items_ && !items_.empty()) load_items(true);
 }
 
 void ProviderScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
-	if (refresh_in_ > 0) {
-		refresh_in_ -= (float)dt;
-		if (refresh_in_ <= 0 && !loading_items_) load_items();
-	}
 	if (standalone_) {
 		if (pressed & platform::BUTTON_BACK) {
 			nav_.pop();

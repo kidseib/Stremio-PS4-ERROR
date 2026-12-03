@@ -30,7 +30,7 @@ public:
 private:
 	void load_libraries();
 	void select_library(int index);
-	void load_items();
+	void load_items(bool keep_window = false);
 	void load_more();
 	void rebuild_cards();
 	void open_selected();
@@ -51,9 +51,6 @@ private:
 	float scroll_ = 0;
 	bool loading_libraries_ = true, loading_items_ = false;
 	bool loading_more_ = false, no_more_ = false;
-	// Counts down only while this screen is the one being updated, so returning
-	// from the player refreshes the resume positions once playback has stopped.
-	float refresh_in_ = 0;
 	// Answers carry the request they belong to: switching library while a page
 	// is in flight must not let the old answer overwrite the new list.
 	int request_gen_ = 0;

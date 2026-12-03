@@ -342,9 +342,15 @@ void SettingsScreen::update(double dt, uint32_t pressed) {
 void SettingsScreen::draw(Renderer &r) {
 	r.text(fonts_.page_header, "Settings", margin_x(), S(72), theme::BASE_CONTENT);
 	const float R = theme::radius_field();
-	for (int i = 0; i < (int)items_.size(); i++) {
+	// At a larger UI scale seven rows no longer fit above the footer; show the
+	// window around the focused row instead of drawing over the hints.
+	const float pitch = item_h() + item_gap();
+	const int visible = std::max(1, (int)((1080 - S(70) - items_top()) / pitch));
+	const int total = (int)items_.size();
+	const int first = std::clamp(total - visible, 0, std::max(0, index_ >= visible ? index_ - visible + 1 : 0));
+	for (int i = first; i < total && i < first + visible; i++) {
 		const Item &item = items_[i];
-		const float y = items_top() + i * (item_h() + item_gap());
+		const float y = items_top() + (i - first) * pitch;
 		const Color tone = item.danger ? theme::ERROR : theme::PRIMARY;
 		ui::begin_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus, 1.03f, tone);
 		r.rounded_rect(margin_x(), y, item_w(), item_h(), R, item.danger ? mix(theme::BASE_200, theme::ERROR, 0.2f) : theme::BASE_200);

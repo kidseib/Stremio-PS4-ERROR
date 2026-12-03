@@ -226,6 +226,20 @@ int main(int argc, char **argv) {
 		check(wait_for([&] { return views2_done; }), "second library list answers");
 		check(views2.size() == 2, "second server lists its own libraries");
 
+		// A cross-origin redirect must not forward the token header, while an
+		// ordinary header may follow it. The echo route reports what arrived.
+		http::Request redirect;
+		redirect.url = base + "/redirect?to=" + base2 + "/echo";
+		redirect.headers = jellyfin::token_headers(c.token);
+		redirect.headers.push_back("X-Prism-Test: yes");
+		redirect.max_body = 4096;
+		http::Response redirect_res = http::perform(redirect);
+		check(redirect_res.ok(), "a cross-origin redirect is followed");
+		check(redirect_res.body.find("\"token\": \"\"") != std::string::npos,
+				"the token header is dropped across origins");
+		check(redirect_res.body.find("\"test\": \"yes\"") != std::string::npos,
+				"ordinary headers still follow the redirect");
+
 		providers::Connection crossed = c2;
 		crossed.token = c.token; // the first server's token, used against the second
 		bool cross_done = false, cross_ok = true;

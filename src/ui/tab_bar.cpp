@@ -127,6 +127,13 @@ std::vector<ProviderShortcut> provider_shortcuts() {
 			host = host.substr(colon + 1);
 		out[i].label = host + "  \xC2\xB7  " + out[i].label;
 	}
+	// Two accounts on the same host and port would still be identical (and the
+	// attr+order pair is what a household actually adds). Number the repeats.
+	for (size_t i = 0; i < out.size(); i++) {
+		int seen = 1;
+		for (size_t j = 0; j < i; j++) seen += out[j].label == out[i].label ? 1 : 0;
+		if (seen > 1) out[i].label += " (" + std::to_string(seen) + ")";
+	}
 	return out;
 }
 
