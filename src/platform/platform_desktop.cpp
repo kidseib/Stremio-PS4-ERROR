@@ -396,6 +396,19 @@ std::string data_dir() {
 	return dir + "/";
 }
 
+void harden_data_dir(const std::string &dir) {
+	chmod(dir.c_str(), 0700);
+	DIR *folder = opendir(dir.c_str());
+	if (!folder) return;
+	while (dirent *entry = readdir(folder)) {
+		if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+		const std::string path = dir + entry->d_name;
+		struct stat info;
+		if (stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode)) chmod(path.c_str(), 0600);
+	}
+	closedir(folder);
+}
+
 std::string legacy_data_dir() {
 	// Only a path: the migration reads it and must never modify it.
 	if (const char *d = getenv("STREMIO_PS4_DATA")) {

@@ -36,10 +36,11 @@ SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), naviga
 // full-screen keyboard used for server addresses and passwords, so search has
 // QWERTY, shift, symbols, caret movement and Circle backspace like the rest.
 void SearchScreen::open_editor() {
+	std::weak_ptr<int> alive = alive_;
 	navigator_.push(std::make_unique<TextEntryScreen>(fonts_, navigator_, "Search",
 			"Type a title, or part of one", query_, false,
-			[this](bool accepted, const std::string &text) {
-				if (!accepted) return; // Cancel keeps the previous query
+			[this, alive](bool accepted, const std::string &text) {
+				if (!accepted || alive.expired()) return; // Cancel keeps the previous query
 				query_ = text;
 				search_delay_ = 0.01f; // search as soon as the keyboard closes
 			}));
@@ -128,7 +129,8 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		// Back from the results focuses the rail (1.5.0 policy); the field is a
 		// sibling control, reachable with Left/Up.
 		if (pressed & platform::BUTTON_BACK) area_ = BAR;
-		if ((pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_OPTIONS)) && area_ == RESULTS) {
+		// Options is the keyboard's submit key, not a second Cross on results.
+		if ((pressed & platform::BUTTON_ACCEPT) && area_ == RESULTS) {
 			if (row_ < (int)rows_.size() && !rows_[row_].cards.empty())
 				open_details(rows_[row_].cards[rows_[row_].selected], fonts_, navigator_);
 		}

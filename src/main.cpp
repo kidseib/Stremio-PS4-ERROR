@@ -89,6 +89,9 @@ int main() {
 		const migration::Result moved = migration::migrate_legacy_data(platform::legacy_data_dir(), platform::data_dir());
 		if (moved.ran || !moved.complete) platform::log("data migration: %s", moved.detail.c_str());
 	}
+	// The folder holds the Stremio session and Jellyfin tokens; tighten files an
+	// older build may have written with a default umask.
+	platform::harden_data_dir(platform::data_dir());
 	Renderer renderer;
 	static Fonts fonts; // large (glyph atlases); keep off the stack
 	bool ok = renderer.init(WIDTH, HEIGHT);

@@ -12,6 +12,7 @@
 #include <orbis/libkernel.h>
 
 #include <dirent.h>
+#include <sys/stat.h>
 
 #include <cstdarg>
 #include <cstdio>
@@ -316,8 +317,22 @@ bool should_quit() {
 }
 
 std::string data_dir() {
-	sceKernelMkdir("/data/prism_ps4", 0777); // fine if it exists
+	sceKernelMkdir("/data/prism_ps4", 0700); // fine if it exists
+	chmod("/data/prism_ps4", 0700);          // 1.6.2 and earlier created it 0777
 	return "/data/prism_ps4/";
+}
+
+void harden_data_dir(const std::string &dir) {
+	chmod(dir.c_str(), 0700);
+	DIR *folder = opendir(dir.c_str());
+	if (!folder) return;
+	while (dirent *entry = readdir(folder)) {
+		if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+		const std::string path = dir + entry->d_name;
+		struct stat info;
+		if (stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode)) chmod(path.c_str(), 0600);
+	}
+	closedir(folder);
 }
 
 std::string legacy_data_dir() {
@@ -364,6 +379,9 @@ bool write_file(const std::string &path, const std::string &data) {
 	if (!f) return false;
 	const bool ok = fwrite(data.data(), 1, data.size(), f) == data.size();
 	fclose(f);
+	// The session and tokens live here: never world-readable, even if the file
+	// already existed from an older build that used fopen's default mode.
+	chmod(path.c_str(), 0600);
 	return ok;
 }
 

@@ -64,6 +64,12 @@ std::string legacy_data_dir();
 // cannot be read. Used by the one-time data migration.
 bool list_dir(const std::string &path, std::vector<std::string> &names);
 
+// Restricts the data folder and the files directly inside it to 0700/0600,
+// because they hold the Stremio session and Jellyfin tokens. Where the /data
+// filesystem honours POSIX bits (desktop), other users cannot read them; the
+// PS4 mount is not verified to enforce them. Called once at startup.
+void harden_data_dir(const std::string &dir);
+
 // Wall-clock time, seconds since the Unix epoch.
 int64_t unix_time();
 

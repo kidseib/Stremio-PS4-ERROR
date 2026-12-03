@@ -7,6 +7,7 @@
 #include "screen.h"
 #include "tab_bar.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -34,4 +35,7 @@ private:
 	float content_scroll_ = 0;
 	int seen_search_rev_ = -1;
 	float cursor_time_ = 0;
+	// The keyboard's Done callback must not touch a destroyed screen (an auth
+	// change clears the stack).
+	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
