@@ -53,9 +53,9 @@ Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
 // playback never reports to Stremio: the player is told which connection and
 // item it belongs to and reports progress there.
 void play_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
-		std::weak_ptr<int> alive, std::function<void(const std::string &error)> failed) {
+		std::weak_ptr<int> alive, std::function<void()> opened, std::function<void(const std::string &error)> failed) {
 	jellyfin::fetch_playback(connection, item.id,
-			[&fonts, &nav, connection, item, alive, failed](bool ok, std::vector<jellyfin::MediaSource> &sources,
+			[&fonts, &nav, connection, item, alive, opened, failed](bool ok, std::vector<jellyfin::MediaSource> &sources,
 					const std::string &error) {
 				if (alive.expired()) return; // the screen that asked is gone
 				if (!ok) {
@@ -86,6 +86,7 @@ void play_item(Fonts &fonts, Navigator &nav, const providers::Connection &connec
 				args.media_source_id = best->id;
 				args.resume_seconds = (double)item.position_ticks / 10000000.0;
 				nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
+				opened();
 			});
 }
 
@@ -112,11 +113,14 @@ public:
 	}
 
 	void update(double, uint32_t pressed) override {
-		if (loading_) return;
+		// Back and the refresh key work even while the first request is out, so
+		// a slow or unreachable server can never trap the user here.
 		if (pressed & platform::BUTTON_BACK) {
 			nav_.pop();
 			return;
 		}
+		toast_.update(0.016);
+		if (loading_) return;
 		if (episodes_.empty()) return;
 		const int n = (int)episodes_.size();
 		if (pressed & platform::BUTTON_UP) selected_ = std::max(0, selected_ - 1);
@@ -127,10 +131,11 @@ public:
 			const jellyfin::Item episode = episodes_[selected_];
 			if (pending_ >= 0) return;
 			pending_ = selected_;
-			play_item(fonts_, nav_, connection_, episode, alive_, [this](const std::string &error) {
-				pending_ = -1;
-				toast_.show(error, true);
-			});
+			play_item(fonts_, nav_, connection_, episode, alive_, [this] { pending_ = -1; },
+					[this](const std::string &error) {
+						pending_ = -1;
+						toast_.show(error, true);
+					});
 		}
 		if (pressed & platform::BUTTON_TRIANGLE) {
 			// Refresh the resume positions after watching something.
@@ -147,7 +152,6 @@ public:
 						self->status_.clear();
 					});
 		}
-		toast_.update(0.016);
 	}
 
 	void draw(Renderer &r) override {
@@ -171,8 +175,7 @@ public:
 					focused ? mix(theme::BASE_200, theme::PRIMARY, 0.30f) : theme::BASE_200);
 			const std::string number = e.episode > 0 ? std::to_string(e.episode) : std::to_string(i + 1);
 			r.text(fonts_.card_title, number, margin_x() + S(24), y + row_h / 2 + S(9), theme::BASE_CONTENT_MUTED);
-			const std::string title = e.episode_label().empty() ? e.name : e.name;
-			r.text(fonts_.body, fonts_.body.ellipsize(title, view_w() - S(260)), margin_x() + S(90),
+			r.text(fonts_.body, fonts_.body.ellipsize(e.name, view_w() - S(260)), margin_x() + S(90),
 					y + row_h / 2 + S(8), theme::BASE_CONTENT);
 			if (e.position_ticks > 0 && !e.played) {
 				ui::progress(r, margin_x() + view_w() - S(180), y + row_h - S(14), S(140), S(4), (float)e.progress());
@@ -215,8 +218,6 @@ ProviderScreen::ProviderScreen(Fonts &fonts, Navigator &nav, std::string connect
 	: fonts_(fonts), nav_(nav), connection_id_(std::move(connection_id)), bar_(connection_id_) {
 	const providers::Connection *found = providers::store().find(connection_id_);
 	if (!found) {
-		loading_libraries_ = true;
-		loading_libraries_ = false;
 		error_ = "This connection is no longer saved. Add it again in Settings.";
 		return;
 	}
@@ -325,7 +326,9 @@ void ProviderScreen::open_selected() {
 	pending_play_ = item.id;
 	toast_.show("Preparing " + item.name + "\xE2\x80\xA6");
 	std::weak_ptr<int> alive = alive_;
-	play_item(fonts_, nav_, connection_, item, alive, [this, alive](const std::string &error) {
+	play_item(fonts_, nav_, connection_, item, alive, [this, alive] {
+		if (!alive.expired()) pending_play_.clear();
+	}, [this, alive](const std::string &error) {
 		if (alive.expired()) return;
 		pending_play_.clear();
 		toast_.show(error, true);
@@ -334,7 +337,6 @@ void ProviderScreen::open_selected() {
 
 void ProviderScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
-	if (bar_.handle_shoulders(pressed, fonts_, nav_)) return;
 	const bool rail = cards_.empty() || focus_on_rail_;
 	// Back from the grid focuses this service's rail shortcut.
 	if ((pressed & platform::BUTTON_BACK) && nav::focuses_rail({ rail })) {
@@ -353,7 +355,7 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 		bar_.update(dt, true);
 		return;
 	}
-	if (!libraries_.empty() && (pressed & (platform::BUTTON_L1 | platform::BUTTON_R1))) {
+	if (!rail && !libraries_.empty() && (pressed & (platform::BUTTON_L1 | platform::BUTTON_R1))) {
 		select_library((library_ + ((pressed & platform::BUTTON_R1) ? 1 : -1) + (int)libraries_.size()) %
 				(int)libraries_.size());
 		return;
@@ -381,7 +383,8 @@ void ProviderScreen::draw(Renderer &r) {
 	const float w = fonts_.page_header.measure("Jellyfin");
 	r.text(fonts_.page_header, fonts_.page_header.ellipsize(connection_.label, S(620)), margin_x() + w + S(22), title_y(),
 			theme::PRIMARY);
-	r.text(fonts_.small, label + "  \xC2\xB7  " + std::to_string(items_.size()) + " titles", margin_x(), count_y(),
+	r.text(fonts_.small, label + "  \xC2\xB7  " + std::to_string(items_.size()) +
+					(items_.size() == 1 ? " title" : " titles"), margin_x(), count_y(),
 			theme::BASE_CONTENT_MUTED);
 
 	if (!error_.empty()) {
