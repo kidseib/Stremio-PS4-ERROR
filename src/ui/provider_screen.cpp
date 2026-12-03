@@ -14,7 +14,7 @@
 namespace {
 
 using theme::S;
-const int PAGE_SIZE = 120;
+const int ITEMS_PER_PAGE = 120;
 using namespace poster_grid;
 
 const float W = 1920;
@@ -99,8 +99,8 @@ class EpisodesScreen final : public Screen {
 public:
 	EpisodesScreen(Fonts &fonts, Navigator &nav, providers::Connection connection, jellyfin::Item series,
 			bool standalone)
-		: fonts_(fonts), nav_(nav), connection_(std::move(connection)), series_(std::move(series)),
-		  standalone_(standalone), bar_(connection_.id) {
+		: fonts_(fonts), nav_(nav), standalone_(standalone), connection_(std::move(connection)),
+		  series_(std::move(series)), bar_(connection_.id) {
 		status_ = "Loading episodes\xE2\x80\xA6";
 		std::weak_ptr<int> alive = alive_;
 		EpisodesScreen *self = this;
@@ -330,7 +330,7 @@ void ProviderScreen::load_items() {
 	status_ = "Loading " + lib.name + "\xE2\x80\xA6";
 	std::weak_ptr<int> alive = alive_;
 	const std::string keep = selected_ < (int)items_.size() ? items_[selected_].id : "";
-	jellyfin::fetch_items(connection_, lib.id, 0, PAGE_SIZE,
+	jellyfin::fetch_items(connection_, lib.id, 0, ITEMS_PER_PAGE,
 			[this, alive, keep, gen](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
 				if (alive.expired() || gen != request_gen_) return; // a newer library won
 				loading_items_ = false;
@@ -341,7 +341,7 @@ void ProviderScreen::load_items() {
 				}
 				error_.clear();
 				items_ = items;
-				no_more_ = items.size() < PAGE_SIZE;
+				no_more_ = items.size() < ITEMS_PER_PAGE;
 				selected_ = 0;
 				for (int i = 0; i < (int)items_.size(); i++) {
 					if (!keep.empty() && items_[i].id == keep) selected_ = i;
@@ -358,7 +358,7 @@ void ProviderScreen::load_more() {
 	const std::string library_id = libraries_[library_].id;
 	loading_more_ = true;
 	std::weak_ptr<int> alive = alive_;
-	jellyfin::fetch_items(connection_, library_id, (int)items_.size(), PAGE_SIZE,
+	jellyfin::fetch_items(connection_, library_id, (int)items_.size(), ITEMS_PER_PAGE,
 			[this, alive, gen](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
 				if (alive.expired() || gen != request_gen_) return;
 				loading_more_ = false;
@@ -366,7 +366,7 @@ void ProviderScreen::load_more() {
 					no_more_ = true;
 					return;
 				}
-				no_more_ = items.size() < PAGE_SIZE;
+				no_more_ = items.size() < ITEMS_PER_PAGE;
 				items_.insert(items_.end(), items.begin(), items.end());
 				rebuild_cards();
 			});
