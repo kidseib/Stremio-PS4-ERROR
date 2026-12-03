@@ -93,7 +93,14 @@ $(OUT)/$(CONTENT_ID).pkg: stage
 	cd $(STAGE) && $(BIN)/PkgTool.Core pkg_build pkg.gp4 ..
 	cp $@ $(OUT)/stremio-ps4-$(APP_VERSION).pkg
 
+# Checks the package with the toolchain's own validator and records its hash, so
+# a release can state exactly what was uploaded.
+validate: $(OUT)/$(CONTENT_ID).pkg
+	cd $(STAGE) && DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 $(BIN)/PkgTool.Core pkg_validate ../$(CONTENT_ID).pkg
+	cd $(OUT) && sha256sum stremio-ps4-$(APP_VERSION).pkg > SHA256SUMS.txt
+	@cat $(OUT)/SHA256SUMS.txt
+
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all stage clean
+.PHONY: all stage validate clean

@@ -26,6 +26,9 @@ ps4)
 			tools/build_harfbuzz_ps4.sh
 		fi
 		make -f Makefile.ps4 -j"$(nproc)"
+		# Validate the package and write build_ps4/SHA256SUMS.txt before anyone
+		# can mistake a broken pkg for a release.
+		make -f Makefile.ps4 validate
 		echo "Package: build_ps4/stremio-ps4-$(cat VERSION).pkg"
 	else
 		engine=$(command -v docker || command -v podman || true)
