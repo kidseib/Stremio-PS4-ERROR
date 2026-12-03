@@ -73,16 +73,31 @@ public:
 	// Desktop testing without an account: no Stremio API calls; a small
 	// sample library and the public Cinemeta add-on. Never saves a session.
 	void start_demo();
+	// Sample roster for checking the "Who's watching?" layout without an
+	// account. Development builds only; the PS4 package never contains it.
+	void start_demo_profiles();
+	bool demo_profiles() const { return demo_profiles_; }
 #endif
 
 	bool logged_in() const { return !auth_key_.empty(); }
 	std::string user_email() const { return user_["email"].as_string(""); }
+	// The active profile's id (the account owner's when master_id_ is empty).
+	std::string profile_id() const { return user_["_id"].as_string(master_id_); }
 	void logout();
 	std::string profile_label() const;
 	std::vector<AccountProfile> profiles() const;
+	// True once the account's profile list (names, PINs) has arrived.
+	bool profiles_known() const { return !profile_roster_.items().empty(); }
 	void switch_profile(const std::string &id, const std::string &pin);
 	bool switching_profile() const { return switching_profile_; }
 	const std::string &profile_error() const { return profile_error_; }
+
+	// "Who's watching?" on launch: pending until the picker (or a single-profile
+	// account) settles it. A successful switch bumps profile_switch_rev, which
+	// tells the shell not to ask again.
+	bool startup_profile_pending() const { return startup_profile_pending_; }
+	void request_startup_profile();
+	void mark_profile_ready() { startup_profile_pending_ = false; }
 
 	// QR / link login (stremio-core models/link.rs).
 	void start_link_login();
@@ -161,6 +176,8 @@ public:
 
 	// Bumped whenever the corresponding state changes.
 	int auth_rev = 0, library_rev = 0, board_rev = 0, notifications_rev = 0, search_rev = 0, discover_rev = 0;
+	// Bumped when a profile switch succeeds (see startup_profile_pending).
+	int profile_switch_rev = 0;
 
 private:
 	using ApiCallback = std::function<void(bool ok, const Json &result, const std::string &error)>;
@@ -209,6 +226,8 @@ private:
 	std::string master_key_, master_id_, profile_error_;
 	Json profile_roster_;
 	bool switching_profile_ = false;
+	bool startup_profile_pending_ = false;
+	bool demo_profiles_ = false; // STREMIO_DEV fixture, see start_demo_profiles()
 	std::string board_error_;
 	int gen_ = 0; // bumped on logout: responses for the old session are dropped
 

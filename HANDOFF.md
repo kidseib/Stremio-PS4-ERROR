@@ -26,7 +26,53 @@ Stream Selection with optional fallback. OpenOrbis validated the PKG, the
 public download SHA256 matched, and 61 host tests passed.
 [Console checks and diagnostic export](docs/PREVIEW_2.md).
 
-## Current milestone
+## 1.3.0 UI milestone: profile picker, cinematic Home, left rail
+
+This is the first checkpoint of the mission's P1/P2 UI work. It is a visual
+and interaction rework only; no network, auth or playback behaviour changed
+except the WebP decode fix below. Nothing here has run on a PS4 yet.
+
+- **P1 profile-first startup.** New `src/ui/profile_screen.*`: "Who's
+  watching?" with the account's real Stremio profile names, a distinct
+  tinted initial per profile, the in-use profile dot, a PIN badge, and a
+  four-digit keypad for locked profiles. A locked profile is never bypassed:
+  a failed authentication keeps the user on the picker with the error and a
+  retry/back choice; `startup_profile_pending()` keeps the app on the picker
+  until a profile switch succeeds. The picker is also reachable from the rail
+  profile block and Settings → "Switch profile" (new first row).
+- **P2 navigation.** The bottom tab bar is now a left rail (`tab_bar.*`,
+  class name kept): brand, Home/Discover/Search/Library/Settings with an
+  accent bar and focus fill, and a profile block that opens the picker. All
+  tabs use `tabs::content_left()/content_right()/content_bottom()` instead of
+  the old fixed margins.
+- **P2 Home.** `home_screen.*` was rewritten: a hero panel built from the
+  focused card's own metadata (backdrop, IMDb badge, `2008–2013 · 49m ·
+  Crime, Drama, Thriller`, two-line synopsis, watch progress) that folds to a
+  slim title band with an opaque backdrop as focus moves deeper into the
+  rows; 8-column poster rows with compact captions, per-row focus memory and
+  rows scrolled under the header band. `Card` gained `backdrop`, and
+  `MetaItem` gained `released`, `genres`, `runtime`, `imdb_rating` and
+  `info_line()`; hero metadata is fetched once per focused title, debounced
+  0.22 s, with one retry after add-ons load.
+- **Heap-corruption fix.** `src/net/images.cpp` wrote past the last row of
+  decoded WebP posters because `sws_scale` was given the packed width as its
+  stride. It now decodes into a 64-byte-aligned padded stride and repacks.
+  Before the fix the app aborted in `images::update()` (`free(): invalid next
+  size`); 600 frames at 1920x1080 with posters and screenshots now run clean.
+- Screenshots in [docs/screenshots](docs/screenshots) were rendered headlessly
+  from the real screens (Xvfb + Mesa llvmpipe): `home-hero.png`,
+  `home-collapsed.png`, `discover.png`, `search.png`, `library.png`,
+  `settings.png`, `profiles.png`, `profile-pin.png`, and `baseline-home.png`
+  for comparison. The picker screenshots use the `STREMIO_PS4_DEMO_PROFILES`
+  dev-only roster, because the headless host has no Stremio account. That
+  fixture is compiled only into `STREMIO_DEV` desktop builds.
+- Host: app builds, 66 tests pass. Verified by screenshot: hero metadata and
+  progress, panel collapse, rail focus, Discover/Library/Settings layout,
+  picker layout and PIN sheet. Not yet verified anywhere: real account
+  profiles, a real PIN, Kids restrictions, console rendering of the rail and
+  hero, controller feel, and performance on PS4.
+
+## Preview 3 range hardening
 
 - Both HTTP backends now validate each 206 response against the requested
   byte offset and reject ambiguous response headers. The player retries
@@ -77,6 +123,13 @@ public download SHA256 matched, and 61 host tests passed.
   explicit. Do not record assumed hardware results.
 
 ## Remaining console validation
+
+New in this checkpoint and unverified on hardware: the picker on a real
+account (names, avatars, a locked profile and its PIN, Kids restrictions), the
+remember-last-profile preference staying off by default, the rail on a
+controller (left/right hand-off to content, L1/R1 still switching tabs), the
+Home hero following the focus, its collapse, and frame rate with eight
+posters per row at 1080p.
 
 Compare desktop Board hide, rename, reorder, Square refresh, restart and
 profile isolation. Verify NoTorrent and startup/seek performance against

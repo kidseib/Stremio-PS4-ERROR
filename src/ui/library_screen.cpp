@@ -14,14 +14,14 @@ namespace {
 using theme::S;
 
 const float W = 1920;
-const float MARGIN_X = 120;
-const float VIEW_W = W - 2 * MARGIN_X;
+float margin_x() { return tabs::content_left(); }
+float view_w() { return tabs::content_right() - margin_x(); }
 using namespace poster_grid;
-float title_baseline() { return S(96); }
+float title_baseline() { return S(72); }
 float chip_h() { return S(52); }
 float chip_gap() { return S(12); }
 float chips_cy() { return S(78); } // centred on the title
-float grid_top() { return S(150); }
+float grid_top() { return S(118); }
 float view_h() { return tabs::content_bottom() - grid_top(); }
 
 const char *SORT_LABELS[] = { "Recent", "A\xE2\x80\x93Z", "Most watched" }; // Stremio::LibrarySort order
@@ -65,14 +65,14 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		if (chips[i].label == focused_chip) chip_ = (int)i;
 	}
 	// Types from the left, after the title; sort orders against the right edge.
-	float x = MARGIN_X + fonts_.page_header.measure("Library") + S(48);
+	float x = margin_x() + fonts_.page_header.measure("Library") + S(48);
 	for (Chip &c : chips) {
 		c.w = ui::chip_width(fonts_.body, c.label);
 		if (c.sort >= 0) continue;
 		c.x = x;
 		x += c.w + chip_gap();
 	}
-	x = W - MARGIN_X;
+	x = W - margin_x();
 	for (auto it = chips.rbegin(); it != chips.rend() && it->sort >= 0; ++it) {
 		x -= it->w;
 		it->x = x;
@@ -145,6 +145,10 @@ void LibraryScreen::move(int dx, int dy) {
 		case GRID: {
 			const int row = selected_ / columns(), last_row = (count - 1) / columns();
 			if (dx != 0) { // stays within the row
+				if (dx < 0 && selected_ % columns() == 0) {
+					zone_ = BAR; // off the left edge: the rail
+					break;
+				}
 				const int target = selected_ + dx;
 				if (target >= 0 && target < count && target / columns() == row) selected_ = target;
 			} else if (dy < 0) {
@@ -166,7 +170,14 @@ void LibraryScreen::update(double dt, uint32_t pressed) {
 	Stremio &s = stremio();
 	if (s.library_rev != seen_library_rev_ || s.notifications_rev != seen_notifications_rev_) rebuild(true);
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
-	if (zone_ == BAR && bar_.handle_focused(pressed, fonts_, navigator_)) return;
+	if (zone_ == BAR) {
+		if ((pressed & platform::BUTTON_RIGHT) && !cards_.empty()) {
+			zone_ = GRID;
+			user_moved_ = true;
+			return;
+		}
+		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
+	}
 	if (zone_ != BAR && (pressed & platform::BUTTON_LEFT)) move(-1, 0);
 	if (zone_ != BAR && (pressed & platform::BUTTON_RIGHT)) move(1, 0);
 	if (pressed & platform::BUTTON_UP) move(0, -1);
@@ -197,14 +208,14 @@ void LibraryScreen::update(double dt, uint32_t pressed) {
 
 void LibraryScreen::draw(Renderer &r) {
 	if (!status_.empty()) {
-		r.text(fonts_.body, fonts_.body.ellipsize(status_, VIEW_W), MARGIN_X, grid_top() + S(40),
+		r.text(fonts_.body, fonts_.body.ellipsize(status_, view_w()), margin_x(), grid_top() + S(40),
 				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	}
 	// The focused card last, so it overlaps its neighbours.
 	for (int pass = 0; pass < 2; pass++) {
 		for (int i = 0; i < (int)cards_.size(); i++) {
 			if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
-			const float x = MARGIN_X + (i % columns()) * (card_w() + gap());
+			const float x = margin_x() + (i % columns()) * (card_w() + gap());
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
 			if (y > tabs::content_bottom() || y + cell_h() < 0) continue; // off screen: don't load its art
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
@@ -213,7 +224,7 @@ void LibraryScreen::draw(Renderer &r) {
 
 	// Header band (covers cards scrolled under it): title and filter chips.
 	r.rect(0, 0, W, grid_top() - S(24), theme::BASE_100);
-	r.text(fonts_.page_header, "Library", MARGIN_X, title_baseline(), theme::BASE_CONTENT);
+	r.text(fonts_.page_header, "Library", margin_x(), title_baseline(), theme::BASE_CONTENT);
 	for (int pass = 0; pass < 2; pass++) { // the focused chip last, over its neighbours
 		for (const Chip &c : chips_) {
 			if ((pass == 0) == (c.focus > 0.5f)) continue;

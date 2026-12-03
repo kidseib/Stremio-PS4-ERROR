@@ -97,11 +97,23 @@ bool decode_webp(const std::string &data, Decoded &out) {
 			if (sws) {
 				out.width = w;
 				out.height = h;
-				out.rgba.resize((size_t)w * h * 4);
+				// sws_scale writes whole SIMD blocks: with a stride of exactly
+				// w * 4 the last row can run past the end of the buffer and
+				// corrupt the heap (seen with WebP posters on desktop). Give
+				// every row a 64-byte-aligned stride plus slack, then pack the
+				// rows tightly.
+				const size_t row = (size_t)w * 4;
+				const size_t padded = ((row + 63) / 64) * 64;
+				out.rgba.assign(padded * h + 64, 0);
 				uint8_t *dst[4] = { out.rgba.data() };
-				int stride[4] = { w * 4 };
+				int stride[4] = { (int)padded };
 				ok = sws_scale(sws, frame->data, frame->linesize, 0, h, dst, stride) == h;
 				sws_freeContext(sws);
+				if (ok && padded != row) {
+					std::vector<uint8_t> packed(row * h);
+					for (int y = 0; y < h; y++) memcpy(&packed[(size_t)y * row], &out.rgba[(size_t)y * padded], row);
+					out.rgba.swap(packed);
+				}
 			}
 		}
 	}

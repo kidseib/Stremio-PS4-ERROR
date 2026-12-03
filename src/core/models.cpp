@@ -262,6 +262,14 @@ MetaItem MetaItem::from_json(const Json &j) {
 	m.release_info = str(j["releaseInfo"]);
 	m.description = str(j["description"]);
 	m.default_video_id = str(j["behaviorHints"]["defaultVideoId"]);
+	m.released = str(j["released"]);
+	for (const Json &g : j["genres"].elements()) {
+		const std::string name = g.is_string() ? g.as_string() : str(g["name"]);
+		if (!name.empty()) m.genres.push_back(name);
+	}
+	// "runtime": "49 min" on Cinemeta, an integer elsewhere.
+	m.runtime = j["runtime"].is_number() ? (int)j["runtime"].as_int() : atoi(str(j["runtime"]).c_str());
+	m.imdb_rating = j["imdbRating"].is_number() ? j["imdbRating"].as_number() : atof(str(j["imdbRating"]).c_str());
 	for (const Json &v : j["videos"].elements()) {
 		Video video;
 		video.id = str(v["id"]);
@@ -277,6 +285,23 @@ MetaItem MetaItem::from_json(const Json &j) {
 		return a.released < b.released;
 	});
 	return m;
+}
+
+std::string MetaItem::info_line() const {
+	std::string line = release_info;
+	if (runtime > 0) {
+		const int hours = runtime / 60, minutes = runtime % 60;
+		std::string duration;
+		if (hours > 0) duration = std::to_string(hours) + "h";
+		if (minutes > 0) duration += (duration.empty() ? "" : " ") + std::to_string(minutes) + "m";
+		line += (line.empty() ? "" : "  \xC2\xB7  ") + duration;
+	}
+	if (!genres.empty()) {
+		std::string list = genres[0];
+		for (size_t i = 1; i < genres.size() && i < 3; i++) list += ", " + genres[i];
+		line += (line.empty() ? "" : "  \xC2\xB7  ") + list;
+	}
+	return line;
 }
 
 bool metas_from_response(const Json &result, std::vector<MetaItem> &out, size_t limit) {

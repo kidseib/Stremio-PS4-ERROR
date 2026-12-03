@@ -186,7 +186,27 @@ std::string Stremio::profile_label() const {
 	return user_["parent_id"].as_string().empty() ? "Account owner" : "Member profile";
 }
 
+void Stremio::request_startup_profile() {
+	startup_profile_pending_ = !demo_;
+#if defined(STREMIO_DEV)
+	if (demo_profiles_) startup_profile_pending_ = true; // the layout fixture still shows the picker
+#endif
+}
+
+#if defined(STREMIO_DEV)
+void Stremio::start_demo_profiles() {
+	demo_profiles_ = true;
+	startup_profile_pending_ = true;
+}
+#endif
+
 std::vector<AccountProfile> Stremio::profiles() const {
+#if defined(STREMIO_DEV)
+	if (demo_profiles_) {
+		return { { "demo-owner", "Account owner", false, true }, { "demo-alex", "Alex", false, false },
+			{ "demo-kids", "Kids", true, false } };
+	}
+#endif
 	std::vector<AccountProfile> result;
 	const auto &current = user_["_id"].as_string();
 	for (const auto &entry : profile_roster_.items()) {
@@ -222,6 +242,8 @@ void Stremio::switch_profile(const std::string &id, const std::string &pin) {
 			return;
 		}
 		master_key_ = id == master_id_ ? "" : key;
+		profile_switch_rev++;
+		startup_profile_pending_ = false;
 		apply_auth(result);
 	});
 }

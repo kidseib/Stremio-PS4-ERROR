@@ -4,6 +4,7 @@
 #include "../platform/platform.h"
 #include "../video/video_player.h"
 #include "components.h"
+#include "profile_screen.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -11,11 +12,11 @@
 
 namespace {
 using theme::S;
-const float MARGIN_X = 120;
+float margin_x() { return tabs::content_left(); }
 float item_w() { return S(900); }
 float item_h() { return S(84); }
 float item_gap() { return S(16); }
-float items_top() { return S(170); }
+float items_top() { return S(140); }
 const float SIGN_OUT_CONFIRM_SECONDS = 3.0f;
 class CatalogSettingsScreen final : public Screen {
 public:
@@ -79,7 +80,7 @@ public:
 		const auto &b = s.board_status();
 		const char *title = mode_ == Profiles ? "Switch Stremio profile" : mode_ == Pin ? "Profile PIN" :
 				mode_ == Catalogs ? "Catalog Status" : "Add-ons & Catalogs";
-		r.text(fonts_.page_header, title, MARGIN_X, S(92), theme::BASE_CONTENT);
+		r.text(fonts_.page_header, title, margin_x(), S(92), theme::BASE_CONTENT);
 		line(r, "Active profile  " + s.profile_label(), 143);
 		if (mode_ == Profiles || mode_ == Pin) {
 			draw_profiles(r);
@@ -111,15 +112,15 @@ public:
 
 private:
 	void line(Renderer &r, const std::string &value, float y, bool warning = false) {
-		r.text(fonts_.small, fonts_.small.ellipsize(value, 1920 - 2 * MARGIN_X), MARGIN_X,
+		r.text(fonts_.small, fonts_.small.ellipsize(value, 1920 - 2 * margin_x()), margin_x(),
 				S(y), warning ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	}
 
 	void choice(Renderer &r, const std::string &value, float y, bool selected) {
-		r.rounded_rect(MARGIN_X, S(y), 1920 - 2 * MARGIN_X, S(52), theme::radius_field(),
+		r.rounded_rect(margin_x(), S(y), 1920 - 2 * margin_x(), S(52), theme::radius_field(),
 				selected ? mix(theme::BASE_200, theme::PRIMARY, 0.28f) : theme::BASE_200);
-		r.text(fonts_.body, fonts_.body.ellipsize(value, 1920 - 2 * MARGIN_X - S(36)),
-				MARGIN_X + S(18), S(y + 34), theme::BASE_CONTENT);
+		r.text(fonts_.body, fonts_.body.ellipsize(value, 1920 - 2 * margin_x() - S(36)),
+				margin_x() + S(18), S(y + 34), theme::BASE_CONTENT);
 	}
 
 	void draw_profiles(Renderer &r) {
@@ -204,25 +205,25 @@ public:
 	}
 
 	void draw(Renderer &r) override {
-		r.text(fonts_.page_header, editing_ ? "Smart Stream Selection" : "Playback", MARGIN_X, S(96), theme::BASE_CONTENT);
+		r.text(fonts_.page_header, editing_ ? "Smart Stream Selection" : "Playback", margin_x(), S(96), theme::BASE_CONTENT);
 		if (editing_) {
 			row(r, "Stream sorting", settings_.sorting ? "Compatibility first" : "Add-on order", 0);
 			row(r, "Preferred resolution", settings_.preferred_height ? std::to_string(settings_.preferred_height) + "p" : "Any", 1);
 			row(r, "Compatibility filtering", settings_.hide_unsupported ? "Hide known unsupported" : "Show all", 2);
 			row(r, "Automatic fallback", settings_.fallback ? "On" : "Off", 3);
-			if (save_error_) r.text(fonts_.small, "Could not save playback preferences", MARGIN_X, S(610), theme::ERROR);
+			if (save_error_) r.text(fonts_.small, "Could not save playback preferences", margin_x(), S(610), theme::ERROR);
 		} else {
 			row(r, "Smart Stream Selection", "", 0);
 		}
-		r.text(fonts_.small, "Cross  Select     Circle  Back", MARGIN_X, S(750), theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.small, "Cross  Select     Circle  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
 	}
 private:
 	void row(Renderer &r, const char *label, const std::string &value, int i) {
 		const float y = items_top() + i * (item_h() + item_gap());
 		const auto background = selected_ == i ? mix(theme::BASE_200, theme::PRIMARY, 0.28f) : theme::BASE_200;
-		r.rounded_rect(MARGIN_X, y, item_w(), item_h(), theme::radius_field(), background);
-		r.text(fonts_.card_title, label, MARGIN_X + S(28), y + S(52), theme::BASE_CONTENT);
-		r.text(fonts_.body, value, MARGIN_X + item_w() - S(28) - fonts_.body.measure(value), y + S(52), theme::BASE_CONTENT_MUTED);
+		r.rounded_rect(margin_x(), y, item_w(), item_h(), theme::radius_field(), background);
+		r.text(fonts_.card_title, label, margin_x() + S(28), y + S(52), theme::BASE_CONTENT);
+		r.text(fonts_.body, value, margin_x() + item_w() - S(28) - fonts_.body.measure(value), y + S(52), theme::BASE_CONTENT_MUTED);
 	}
 
 	Fonts &fonts_;
@@ -241,6 +242,7 @@ SettingsScreen::SettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), na
 void SettingsScreen::refresh_items() {
 	std::vector<Item> items;
 	const bool armed = sign_out_armed_ > 0;
+	items.push_back({ PROFILE, "Switch profile", stremio().profile_label() });
 	items.push_back({ SIGN_OUT, armed ? "Press \xC3\x97 again to sign out" : "Sign out", stremio().user_email(), armed });
 	// "◀ 110% ▶", with an arrow only where there's further to go.
 	const int pct = theme::ui_scale_percent();
@@ -267,7 +269,9 @@ void SettingsScreen::step_scale(int steps) {
 
 void SettingsScreen::activate() {
 	const Action action = items_[index_].action;
-	if (action == SIGN_OUT) {
+	if (action == PROFILE) {
+		navigator_.push(std::make_unique<ProfileScreen>(fonts_, navigator_, false));
+	} else if (action == SIGN_OUT) {
 		if (sign_out_armed_ > 0) {
 			stremio().logout(); // the app switches to the sign-in screen
 			return;
@@ -316,20 +320,20 @@ void SettingsScreen::update(double dt, uint32_t pressed) {
 }
 
 void SettingsScreen::draw(Renderer &r) {
-	r.text(fonts_.page_header, "Settings", MARGIN_X, S(96), theme::BASE_CONTENT);
+	r.text(fonts_.page_header, "Settings", margin_x(), S(72), theme::BASE_CONTENT);
 	const float R = theme::radius_field();
 	for (int i = 0; i < (int)items_.size(); i++) {
 		const Item &item = items_[i];
 		const float y = items_top() + i * (item_h() + item_gap());
 		const Color tone = item.danger ? theme::ERROR : theme::PRIMARY;
-		ui::begin_focus(r, MARGIN_X, y, item_w(), item_h(), R, item.focus, 1.03f, tone);
-		r.rounded_rect(MARGIN_X, y, item_w(), item_h(), R, item.danger ? mix(theme::BASE_200, theme::ERROR, 0.2f) : theme::BASE_200);
-		r.text(fonts_.card_title, item.label, MARGIN_X + S(28), y + item_h() / 2 + S(9), item.danger ? theme::ERROR : theme::BASE_CONTENT);
+		ui::begin_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus, 1.03f, tone);
+		r.rounded_rect(margin_x(), y, item_w(), item_h(), R, item.danger ? mix(theme::BASE_200, theme::ERROR, 0.2f) : theme::BASE_200);
+		r.text(fonts_.card_title, item.label, margin_x() + S(28), y + item_h() / 2 + S(9), item.danger ? theme::ERROR : theme::BASE_CONTENT);
 		const float vw = fonts_.body.measure(item.value);
-		r.text(fonts_.body, item.value, MARGIN_X + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
-		ui::end_focus(r, MARGIN_X, y, item_w(), item_h(), R, item.focus);
+		r.text(fonts_.body, item.value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
+		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
 	}
 	const float info_y = items_top() + items_.size() * (item_h() + item_gap()) + S(40);
-	r.text(fonts_.body, std::string("Catalog Stream (Unofficial) ") + APP_VERSION, MARGIN_X, info_y, theme::BASE_CONTENT_MUTED);
+	r.text(fonts_.body, std::string("Catalog Stream (Unofficial) ") + APP_VERSION, margin_x(), info_y, theme::BASE_CONTENT_MUTED);
 	bar_.draw(r, fonts_);
 }

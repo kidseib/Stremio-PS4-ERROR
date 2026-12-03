@@ -17,6 +17,7 @@ struct Card {
 	std::string title, subtitle, badge;
 	float progress = 0;              // 0..1, 0 = no bar
 	std::vector<std::string> images; // artwork URLs, best first
+	std::vector<std::string> backdrop; // wide artwork for the Home panel
 	std::string meta_id, type;       // what the card opens
 	std::string poster, release_info;
 	float focus = 0;                 // animated 0..1
@@ -31,7 +32,10 @@ void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float
 // it, and the title and subtitle in poster_caption_h() below it (over the
 // artwork they'd clash with the title printed on most posters).
 inline float poster_caption_h() { return theme::S(84); }
-void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h);
+// Compact caption (title, then the episode line in small type) for Home's
+// denser rows.
+inline float poster_tile_caption_h() { return theme::S(64); }
+void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h, bool compact = false);
 
 // The poster grid of Library and Discover, between the screen margins: 8
 // columns at 100% UI scale, fewer and bigger posters at larger scales.

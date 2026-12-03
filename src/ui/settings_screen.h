@@ -1,4 +1,4 @@
-// Settings tab: account (sign out), UI scale, video player choice, build info.
+// Settings tab: profile, account (sign out), UI scale, video player choice, build info.
 #pragma once
 
 #include "screen.h"
@@ -14,7 +14,7 @@ public:
 	void draw(Renderer &r) override;
 
 private:
-	enum Action { SIGN_OUT, CATALOG_SETTINGS, PLAYBACK_SETTINGS, UI_SCALE, VIDEO_PLAYER };
+	enum Action { PROFILE, SIGN_OUT, CATALOG_SETTINGS, PLAYBACK_SETTINGS, UI_SCALE, VIDEO_PLAYER };
 	struct Item {
 		Action action;
 		std::string label, value;

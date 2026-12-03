@@ -9,6 +9,7 @@
 #include "render/renderer.h"
 #include "ui/home_screen.h"
 #include "ui/login_screen.h"
+#include "ui/profile_screen.h"
 #include "ui/theme.h"
 
 #include <algorithm>
@@ -101,6 +102,7 @@ int main() {
 #if defined(STREMIO_DEV)
 	if (!s.logged_in() && getenv("STREMIO_PS4_DEMO")) {
 		s.start_demo();
+		if (getenv("STREMIO_PS4_DEMO_PROFILES")) s.start_demo_profiles();
 	}
 #endif
 	platform::log("Catalog Stream %s", APP_VERSION);
@@ -134,6 +136,7 @@ int main() {
 		}
 	} stack;
 	int seen_auth_rev = -1;
+	int seen_switch_rev = s.profile_switch_rev;
 	int frames = 0;
 	InputRepeater input;
 	double last = platform::now();
@@ -147,10 +150,18 @@ int main() {
 		if (!s.playing()) images::update();
 		s.update(dt);
 		if (s.auth_rev != seen_auth_rev) {
+			const bool switched = s.profile_switch_rev != seen_switch_rev;
 			seen_auth_rev = s.auth_rev;
+			seen_switch_rev = s.profile_switch_rev;
 			stack.clear(); // destroy old screens first (stops link polling / playback)
 			if (s.logged_in()) {
-				stack.screens.push_back(std::unique_ptr<Screen>(new HomeScreen(fonts, stack)));
+				// A fresh session asks who is watching; a profile switch does not.
+				if (!switched) s.request_startup_profile();
+				if (s.startup_profile_pending()) {
+					stack.screens.push_back(std::unique_ptr<Screen>(new ProfileScreen(fonts, stack, true)));
+				} else {
+					stack.screens.push_back(std::unique_ptr<Screen>(new HomeScreen(fonts, stack)));
+				}
 				s.refresh();
 			} else {
 				stack.screens.push_back(std::unique_ptr<Screen>(new LoginScreen(fonts)));

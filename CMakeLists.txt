@@ -63,6 +63,7 @@ add_executable(stremio_ps4
     src/ui/library_screen.cpp
     src/ui/settings_screen.cpp
     src/ui/login_screen.cpp
+    src/ui/profile_screen.cpp
     src/ui/details_screen.cpp
     src/ui/player_screen.cpp
     src/video/video_ffmpeg.cpp

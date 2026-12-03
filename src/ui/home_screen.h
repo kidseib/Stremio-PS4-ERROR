@@ -1,33 +1,54 @@
-// Home screen (TV-1.png): "Continue watching" from the user's library, then
-// one row per add-on catalog ("Popular - Movie", ...), bottom navigation and
-// D-pad focus with the focus animation from docs/DESIGN.md.
+// Home: a cinematic featured panel for the focused title over poster rows of
+// Continue watching and the account's Board catalogs, with the left rail for
+// navigation. The panel follows the selected card: backdrop, title, year,
+// duration, genres, rating, synopsis and watch progress are all the title's,
+// not unrelated featured content.
 #pragma once
 
 #include "card.h"
 #include "screen.h"
 #include "tab_bar.h"
 
+#include <map>
+#include <string>
 #include <vector>
 
 class HomeScreen : public Screen {
 public:
 	HomeScreen(Fonts &fonts, Navigator &nav);
+	~HomeScreen() override;
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
 
 private:
+	struct Hero {
+		MetaItem meta;
+		bool loaded = false, failed = false, pending = false;
+	};
 	void rebuild_rows();
 	void move(int dx, int dy);
 	float row_top(int index) const;
+	const Card *focused_card() const;
+	const Hero &hero_for(const Card &c);
+	void request_hero_meta(const Card &c);
 
 	Fonts &fonts_;
 	Navigator &navigator_;
 	std::vector<CardRow> rows_;
 	tabs::TabBar bar_{ tabs::HOME };
-	int focus_row_ = -1; // index into rows_, or -1 for the tab bar
+	int focus_row_ = -1; // index into rows_, or -1 for the rail
 	bool user_moved_ = false;
 	float content_scroll_ = 0;
 	int seen_library_rev_ = -1, seen_board_rev_ = -1, seen_notifications_rev_ = -1;
+
+	// Featured panel artwork and metadata (fetch debounced, one at a time).
+	float hero_h_ = theme::S(430);
+	std::map<std::string, Hero> hero_cache_;
+	std::string pending_hero_id_;
+	float pending_hero_time_ = 0;
+	float hero_retry_ = 0;
+	int hero_gen_ = 0;
+	std::shared_ptr<int> alive_ = std::make_shared<int>(0); // guards async callbacks
 #if defined(STREMIO_DEV)
 	double fps_time_ = 0;
 	int fps_frames_ = 0, fps_ = 0;

@@ -16,13 +16,13 @@ using theme::S;
 using namespace poster_grid;
 
 const float W = 1920;
-const float MARGIN_X = 120;
-const float VIEW_W = W - 2 * MARGIN_X;
-float title_baseline() { return S(96); }
-float grid_top() { return S(150); }
+float margin_x() { return tabs::content_left(); }
+float view_w() { return tabs::content_right() - margin_x(); }
+float title_baseline() { return S(72); }
+float grid_top() { return S(118); }
 
 // The filter drop-down: a panel under the title with one list per column.
-float menu_top() { return S(124); }
+float menu_top() { return S(94); }
 float menu_pad() { return S(24); }
 float menu_gap() { return S(24); }
 float list_top() { return menu_top() + menu_pad() + S(46); } // under the column titles
@@ -173,6 +173,10 @@ void DiscoverScreen::move(int dx, int dy) {
 	if (zone_ == GRID) {
 		const int cols = columns(), row = selected_ / cols, last_row = (count - 1) / cols;
 		if (dx != 0) { // stays within the row
+			if (dx < 0 && selected_ % cols == 0) {
+				zone_ = BAR; // off the left edge: the rail
+				return;
+			}
 			const int target = selected_ + dx;
 			if (target >= 0 && target < count && target / cols == row) selected_ = target;
 		} else if (dy < 0) {
@@ -197,7 +201,14 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		update_menu(pressed);
 	} else {
 		if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
-		if (zone_ == BAR && bar_.handle_focused(pressed, fonts_, navigator_)) return;
+		if (zone_ == BAR) {
+			if ((pressed & platform::BUTTON_RIGHT) && !cards_.empty()) {
+				zone_ = GRID;
+				user_moved_ = true;
+				return;
+			}
+			if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
+		}
 		if (zone_ != BAR && (pressed & platform::BUTTON_LEFT)) move(-1, 0);
 		if (zone_ != BAR && (pressed & platform::BUTTON_RIGHT)) move(1, 0);
 		if (pressed & platform::BUTTON_UP) move(0, -1);
@@ -234,10 +245,10 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 	const bool has_filter = !column_items(FILTER).empty();
 	float width = 2 * menu_pad() + column_w(TYPE) + menu_gap() + column_w(CATALOG);
 	if (has_filter) width += menu_gap() + column_w(FILTER);
-	const float x0 = MARGIN_X - menu_pad(), bottom = tabs::content_bottom();
+	const float x0 = margin_x() - menu_pad(), bottom = tabs::content_bottom();
 	r.push(x0, menu_top(), 1.0f, menu_); // fades in and out as a whole
 	r.rounded_rect(x0, menu_top(), width, bottom - menu_top(), theme::radius_box(), theme::BASE_200);
-	float x = MARGIN_X;
+	float x = margin_x();
 	const float R = theme::radius_field();
 	for (int c = 0; c < (has_filter ? COLUMNS : FILTER); c++) {
 		const std::vector<std::string> items = column_items(c);
@@ -266,14 +277,14 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 void DiscoverScreen::draw(Renderer &r) {
 	const Discover &d = stremio().discover();
 	if (!status_.empty()) {
-		r.text(fonts_.body, fonts_.body.ellipsize(status_, VIEW_W), MARGIN_X, grid_top() + S(40),
+		r.text(fonts_.body, fonts_.body.ellipsize(status_, view_w()), margin_x(), grid_top() + S(40),
 				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	}
 	// The focused card last, so it overlaps its neighbours.
 	for (int pass = 0; pass < 2; pass++) {
 		for (int i = 0; i < (int)cards_.size(); i++) {
 			if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
-			const float x = MARGIN_X + (i % columns()) * (card_w() + gap());
+			const float x = margin_x() + (i % columns()) * (card_w() + gap());
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
 			if (y > tabs::content_bottom() || y + cell_h() < 0) continue; // off screen: don't load its art
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
@@ -281,23 +292,23 @@ void DiscoverScreen::draw(Renderer &r) {
 	}
 	if (!cards_.empty() && d.loading) { // the next page
 		const float y = grid_top() + ((cards_.size() + columns() - 1) / columns()) * pitch() - scroll_ + S(30);
-		if (y < tabs::content_bottom()) r.text(fonts_.body, "Loading more\xE2\x80\xA6", MARGIN_X, y, theme::BASE_CONTENT_MUTED);
+		if (y < tabs::content_bottom()) r.text(fonts_.body, "Loading more\xE2\x80\xA6", margin_x(), y, theme::BASE_CONTENT_MUTED);
 	}
 
 	// Header band (covers cards scrolled under it): the title, what's shown
 	// and the filters' button.
 	r.rect(0, 0, W, grid_top() - S(24), theme::BASE_100);
-	const float title_w = r.text(fonts_.page_header, "Discover", MARGIN_X, title_baseline(), theme::BASE_CONTENT);
+	const float title_w = r.text(fonts_.page_header, "Discover", margin_x(), title_baseline(), theme::BASE_CONTENT);
 	std::string shown;
 	if (!d.type.empty()) shown = type_label(d.type);
 	if (d.catalog < (int)d.catalogs.size()) shown += " \xC2\xB7 " + d.catalogs[d.catalog];
 	if (!d.filter.empty()) shown += " \xC2\xB7 " + d.filter;
 	const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Filters" } };
 	const float hints_w = ui::hints_width(fonts_.small, hints);
-	const float shown_x = MARGIN_X + title_w + S(32);
-	r.text(fonts_.card_title, fonts_.card_title.ellipsize(shown, W - MARGIN_X - hints_w - S(32) - shown_x), shown_x,
+	const float shown_x = margin_x() + title_w + S(32);
+	r.text(fonts_.card_title, fonts_.card_title.ellipsize(shown, W - margin_x() - hints_w - S(32) - shown_x), shown_x,
 			title_baseline(), theme::BASE_CONTENT_MUTED);
-	ui::hints(r, fonts_.small, hints, W - MARGIN_X - hints_w, title_baseline() - S(4));
+	ui::hints(r, fonts_.small, hints, W - margin_x() - hints_w, title_baseline() - S(4));
 
 	if (menu_ > 0.01f) draw_menu(r);
 	bar_.draw(r, fonts_);

@@ -13,8 +13,8 @@ namespace {
 using theme::S;
 
 const float W = 1920;
-const float MARGIN_X = 120;
-float content_top() { return S(150); }
+float margin_x() { return tabs::content_left(); }
+float content_top() { return S(118); }
 const int KEY_COLS = 6, KEY_ROWS = 7; // a-z and 0-9, then Space / Delete / Clear
 float key_gap() { return S(8); }
 float query_h() { return S(72); }
@@ -25,8 +25,8 @@ float key() {
 	return std::min(S(64), fit);
 }
 float kb_w() { return KEY_COLS * key() + (KEY_COLS - 1) * key_gap(); }
-float results_x() { return MARGIN_X + kb_w() + S(64); }
-float view_w() { return W - MARGIN_X - results_x(); }
+float results_x() { return margin_x() + kb_w() + S(64); }
+float view_w() { return tabs::content_right() - results_x(); }
 CardRowLayout layout() { return { S(330), S(186), S(22), S(56), S(290), S(100) }; }
 const float SEARCH_DELAY = 0.6f;
 
@@ -198,14 +198,14 @@ void SearchScreen::draw(Renderer &r) {
 	// Left band: query + keyboard (covers cards scrolled to the left).
 	r.rect(0, content_top() - S(10), results_x() - S(24), tabs::content_bottom() - content_top() + S(10), theme::BASE_100);
 	r.rect(0, 0, W, content_top() - S(10), theme::BASE_100);
-	r.text(fonts_.page_header, "Search", MARGIN_X, S(96), theme::BASE_CONTENT);
+	r.text(fonts_.page_header, "Search", margin_x(), S(96), theme::BASE_CONTENT);
 
 	// The query field (daisyUI input): ringed while typing.
 	const float ring = area_ == KEYBOARD ? 1.0f : 0.0f;
-	ui::begin_focus(r, MARGIN_X, content_top(), kb_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
-	r.rounded_rect(MARGIN_X, content_top(), kb_w(), query_h(), theme::radius_field(), theme::BASE_200);
+	ui::begin_focus(r, margin_x(), content_top(), kb_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
+	r.rounded_rect(margin_x(), content_top(), kb_w(), query_h(), theme::radius_field(), theme::BASE_200);
 	r.pop();
-	const float qx = MARGIN_X + S(20), qy = content_top() + query_h() / 2 + S(10);
+	const float qx = margin_x() + S(20), qy = content_top() + query_h() / 2 + S(10);
 	if (query_.empty()) {
 		r.text(fonts_.card_title, "Type a title", qx, qy, theme::BASE_CONTENT_MUTED);
 	} else {
@@ -217,7 +217,7 @@ void SearchScreen::draw(Renderer &r) {
 	}
 
 	for (const Key &k : keys_) {
-		const float x = MARGIN_X + k.col * (key() + key_gap());
+		const float x = margin_x() + k.col * (key() + key_gap());
 		const float ky = keys_top() + k.row * (key() + key_gap());
 		const float w = k.span * key() + (k.span - 1) * key_gap();
 		const float f = k.focus;
@@ -228,7 +228,7 @@ void SearchScreen::draw(Renderer &r) {
 		r.pop(); // keys stay bright: the whole keyboard is one control
 	}
 	const float hint_y = keys_top() + (keys_.back().row + 1) * (key() + key_gap()) + S(30);
-	ui::hints(r, fonts_.small, { { "\xE2\x97\x8B", "Delete" }, { "\xE2\x96\xB6", "Results" } }, MARGIN_X, hint_y);
+	ui::hints(r, fonts_.small, { { "\xE2\x97\x8B", "Delete" }, { "\xE2\x96\xB6", "Results" } }, margin_x(), hint_y);
 
 	bar_.draw(r, fonts_);
 }

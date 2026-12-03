@@ -1,10 +1,32 @@
 # Design
 
-Stremio PS4 is designed for a 1920×1080 canvas viewed from across the room.
+Catalog Stream is designed for a 1920&#215;1080 canvas viewed from across the room.
 The values below live in `src/ui/theme.h`. Every size there is the base value
 below × 1.15 (`BASE_SCALE`), which reads better on a TV, times the UI scale
 chosen in Settings (80–130%). Video subtitles keep their size at any UI
 scale.
+
+## Shell
+
+The four-tab bottom bar is gone. A **left rail** (`src/ui/tab_bar.*`) carries
+the brand, Home / Discover / Search / Library / Settings and the signed-in
+profile. It is `S(200)` wide, widens to `S(248)` when it has the focus, and
+every tab lays its content out between `tabs::content_left()` and
+`tabs::content_right()`, above `tabs::content_bottom()`. Reaching left from
+the first column of any grid returns the focus to the rail.
+
+Home is a **cinematic panel plus poster rows**: the panel (`S(430)` tall) is
+built from the focused card's own metadata — backdrop, rating badge, year,
+runtime, genres, a two-line synopsis and watch progress — and folds down to a
+slim `S(104)` title band, on an opaque backdrop, as the focus moves into the
+rows. Rows hold eight posters at `S(160)`&#215;`S(240)` with a compact caption
+(title plus year or `S2 · E5`), and each row remembers its own focus.
+
+"Who's watching?" (`src/ui/profile_screen.*`) is a centred row of
+`S(300)`&#215;`S(268)` tiles, up to five per row. Stremio profiles carry no
+picture, so the tile shows the initial on a tinted circle chosen
+deterministically from the name, the profile's name, a `PIN` badge when it is
+locked, and an accent dot on the profile in use.
 
 ## Typography
 
@@ -59,12 +81,13 @@ component:
 | `badge` | badge | "3 new episodes" on cards, "In library", a torrent's seeders (green 15+, amber 5–14, red under 5) |
 | `progress` | progress | Watch progress, the player's timeline |
 | `status` | status | The playing track, the current episode |
-| `avatar` | avatar | The signed-in account on Home |
+| `avatar` | avatar | The signed-in account; profile tiles draw a tinted initial |
 | `hints`, `kbd` | kbd | Controller hints (× Select, ○ Back, L1 / R1) |
 | `Toast` | toast + alert | Short confirmations and errors |
-| Tab bar (`tab_bar.h`) | tabs-box | The four main tabs |
+| Left rail (`tab_bar.h`) | drawer-side, menu | The main tabs plus the profile block |
 | Add-on filter (`DetailsScreen::draw_filter`) | tabs-box, smaller | All / one add-on above the streams; L1 / R1 or Up from the first stream |
 | Card rows (`card.h`) | carousel | Home and Search |
+| Hero panel (`home_screen.cpp`) | hero, overlay | Home: the focused title's backdrop, metadata and progress |
 | Poster cards (`draw_poster`) | card | The Library grid: artwork, caption below |
 
 ## Focus

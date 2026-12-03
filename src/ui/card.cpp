@@ -15,6 +15,7 @@ Card Card::from_meta(const MetaItem &m) {
 	c.title = m.name;
 	c.subtitle = m.release_info;
 	c.images = m.landscape_images();
+	c.backdrop = m.landscape_images();
 	c.meta_id = m.id;
 	c.type = m.type;
 	c.poster = m.poster;
@@ -85,7 +86,7 @@ void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float
 	ui::end_focus(r, x, y, w, h, R, c.focus);
 }
 
-void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h) {
+void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h, bool compact) {
 	const float R = theme::radius_field();
 	ui::begin_focus(r, x, y, w, h, R, c.focus);
 	draw_artwork(r, fonts, c, x, y, w, h);
@@ -100,6 +101,17 @@ void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, flo
 
 	// Caption (not scaled; it brightens with the focus like the poster).
 	const float alpha = theme::ALPHA_UNFOCUSED + (1.0f - theme::ALPHA_UNFOCUSED) * c.focus;
+	if (compact) {
+		// Opaque caption colours mixed toward the backdrop: the PS4 text shader
+		// ignores the alpha of the fill colour.
+		const Color title = mix(theme::BASE_100, theme::BASE_CONTENT, 0.6f + 0.4f * c.focus);
+		const Color sub = mix(theme::BASE_100, theme::BASE_CONTENT_MUTED, 0.6f + 0.4f * c.focus);
+		r.text(fonts.card_title, fonts.card_title.ellipsize(c.title, w), x, y + h + S(34), title);
+		if (!c.subtitle.empty()) {
+			r.text(fonts.small, fonts.small.ellipsize(c.subtitle, w), x, y + h + S(58), sub);
+		}
+		return;
+	}
 	r.text(fonts.card_title, fonts.card_title.ellipsize(c.title, w), x, y + h + S(46), theme::BASE_CONTENT.with_alpha(alpha));
 	if (!c.subtitle.empty()) {
 		r.text(fonts.body, fonts.body.ellipsize(c.subtitle, w), x, y + h + S(74),

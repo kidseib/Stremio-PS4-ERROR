@@ -70,9 +70,16 @@ struct MetaItem {
 	static std::string video_label(const Video &v); // "S1 · E3  Title"
 
 	std::string id, type, name, poster, background, release_info, description, default_video_id;
+	std::string released;            // "2024-05-01", "" if missing
+	std::vector<std::string> genres;
+	int runtime = 0;                 // minutes, 0 = unknown
+	double imdb_rating = 0;          // 0 = not rated
 	std::vector<Video> videos; // sorted by season, episode
 
 	static MetaItem from_json(const Json &j);
+	// "2024  ·  2h 14m  ·  Drama, Crime  ·  IMDb 8.4" from whatever is known;
+	// empty parts are left out.
+	std::string info_line() const;
 	std::vector<std::string> landscape_images() const { return wide_artwork(id, background, poster); }
 	std::vector<std::string> poster_images() const { return poster_artwork(id, poster); }
 };
