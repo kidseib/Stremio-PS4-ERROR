@@ -32,6 +32,10 @@ public:
 	// `pressed` = platform::Button flags pressed this frame (with auto-repeat).
 	virtual void update(double dt, uint32_t pressed) = 0;
 	virtual void draw(Renderer &r) = 0;
+	// Called when this screen becomes the top of the stack again (a pushed
+	// player or details page closed). Screens use it to refresh provider state
+	// that changed while they were covered.
+	virtual void on_show() {}
 };
 
 // Screen stack: Home -> Details -> Player. Changes are applied after the

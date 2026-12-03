@@ -3,12 +3,14 @@
 #include "../core/stremio.h"
 #include "../platform/platform.h"
 #include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
+#include "connected_services_screen.h"
 #include "discover_screen.h"
 #include "home_screen.h"
 #include "library_screen.h"
-#include "prism.h"
 #include "profile_screen.h"
 #include "provider_screen.h"
+#include "prism.h"
 #include "search_screen.h"
 #include "settings_screen.h"
 
@@ -17,35 +19,39 @@
 namespace tabs {
 
 namespace {
-using theme::S;
-const float W = 1920, H = 1080;
-const char *LABELS[COUNT] = { "Home", "Discover", "Search", "Library", "Settings" };
 
+const char *LABELS[COUNT] = { "Home", "Discover", "Search", "Library", "Settings" };
+const int ICON_HOME = 0, ICON_DISCOVER = 1, ICON_SEARCH = 2, ICON_LIBRARY = 3, ICON_SETTINGS = 4, ICON_SERVER = 5,
+		  ICON_ADD = 6;
+
+const float W = 1920, H = 1080;
+
+float S(float v) { return theme::S(v); }
+
+// The page's own top offset is S(148); the rail starts below the brand block.
 float items_top() { return S(178); }
-float item_gap() { return S(4); }
-float item_pitch() { return item_h() + item_gap(); }
+float item_pitch() { return item_h() + S(4); }
 float profile_top() { return H - S(44) - S(86); }
-const int ICON_SERVER = 5; // glyph() draws a small server stack
 
 // A small geometric glyph per tab, drawn from rectangles and triangles so the
 // rail reads at a glance without an icon font (or a texture).
 void glyph(Renderer &r, float x, float cy, int which, const Color &c) {
 	const float s = S(16);
 	switch (which) {
-		case HOME: // roof over a body
+		case ICON_HOME: // roof over a body
 			r.triangle(x, cy + S(1), x + s / 2, cy - s * 0.62f, x + s, cy + S(1), c);
 			r.rect(x + s * 0.16f, cy + S(1), s * 0.68f, s * 0.55f, c);
 			break;
-		case DISCOVER: // a diamond: light through a prism
+		case ICON_DISCOVER: // a diamond: light through a prism
 			r.triangle(x, cy, x + s / 2, cy - s * 0.62f, x + s, cy, c);
 			r.triangle(x, cy, x + s / 2, cy + s * 0.62f, x + s, cy, c);
 			break;
-		case SEARCH: // ring and handle
+		case ICON_SEARCH: // ring and handle
 			r.rounded_rect(x, cy - s * 0.60f, s * 0.72f, s * 0.72f, s * 0.36f, c);
 			r.rounded_rect(x + s * 0.16f, cy - s * 0.44f, s * 0.40f, s * 0.40f, s * 0.20f, theme::BASE_100);
 			r.rect(x + s * 0.54f, cy + s * 0.12f, s * 0.46f, S(3), c);
 			break;
-		case LIBRARY: // three spines
+		case ICON_LIBRARY: // three spines
 			r.rect(x, cy - s * 0.55f, S(4), s * 1.1f, c);
 			r.rect(x + S(6), cy - s * 0.40f, S(4), s * 0.95f, c);
 			r.rect(x + S(12), cy - s * 0.55f, S(4), s * 1.1f, c);
@@ -55,6 +61,10 @@ void glyph(Renderer &r, float x, float cy, int which, const Color &c) {
 			r.rounded_rect(x, cy + s * 0.10f, s, s * 0.36f, S(3), c);
 			r.rect(x + S(3), cy - s * 0.40f, S(2), S(2), theme::BASE_100);
 			r.rect(x + S(3), cy + s * 0.22f, S(2), S(2), theme::BASE_100);
+			break;
+		case ICON_ADD: // plus, for Add service
+			r.rect(x, cy - S(1), s, S(3), c);
+			r.rect(x + s / 2 - S(1.5f), cy - s * 0.5f, S(3), s, c);
 			break;
 		default: // two sliders
 			r.rect(x, cy - s * 0.30f, s, S(3), c);
@@ -84,12 +94,38 @@ void nav_item(Renderer &r, Font &font, const std::string &label, float x, float 
 	glyph(r, x + S(22), y + h / 2, icon, mark);
 	r.text(font, font.ellipsize(label, w - S(74)), x + S(52), y + h / 2 + font.size() * 0.36f, fg);
 }
+
+int services_count() { return (int)provider_shortcuts().size(); }
+
 } // namespace
 
 std::vector<ProviderShortcut> provider_shortcuts() {
 	std::vector<ProviderShortcut> out;
 	for (const providers::Connection *c : providers::store().rail_shortcuts()) {
 		out.push_back({ c->id, c->label.empty() ? providers::kind_name(c->kind) : c->label });
+	}
+	// Two servers often carry the same friendly name (both default to the
+	// server's own name). The rail must still tell them apart, so every
+	// duplicate gains its host; unique labels stay exactly as the user named
+	// them.
+	std::vector<int> duplicates;
+	for (size_t i = 0; i < out.size(); i++) {
+		int same = 0;
+		for (size_t j = 0; j < out.size(); j++) same += (i != j && out[i].label == out[j].label);
+		if (same > 0) duplicates.push_back((int)i);
+	}
+	for (int i : duplicates) {
+		const providers::Connection *c = providers::store().find(out[i].id);
+		if (!c) continue;
+		// A port is enough to separate two accounts on the same address. It goes
+		// first so the collapsed rail still shows what makes them different; the
+		// friendly name is what gets ellipsized, not the distinguishing part.
+		std::string host = jellyfin::server_label(c->base_url);
+		const size_t colon = host.rfind(':');
+		if (colon != std::string::npos && colon + 1 < host.size() &&
+				host.find_first_not_of("0123456789", colon + 1) == std::string::npos)
+			host = host.substr(colon + 1);
+		out[i].label = host + "  \xC2\xB7  " + out[i].label;
 	}
 	return out;
 }
@@ -110,6 +146,52 @@ void open_provider(const std::string &connection_id, Fonts &fonts, Navigator &na
 	nav.replace_root(std::unique_ptr<Screen>(new ProviderScreen(fonts, nav, connection_id)));
 }
 
+std::vector<TabBar::Item> TabBar::items() const {
+	std::vector<Item> out;
+	for (int i = 0; i < 4; i++) out.push_back({ ITEM_TAB, i, "", LABELS[i], i });
+	for (const ProviderShortcut &s : provider_shortcuts())
+		out.push_back({ ITEM_SERVICE, HOME, s.id, s.label, ICON_SERVER });
+	out.push_back({ ITEM_ADD, HOME, "", "Add service", ICON_ADD });
+	out.push_back({ ITEM_SETTINGS, SETTINGS, "", "Settings", ICON_SETTINGS });
+	return out;
+}
+
+int TabBar::profile_index() const { return (int)items().size(); }
+
+int TabBar::default_index() const {
+	const std::vector<Item> list = items();
+	if (provider_root_) {
+		for (int i = 0; i < (int)list.size(); i++) {
+			if (list[i].kind == ITEM_SERVICE && list[i].id == provider_id_) return i;
+		}
+		return 0;
+	}
+	for (int i = 0; i < (int)list.size(); i++) {
+		if (list[i].kind == ITEM_TAB && list[i].tab == active_) return i;
+	}
+	return 0;
+}
+
+int TabBar::capacity() const {
+	// The services gap eats one row of height when it is visible.
+	return std::max(4, (int)((profile_top() - items_top() - S(18) - S(42)) / item_pitch()));
+}
+
+float TabBar::row_y(int index) const {
+	// The services block sits below a labelled break, so it starts one gap
+	// lower than the primary pages.
+	return items_top() + (index - offset_) * item_pitch() + (index >= 4 ? S(42) : 0);
+}
+
+void TabBar::keep_visible() {
+	const int total = profile_index() + 1; // + profile
+	const int cap = capacity();
+	const int max_offset = std::max(0, total - cap);
+	if (index_ < offset_) offset_ = index_;
+	if (index_ >= offset_ + cap) offset_ = index_ - cap + 1;
+	offset_ = std::clamp(offset_, 0, max_offset);
+}
+
 bool TabBar::handle_shoulders(uint32_t pressed, Fonts &fonts, Navigator &nav) {
 	int step = 0;
 	if (pressed & platform::BUTTON_R1) step = 1;
@@ -119,55 +201,55 @@ bool TabBar::handle_shoulders(uint32_t pressed, Fonts &fonts, Navigator &nav) {
 	return true;
 }
 
-int TabBar::default_index() const {
-	if (!provider_root_) return active_;
-	const auto list = provider_shortcuts();
-	for (int i = 0; i < (int)list.size(); i++) {
-		if (list[i].id == provider_id_) return COUNT + i;
-	}
-	return COUNT; // the service vanished: start on the first shortcut
-}
-
 bool TabBar::handle_focused(uint32_t pressed, Fonts &fonts, Navigator &nav) {
-	const auto services = provider_shortcuts();
-	const int profile = profile_index();
-	const int items = profile + 1;
-	if (pressed & platform::BUTTON_UP) index_ = std::max(0, index_ - 1);
-	if (pressed & platform::BUTTON_DOWN) index_ = std::min(items - 1, index_ + 1);
+	const std::vector<Item> list = items();
+	const int last = (int)list.size();
+	if (pressed & platform::BUTTON_UP) {
+		index_ = std::clamp(index_ - 1, 0, last);
+		keep_visible();
+		return true;
+	}
+	if (pressed & platform::BUTTON_DOWN) {
+		index_ = std::clamp(index_ + 1, 0, last);
+		keep_visible();
+		return true;
+	}
 	if (pressed & platform::BUTTON_ACCEPT) {
-		if (index_ == profile) { // the profile: "Who's watching?" again
+		if (index_ == last) {
 			nav.push(std::unique_ptr<Screen>(new ProfileScreen(fonts, nav, false)));
 			return true;
 		}
-		if (index_ < COUNT) {
-			if (provider_root_ || index_ != active_) {
-				open((Tab)index_, fonts, nav);
-				return true;
-			}
-		} else if (index_ - COUNT < (int)services.size()) {
-			const std::string id = services[index_ - COUNT].id;
-			if (!provider_root_ || id != provider_id_) {
-				open_provider(id, fonts, nav);
-				return true;
-			}
+		if (index_ < 0 || index_ >= last) return true;
+		const Item &item = list[index_];
+		switch (item.kind) {
+			case ITEM_TAB: open((Tab)item.tab, fonts, nav); break;
+			case ITEM_SERVICE: open_provider(item.id, fonts, nav); break;
+			case ITEM_ADD: nav.push(std::unique_ptr<Screen>(new ConnectedServicesScreen(fonts, nav))); break;
+			case ITEM_SETTINGS: open(SETTINGS, fonts, nav); break;
 		}
+		return true;
 	}
 	return (bool)(pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN | platform::BUTTON_ACCEPT));
 }
 
 void TabBar::update(double dt, bool focused) {
 	focused_ = focused;
-	if (!focused) index_ = default_index(); // re-entering the rail starts on the current page
-	const int items = std::min(MAX_ITEMS, profile_index() + 1);
-	for (int i = 0; i < items; i++) focus_[i] = ui::approach(focus_[i], (focused && i == index_) ? 1.0f : 0.0f, dt);
+	if (!focused) {
+		index_ = default_index();
+		offset_ = 0;
+	}
+	const int total = std::min(MAX_ITEMS, profile_index() + 1);
+	for (int i = 0; i < total; i++) focus_[i] = ui::approach(focus_[i], (focused && i == index_) ? 1.0f : 0.0f, dt);
 	expand_ = ui::approach(expand_, focused ? 1.0f : 0.0f, dt);
 	toast_.update(dt);
+	// An empty rail (a service removed from another path) must not leave the
+	// focus past the end.
+	index_ = std::clamp(index_, 0, profile_index());
 }
 
 void TabBar::draw(Renderer &r, Fonts &fonts) {
 	// The rail is glass over the artwork: one left-to-right scrim instead of a
 	// slab, a short vertical wash behind the brand, and a single faint edge.
-	// (A flat panel here would cut a hard rectangle out of the backdrop.)
 	const float w = rail_w() + (rail_expanded_w() - rail_w()) * expand_;
 	r.horizontal_fade(0, 0, w + S(150), H, theme::BASE_100, 0.90f + 0.05f * expand_, 0.0f);
 	r.vertical_fade(0, 0, w + S(40), S(170), theme::BASE_100, 0.60f, 0.0f);
@@ -181,23 +263,27 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 			theme::BASE_CONTENT, 0.12f);
 	r.text(fonts.small, "UNOFFICIAL STREMIO", S(20), my + msize + S(26), theme::BASE_CONTENT_MUTED);
 
-	for (int i = 0; i < COUNT; i++) {
-		nav_item(r, fonts.body, LABELS[i], S(12), items_top() + i * item_pitch(), w - S(24),
-				!provider_root_ && i == active_, focused_ && i == index_, focus_[i], i);
-	}
-
-	// Connected services: their own pages, under a quiet divider. They are
-	// shortcuts, not tabs: opening one leaves the Stremio account alone.
-	const auto services = provider_shortcuts();
-	if (!services.empty()) {
-		const float divider_y = items_top() + COUNT * item_pitch() + S(6);
-		r.text(fonts.small, "CONNECTED", S(24), divider_y, theme::BASE_CONTENT_MUTED);
-		r.rect(S(24), divider_y + S(6), w - S(58), S(1), theme::HIGHLIGHT.with_alpha(0.07f));
-		for (int i = 0; i < (int)services.size() && COUNT + i < MAX_ITEMS; i++) {
-			const bool active = provider_root_ && services[i].id == provider_id_;
-			nav_item(r, fonts.small, services[i].label, S(12), divider_y + S(20) + i * item_pitch(), w - S(24), active,
-					focused_ && index_ == COUNT + i, focus_[COUNT + i], ICON_SERVER);
+	const std::vector<Item> list = items();
+	const int total = (int)list.size() + 1; // + profile
+	const int cap = capacity();
+	offset_ = std::clamp(offset_, 0, std::max(0, total - cap));
+	bool divider_drawn = false;
+	for (int i = offset_; i < (int)list.size() && i < offset_ + cap; i++) {
+		const Item &item = list[i];
+		const float y = row_y(i);
+		if (!divider_drawn && item.kind != ITEM_TAB) {
+			// A quiet break between the Stremio pages and the services.
+			r.text(fonts.small, "CONNECTED", S(24), y - S(30), theme::BASE_CONTENT_MUTED.with_alpha(0.72f));
+			r.rect(S(24), y - S(18), w - S(58), S(1), theme::HIGHLIGHT.with_alpha(0.07f));
+			divider_drawn = true;
 		}
+		bool active = false;
+		if (item.kind == ITEM_TAB) active = !provider_root_ && item.tab == active_;
+		if (item.kind == ITEM_SETTINGS) active = !provider_root_ && active_ == SETTINGS;
+		if (item.kind == ITEM_SERVICE) active = provider_root_ && item.id == provider_id_;
+		const bool focused = focused_ && index_ == i;
+		nav_item(r, item.kind == ITEM_TAB ? fonts.body : fonts.small, item.label, S(12), y, w - S(24), active,
+				focused, i < MAX_ITEMS ? focus_[i] : 0.0f, item.icon);
 	}
 
 	// The signed-in profile, at the foot of the rail: avatar, name, and the

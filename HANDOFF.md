@@ -56,16 +56,23 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   all use `X-Emby-Token`; no token in any URL.
 
 **Native Jellyfin in the UI (first vertical slice, done).**
-- Settings → **Connected services**: list connections, enable/disable (left /
-  right / Cross), show or hide in the rail (Square), remove with a second
-  confirmation (Triangle), and "Add Jellyfin server" — address (normalised and
-  validated), user name, password, then the server's own sign-in.
-- The rail grows a **CONNECTED** section: one shortcut per enabled, in-rail
-  connection, with its own page.
+- Settings → **Connected services**: list connections, enable or disable a
+  connection (left/right), show or hide its rail shortcut (Square), remove it
+  with a second confirmation (Triangle), and **Add Jellyfin server** — address
+  (normalised and validated), user name, password, then the server's own
+  sign-in. Cross opens that server's page.
+- The rail is one ordered list: Home, Discover, Search, Library, then the
+  **CONNECTED** services, **Add service**, **Settings**, and the profile card.
+  It scrolls when there are many servers; a service removed elsewhere cannot
+  leave the focus past the end. Two servers with the same friendly name gain
+  their port so the shortcuts stay distinct.
 - The provider page lists that account's libraries (L1/R1 or Square) and a
-  paged grid of movies/series. Cross on a movie negotiates a direct source and
-  opens the existing Prism player with the connection's token header; series
-  open an episode list with per-episode resume bars and play the same way.
+  paged grid of movies/series. Cross opens a **details screen** with the wide
+  artwork, synopsis, year/runtime, resume bar and one action: **Play/Resume**
+  for a movie, **Episodes** for a show. Playback negotiates a direct source and
+  opens the existing Prism player with the connection's token header; Back from
+  details returns to the same card.
+- **Add service** is reachable from the rail itself, not only from Settings.
 - Playback reports `start` / `progress` / `stop` to the Jellyfin connection that
   was played, never to Stremio; Stremio progress is untouched for provider
   streams.
@@ -77,17 +84,35 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   profile system (that remains Milestone C).
 
 **Verified in this checkpoint**
-- `94 tests, 0 failed checks` (19 new provider/storage tests + 5 Back-policy).
-- `build/jellyfin_live` against two `tools/mock_jellyfin.py` instances: 34/34
-  checks over real HTTP — sign-in, rejection, libraries, items, progress
-  mapping, episodes, playback URL, unauthorised refusal, and two independent
-  servers (distinct tokens, a token refused by the other server, stable ids
-  when both share a name, removing one leaving the other intact). Wired into
-  the desktop CI job.
+- `95 tests, 0 failed checks` (20 new provider/storage/URL tests + 5
+  Back-policy).
+- `build/jellyfin_live` over real HTTP: 29 checks against one
+  `tools/mock_jellyfin.py`, 41 against two instances — sign-in, rejection,
+  libraries, items, detail metadata (synopsis and wide-artwork tag), progress
+  mapping, episodes, playback URL, unauthorised refusal, a real MP4 stream
+  through the byte reader (Range/206, `ftyp`), and two independent servers
+  (distinct tokens, a token refused by the other server, stable ids when both
+  share a name, removing one leaving the other intact). Wired into the desktop
+  CI job.
+- Playback proved through the real UI, not just the client: the mock served
+  `tools/fixtures/jellyfin-test.mp4` with Range, the player logged
+  `range: 5790 bytes (HTTP 206)`, `ffmpeg: opened … video h264 480x270, audio aac`,
+  `player: state 5`, and the captured frame is
+  `docs/screenshots/jellyfin-playback.png` (the 3-second clip then ended and
+  the player popped back to the provider page by itself).
 - Rendered from the real UI against the mock server: provider grid and rail
-  (`docs/screenshots/jellyfin-library.png`, `jellyfin-rail.png`), connected
-  services and the on-screen keyboard (`jellyfin-services.png`,
-  `jellyfin-keyboard.png`).
+  (`jellyfin-library.png`, `jellyfin-rail.png`, `jellyfin-rail-scroll.png` with
+  eight servers), connected services, Add service and the on-screen keyboard
+  (`jellyfin-services.png`, `jellyfin-add-service.png`, `jellyfin-keyboard.png`),
+  details (`jellyfin-details.png`).
+- After the audits: Search's rail is no longer a dead end (Right returns to
+  results, or the keyboard when there are none), Settings' version line moved
+  to the header so it cannot collide with the footer at larger UI scales, a
+  library switch clears the previous posters, returning from the player
+  refreshes resume positions, provider artwork URLs carry the connection id so
+  two accounts on one host cannot share a decoded-texture entry, a server
+  address with a `#fragment` is refused, and Home's rail return prefers the
+  exact title id over a row number.
 - After the first audit: returning from the rail lands on the row and card the
   rail was entered from (Home) and Right returns to the Settings list, proven
   by before/after renders; rail order survives a save/load cycle (new test);
@@ -103,8 +128,41 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
 - No provider search, favourites, unified views or local profiles without
   Stremio yet. Those are the next milestones (C/D), not shipped.
 - Two servers are independent in storage, rail, pages and the live test, but
-  two *real* servers on one console, reorder and reconnect are still pending.
+  two *real* servers on one console are still pending. Dragging/reordering the
+  rail shortcuts and editing their labels are not implemented (order is the
+  stored order; the mission's C "reorder" is not shipped).
+- No provider search, unification toggle or per-account mapping yet; the
+  `unified` flag is stored but no screen sets it.
 - NoTorrent `404` / `0x80951D78` remains unresolved.
+
+## Hardware checklist for the 1.5.0 preview
+
+Not run anywhere yet; this is the owner's list on a real console. Each line is
+something the desktop host cannot prove.
+
+1. Install the package over 1.4.0; APP_VER reads `01.05`, and the account,
+   profiles, library and progress are intact.
+2. Home: press Circle once with a card focused — the rail expands, the same
+   card stays selected with its artwork; Cross returns to it; Circle again on
+   the rail does nothing.
+3. Settings: Circle from the list expands the rail; Cross on Settings returns
+   to the list at the same item; the version line is in the header, not over
+   the footer.
+4. Settings → Connected services → Add Jellyfin server against a **real LAN
+   server**: typed address is normalised, sign-in succeeds, and the server
+   appears above Settings.
+5. Add a second server with the same name; both shortcuts are visible and
+   distinct, and each opens its own libraries.
+6. Open a movie: details shows artwork and synopsis; Play starts; the PS4
+   shows video and audio; Back stops and returns to details; reopen and Resume
+   starts near the saved position.
+7. Open a show: Episodes lists seasons/episodes with resume bars; play one and
+   confirm the server's dashboard records progress only for that server.
+8. Return to the provider grid after playback: the resume bar has refreshed.
+9. With a long rail (several servers), Down reaches Add service and Settings
+   without running under the profile card.
+10. No Stremio session: *Connect a media server* still opens the server list,
+    and a saved server browses full width with Circle back to the list.
 
 ## 1.4.0 — the Prism rebrand
 

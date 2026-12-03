@@ -144,7 +144,6 @@ void TextEntryScreen::draw(Renderer &r) {
 		ui::begin_focus(r, x, y, kw, key_h(), theme::radius_field(), k.focus, 1.02f);
 		r.rounded_rect(x, y, kw, key_h(), theme::radius_field(),
 				k.focus > 0.4f ? mix(theme::BASE_200, theme::PRIMARY, 0.30f) : theme::BASE_200);
-		const bool wide = k.span > 1;
 		const std::string label = k.span > 1 || k.label.size() > 1 ? k.label : std::string();
 		if (!label.empty()) {
 			const float lw = fonts_.body.measure(label);
@@ -153,7 +152,6 @@ void TextEntryScreen::draw(Renderer &r) {
 			const float lw = fonts_.card_title.measure(k.label);
 			r.text(fonts_.card_title, k.label, x + (kw - lw) / 2, y + key_h() / 2 + S(9), theme::BASE_CONTENT);
 		}
-		(void)wide;
 		ui::end_focus(r, x, y, kw, key_h(), theme::radius_field(), k.focus);
 	}
 

@@ -45,6 +45,9 @@ private:
 	Card rail_card_;          // what the page showed when Back entered the rail
 	bool has_rail_card_ = false;
 	int rail_from_row_ = -2;  // row Back left from (-2: not from content)
+	// Stable identity for the return, so an async catalog rebuild that reorders
+	// rows cannot land the user on a different title.
+	std::string rail_card_id_, rail_card_type_;
 	float content_scroll_ = 0;
 	int seen_library_rev_ = -1, seen_board_rev_ = -1, seen_notifications_rev_ = -1;
 

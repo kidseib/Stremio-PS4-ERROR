@@ -1,12 +1,13 @@
-// Primary navigation: a compact left rail with Home, Discover, Search,
-// Library, Settings, the connected services' own shortcuts (below a
-// "CONNECTED" divider) and the signed-in profile at the bottom. It replaces
-// the bottom tab bar of earlier builds: a TV app navigates from the side, and
-// the rail leaves the full screen height for artwork.
+// Primary navigation: a compact left rail with Home, Discover, Search and
+// Library, then the connected services' own shortcuts, Add service, Settings
+// and the signed-in profile at the bottom. It replaces the bottom tab bar of
+// earlier builds: a TV app navigates from the side, and the rail leaves the
+// full screen height for artwork.
 //
-// Connected services are read from the provider store on every frame, so
-// adding, removing, renaming, disabling or reordering one shows up without
-// restarting the app. A service shortcut is a real page, not a mode switch.
+// The rail is one ordered list, built from the provider store, so adding a
+// server, hiding it, removing it or reordering it shows up without restarting
+// the app, and a long list scrolls instead of running under the profile card.
+// A service shortcut is a real page, not a mode switch.
 #pragma once
 
 #include "components.h"
@@ -38,18 +39,19 @@ void open_provider(const std::string &connection_id, Fonts &fonts, Navigator &na
 struct ProviderShortcut {
 	std::string id, label;
 };
-// Enabled connections that asked to appear in the rail, in stored order.
+// Enabled connections that asked to appear in the rail, in stored order. Two
+// servers with the same friendly name gain their host so they stay distinct.
 std::vector<ProviderShortcut> provider_shortcuts();
 
 class TabBar {
 public:
-	explicit TabBar(Tab active) : active_(active), index_(active) {}
+	explicit TabBar(Tab active) : active_(active) {}
 	explicit TabBar(const std::string &provider_id) : provider_root_(true), provider_id_(provider_id) {}
 
 	// L1 / R1 anywhere on a tab screen. True if it switched tabs.
 	bool handle_shoulders(uint32_t pressed, Fonts &fonts, Navigator &nav);
 	// Up / down / accept while the rail has focus. True if it handled the
-	// press (including opening the profile picker or a service).
+	// press (including opening the profile picker, a service or Add service).
 	bool handle_focused(uint32_t pressed, Fonts &fonts, Navigator &nav);
 	void update(double dt, bool focused);
 	// The rail, drawn over whatever the screen painted (its backdrop).
@@ -59,15 +61,30 @@ public:
 	bool profile_focused() const { return focused_ && index_ == profile_index(); }
 
 private:
-	int profile_index() const { return COUNT + (int)provider_shortcuts().size(); }
+	// One row of the rail. Profile is drawn separately at the foot.
+	enum Kind { ITEM_TAB, ITEM_SERVICE, ITEM_ADD, ITEM_SETTINGS };
+	struct Item {
+		Kind kind = ITEM_TAB;
+		int tab = HOME;        // ITEM_TAB
+		std::string id;        // ITEM_SERVICE
+		std::string label;
+		int icon = 0;
+	};
+
+	std::vector<Item> items() const;
+	int profile_index() const;
 	int default_index() const;
+	float row_y(int index) const;
+	int capacity() const;
+	void keep_visible();
 
 	Tab active_ = HOME;
 	bool provider_root_ = false;
 	std::string provider_id_;
 	int index_ = 0;
+	int offset_ = 0; // first drawn row when the rail is longer than the screen
 	bool focused_ = false;
-	static const int MAX_ITEMS = 24;
+	static const int MAX_ITEMS = 28;
 	float focus_[MAX_ITEMS] = {};
 	float expand_ = 0; // 0..1 rail width animation
 	ui::Toast toast_;

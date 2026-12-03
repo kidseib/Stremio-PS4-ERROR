@@ -52,6 +52,8 @@ TEST(provider_url_rejects_bad_addresses) {
 	CHECK(!providers::normalize_base_url("ftp://host", out, error));
 	CHECK(!providers::normalize_base_url("http://user:pass@host", out, error));
 	CHECK(!providers::normalize_base_url("http://host/?x=1", out, error));
+	CHECK(!providers::normalize_base_url("http://host/jellyfin#frag", out, error));
+	CHECK(error.find("fragment") != std::string::npos);
 	CHECK(!providers::normalize_base_url("http://", out, error));
 	CHECK(!providers::normalize_base_url("two words", out, error));
 }
@@ -379,4 +381,25 @@ TEST(jellyfin_playback_turns_server_paths_into_full_urls) {
 	CHECK(called);
 	CHECK_EQ(sources.size(), size_t(1));
 	CHECK(sources.size() == 1 && sources[0].direct_url.rfind("https://jelly.example/Videos/i1/stream", 0) == 0);
+}
+
+TEST(jellyfin_builds_the_static_route_when_only_direct_play_is_flagged) {
+	// Real servers may answer SupportsDirectPlay without DirectStreamUrl. That is
+	// still playable through Jellyfin's documented static stream route.
+	fake::reset();
+	fake::handler = [](const http::Request &) {
+		return fake::json(R"({"MediaSources":[{"Id":"s9","SupportsDirectPlay":true}]})");
+	};
+	std::vector<jellyfin::MediaSource> sources;
+	jellyfin::fetch_playback(jellyfin_connection(), "i7",
+			[&](bool ok, std::vector<jellyfin::MediaSource> &list, const std::string &) {
+				if (ok) sources = list;
+			});
+	fake::settle();
+	CHECK_EQ(sources.size(), size_t(1));
+	if (sources.size() == 1) {
+		CHECK_EQ(sources[0].direct_url,
+				std::string("https://jelly.example/Videos/i7/stream?static=true&mediaSourceId=s9"));
+		CHECK_EQ(sources[0].play_method, std::string("DirectPlay"));
+	}
 }

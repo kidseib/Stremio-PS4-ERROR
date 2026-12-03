@@ -21,20 +21,29 @@ fails the test instead of quietly working.
 import argparse
 import hashlib
 import json
+import os
 import struct
 import sys
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
 
+# A real, tiny H.264/AAC clip so the client can open, seek and report on an
+# actual media stream through the same headers it uses against a server.
+VIDEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "jellyfin-test.mp4")
+
 DEFAULT_TOKEN = "mock-jellyfin-token"
 
 MOVIES = [
     {"Id": "m1", "Name": "Dune: Part Two", "Type": "Movie", "ProductionYear": 2024,
      "RunTimeTicks": 99600000000, "ImageTags": {"Primary": "t-m1"},
+     "BackdropImageTags": ["b-m1"],
+     "Overview": "Paul Atreides unites with the Fremen to wage war against the House Harkonnen.",
      "UserData": {"PlaybackPositionTicks": 45600000000}},
     {"Id": "m2", "Name": "The Bear", "Type": "Series", "ProductionYear": 2022,
-     "ImageTags": {"Primary": "t-m2"}, "UserData": {}},
+     "ImageTags": {"Primary": "t-m2"}, "BackdropImageTags": ["b-m2"],
+     "Overview": "A young chef joins her brother's sandwich shop and fights to make it her own.",
+     "UserData": {}},
     {"Id": "m3", "Name": "Blade Runner 2049", "Type": "Movie", "ProductionYear": 2017,
      "RunTimeTicks": 98400000000, "ImageTags": {"Primary": "t-m3"}, "UserData": {}},
 ]
@@ -118,6 +127,9 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/Episodes"):
             self.send_json({"Items": EPISODES})
             return
+        if path.startswith("/Videos/") and path.endswith("/stream"):
+            self.send_video()
+            return
         if "/Images/" in path:
             item_id = path.split("/Items/")[1].split("/")[0]
             kind = path.rsplit("/", 2)[-2]
@@ -130,6 +142,39 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
         self.send_json({"error": "unknown path"}, 404)
+
+    def send_video(self):
+        with open(VIDEO, "rb") as fh:
+            data = fh.read()
+        start, end = 0, len(data) - 1
+        status = 200
+        rng = self.headers.get("Range")
+        if rng and rng.startswith("bytes="):
+            first, _, last = rng[6:].partition("-")
+            try:
+                if first:
+                    start = int(first)
+                    if last:
+                        end = min(int(last), len(data) - 1)
+                elif last:  # suffix range
+                    start = max(0, len(data) - int(last))
+            except ValueError:
+                start, end = 0, len(data) - 1
+            if start > end or start >= len(data):
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % len(data))
+                self.end_headers()
+                return
+            status = 206
+        body = data[start:end + 1]
+        self.send_response(status)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(len(body)))
+        if status == 206:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, len(data)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         url = urlparse(self.path)
@@ -158,6 +203,7 @@ class Handler(BaseHTTPRequestHandler):
                 "Id": "src-" + item_id, "Name": "1080p", "Container": "mkv",
                 "SupportsDirectPlay": True,
                 "DirectStreamUrl": "/Videos/%s/stream?static=true&mediaSourceId=src-%s" % (item_id, item_id),
+                "RunTimeTicks": 30000000,
             }]})
             return
         if path.startswith("/Sessions/Playing"):

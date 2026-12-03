@@ -355,7 +355,7 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	body.set("AutoOpenLiveStream", true);
 	body.set("MaxStreamingBitrate", 120000000);
 	request(connection, "POST", "/Items/" + item_id + "/PlaybackInfo?UserId=" + connection.user_id, body.dump(),
-			[connection, done](bool ok, const http::Response &res, const std::string &error) {
+			[connection, item_id, done](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<MediaSource> sources;
 				if (!ok) {
 					done(false, sources, error);
@@ -365,16 +365,24 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 					done(false, sources, "The server did not offer a playable source");
 					return;
 				}
-				// Direct play first; a source without a route is not a candidate.
-				std::stable_sort(sources.begin(), sources.end(), [](const MediaSource &a, const MediaSource &b) {
-					return a.has_direct_url() && !b.has_direct_url();
-				});
 				for (MediaSource &s : sources) {
+					// Some servers report a source as direct-playable without naming the
+					// stream route. Jellyfin's documented static form is the fallback;
+					// the token still travels only in the header.
+					if (s.direct_url.empty() && s.supports_direct_play) {
+						s.direct_url = "/Videos/" + item_id + "/stream?static=true&mediaSourceId=" +
+								(s.id.empty() ? item_id : s.id);
+						s.play_method = "DirectPlay";
+					}
 					if (!s.direct_url.empty() && s.direct_url.rfind("http", 0) != 0) s.direct_url = connection.base_url + s.direct_url;
 					if (!s.transcoding_url.empty() && s.transcoding_url.rfind("http", 0) != 0) {
 						s.transcoding_url = connection.base_url + s.transcoding_url;
 					}
 				}
+				// Direct play first; a source without a route is not a candidate.
+				std::stable_sort(sources.begin(), sources.end(), [](const MediaSource &a, const MediaSource &b) {
+					return a.has_direct_url() && !b.has_direct_url();
+				});
 				done(true, sources, std::string());
 			});
 }

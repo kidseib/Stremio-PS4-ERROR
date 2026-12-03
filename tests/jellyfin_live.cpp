@@ -113,6 +113,17 @@ int main(int argc, char **argv) {
 	for (const jellyfin::Item &i : items) has_series = has_series || i.is_series();
 	check(has_series, "series and movies are told apart");
 
+	// One title's details: what the details screen shows.
+	bool detail_done = false;
+	jellyfin::Item detail;
+	jellyfin::fetch_item(c, "m1", [&](bool ok, jellyfin::Item &item, const std::string &) {
+		detail_done = true;
+		if (ok) detail = item;
+	});
+	check(wait_for([&] { return detail_done; }), "item details answer");
+	check(!detail.overview.empty(), "synopsis is mapped");
+	check(!detail.backdrop_tag.empty(), "wide artwork tag is mapped");
+
 	// Episodes.
 	bool episodes_done = false;
 	std::vector<jellyfin::Item> episodes;
@@ -135,6 +146,38 @@ int main(int argc, char **argv) {
 	check(!sources.empty() && sources[0].has_direct_url(), "a direct source is offered");
 	check(!sources.empty() && sources[0].direct_url.find(base + "/Videos/m1/stream") == 0,
 			"the direct URL is absolute and points at the item");
+
+	// The negotiated URL really serves media bytes to this client, with the
+	// token in the header, and refuses the same URL without it.
+	if (!sources.empty() && sources[0].has_direct_url()) {
+		http::Request video;
+		video.url = sources[0].direct_url;
+		video.headers = jellyfin::token_headers(c.token);
+		video.max_body = 2 * 1024 * 1024;
+		bool video_done = false;
+		http::Response video_res;
+		http::send(video, [&](http::Response &res) {
+			video_done = true;
+			video_res = res;
+		});
+		check(wait_for([&] { return video_done; }), "the stream route answers");
+		check(video_res.ok(), "the stream route accepts the session");
+		check(video_res.body.size() > 1000, "the stream route returns media bytes");
+		check(video_res.body.size() > 8 && video_res.body.compare(4, 4, "ftyp") == 0,
+				"the bytes are an MP4 container");
+
+		http::Request denied;
+		denied.url = sources[0].direct_url;
+		denied.max_body = 4096;
+		bool denied_done = false;
+		http::Response denied_res;
+		http::send(denied, [&](http::Response &res) {
+			denied_done = true;
+			denied_res = res;
+		});
+		check(wait_for([&] { return denied_done; }), "a stream request without the token answers");
+		check(denied_res.status == 401, "the stream route refuses a request without the token");
+	}
 
 	// Progress reports are accepted (204/200), and a missing token is refused.
 	jellyfin::report_progress(c, "m1", sources.empty() ? "" : sources[0].id, 1000, false, "start");

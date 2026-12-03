@@ -25,6 +25,7 @@ public:
 	~ProviderScreen() override;
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+	void on_show() override;
 
 private:
 	void load_libraries();
@@ -50,6 +51,9 @@ private:
 	float scroll_ = 0;
 	bool loading_libraries_ = true, loading_items_ = false;
 	bool loading_more_ = false, no_more_ = false;
+	// Counts down only while this screen is the one being updated, so returning
+	// from the player refreshes the resume positions once playback has stopped.
+	float refresh_in_ = 0;
 	// Answers carry the request they belong to: switching library while a page
 	// is in flight must not let the old answer overwrite the new list.
 	int request_gen_ = 0;

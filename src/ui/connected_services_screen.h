@@ -42,10 +42,8 @@ private:
 
 	Fonts &fonts_;
 	Navigator &nav_;
-	tabs::TabBar bar_{ tabs::SETTINGS };
 	std::vector<Row> rows_;
 	int index_ = 0;
-	bool on_bar_ = false;
 	std::string status_;
 	bool status_is_error_ = false;
 	float remove_armed_ = 0;

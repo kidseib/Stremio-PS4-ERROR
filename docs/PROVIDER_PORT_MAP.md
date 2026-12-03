@@ -24,6 +24,15 @@ provider rule in Prism.
 | `app/include/api/jellyfin/auth.hpp`, `app/src/api/jellyfin/backend.cpp`, `types.hpp` | API shapes: `POST /Users/AuthenticateByName` with `MediaBrowser Client/Device/DeviceId/Version`, `/Users/{id}/Views`, `/Users/{id}/Items`, `/Shows/{id}/Episodes`, `POST /Items/{id}/PlaybackInfo`, `/Sessions/Playing[/Progress|/Stopped]`, 10,000 ticks per millisecond. | `src/providers/jellyfin.*` implements the same endpoints, mapped to Prism types and milliseconds. |
 | Reference playback comment: `parts[0].key = /Videos/{id}/stream?static=true...` | Direct play is the default; transcode is best-effort. | Direct play only: the first source with a direct URL is used, and the UI says when a server offers none. |
 
+`src/ui/provider_details_screen.*` follows the same source-scoped rule for one
+title: it fetches that server's `GET /Users/{id}/Items/{id}` for the synopsis
+and wide-artwork tag, draws the artwork with that connection's token header,
+and offers only that server's play/episode actions. It never merges in a
+second connection, and Back returns to the grid it was opened from. The rail's
+ordered item list (`src/ui/tab_bar.cpp`) likewise keeps service rows bound to
+connection ids, never to positions, and scrolls instead of running under the
+profile card.
+
 ## Deliberately different
 
 - **Token placement.** The reference appends `api_key=` to playback URLs.

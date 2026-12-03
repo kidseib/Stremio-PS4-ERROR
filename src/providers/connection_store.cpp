@@ -120,12 +120,9 @@ bool normalize_base_url(const std::string &input, std::string &out, std::string 
 	const size_t cut = s.find_first_of("?#");
 	std::string path;
 	if (cut != std::string::npos) {
-		if (s[cut] == '?') {
-			error = "Use the server address only, without ?query";
-			return false;
-		}
-		path = s.substr(cut);
-		s.erase(cut);
+		error = s[cut] == '?' ? "Use the server address only, without ?query"
+							  : "Use the server address only, without #fragment";
+		return false;
 	}
 	const size_t slash = s.find('/');
 	if (slash != std::string::npos) {

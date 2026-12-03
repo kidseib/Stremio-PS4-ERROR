@@ -358,8 +358,9 @@ void SettingsScreen::draw(Renderer &r) {
 	if (on_bar_) hints = { { "\xE2\x96\xB6", "Back to list" }, { "\xE2\x97\x8B", "Rail" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), hints_y);
 
-	const float info_y = items_top() + items_.size() * (item_h() + item_gap()) + S(40);
-	r.text(fonts_.body, std::string("Prism ") + APP_VERSION + "  \xC2\xB7  Unofficial Stremio client", margin_x(), info_y,
-			theme::BASE_CONTENT_MUTED);
+	// Version in the header, not under the list: seven rows at a larger UI scale
+	// reach the footer, and a line below them collided with the hints.
+	const std::string info = std::string("Prism ") + APP_VERSION + "  \xC2\xB7  Unofficial Stremio client";
+	r.text(fonts_.small, info, tabs::content_right() - fonts_.small.measure(info), S(96), theme::BASE_CONTENT_MUTED);
 	bar_.draw(r, fonts_);
 }

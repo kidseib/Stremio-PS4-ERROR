@@ -4,6 +4,7 @@
 #include "components.h"
 #include "nav_policy.h"
 #include "player_screen.h"
+#include "provider_details_screen.h"
 #include "prism.h"
 #include "theme.h"
 
@@ -27,7 +28,9 @@ float view_h() { return tabs::content_bottom() - grid_top(); }
 // Posters come from the server at card size; the token travels in a header.
 std::string poster_url(const providers::Connection &c, const jellyfin::Item &item) {
 	if (item.image_tag.empty()) return std::string();
-	return c.base_url + jellyfin::image_path(item.id, item.image_tag, 480, false);
+	// The connection id in the URL keeps two accounts on one host from sharing
+	// a decoded-texture cache entry (the URL is the cache key).
+	return c.base_url + jellyfin::image_path(item.id, item.image_tag, 480, false) + "?prism=" + c.id;
 }
 
 Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
@@ -97,7 +100,7 @@ public:
 	EpisodesScreen(Fonts &fonts, Navigator &nav, providers::Connection connection, jellyfin::Item series,
 			bool standalone)
 		: fonts_(fonts), nav_(nav), connection_(std::move(connection)), series_(std::move(series)),
-		  standalone_(standalone) {
+		  standalone_(standalone), bar_(connection_.id) {
 		status_ = "Loading episodes\xE2\x80\xA6";
 		std::weak_ptr<int> alive = alive_;
 		EpisodesScreen *self = this;
@@ -115,9 +118,25 @@ public:
 				});
 	}
 
-	void update(double, uint32_t pressed) override {
+	void update(double dt, uint32_t pressed) override {
 		// Back and the refresh key work even while the first request is out, so
 		// a slow or unreachable server can never trap the user here.
+		if (refresh_in_ > 0) {
+			refresh_in_ -= (float)dt;
+			if (refresh_in_ <= 0 && !loading_) {
+				loading_ = true;
+				status_ = "Refreshing\xE2\x80\xA6";
+				std::weak_ptr<int> alive = alive_;
+				EpisodesScreen *self = this;
+				jellyfin::fetch_episodes(connection_, series_.id,
+						[alive, self](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
+							if (alive.expired()) return;
+							self->loading_ = false;
+							if (ok) self->episodes_ = items;
+							self->status_.clear();
+						});
+			}
+		}
 		if (pressed & platform::BUTTON_BACK) {
 			nav_.pop();
 			return;
@@ -134,6 +153,7 @@ public:
 			const jellyfin::Item episode = episodes_[selected_];
 			if (pending_ >= 0) return;
 			pending_ = selected_;
+			refresh_in_ = 0.8f;
 			play_item(fonts_, nav_, connection_, episode, alive_, [this] { pending_ = -1; },
 					[this](const std::string &error) {
 						pending_ = -1;
@@ -189,6 +209,12 @@ public:
 			{ "\xE2\x97\x8B", "Back" } };
 		ui::hints(r, fonts_.small, hints, margin_x(standalone_), 1080 - S(46));
 		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
+		if (!standalone_) bar_.draw(r, fonts_);
+	}
+
+	void on_show() override {
+		// The episode list's resume bars are stale after watching an episode.
+		if (!episodes_.empty() && !loading_) refresh_in_ = 0.01f;
 	}
 
 private:
@@ -209,12 +235,25 @@ private:
 	int selected_ = 0;
 	bool loading_ = true;
 	int pending_ = -1;
+	float refresh_in_ = 0;
 	std::string status_, error_;
 	ui::Toast toast_;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
+	tabs::TabBar bar_;
 };
 
 } // namespace
+
+void play_provider_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection,
+		const jellyfin::Item &item, std::weak_ptr<int> alive, std::function<void()> opened,
+		std::function<void(const std::string &error)> failed) {
+	play_item(fonts, nav, connection, item, alive, std::move(opened), std::move(failed));
+}
+
+void open_provider_episodes(Fonts &fonts, Navigator &nav, const providers::Connection &connection,
+		const jellyfin::Item &series, bool standalone) {
+	nav.push(std::unique_ptr<Screen>(new EpisodesScreen(fonts, nav, connection, series, standalone)));
+}
 
 // --- Provider home ------------------------------------------------------------------
 
@@ -273,6 +312,11 @@ void ProviderScreen::select_library(int index) {
 	library_ = std::clamp(index, 0, (int)libraries_.size() - 1);
 	selected_ = 0;
 	scroll_ = 0;
+	// Do not leave the previous library's posters under the new header while
+	// the request is out.
+	items_.clear();
+	cards_.clear();
+	error_.clear();
 	load_items();
 }
 
@@ -354,26 +398,25 @@ void ProviderScreen::move(int dx, int dy) {
 
 void ProviderScreen::open_selected() {
 	if (selected_ < 0 || selected_ >= (int)items_.size()) return;
+	// Cross opens the title, not a blind play: the details screen carries the
+	// synopsis, the resume state and the one action that fits (play or the
+	// episode list), and Back from it returns to this exact card.
 	const jellyfin::Item item = items_[selected_];
-	if (item.is_series()) {
-		nav_.push(std::unique_ptr<Screen>(new EpisodesScreen(fonts_, nav_, connection_, item, standalone_)));
-		return;
-	}
-	if (!pending_play_.empty()) return;
-	pending_play_ = item.id;
-	toast_.show("Preparing " + item.name + "\xE2\x80\xA6");
-	std::weak_ptr<int> alive = alive_;
-	play_item(fonts_, nav_, connection_, item, alive, [this, alive] {
-		if (!alive.expired()) pending_play_.clear();
-	}, [this, alive](const std::string &error) {
-		if (alive.expired()) return;
-		pending_play_.clear();
-		toast_.show(error, true);
-	});
+	nav_.push(std::unique_ptr<Screen>(new ProviderDetailsScreen(fonts_, nav_, connection_, item, standalone_)));
+}
+
+void ProviderScreen::on_show() {
+	// Resume positions changed on the server while a details page or the
+	// player covered this grid; reload the page the user is looking at.
+	if (!loading_items_ && !items_.empty()) load_items();
 }
 
 void ProviderScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
+	if (refresh_in_ > 0) {
+		refresh_in_ -= (float)dt;
+		if (refresh_in_ <= 0 && !loading_items_) load_items();
+	}
 	if (standalone_) {
 		if (pressed & platform::BUTTON_BACK) {
 			nav_.pop();

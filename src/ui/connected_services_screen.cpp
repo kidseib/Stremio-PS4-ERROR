@@ -199,14 +199,8 @@ void ConnectedServicesScreen::remove_selected() {
 
 void ConnectedServicesScreen::update(double dt, uint32_t pressed) {
 	if (remove_armed_ > 0) remove_armed_ -= (float)dt;
-	if (!on_bar_ && (pressed & platform::BUTTON_BACK)) {
+	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();
-		return;
-	}
-	if (on_bar_) {
-		if (bar_.handle_focused(pressed, fonts_, nav_)) return;
-		if (pressed & platform::BUTTON_UP) on_bar_ = false;
-		bar_.update(dt, true);
 		return;
 	}
 	if (pressed & platform::BUTTON_UP) index_ = std::max(0, index_ - 1);
@@ -215,7 +209,6 @@ void ConnectedServicesScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_ACCEPT) activate();
 	if (pressed & platform::BUTTON_SQUARE) toggle_rail();
 	if (pressed & platform::BUTTON_TRIANGLE) remove_selected();
-	bar_.update(dt, false);
 }
 
 void ConnectedServicesScreen::draw(Renderer &r) {

@@ -140,8 +140,16 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 
 	if (area_ == BAR) {
 		pressed &= ~platform::BUTTON_BACK; // on the rail: Back stays inert
+		// Right returns to whichever pane had the user's work: results when a
+		// search has any, otherwise the keyboard. Without this the rail was a
+		// dead end (Back is inert there by policy).
+		if (pressed & platform::BUTTON_RIGHT) {
+			const int first = next_row_with_cards(rows_, -1, 1);
+			area_ = first >= 0 ? RESULTS : KEYBOARD;
+			if (first >= 0 && (row_ >= (int)rows_.size() || rows_[row_].cards.empty())) row_ = first;
+			return;
+		}
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
-		if (pressed & platform::BUTTON_UP) area_ = KEYBOARD;
 	} else if (area_ == KEYBOARD) {
 		if (pressed & platform::BUTTON_LEFT) move_keyboard(-1, 0);
 		if (pressed & platform::BUTTON_RIGHT) move_keyboard(1, 0);

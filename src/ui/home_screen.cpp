@@ -207,6 +207,8 @@ void HomeScreen::enter_rail() {
 	if (const Card *c = focused_card()) {
 		rail_card_ = *c;
 		has_rail_card_ = true;
+		rail_card_id_ = c->meta_id;
+		rail_card_type_ = c->type;
 	}
 	if (focus_row_ >= 0) rail_from_row_ = focus_row_;
 	// One focus, visibly: the card stops glowing while the rail has the keys.
@@ -252,11 +254,26 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 		// Right returns to the row the rail was entered from, not the first one:
 		// the same catalog, card and scroll position are still there.
 		if (pressed & platform::BUTTON_RIGHT) {
-			int back = rail_from_row_ >= 0 && rail_from_row_ < (int)rows_.size() &&
+			int back = -1, card = -1;
+			// Prefer the exact title: rows can be rebuilt and reordered while the
+			// rail has focus (library/board refresh, add-ons answering late).
+			if (!rail_card_id_.empty()) {
+				for (int r = 0; r < (int)rows_.size() && back < 0; r++) {
+					for (int i = 0; i < (int)rows_[r].cards.size(); i++) {
+						if (rows_[r].cards[i].meta_id == rail_card_id_ && rows_[r].cards[i].type == rail_card_type_) {
+							back = r;
+							card = i;
+							break;
+						}
+					}
+				}
+			}
+			if (back < 0) back = rail_from_row_ >= 0 && rail_from_row_ < (int)rows_.size() &&
 							   !rows_[rail_from_row_].cards.empty() ? rail_from_row_
 																		   : next_row_with_cards(rows_, -1, 1);
 			if (back >= 0) {
 				focus_row_ = back;
+				if (card >= 0) rows_[back].selected = card;
 				user_moved_ = true;
 				return;
 			}

@@ -140,6 +140,7 @@ int main() {
 	} stack;
 	int seen_auth_rev = -1;
 	int seen_switch_rev = s.profile_switch_rev;
+	Screen *shown = nullptr;
 	int frames = 0;
 	// Launch splash: the Prism lockup over the app for a moment, then it fades
 	// out. It also covers the first profile/catalog requests.
@@ -160,6 +161,7 @@ int main() {
 			seen_auth_rev = s.auth_rev;
 			seen_switch_rev = s.profile_switch_rev;
 			stack.clear(); // destroy old screens first (stops link polling / playback)
+			shown = nullptr;
 			if (s.logged_in()) {
 				// A fresh session asks who is watching; a profile switch does not.
 				if (!switched) s.request_startup_profile();
@@ -187,6 +189,10 @@ int main() {
 		renderer.end_frame();
 		platform::present();
 		stack.apply();
+		if (!stack.screens.empty() && stack.screens.back().get() != shown) {
+			shown = stack.screens.back().get();
+			shown->on_show();
+		}
 		if (++frames == 1) platform::log("first frame drawn");
 	}
 #if !defined(STREMIO_PS4)
