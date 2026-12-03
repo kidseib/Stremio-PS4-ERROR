@@ -7,8 +7,32 @@ jailbroken PlayStation 4 consoles. It's designed for the TV and the
 DualShock 4, and plays the streams from your Stremio add-ons on the console
 itself.
 
+## Current preview
+
+[**PS4 1.3.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1) —
+`stremio-ps4-1.3.0.pkg` (39.4 MB), title ID `CSTV12642`, SHA256
+`5e2093c47d2993d725acf9f48a1c9a9b3eb09f5590b67fc7f9ecd76b5adec359` (the
+checksum is published next to the package). It installs alongside Stremio and
+keeps its data in `/data/catalog_stream_ps4/`.
+
+The package is built and validated by GitHub Actions on every release; it has
+**not** been tested on a console yet. [Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.2.0-preview.1)
+is the last package with explicit console results, so keep it for rollback.
+Screens rendered from this code: [Home](docs/screenshots/home-hero.png),
+[profile picker](docs/screenshots/profiles.png),
+[details](docs/screenshots/details.png).
+
 ## Features
 
+- **Profile-first startup:** the app opens on "Who's watching?" with the
+  profiles from your Stremio account. A locked profile asks for its four-digit
+  PIN and is never skipped. *Remember last profile* (off by default) can sign
+  you in on launch; a locked profile still asks for the PIN.
+- **Cinematic Home:** the focused card drives a backdrop hero with its IMDb
+  rating, year, runtime, genres, synopsis and watch progress, folding to a slim
+  title band as you browse deeper. Eight posters per row, per-row focus memory.
+- **Left navigation rail:** Home, Discover, Search, Library and Settings, plus
+  your profile, on the left instead of a bottom bar.
 - **Sign in with a QR code:** scan it with a phone that's logged in to
   Stremio. No typing on the TV.
 - **Home:**
@@ -18,7 +42,8 @@ itself.
 - **Discover:** browse any add-on catalogue as a poster grid, loading more
   titles as you scroll. □ opens the filters: type, catalogue and genre (or
   year).
-- **Search** across all your add-ons, with an on-screen keyboard.
+- **Search** across all your add-ons, with an on-screen keyboard and a results
+  panel that says where you are (typing, searching, or nothing found).
 - **Library:** everything in your Stremio library as a poster grid, filtered
   by type and sorted by recently watched, name or most watched. Add or
   remove titles from their details page with △.
@@ -57,11 +82,13 @@ profile selection, playback ratings and the separate PS4 installation.
 ## Installing
 
 1. Download `stremio-ps4-<version>.pkg` from the
-   [releases](../../releases), or [build it yourself](BUILDING.md).
+   [releases](../../releases), or [build it yourself](BUILDING.md). Check it
+   against the `SHA256SUMS.txt` published with it.
 2. Copy it to the console, for example with GoldHEN's FTP server, into
    `/data/pkg/`.
-3. Install it with GoldHEN's Package Installer.
-4. Open **Stremio PS4** and scan the QR code.
+3. Install it with GoldHEN's Package Installer, then launch **Catalog Stream**
+   from the home screen.
+4. Pick a profile, or scan the QR code if you are not signed in yet.
 
 ## Controls
 
