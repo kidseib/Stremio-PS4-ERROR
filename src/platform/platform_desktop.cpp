@@ -63,6 +63,7 @@ uint32_t button_for_word(const std::string &w) {
 	if (w == "r1") return platform::BUTTON_R1;
 	if (w == "triangle") return platform::BUTTON_TRIANGLE;
 	if (w == "square") return platform::BUTTON_SQUARE;
+	if (w == "options") return platform::BUTTON_OPTIONS;
 	return 0;
 }
 
@@ -260,6 +261,9 @@ bool poll(uint32_t &held) {
 	if (k[SDL_SCANCODE_E] || k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
 	if (k[SDL_SCANCODE_T]) held |= BUTTON_TRIANGLE;
 	if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
+	// Options has no desktop key of its own otherwise; F10 lets Test connection
+	// and keyboard submit be exercised without a controller.
+	if (k[SDL_SCANCODE_F10]) held |= BUTTON_OPTIONS;
 	if (g_pad) {
 		auto b = [](SDL_GameControllerButton btn) { return SDL_GameControllerGetButton(g_pad, btn) != 0; };
 		if (b(SDL_CONTROLLER_BUTTON_DPAD_UP)) held |= BUTTON_UP;

@@ -1,6 +1,6 @@
-// Search tab: an on-screen keyboard (left) and one row of results per add-on
-// catalog that supports searching (right). Searches after a short pause in
-// typing, like Stremio's TV app.
+// Search tab: a query field that opens the shared controller keyboard, and one
+// row of results per add-on catalog that supports searching. Searches after a
+// short pause once the keyboard is done, like Stremio's TV app.
 #pragma once
 
 #include "card.h"
@@ -17,16 +17,8 @@ public:
 	void draw(Renderer &r) override;
 
 private:
-	enum Area { KEYBOARD, RESULTS, BAR };
-	struct Key {
-		std::string label, text; // text typed; "" for the special keys
-		int col, row, span;
-		float focus = 0;
-	};
-	void build_keys();
-	int key_at(int col, int row) const;
-	void press_key(const Key &k);
-	void move_keyboard(int dx, int dy);
+	enum Area { FIELD, RESULTS, BAR };
+	void open_editor();
 	void move_results(int dx, int dy);
 	void rebuild_rows();
 	void draw_empty(Renderer &r, bool searching);
@@ -34,9 +26,7 @@ private:
 	Fonts &fonts_;
 	Navigator &navigator_;
 	tabs::TabBar bar_{ tabs::SEARCH };
-	Area area_ = KEYBOARD;
-	std::vector<Key> keys_;
-	int key_ = 0;
+	Area area_ = FIELD;
 	std::string query_;
 	float search_delay_ = -1; // seconds until the typed query is searched
 	std::vector<CardRow> rows_;

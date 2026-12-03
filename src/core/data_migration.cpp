@@ -11,7 +11,9 @@ namespace migration {
 namespace {
 
 const char *MARKER_FILE = "migration.json";
-const int MIGRATION_VERSION = 1;
+// 1.6.1 wrote version 1 without the playback preferences below; an older marker
+// still gets the files added later, without touching anything already copied.
+const int MIGRATION_VERSION = 2;
 
 // User data only. Caches (board-cache.json), diagnostics and logs are rebuilt
 // on demand; `.tmp` / `.bad` files are leftovers from a failed write and must
@@ -22,26 +24,34 @@ const char *FILES[] = {
 	"connections.json",    // Jellyfin servers, accounts and tokens
 	"smart-playback.json", // Play Best settings
 	"stream-history.json", // playback history used by the ranking
-	"ui_scale.txt",        // interface scale
-	"player.cfg",          // chosen video backend
+	"subtitle_language.txt", // chosen subtitle language
+	"audio_language.txt",    // chosen audio language
+	"aspect_ratio.txt",      // chosen picture aspect
+	"ui_scale.txt",          // interface scale
+	"player.cfg",            // chosen video backend
 };
 
 bool contains(const std::vector<std::string> &names, const std::string &name) {
 	return std::find(names.begin(), names.end(), name) != names.end();
 }
 
-bool marker_there(const std::string &target) {
+// True when the marker is at this version or newer. A marker from an older
+// Prism (1.6.1 wrote version 1) is upgraded by copying only the files it did
+// not know about; a marker that cannot be read is treated as current, so newer
+// Prism data is never at risk.
+bool marker_current(const std::string &target) {
 	std::string text;
-	// Any marker, whatever its version or contents, means this folder is
-	// already Prism's own; running again could overwrite newer data.
-	return platform::read_file(target + MARKER_FILE, text);
+	if (!platform::read_file(target + MARKER_FILE, text)) return false;
+	const Json marker = Json::parse(text);
+	if (!marker.is_object()) return true;
+	return marker["version"].as_int(MIGRATION_VERSION) >= MIGRATION_VERSION;
 }
 
 } // namespace
 
 bool needed(const std::string &source, const std::string &target) {
 	if (source.empty() || target.empty() || source == target) return false;
-	if (marker_there(target)) return false;
+	if (marker_current(target)) return false;
 	std::vector<std::string> names;
 	if (!platform::list_dir(source, names)) return false;
 	for (const char *name : FILES) {
@@ -57,7 +67,7 @@ Result migrate_legacy_data(const std::string &source, const std::string &target)
 		result.detail = "No legacy data folder to migrate.";
 		return result;
 	}
-	if (marker_there(target)) {
+	if (marker_current(target)) {
 		result.complete = true;
 		result.detail = "Prism data folder is already migrated.";
 		return result;

@@ -3,6 +3,7 @@
 
 Implements just enough of the real API for Prism's native client:
   POST /Users/AuthenticateByName
+  GET  /Users/Me              (Test connection)
   GET  /Users/<id>/Views
   GET  /Users/<id>/Items
   GET  /Users/<id>/Items/<item>
@@ -121,6 +122,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "missing token"}, 401)
             return
         Handler.seen.append(path)
+        if path.endswith("/Users/Me"):
+            self.send_json({"Id": "user-1", "Name": self.user})
+            return
         if path.endswith("/redirect"):
             target = (query.get("to") or [""])[0]
             if not target.startswith("http://127.0.0.1:"):

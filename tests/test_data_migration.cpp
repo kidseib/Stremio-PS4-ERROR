@@ -24,6 +24,9 @@ TEST(migration_copies_user_data_and_writes_marker) {
 	fake::files["/fake_legacy/connections.json"] = "{\"connections\":[]}";
 	fake::files["/fake_legacy/smart-playback.json"] = "{}";
 	fake::files["/fake_legacy/stream-history.json"] = "[]";
+	fake::files["/fake_legacy/subtitle_language.txt"] = "eng";
+	fake::files["/fake_legacy/audio_language.txt"] = "jpn";
+	fake::files["/fake_legacy/aspect_ratio.txt"] = "16:9";
 	fake::files["/fake_legacy/ui_scale.txt"] = "1.0";
 	fake::files["/fake_legacy/player.cfg"] = "backend=avplayer";
 	// Not user data: caches, diagnostics, logs and failed-write leftovers.
@@ -37,9 +40,12 @@ TEST(migration_copies_user_data_and_writes_marker) {
 	const migration::Result result = migration::migrate_legacy_data(SOURCE, TARGET);
 	CHECK(result.ran);
 	CHECK(result.complete);
-	CHECK_EQ(result.files, 7);
+	CHECK_EQ(result.files, 10);
 	CHECK(has("/fake/session.json"));
 	CHECK(has("/fake/connections.json"));
+	CHECK(has("/fake/subtitle_language.txt"));
+	CHECK(has("/fake/audio_language.txt"));
+	CHECK(has("/fake/aspect_ratio.txt"));
 	CHECK(has("/fake/player.cfg"));
 	CHECK(!has("/fake/board-cache.json"));
 	CHECK(!has("/fake/diagnostics.txt"));
@@ -57,7 +63,7 @@ TEST(migration_copies_user_data_and_writes_marker) {
 	// second run.
 	CHECK(has("/fake/migration.json"));
 	const std::string marker = fake::files["/fake/migration.json"];
-	CHECK(marker.find("\"version\":1") != std::string::npos);
+	CHECK(marker.find("\"version\":2") != std::string::npos);
 	CHECK(marker.find("\"files\"") != std::string::npos);
 	CHECK(marker.find("secret") == std::string::npos);
 	CHECK(!migration::needed(SOURCE, TARGET));
@@ -100,6 +106,30 @@ TEST(migration_without_legacy_data_changes_nothing) {
 	CHECK(!result.ran);
 	CHECK(result.complete);
 	CHECK(fake::files.empty());
+}
+
+// 1.6.1 shipped with marker version 1 and no playback preferences in its
+// whitelist. A 1.6.2 launch must add the three files it did not know about and
+// keep everything already in the Prism folder, including its newer copies.
+TEST(migration_upgrades_an_older_marker_additively) {
+	fake::reset();
+	fake::files["/fake/migration.json"] = "{\"version\":1,\"files\":[{\"name\":\"session.json\",\"bytes\":4}]}";
+	fake::files["/fake/session.json"] = "kept";
+	fake::files["/fake_legacy/session.json"] = "changed-legacy";
+	fake::files["/fake_legacy/subtitle_language.txt"] = "eng";
+	fake::files["/fake_legacy/audio_language.txt"] = "jpn";
+	fake::files["/fake_legacy/aspect_ratio.txt"] = "16:9";
+
+	CHECK(migration::needed(SOURCE, TARGET));
+	const migration::Result result = migration::migrate_legacy_data(SOURCE, TARGET);
+	CHECK(result.ran);
+	CHECK(result.complete);
+	CHECK_EQ(result.files, 3);
+	CHECK_EQ(fake::files["/fake/session.json"], std::string("kept"));
+	CHECK_EQ(fake::files["/fake/subtitle_language.txt"], std::string("eng"));
+	CHECK_EQ(fake::files["/fake/aspect_ratio.txt"], std::string("16:9"));
+	CHECK(fake::files["/fake/migration.json"].find("\"version\":2") != std::string::npos);
+	CHECK(!migration::needed(SOURCE, TARGET));
 }
 
 TEST(migration_respects_an_existing_marker) {

@@ -126,7 +126,7 @@ bool normalize_base_url(const std::string &input, std::string &out, std::string 
 	}
 	const size_t slash = s.find('/');
 	if (slash != std::string::npos) {
-		path = s.substr(slash) + path;
+		path = s.substr(slash);
 		s.erase(slash);
 	}
 	if (s.empty()) {

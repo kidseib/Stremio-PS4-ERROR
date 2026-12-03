@@ -194,6 +194,26 @@ int main(int argc, char **argv) {
 		check(legacy_res.status == 401, "the legacy X-Emby-Token header is not accepted");
 	}
 
+	// Test connection is what the owner presses in Connected services; it must
+	// tell an accepted session from a refused one without opening a library.
+	bool tested_done = false;
+	jellyfin::test_connection(c, [&](bool ok, const std::string &detail) {
+		tested_done = true;
+		check(ok, "test connection accepts the saved session");
+		check(detail.find("owner") != std::string::npos, "test connection names the account");
+	});
+	check(wait_for([&] { return tested_done; }), "test connection answers");
+
+	providers::Connection stale = c;
+	stale.token = "stale-token";
+	bool stale_done = false;
+	jellyfin::test_connection(stale, [&](bool ok, const std::string &detail) {
+		stale_done = true;
+		check(!ok, "test connection refuses a stale token");
+		check(jellyfin::session_rejected(detail), "a stale token reads as a refused session");
+	});
+	check(wait_for([&] { return stale_done; }), "refused test connection answers");
+
 	// Progress reports are accepted (204/200), and a missing token is refused.
 	jellyfin::report_progress(c, "m1", sources.empty() ? "" : sources[0].id, 1000, false, "start");
 	jellyfin::report_progress(c, "m1", sources.empty() ? "" : sources[0].id, 2000, false, "progress");
