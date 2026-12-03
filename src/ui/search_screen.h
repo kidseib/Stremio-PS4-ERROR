@@ -29,6 +29,7 @@ private:
 	void move_keyboard(int dx, int dy);
 	void move_results(int dx, int dy);
 	void rebuild_rows();
+	void draw_empty(Renderer &r, bool searching);
 
 	Fonts &fonts_;
 	Navigator &navigator_;

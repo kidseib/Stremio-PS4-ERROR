@@ -180,14 +180,39 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 	bar_.update(dt, area_ == BAR);
 }
 
+// The results column when there is nothing to draw: the empty query, a search
+// in flight, or a search that came back empty. Each says what happened and what
+// to do next instead of leaving the column blank next to the keyboard.
+void SearchScreen::draw_empty(Renderer &r, bool searching) {
+	const float w = std::min(view_w(), S(820));
+	const float h = S(210);
+	const float x = results_x() + (view_w() - w) / 2;
+	const float y = content_top() + std::max(0.0f, (tabs::content_bottom() - content_top() - h) / 2) - S(30);
+	std::string title, lead, hint;
+	if (query_.empty()) {
+		title = "Search your catalogs";
+		lead = "Type with the keyboard on the left, then press \xE2\x96\xB6 to move into the results.";
+		hint = "Search covers the catalogs your add-ons provide.";
+	} else if (searching) {
+		title = "Searching" + std::string(1 + (int)(cursor_time_ * 2.0f) % 3, '.');
+		lead = "Asking every catalog that supports search for \"" + query_ + "\".";
+		hint = "Results appear row by row as each add-on answers.";
+	} else {
+		title = "No results";
+		lead = "Nothing matched \"" + query_ + "\".";
+		hint = "Check the spelling or try the original title. Settings \xE2\x96\xB8 Add-ons & Catalogs chooses what is searched.";
+	}
+	r.rounded_rect(x, y, w, h, theme::radius_box(), theme::BASE_200.with_alpha(0.85f));
+	r.text(fonts_.section, title, x + (w - fonts_.section.measure(title)) / 2, y + S(62), theme::BASE_CONTENT);
+	const std::string lead_shown = fonts_.body.ellipsize(lead, w - S(48));
+	r.text(fonts_.body, lead_shown, x + (w - fonts_.body.measure(lead_shown)) / 2, y + S(108), theme::BASE_CONTENT_MUTED);
+	const std::string hint_shown = fonts_.small.ellipsize(hint, w - S(48));
+	r.text(fonts_.small, hint_shown, x + (w - fonts_.small.measure(hint_shown)) / 2, y + S(152), theme::BASE_CONTENT_MUTED);
+}
+
 void SearchScreen::draw(Renderer &r) {
 	// Results (drawn first: the header and keyboard bands cover the overflow).
-	if (rows_.empty()) {
-		const bool searching = search_delay_ > 0 || query_ != stremio().search_query();
-		const std::string hint = query_.empty() ? "Search for movies and series with the keyboard"
-				: searching ? "" : "No results for \"" + query_ + "\"";
-		r.text(fonts_.body, fonts_.body.ellipsize(hint, view_w()), results_x(), content_top() + S(40), theme::BASE_CONTENT_MUTED);
-	}
+	if (rows_.empty()) draw_empty(r, search_delay_ > 0 || query_ != stremio().search_query());
 	float y = content_top() - content_scroll_;
 	for (const CardRow &row : rows_) {
 		const float h = row_height(row, layout());
