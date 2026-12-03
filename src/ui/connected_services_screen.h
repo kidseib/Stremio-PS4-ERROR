@@ -1,10 +1,11 @@
 // Settings > Connected services: the independent provider connections.
 //
 // Each saved server is one row. Cross/left/right enables or disables it,
-// Square shows or hides its rail shortcut, Triangle removes it (twice, to
-// confirm) — removing one connection never touches another, and nothing here
-// changes the Stremio account. "Add Jellyfin server" runs the native sign-in:
-// address, user name, password, then the server's own authentication.
+// Square shows or hides its rail shortcut, Options tests the saved session
+// against the server, Triangle removes it (twice, to confirm) — removing one
+// connection never touches another, and nothing here changes the Stremio
+// account. "Add Jellyfin server" runs the native sign-in: address, user name,
+// password, then the server's own authentication.
 #pragma once
 
 #include "screen.h"
@@ -39,6 +40,7 @@ private:
 	void remove_selected();
 	void toggle_enabled();
 	void toggle_rail();
+	void test_selected();
 
 	Fonts &fonts_;
 	Navigator &nav_;

@@ -8,6 +8,11 @@
 #include <cstdio>
 
 namespace jellyfin {
+
+// Defined with the other error helpers below; the request plumbing above uses
+// it to tell a refused session from a wrong password.
+std::string request_error_for(const http::Response &response, const std::string &fallback);
+
 namespace {
 
 std::string format(const char *fmt, ...) {
@@ -22,6 +27,24 @@ std::string format(const char *fmt, ...) {
 std::string ticks_to_mmss(int64_t ticks) {
 	const int64_t seconds = ticks / 10000000;
 	return format("%lld:%02lld", (long long)(seconds / 60), (long long)(seconds % 60));
+}
+
+// A value safe to place inside the MediaBrowser scheme's quoted fields: no
+// quote can end the value early and no CR/LF can split the header.
+std::string quoted(const std::string &value) {
+	std::string out;
+	out.reserve(value.size());
+	for (char c : value) {
+		if (c == '"' || c == '\\' || c == '\r' || c == '\n') continue;
+		out += c;
+	}
+	return out;
+}
+
+// The request path without its query string, for one safe log line.
+std::string path_for_log(const std::string &path) {
+	const size_t query = path.find('?');
+	return query == std::string::npos ? path : path.substr(0, query);
 }
 
 // Reads one item from the API's JSON shape.
@@ -48,19 +71,28 @@ Item item_from(const Json &j) {
 }
 
 // The common request/response plumbing: one GET or POST, callback only with a
-// parsed answer or a readable error.
+// parsed answer or a readable error. Every request carries the connection's
+// Authorization header and nothing that identifies the token in the URL.
 void request(const Connection &c, const std::string &method, const std::string &path, const std::string &body,
 		std::function<void(bool, const http::Response &, const std::string &)> done) {
 	http::Request r;
 	r.method = method;
 	r.url = c.base_url + path;
-	r.headers = token_headers(c.token);
+	r.headers = auth_headers(c);
 	if (!body.empty()) {
 		r.body = body;
 		r.headers.push_back("Content-Type: application/json");
 	}
 	r.max_body = 16 * 1024 * 1024;
-	http::send(r, [done](http::Response &res) { done(res.ok(), res, res.ok() ? std::string() : error_for(res, "The server did not answer")); });
+	const std::string logged_path = path_for_log(path);
+	http::send(r, [done, method, logged_path](http::Response &res) {
+		if (!res.ok()) {
+			// Status and path only: no token, no body, no credentials.
+			platform::log("jellyfin: %s %s -> %s", method.c_str(), logged_path.c_str(),
+					res.error.empty() ? std::to_string(res.status).c_str() : res.error.c_str());
+		}
+		done(res.ok(), res, res.ok() ? std::string() : request_error_for(res, "The server did not answer"));
+	});
 }
 
 } // namespace
@@ -68,14 +100,26 @@ void request(const Connection &c, const std::string &method, const std::string &
 // --- pure helpers -----------------------------------------------------------------
 
 std::string login_authorization(const std::string &device_id, const std::string &version) {
-	return "Authorization: MediaBrowser Client=\"Prism\", Device=\"PlayStation 4\", DeviceId=\"" + device_id +
-			"\", Version=\"" + version + "\"";
+	return authorization_header(device_id, version, std::string());
 }
 
-std::vector<std::string> token_headers(const std::string &token) {
-	std::vector<std::string> headers;
-	if (!token.empty()) headers.push_back("X-Emby-Token: " + token);
-	return headers;
+std::string authorization_header(const std::string &device_id, const std::string &version, const std::string &token) {
+	std::string header = "Authorization: MediaBrowser Client=\"Prism\", Device=\"PlayStation 4\", DeviceId=\"" +
+			quoted(device_id) + "\", Version=\"" + quoted(version) + "\"";
+	// The token is present only after a successful sign-in. Current Jellyfin
+	// reads it here; X-Emby-Token is legacy from 10.11 and off by default in 12.
+	if (!token.empty()) header += ", Token=\"" + quoted(token) + "\"";
+	return header;
+}
+
+std::vector<std::string> auth_headers(const Connection &connection) {
+	return { authorization_header(connection.device_id, APP_VERSION, connection.token) };
+}
+
+const char *SESSION_REJECTED_MESSAGE = "The server rejected this session's token. Sign in again to renew it.";
+
+bool session_rejected(const std::string &message) {
+	return message == SESSION_REJECTED_MESSAGE;
 }
 
 bool parse_auth(const std::string &body, Auth &out, std::string &error) {
@@ -197,6 +241,15 @@ std::string progress_body(const std::string &item_id, const std::string &media_s
 	j.set("PlayMethod", play_method.empty() ? "DirectPlay" : play_method);
 	j.set("CanSeek", true);
 	return j.dump();
+}
+
+// A 401 on an authenticated request is not a wrong password: the sign-in
+// already succeeded, so the token itself was refused (revoked device, a
+// restored server, or a server that dropped legacy token headers). Keep the
+// two cases distinguishable in the UI.
+std::string request_error_for(const http::Response &response, const std::string &fallback) {
+	if (response.error.empty() && response.status == 401) return SESSION_REJECTED_MESSAGE;
+	return error_for(response, fallback);
 }
 
 std::string error_for(const http::Response &response, const std::string &fallback) {
@@ -395,6 +448,23 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 			});
 }
 
+void test_connection(const Connection &connection, std::function<void(bool ok, const std::string &detail)> done) {
+	request(connection, "GET", "/Users/Me", std::string(),
+			[connection, done](bool ok, const http::Response &res, const std::string &error) {
+				if (ok) {
+					const Json me = Json::parse(res.body);
+					const std::string name = me["Name"].as_string();
+					done(true, name.empty() ? std::string("Signed in.") : "Signed in as " + name + ".");
+					return;
+				}
+				if (res.error.empty() && res.status == 403) {
+					done(false, "The server knows this account but does not let it use the server.");
+					return;
+				}
+				done(false, error);
+			});
+}
+
 void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
 		int64_t position_ms, bool paused, const char *event) {
 	if (item_id.empty()) return;
@@ -406,7 +476,7 @@ void report_progress(const Connection &connection, const std::string &item_id, c
 	http::Request r;
 	r.method = "POST";
 	r.url = connection.base_url + path;
-	r.headers = token_headers(connection.token);
+	r.headers = auth_headers(connection);
 	r.headers.push_back("Content-Type: application/json");
 	r.body = body;
 	r.max_body = 256 * 1024;

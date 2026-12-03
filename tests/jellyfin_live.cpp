@@ -152,7 +152,7 @@ int main(int argc, char **argv) {
 	if (!sources.empty() && sources[0].has_direct_url()) {
 		http::Request video;
 		video.url = sources[0].direct_url;
-		video.headers = jellyfin::token_headers(c.token);
+		video.headers = jellyfin::auth_headers(c);
 		video.max_body = 2 * 1024 * 1024;
 		bool video_done = false;
 		http::Response video_res;
@@ -177,6 +177,21 @@ int main(int argc, char **argv) {
 		});
 		check(wait_for([&] { return denied_done; }), "a stream request without the token answers");
 		check(denied_res.status == 401, "the stream route refuses a request without the token");
+
+		// Jellyfin 12.x no longer reads this legacy header by default; a client
+		// that sends only it gets 401 even with a valid token.
+		http::Request legacy;
+		legacy.url = sources[0].direct_url;
+		legacy.headers = { "X-Emby-Token: " + c.token };
+		legacy.max_body = 4096;
+		bool legacy_done = false;
+		http::Response legacy_res;
+		http::send(legacy, [&](http::Response &res) {
+			legacy_done = true;
+			legacy_res = res;
+		});
+		check(wait_for([&] { return legacy_done; }), "the legacy-header request answers");
+		check(legacy_res.status == 401, "the legacy X-Emby-Token header is not accepted");
 	}
 
 	// Progress reports are accepted (204/200), and a missing token is refused.
@@ -230,12 +245,12 @@ int main(int argc, char **argv) {
 		// ordinary header may follow it. The echo route reports what arrived.
 		http::Request redirect;
 		redirect.url = base + "/redirect?to=" + base2 + "/echo";
-		redirect.headers = jellyfin::token_headers(c.token);
+		redirect.headers = jellyfin::auth_headers(c);
 		redirect.headers.push_back("X-Prism-Test: yes");
 		redirect.max_body = 4096;
 		http::Response redirect_res = http::perform(redirect);
 		check(redirect_res.ok(), "a cross-origin redirect is followed");
-		check(redirect_res.body.find("\"token\": \"\"") != std::string::npos,
+		check(redirect_res.body.find("\"authorization\": \"\"") != std::string::npos,
 				"the token header is dropped across origins");
 		check(redirect_res.body.find("\"test\": \"yes\"") != std::string::npos,
 				"ordinary headers still follow the redirect");

@@ -12,6 +12,7 @@
 
 #include <SDL2/SDL.h>
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -361,22 +362,60 @@ bool should_quit() {
 	return g_script_quit;
 }
 
+namespace {
+
+std::string xdg_data_home() {
+	const char *x = getenv("XDG_DATA_HOME");
+	if (x && *x) return x;
+	const char *home = getenv("HOME");
+	return std::string(home && *home ? home : ".") + "/.local/share";
+}
+
+bool path_exists(const std::string &path) {
+	struct stat st;
+	return stat(path.c_str(), &st) == 0;
+}
+
+} // namespace
+
 std::string data_dir() {
 	// STREMIO_PS4_DATA lets tests use a throwaway folder.
 	std::string dir;
 	if (const char *d = getenv("STREMIO_PS4_DATA")) {
 		dir = d;
 	} else {
-		const char *x = getenv("XDG_DATA_HOME");
-		const std::string base = x ? x : std::string(getenv("HOME") ? getenv("HOME") : ".") + "/.local/share";
-		dir = base + "/catalog_stream_ps4";
-		struct stat st;
-		if (stat(dir.c_str(), &st) != 0) rename((base + "/stremio_tv").c_str(), dir.c_str()); // the app's earlier name
-		chmod(dir.c_str(), 0700); // earlier versions made it 0755
+		dir = xdg_data_home() + "/prism_ps4";
 	}
 	// Private to this user: the folder holds the Stremio session (auth key).
 	mkdir(dir.c_str(), 0700);
+	chmod(dir.c_str(), 0700); // earlier versions made folders 0755
 	return dir + "/";
+}
+
+std::string legacy_data_dir() {
+	// Only a path: the migration reads it and must never modify it.
+	if (const char *d = getenv("STREMIO_PS4_DATA")) {
+		return std::string(d) + "/catalog_stream_ps4/";
+	}
+	const std::string base = xdg_data_home();
+	// The app's first folder name, only when the newer legacy folder is absent.
+	if (!path_exists(base + "/catalog_stream_ps4") && path_exists(base + "/stremio_tv")) {
+		return base + "/stremio_tv/";
+	}
+	return base + "/catalog_stream_ps4/";
+}
+
+bool list_dir(const std::string &path, std::vector<std::string> &names) {
+	names.clear();
+	DIR *dir = opendir(path.c_str());
+	if (!dir) return false;
+	while (dirent *entry = readdir(dir)) {
+		const std::string name = entry->d_name;
+		if (name == "." || name == "..") continue;
+		names.push_back(name);
+	}
+	closedir(dir);
+	return true;
 }
 
 int64_t unix_time() {

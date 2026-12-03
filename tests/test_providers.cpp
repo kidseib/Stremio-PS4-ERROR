@@ -342,10 +342,30 @@ TEST(jellyfin_login_posts_credentials_in_the_body) {
 	CHECK_EQ(got.user_id, std::string("u1"));
 }
 
+TEST(jellyfin_authorization_header_carries_the_identity_and_token) {
+	const std::string header = jellyfin::authorization_header("dev-1", "1.6.1", "tok");
+	CHECK(header.rfind("Authorization: MediaBrowser ", 0) == 0);
+	CHECK(header.find("Client=\"Prism\"") != std::string::npos);
+	CHECK(header.find("DeviceId=\"dev-1\"") != std::string::npos);
+	CHECK(header.find("Version=\"1.6.1\"") != std::string::npos);
+	CHECK(header.find("Token=\"tok\"") != std::string::npos);
+	// Sign-in has no token yet: that scheme is what registers the device.
+	const std::string login = jellyfin::login_authorization("dev-1", "1.6.1");
+	CHECK(login.find("Token=") == std::string::npos);
+	// A quote or a line break in a value cannot end the scheme or add a header.
+	const std::string hostile = jellyfin::authorization_header("d\"x\r\nInjected: yes", "1.6.1", "t\r\n");
+	CHECK(hostile.find('\r') == std::string::npos);
+	CHECK(hostile.find('\n') == std::string::npos);
+}
+
 TEST(jellyfin_requests_use_the_header_not_the_url) {
 	fake::reset();
 	fake::handler = [](const http::Request &r) {
-		CHECK(header_contains(r, "X-Emby-Token: secret-token"));
+		// Jellyfin 10.11 moved X-Emby-Token behind a legacy flag (off by default
+		// in 12.x); the MediaBrowser Authorization scheme works on every version.
+		CHECK(header_contains(r, "Authorization: MediaBrowser"));
+		CHECK(header_contains(r, "Token=\"secret-token\""));
+		CHECK(!header_contains(r, "X-Emby-Token"));
 		CHECK(r.url.find("secret-token") == std::string::npos);
 		return fake::json(R"({"Items":[{"Id":"i1","Name":"Dune","Type":"Movie"}]})");
 	};
@@ -370,7 +390,62 @@ TEST(jellyfin_view_libraries_reports_errors) {
 	});
 	fake::settle();
 	CHECK(called);
-	CHECK(error.find("sign-in") != std::string::npos);
+	CHECK(error.find("Sign in again") != std::string::npos);
+}
+
+TEST(jellyfin_refused_token_is_not_reported_as_a_wrong_password) {
+	// The regression the owner hit on a real server: AuthenticateByName
+	// succeeded (the device appeared in the server's dashboard) and the very
+	// next request answered 401 because the token was sent in the legacy
+	// X-Emby-Token header. That must read as a refused session, not as bad
+	// credentials.
+	fake::reset();
+	fake::handler = [](const http::Request &) { return fake::json("{}", 401); };
+	std::string error;
+	jellyfin::fetch_views(jellyfin_connection(), [&](bool ok, std::vector<jellyfin::Library> &, const std::string &err) {
+		CHECK(!ok);
+		error = err;
+	});
+	fake::settle();
+	CHECK(jellyfin::session_rejected(error));
+	CHECK(error.find("password") == std::string::npos);
+	CHECK(error.find("Sign in again") != std::string::npos);
+}
+
+TEST(jellyfin_test_connection_reports_the_signed_in_account) {
+	fake::reset();
+	fake::handler = [](const http::Request &r) {
+		CHECK(r.url.find("/Users/Me") != std::string::npos);
+		CHECK(header_contains(r, "Token=\"secret-token\""));
+		return fake::json(R"({"Id":"u1","Name":"owner"})");
+	};
+	bool called = false, ok = false;
+	std::string detail;
+	jellyfin::test_connection(jellyfin_connection(), [&](bool good, const std::string &text) {
+		called = true;
+		ok = good;
+		detail = text;
+	});
+	fake::settle();
+	CHECK(called);
+	CHECK(ok);
+	CHECK(detail.find("owner") != std::string::npos);
+}
+
+TEST(jellyfin_test_connection_explains_a_refused_session) {
+	fake::reset();
+	fake::handler = [](const http::Request &) { return fake::json("{}", 401); };
+	bool called = false, ok = true;
+	std::string detail;
+	jellyfin::test_connection(jellyfin_connection(), [&](bool good, const std::string &text) {
+		called = true;
+		ok = good;
+		detail = text;
+	});
+	fake::settle();
+	CHECK(called);
+	CHECK(!ok);
+	CHECK(jellyfin::session_rejected(detail));
 }
 
 TEST(jellyfin_playback_turns_server_paths_into_full_urls) {

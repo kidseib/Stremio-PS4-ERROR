@@ -2,10 +2,15 @@
 // playback negotiation and progress reports. No hosted add-on, no companion
 // server, no middleware — the PS4 talks to the user's own Jellyfin server.
 //
-// The token travels in the X-Emby-Token header on every request, including
-// artwork and the video stream, and is never put in a URL. Direct play is
-// preferred; a server transcode URL is only used when the caller asks for it
-// and the server offered one (HLS is not routed through the byte reader).
+// The token travels in the standard Jellyfin Authorization header (the
+// MediaBrowser scheme) on every request, including artwork and the video
+// stream, and is never put in a URL. That is the only scheme current servers
+// accept: since Jellyfin 10.11 the old X-Emby-Token header is legacy and on
+// 12.x it is refused unless legacy authorization is turned on, which is why
+// signing in succeeded while every following request answered 401. Direct
+// play is preferred; a server transcode URL is only used when the caller asks
+// for it and the server offered one (HLS is not routed through the byte
+// reader).
 //
 // Fields are mapped to milliseconds in the UI layer (Jellyfin uses 10,000
 // ticks per millisecond).
@@ -59,10 +64,19 @@ struct MediaSource {
 
 // --- pure helpers (unit tested) ---------------------------------------------------
 
-// Authorization header used to sign in (Jellyfin's MediaBrowser scheme).
+// Authorization header used to sign in: Jellyfin's MediaBrowser scheme with
+// the client and device identity, and no token yet.
 std::string login_authorization(const std::string &device_id, const std::string &version);
-// Headers for an authenticated request.
-std::vector<std::string> token_headers(const std::string &token);
+// The same scheme with this connection's token. Accepted by every Jellyfin
+// release, including those where X-Emby-Token was removed.
+std::string authorization_header(const std::string &device_id, const std::string &version, const std::string &token);
+// Headers for an authenticated request (the token is only ever a header).
+std::vector<std::string> auth_headers(const Connection &connection);
+
+// The message used when an authenticated request answers 401: the token was
+// refused, not the password (the server already accepted the sign-in).
+extern const char *SESSION_REJECTED_MESSAGE;
+bool session_rejected(const std::string &message);
 
 bool parse_auth(const std::string &body, Auth &out, std::string &error);
 bool parse_views(const std::string &body, std::vector<Library> &out);
@@ -101,6 +115,10 @@ void fetch_items(const Connection &connection, const std::string &library_id, in
 void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done);
 void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done);
 void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done);
+
+// Probes a saved session with GET /Users/Me and reports a sentence for the UI:
+// signed in as …, token rejected, account not allowed, or the transport error.
+void test_connection(const Connection &connection, std::function<void(bool ok, const std::string &detail)> done);
 
 // Playback session lifecycle (fire and forget). `event` is "start", "progress"
 // or "stop"; failures are logged at most once per call and never interrupt

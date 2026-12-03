@@ -77,6 +77,23 @@ std::string data_dir() {
 	return "/fake/";
 }
 
+std::string legacy_data_dir() {
+	return "/fake_legacy/";
+}
+
+bool list_dir(const std::string &path, std::vector<std::string> &names) {
+	names.clear();
+	const std::string prefix = path.empty() || path.back() == '/' ? path : path + "/";
+	for (const auto &file : fake::files) {
+		if (file.first.rfind(prefix, 0) != 0) continue;
+		const std::string name = file.first.substr(prefix.size());
+		if (name.empty() || name.find('/') != std::string::npos) continue;
+		names.push_back(name);
+	}
+	// In-memory files imply their folder; the two app folders always exist.
+	return !names.empty() || path == "/fake/" || path == "/fake_legacy/";
+}
+
 bool read_file(const std::string &path, std::string &out) {
 	auto it = fake::files.find(path);
 	if (it == fake::files.end()) return false;

@@ -2,6 +2,7 @@
 
 #include "../platform/platform.h"
 #include "components.h"
+#include "keyboard_screen.h"
 #include "nav_policy.h"
 #include "player_screen.h"
 #include "provider_details_screen.h"
@@ -46,7 +47,7 @@ Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
 	const std::string url = poster_url(c, item);
 	if (!url.empty()) {
 		card.images.push_back(url);
-		card.image_headers = jellyfin::token_headers(c.token);
+		card.image_headers = jellyfin::auth_headers(c);
 	}
 	card.meta_id = item.id;
 	card.type = item.type;
@@ -80,7 +81,7 @@ void play_item(Fonts &fonts, Navigator &nav, const providers::Connection &connec
 				PlayerScreen::Args args;
 				args.stream.source = StreamItem::URL;
 				args.stream.url = best->direct_url;
-				args.stream.request_headers = jellyfin::token_headers(connection.token);
+				args.stream.request_headers = jellyfin::auth_headers(connection);
 				args.stream.name = item.name;
 				args.title = item.name;
 				args.subtitle = item.episode_label();
@@ -280,8 +281,11 @@ void ProviderScreen::load_libraries() {
 		if (alive.expired()) return;
 		loading_libraries_ = false;
 		status_.clear();
+		error_.clear();
+		auth_error_ = false;
 		if (!ok) {
 			error_ = error;
+			auth_error_ = jellyfin::session_rejected(error);
 			return;
 		}
 		// Only libraries this client can actually browse. Showing a Music or
@@ -340,9 +344,11 @@ void ProviderScreen::load_items(bool keep_window) {
 				status_.clear();
 				if (!ok) {
 					error_ = error;
+					auth_error_ = jellyfin::session_rejected(error);
 					return;
 				}
 				error_.clear();
+				auth_error_ = false;
 				items_ = items;
 				no_more_ = items.size() < limit;
 				selected_ = 0;
@@ -397,6 +403,62 @@ void ProviderScreen::move(int dx, int dy) {
 	} else if (dy > 0) {
 		if (row < last) selected_ = std::min(selected_ + cols, (int)cards_.size() - 1);
 	}
+}
+
+// Renew the token with the account's password. The saved connection keeps its
+// id, address and device id, so this is the same device signing in again, and
+// the store is only written after the server accepted the new token.
+void ProviderScreen::begin_reauth() {
+	const providers::Connection base = connection_;
+	std::weak_ptr<int> alive = alive_;
+	status_.clear();
+	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Sign in again",
+			"Password for " + base.username + " on " + base.label, std::string(), true,
+			[this, alive, base](bool accepted, const std::string &password) {
+				if (!accepted || alive.expired()) return;
+				status_ = "Signing in to " + base.label + "\xE2\x80\xA6";
+				error_.clear();
+				jellyfin::login(base, base.username, password,
+						[this, alive, base](bool ok, const jellyfin::Auth &auth, const std::string &error) {
+							// Persist before the screen check: a token the server just issued
+							// must not be thrown away because the user backed out.
+							bool found = false, ok_save = false;
+							providers::Connection updated = base;
+							if (ok) {
+								providers::Connection *saved = providers::store().find(base.id);
+								if (saved) {
+									found = true;
+									saved->token = auth.token;
+									saved->user_id = auth.user_id;
+									if (!auth.user_name.empty()) saved->username = auth.user_name;
+									if (!auth.server_name.empty()) saved->label = auth.server_name;
+									ok_save = providers::save_store();
+									updated = *saved;
+								}
+							}
+							if (alive.expired()) return;
+							if (!ok) {
+								// Keep the saved connection: only the in-memory error changes,
+								// and Triangle goes straight back to the password prompt.
+								status_.clear();
+								error_ = error;
+								auth_error_ = true;
+								return;
+							}
+							if (!found) {
+								status_.clear();
+								error_ = "This connection is no longer saved. Add it again in Settings.";
+								auth_error_ = false;
+								return;
+							}
+							connection_ = updated;
+							auth_error_ = false;
+							error_.clear();
+							status_ = ok_save ? "Signed in as " + connection_.username
+											  : "Signed in, but the new token could not be saved";
+							load_libraries();
+						});
+			}));
 }
 
 void ProviderScreen::open_selected() {
@@ -454,7 +516,11 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 		if (!no_more_ && selected_ + 8 >= (int)items_.size()) load_more();
 	}
 	if (pressed & platform::BUTTON_ACCEPT) open_selected();
-	if (pressed & platform::BUTTON_TRIANGLE) load_items();
+	if (pressed & platform::BUTTON_TRIANGLE) {
+		// A refused token cannot be refreshed away; renew it instead.
+		if (auth_error_) begin_reauth();
+		else load_items();
+	}
 	for (int i = 0; i < (int)cards_.size(); i++) {
 		cards_[i].focus = ui::approach(cards_[i].focus, i == selected_ ? 1.0f : 0.0f, dt);
 	}
@@ -494,7 +560,8 @@ void ProviderScreen::draw(Renderer &r) {
 		}
 	}
 
-	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x96\xB3", "Refresh" } };
+	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" },
+		auth_error_ ? ui::Hint{ "\xE2\x96\xB3", "Sign in again" } : ui::Hint{ "\xE2\x96\xB3", "Refresh" } };
 	if (libraries_.size() > 1) hints.push_back({ "\xE2\x86\xBA\xE2\x86\xBB", "Library" });
 	hints.push_back(standalone_ ? ui::Hint{ "\xE2\x97\x8B", "Back" } : ui::Hint{ "\xE2\x97\x8B", "Rail" });
 	ui::hints(r, fonts_.small, hints, margin_x(standalone_), 1080 - S(46));

@@ -17,9 +17,10 @@ Jellyfin server.** The hardware checklist below is the owner's next step.
 This is the first package with Prism's **own** console identity: title
 `PRSM00001`, content `IV0000-PRSM00001_00-PRISMPS4CLIENT01`, APP_VER `01.06`.
 Earlier packages used Catalog Stream's `CSTV12642` and installed over that app;
-1.6.0 installs beside it and beside the 1.5.0 preview. It keeps using
-`/data/catalog_stream_ps4/`, so profiles, sign-in and provider connections carry
-over. The last `CSTV12642` build remains available as
+1.6.0 installs beside it and beside the 1.5.0 preview. 1.6.0 kept using
+`/data/catalog_stream_ps4/`; from 1.6.1 Prism owns `/data/prism_ps4/` and copies
+the existing accounts there on first launch (see the 1.6.1 section). The last
+`CSTV12642` build remains available as
 [ps4-1.5.0-preview.2](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.5.0-preview.2)
 (39,714,816 bytes, SHA256
 `4be26d2f949b447fa0f12d83c2af06f5b792b4ba9f7306dbb5d5931a8ec1daf1`);
@@ -48,6 +49,106 @@ The tested rollback is still
 [ps4-1.3.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
+
+## 1.6.1 — Jellyfin sessions, independent data, the new keyboard
+
+Baseline: `ps4-1.6.0-preview.1` (source `157175a`). The owner's report: servers
+could be added, but opening their libraries answered "The server rejected this
+sign-in" with correct credentials, while the server still showed a new device
+login (Prism on PlayStation 4).
+
+**P0 root cause — the token header, not the password.** Sign-in really
+succeeded: Jellyfin created a session and the device appeared in its dashboard.
+Prism then sent that session token in `X-Emby-Token`, which Jellyfin 10.11 moved
+behind the server's *legacy authorization* switch and Jellyfin 12 leaves off, so
+every later request was anonymous and answered 401. `jellyfin::login` uses the
+standard `Authorization: MediaBrowser ...` scheme, which is why signing in
+worked and nothing after it did. The mock now refuses `X-Emby-Token` exactly as
+Jellyfin 12 does; the live test asserts that refusal, so this cannot regress
+silently.
+
+**Fix and recovery.** Every authenticated request (user lists, libraries,
+items, artwork, playback info, progress reports, the byte stream) now sends
+`Authorization: MediaBrowser Client="Prism", Device="PlayStation 4",
+DeviceId="…", Version="…", Token="…"`. The token stays in the header, never in a
+URL; a redirect to a different origin still drops it. A 401 on an authenticated
+request is reported as a refused *session* ("the server no longer accepts this
+session"), not as a wrong password, and the provider page offers **Sign in
+again** (Triangle), which reuses the stored connection id, address and device id,
+so the same device is renewed instead of adding another. **Test connection**
+(Options, Connected services) calls `GET /Users/Me` and separates an accepted
+session, a refused token, a forbidden account and an unreachable server. Failures
+log one sanitized line (method, path without query, status); no token, header or
+body is logged. TLS verification is unchanged and cannot be turned off.
+
+**P1 — independent data.** `platform::data_dir()` is `/data/prism_ps4/` on PS4
+(`$XDG_DATA_HOME/prism_ps4` on desktop), and `src/core/data_migration.cpp` runs
+once from `main` after `platform::init`. It copies only user state: Stremio
+session, remembered profile, `profile-prefs.json`, `connections.json`,
+`smart-playback.json`, `stream-history.json`, `ui_scale.txt`, `player.cfg`. Each
+file is copied to a temp name, read back and compared, then renamed; a file that
+already exists in the new folder is never overwritten, so newer Prism data wins.
+`migration.json` is written last and records names/sizes only. The old folder is
+only read — never renamed, truncated or deleted — so 1.6.0 and Catalog Stream
+keep their data. Caches, diagnostics and logs are not copied. The PS4 log moved
+to `/data/prism_ps4.log`, outside both data folders.
+
+**P2 — keyboard.** `TextEntryScreen` was rebuilt as a TV keyboard: QWERTY with a
+number row, real upper/lower case (Square toggles, labels and inserted text both
+change), a symbols page with URL punctuation (`:` `/` `.` `-` `_` `@`), caret
+editing (L1/R1 move, insert at the caret, Delete before it, Clear),
+Done/Cancel/Symbols/Show-Hide keys, hold-to-repeat Circle backspace and
+Options submit. Circle on an empty field does nothing, so Back can no longer
+discard typed text; the on-screen Cancel key is the way out. Passwords are dots
+unless revealed, and the callback still receives the real text. Mode and shift
+changes keep the text and the caret. Every text field (search, address, user
+name, password) uses this screen; the PIN pad is unchanged.
+
+**Validation.** 105 unit tests, 0 failed (refused-session message, header
+construction, Test connection, migration: copy, no-overwrite, incomplete target,
+marker, fresh install). 44 live checks over real HTTP against two mock servers
+that enforce the current scheme: sign-in, libraries, items, details, episodes,
+playback, a real MP4 range read, progress, two servers and per-server tokens, a
+token from one server refused by the other, the legacy header refused, and a
+cross-origin redirect that drops the credential header. The desktop app builds
+and was driven headlessly to render the keyboard: QWERTY and uppercase layouts
+fit at 1080p, typing produced `QE`, and two Circle presses deleted both
+characters without leaving the screen. The PS4 package is built and validated
+with `PkgTool.Core pkg_validate` by the release run.
+
+**Not verified.** A real Jellyfin server (the owner's is the first), a real PS4
+(install over 1.6.0, the keyboard feel, migration on the console's `/data`), and
+media playback on hardware. APP_VER stays `01.06`, the same as 1.6.0: the
+package is reinstalled over the same title. If the Package Installer refuses a
+same-version reinstall, remove 1.6.0 first; the data folders are not part of the
+package. `X-Emby-Token` is no longer used at all, so a server with legacy
+authorization enabled or disabled both work. Direct play only; no Plex/Emby work
+starts until Jellyfin is reliable on hardware.
+
+### Hardware checklist for 1.6.1
+
+1. Install 1.6.1 over 1.6.0 (or after removing it) and launch. The Settings
+   header reads `1.6.1`; the account, profiles and connected servers are still
+   there without signing in again; `/data/prism_ps4/` exists and
+   `/data/catalog_stream_ps4/` is unchanged.
+2. Connected services → the saved server → **Options (Test connection)**: it
+   must say the session is accepted rather than "rejected".
+3. Open that server's library: it lists libraries instead of the sign-in error.
+   Play a direct-play title; progress appears on the correct server.
+4. Force a stale session (change the password or revoke the device in Jellyfin),
+   reopen the library, and confirm the message says the session was refused and
+   Triangle offers Sign in again; signing in restores browsing without adding a
+   duplicate device.
+5. Add a second server and confirm each token still only works on its own
+   server.
+6. Keyboard on the address field: Shift gives capitals, Circle deletes and
+   repeats when held, Triangle inserts a space, L1/R1 move the caret, Symbols
+   reaches `:` `/` `@`, Options submits, Cancel leaves. Circle never closes the
+   keyboard.
+7. Password field: dots by default, Show reveals, and sign-in accepts the typed
+   password.
+8. Search and profile PIN entry still behave as before, and Circle outside a
+   text field still navigates back.
 
 ## 1.5.0 — native Jellyfin and the Back fix
 
@@ -440,7 +541,8 @@ following focus and collapsing, and frame rate with eight posters per row at
 Compare desktop Board hide, rename, reorder, Square refresh, restart and
 profile isolation. Verify NoTorrent and startup/seek performance against
 Preview 1. For an anomaly, capture the step, HTTP status or exact on-screen
-error, and export `/data/catalog_stream_ps4/diagnostics.txt`. Native Kids
+error, and export `/data/prism_ps4/diagnostics.txt` (1.6.1 and later; older
+builds wrote it under `/data/catalog_stream_ps4/`). Native Kids
 profile restrictions and inactivity re-locking are unverified.
 
 For the next playback checkpoint, compare the same NoTorrent title/source

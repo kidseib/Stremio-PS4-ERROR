@@ -1,6 +1,7 @@
 // Stremio PS4: native PS4 client (OpenOrbis homebrew), also buildable on
 // desktop with SDL2 for development. See README.md.
 
+#include "core/data_migration.h"
 #include "core/stremio.h"
 #include "providers/connection_store.h"
 #include "net/http.h"
@@ -29,11 +30,14 @@ const double REPEAT_DELAY = 0.4, REPEAT_INTERVAL = 0.12;
 // auto-repeat for the directions.
 class InputRepeater {
 public:
-	uint32_t update(uint32_t held, double now) {
+	// `repeat_back` is only set by screens that opt in (the on-screen keyboard,
+	// where Circle is backspace with hold-to-repeat).
+	uint32_t update(uint32_t held, double now, bool repeat_back) {
 		uint32_t pressed = held & ~previous_;
+		const uint32_t repeatable = platform::DIRECTIONS | (repeat_back ? (uint32_t)platform::BUTTON_BACK : 0u);
 		for (int bit = 0; bit < 32; bit++) {
 			const uint32_t b = 1u << bit;
-			if (!(platform::DIRECTIONS & b)) {
+			if (!(repeatable & b)) {
 				continue;
 			}
 			if (pressed & b) {
@@ -78,6 +82,12 @@ int main() {
 	if (!platform::init(WIDTH, HEIGHT)) {
 		platform::log("platform init failed");
 		return 1;
+	}
+	// 1.6.1 keeps Prism's data in its own folder. Copy the user files the shared
+	// 1.6.0 folder holds, once, without touching the original folder.
+	{
+		const migration::Result moved = migration::migrate_legacy_data(platform::legacy_data_dir(), platform::data_dir());
+		if (moved.ran || !moved.complete) platform::log("data migration: %s", moved.detail.c_str());
 	}
 	Renderer renderer;
 	static Fonts fonts; // large (glyph atlases); keep off the stack
@@ -177,7 +187,7 @@ int main() {
 		}
 
 		Screen &top = *stack.screens.back();
-		top.update(dt, input.update(held, now));
+		top.update(dt, input.update(held, now, top.wants_back_repeat()));
 		renderer.begin_frame(theme::BASE_100);
 		top.draw(renderer);
 		if (splash_left > 0) {

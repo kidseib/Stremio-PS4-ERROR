@@ -208,7 +208,31 @@ void ConnectedServicesScreen::update(double dt, uint32_t pressed) {
 	if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT)) toggle_enabled();
 	if (pressed & platform::BUTTON_ACCEPT) activate();
 	if (pressed & platform::BUTTON_SQUARE) toggle_rail();
+	if (pressed & platform::BUTTON_OPTIONS) test_selected();
 	if (pressed & platform::BUTTON_TRIANGLE) remove_selected();
+}
+
+// Options probes the saved session on the server without changing it. A 401
+// here means the token itself is no longer accepted (revoked device, restored
+// server, legacy-only auth on a newer Jellyfin): the row still exists, and
+// opening it offers "Sign in again".
+void ConnectedServicesScreen::test_selected() {
+	if (rows_.empty() || rows_[index_].add) {
+		status_ = "Add a Jellyfin server first; Options then checks its session.";
+		status_is_error_ = false;
+		return;
+	}
+	const providers::Connection *found = providers::store().find(rows_[index_].id);
+	if (!found) return;
+	const providers::Connection probe = *found; // the store may move under us later
+	status_ = "Checking " + probe.label + "\xE2\x80\xA6";
+	status_is_error_ = false;
+	std::weak_ptr<int> alive = alive_;
+	jellyfin::test_connection(probe, [this, alive](bool ok, const std::string &detail) {
+		if (alive.expired()) return;
+		status_ = detail;
+		status_is_error_ = !ok;
+	});
 }
 
 void ConnectedServicesScreen::draw(Renderer &r) {
@@ -239,6 +263,7 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 			theme::BASE_CONTENT_MUTED);
 
 	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x86\xBA \xE2\x86\xBB", "Enable" },
-		{ "\xE2\x96\xA1", "Show in rail" }, { "\xE2\x96\xB3", "Remove" }, { "\xE2\x97\x8B", "Back" } };
+		{ "\xE2\x96\xA1", "Show in rail" }, { "OPTIONS", "Test connection" }, { "\xE2\x96\xB3", "Remove" },
+		{ "\xE2\x97\x8B", "Back" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
 }

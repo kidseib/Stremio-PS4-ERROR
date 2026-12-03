@@ -35,6 +35,9 @@ private:
 	void rebuild_cards();
 	void open_selected();
 	void move(int dx, int dy);
+	// Renews this connection's token without touching its libraries or the
+	// saved connection's identity.
+	void begin_reauth();
 
 	Fonts &fonts_;
 	Navigator &nav_;
@@ -55,6 +58,9 @@ private:
 	// is in flight must not let the old answer overwrite the new list.
 	int request_gen_ = 0;
 	bool focus_on_rail_ = false;
+	// The last failure was a refused session token, not a transport error and
+	// not "this account may not open that". Triangle then re-authenticates.
+	bool auth_error_ = false;
 	std::string status_, error_;
 	std::string pending_play_;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);

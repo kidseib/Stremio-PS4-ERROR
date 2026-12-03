@@ -3,14 +3,18 @@
 
 The PS4 compares APP_VER when installing a package over an existing title of
 the same TITLE_ID. Makefile.ps4 derives APP_VER from MAJOR.MINOR, so PATCH is
-display-only: 1.3.1 would NOT install as an update over 1.3.0. This script
-makes that rule explicit and testable:
+display-only. A higher MAJOR.MINOR is the normal installable update. A higher
+PATCH keeps the APP_VER and is allowed for a follow-up fix on the same title
+(1.6.1 over 1.6.0, reinstalled with the Package Installer); the guard only
+refuses a version that is older than, or identical to, the published one.
+This script makes that rule explicit and testable:
 
   1. VERSION is MAJOR.MINOR.PATCH, no leading zeroes.
   2. The package filename is prism-ps4-<VERSION>.pkg.
   3. APP_VER is MM.mm from MAJOR.MINOR (two digits each).
-  4. The version is newer than the last line of docs/releases/package-history.txt,
-     and its MAJOR.MINOR is strictly higher (a monotonic APP_VER).
+  4. The version is newer than the last line of docs/releases/package-history.txt.
+     A higher MAJOR.MINOR is a new APP_VER; a higher PATCH keeps it (a patch
+     release over the same title). Moving backwards is refused.
   5. docs/releases/<VERSION>.md exists, so every package has a changelog.
   6. Makefile.ps4 still packages under Prism's own title PRSM00001 and content
      ID IV0000-PRSM00001_00-PRISMPS4CLIENT01, never Catalog Stream's CSTV12642.
@@ -87,11 +91,10 @@ def main():
         elif version == last:
             print(f"Rebuilding the published version {version_text} (allowed for a re-run).")
         elif (major, minor) == last[:2]:
-            fail(
-                f"VERSION {version_text} keeps APP_VER {app_ver}: the console would treat it "
-                f"as the same package as {last_version}. Raise MAJOR.MINOR (e.g. "
-                f"{major}.{minor + 1}.0) for an installable update."
-            )
+            # 1.6.1 over 1.6.0: the same APP_VER (01.06), a follow-up fix that is
+            # reinstalled over the same title. Allowed, but say so in the log so
+            # a release is never cut by accident with an unchanged APP_VER.
+            print(f"Patch release {version_text} keeps APP_VER {app_ver} (over {last_version}).")
         if last_app_ver != f"{last[0]:02d}.{last[1]:02d}":
             fail(f"history line for {last_version} has APP_VER {last_app_ver}, expected "
                  f"{last[0]:02d}.{last[1]:02d}")

@@ -11,6 +11,8 @@
 #include <orbis/UserService.h>
 #include <orbis/libkernel.h>
 
+#include <dirent.h>
+
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -37,7 +39,7 @@ bool g_system_service = false;
 
 namespace {
 
-const char *LOG_PATH = "/data/catalog_stream_ps4.log";
+const char *LOG_PATH = "/data/prism_ps4.log";
 const double FRAME_SECONDS = 1.0 / 60.0;
 
 FILE *g_log = nullptr;
@@ -314,8 +316,26 @@ bool should_quit() {
 }
 
 std::string data_dir() {
-	sceKernelMkdir("/data/catalog_stream_ps4", 0777); // fine if it exists
+	sceKernelMkdir("/data/prism_ps4", 0777); // fine if it exists
+	return "/data/prism_ps4/";
+}
+
+std::string legacy_data_dir() {
+	// Only a path: the migration reads it and must never modify it.
 	return "/data/catalog_stream_ps4/";
+}
+
+bool list_dir(const std::string &path, std::vector<std::string> &names) {
+	names.clear();
+	DIR *dir = opendir(path.c_str());
+	if (!dir) return false;
+	while (dirent *entry = readdir(dir)) {
+		const std::string name = entry->d_name;
+		if (name == "." || name == "..") continue;
+		names.push_back(name);
+	}
+	closedir(dir);
+	return true;
 }
 
 int64_t unix_time() {

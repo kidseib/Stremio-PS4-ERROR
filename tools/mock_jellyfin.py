@@ -12,8 +12,10 @@ Implements just enough of the real API for Prism's native client:
   GET  /Items/<id>/Images/<kind>   (a generated PNG)
 
 It is deliberately strict about authentication: every request except the
-sign-in must carry X-Emby-Token, so a client that puts the token in a URL
-fails the test instead of quietly working.
+sign-in must carry the current Jellyfin scheme,
+`Authorization: MediaBrowser ... Token="..."`. The legacy X-Emby-Token header
+is refused, matching Jellyfin 12.x where it is disabled by default, so a client
+that keeps using it fails the test instead of quietly working.
 
     python3 tools/mock_jellyfin.py 8096 [--user owner] [--password prism]
                                        [--token TOKEN] [--name "Server name"]
@@ -96,7 +98,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def authorised(self):
-        return self.headers.get("X-Emby-Token") == self.token
+        """Only the MediaBrowser Authorization scheme, like current Jellyfin."""
+        auth = self.headers.get("Authorization", "")
+        if "MediaBrowser" not in auth:
+            return False
+        for part in auth.split("MediaBrowser", 1)[1].split(","):
+            key, _, value = part.strip().partition("=")
+            if key.strip().lower() == "token" and value.strip().strip('"') == self.token:
+                return True
+        return False
 
     def do_GET(self):
         url = urlparse(self.path)
@@ -104,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/echo"):
             # Test-only: what actually arrived after a redirect (no auth, so a
             # stripped token is observable rather than a 401).
-            self.send_json({"token": self.headers.get("X-Emby-Token", ""),
+            self.send_json({"authorization": self.headers.get("Authorization", ""),
                             "test": self.headers.get("X-Prism-Test", "")})
             return
         if not self.authorised():

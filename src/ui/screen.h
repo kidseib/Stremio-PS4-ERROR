@@ -36,6 +36,10 @@ public:
 	// player or details page closed). Screens use it to refresh provider state
 	// that changed while they were covered.
 	virtual void on_show() {}
+	// True for screens where holding Circle/B means "keep deleting": the input
+	// layer then auto-repeats BUTTON_BACK. Off everywhere else, so a held Back
+	// can never pop several screens in a row.
+	virtual bool wants_back_repeat() const { return false; }
 };
 
 // Screen stack: Home -> Details -> Player. Changes are applied after the
