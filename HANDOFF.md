@@ -4,18 +4,27 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.5.0-preview.2](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.5.0-preview.2)
-— `prism-ps4-1.5.0.pkg`, APP_VER `01.05`, 39,714,816 bytes, SHA256
-`4be26d2f949b447fa0f12d83c2af06f5b792b4ba9f7306dbb5d5931a8ec1daf1` — built from
-`891c86796d093873472ac07a3efcae171c36107f` by run
-[47121843041](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47121843041)
+Latest preview: [ps4-1.6.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
+— `prism-ps4-1.6.0.pkg`, APP_VER `01.06`, 39,714,816 bytes, SHA256
+`70836752febb17a31eac4db60f91ced63048beddf9ab21557e3ead7e96c56bb7` — built from
+`157175a8efba5778c205b2686e446cfe91a3bbb9` by run
+[47125890456](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47125890456)
 (green: PS4 package validated, desktop build and 96 unit + 44 live checks
 passed, publish job verified the public download against that checksum; the
 tag resolves to the same commit). **This preview has not run on a PS4 or a real
 Jellyfin server.** The hardware checklist below is the owner's next step.
-`ps4-1.5.0-preview.1` is superseded by this package (it had the invalid Settings
-window bound and rail labels that collided at three identical accounts); both
-tags remain available for comparison.
+
+This is the first package with Prism's **own** console identity: title
+`PRSM00001`, content `IV0000-PRSM00001_00-PRISMPS4CLIENT01`, APP_VER `01.06`.
+Earlier packages used Catalog Stream's `CSTV12642` and installed over that app;
+1.6.0 installs beside it and beside the 1.5.0 preview. It keeps using
+`/data/catalog_stream_ps4/`, so profiles, sign-in and provider connections carry
+over. The last `CSTV12642` build remains available as
+[ps4-1.5.0-preview.2](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.5.0-preview.2)
+(39,714,816 bytes, SHA256
+`4be26d2f949b447fa0f12d83c2af06f5b792b4ba9f7306dbb5d5931a8ec1daf1`);
+`ps4-1.5.0-preview.1` is superseded because of its Settings-window and
+rail-numbering defects.
 
 Previous package, accepted by the owner on GoldHEN 14.02:
 [ps4-1.4.0-preview.2](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.4.0-preview.2)
@@ -61,7 +70,9 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   folder, written atomically (temp + rename), with stable ids, per-connection
   device ids, enable / rail / unified flags and order. A corrupt file is kept as
   `.bad` rather than overwritten. The token is a separate field, sent only as a
-  header; it is not encrypted at rest (the PS4 data folder is per-title).
+  header; it is not encrypted at rest. From 1.6.0 the old CSTV title and the new
+  PRSM title both read `/data/catalog_stream_ps4/`, so that unencrypted file is
+  shared between the two installed apps.
 - `src/providers/jellyfin.*`: native client over the existing HTTP layer —
   `AuthenticateByName`, libraries (`/Users/{id}/Views`), paged items, episodes,
   `PlaybackInfo` (direct source preferred, server path made absolute), and
@@ -161,13 +172,15 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   `unified` flag is stored but no screen sets it.
 - NoTorrent `404` / `0x80951D78` remains unresolved.
 
-## Hardware checklist for the 1.5.0 preview
+## Hardware checklist for the 1.6.0 preview
 
 Not run anywhere yet; this is the owner's list on a real console. Each line is
 something the desktop host cannot prove.
 
-1. Install the package over 1.4.0; APP_VER reads `01.05`, and the account,
-   profiles, library and progress are intact.
+1. Install 1.6.0 **beside** 1.4.0, not over it: the home screen must keep the
+   old Catalog Stream tile and add a separate Prism tile. In Settings the
+   version line reads `01.06`, and the account, profiles, library, progress and
+   connected Jellyfin servers are intact from the shared data folder.
 2. Home: press Circle once with a card focused — the rail expands, the same
    card stays selected with its artwork; Cross returns to it; Circle again on
    the rail does nothing.

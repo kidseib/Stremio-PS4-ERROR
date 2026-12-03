@@ -7,30 +7,32 @@ jailbroken PlayStation 4 consoles. It's designed for the TV and the
 DualShock 4, and plays the streams from your Stremio add-ons on the console
 itself.
 
-It was called Catalog Stream until 1.4.0. The title ID, Content ID and data
-folder are unchanged, so Prism installs over it as an update and keeps your
-sign-in, profiles, catalogs, library and watch progress.
+It was called Catalog Stream until 1.4.0. Through 1.5.0 the package reused
+Catalog Stream's console title, so installing it replaced that app. From 1.6.0
+Prism has its own title, `PRSM00001`, and installs beside Catalog Stream and
+older Prism builds. It still uses `/data/catalog_stream_ps4/`, so your
+sign-in, profiles, catalogs, library, watch progress and connected servers
+carry over.
 
 ## Current preview
 
-[**PS4 1.4.0 Preview 2**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.4.0-preview.2) —
-`prism-ps4-1.4.0.pkg` (39.4 MB), title ID `CSTV12642`, APP_VER `01.04`, SHA256
-`70743fdaebfff798c0a1eb1c82888b2dbba07f9fb162f731998ef02a07770749` (built
-from `48407ca`, validated with `PkgTool.Core pkg_validate`, and the public
-download was re-checked against that checksum by the publishing job). It
-installs as an update of Catalog Stream and keeps its data in
-`/data/catalog_stream_ps4/`.
-
-[Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.4.0-preview.1)
-(`d7b3611`, SHA256 `cd96bdeaabf2d7942fac5eb55d91919fc25ae89034233c745b4d4d1ad4abe268`)
-is the same build from before the publishing job's own post-check was fixed;
-Preview 2 supersedes it.
+[**PS4 1.6.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1) —
+`prism-ps4-1.6.0.pkg` (39.7 MB), title ID `PRSM00001`, APP_VER `01.06`, SHA256
+`70836752febb17a31eac4db60f91ced63048beddf9ab21557e3ead7e96c56bb7` (built
+from `157175a`, validated with `PkgTool.Core pkg_validate`, and the public
+download was re-checked against that checksum by the publishing job). This is
+the first package with Prism's own console title: it installs beside Catalog
+Stream and older Prism builds instead of replacing them, and keeps its data in
+`/data/catalog_stream_ps4/`. The features are those of 1.5.0; the
+[release notes](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
+carry the details.
 
 The package is built and validated by GitHub Actions on every release. The
 owner reports **1.4.0 works on a real PS4 on GoldHEN 14.02**; the detailed
 console results below are from
 [1.3.0 Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
-which remains the tested rollback package. 1.5.0 has not been on a console yet.
+which remains the tested rollback package. 1.5.0 and 1.6.0 have not been on a
+console yet, and the separate home-screen entry has not been checked there.
 
 Screens rendered from this source (demo session, not a mockup):
 [Home](docs/screenshots/home-hero.png),
@@ -128,13 +130,13 @@ profile selection, playback ratings and the separate PS4 installation.
 
 ## Installing
 
-1. Download `stremio-ps4-<version>.pkg` from the
+1. Download `prism-ps4-<version>.pkg` from the
    [releases](../../releases), or [build it yourself](BUILDING.md). Check it
    against the `SHA256SUMS.txt` published with it.
 2. Copy it to the console, for example with GoldHEN's FTP server, into
    `/data/pkg/`.
-3. Install it with GoldHEN's Package Installer, then launch **Catalog Stream**
-   from the home screen.
+3. Install it with GoldHEN's Package Installer, then launch **Prism** from the
+   home screen. From 1.6.0 it appears as its own title beside Catalog Stream.
 4. Pick a profile, or scan the QR code if you are not signed in yet.
 
 ## Controls
