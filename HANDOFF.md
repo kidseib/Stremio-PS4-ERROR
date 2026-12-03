@@ -119,7 +119,9 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   details (`jellyfin-details.png`).
 - After the audits: Search's rail is no longer a dead end (Right returns to
   results, or the keyboard when there are none), Settings' version line moved
-  to the header and its list now scrolls at larger UI scales, a library switch
+  to the header and its list draws a bounded five-row window at larger UI
+  scales (the window bounds are always valid; the earlier `clamp` could invert
+  them on the console's libc++), a library switch
   clears the previous posters, returning from the player refreshes resume
   positions, a server address with a `#fragment` is refused, and Home's rail
   return prefers the exact title id over a row number.
@@ -131,7 +133,9 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   so a provider token is stripped on a cross-origin hop (desktop follows,
   PS4 refuses the hop with a readable message), with a live test that records
   what the target actually received. Identical host+port connections are
-  numbered in the rail.
+  numbered beside the port (`8100 · #2 · …`) so the number survives truncation,
+  with four such accounts rendered in `docs/screenshots/jellyfin-four-servers.png`;
+  Settings at 130% is `docs/screenshots/settings-130.png`.
 - After the first audit: returning from the rail lands on the row and card the
   rail was entered from (Home) and Right returns to the Settings list, proven
   by before/after renders; rail order survives a save/load cycle (new test);

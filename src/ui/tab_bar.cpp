@@ -95,8 +95,6 @@ void nav_item(Renderer &r, Font &font, const std::string &label, float x, float 
 	r.text(font, font.ellipsize(label, w - S(74)), x + S(52), y + h / 2 + font.size() * 0.36f, fg);
 }
 
-int services_count() { return (int)provider_shortcuts().size(); }
-
 } // namespace
 
 std::vector<ProviderShortcut> provider_shortcuts() {
@@ -128,11 +126,23 @@ std::vector<ProviderShortcut> provider_shortcuts() {
 		out[i].label = host + "  \xC2\xB7  " + out[i].label;
 	}
 	// Two accounts on the same host and port would still be identical (and the
-	// attr+order pair is what a household actually adds). Number the repeats.
+	// attr+order pair is what a household actually adds). Number the repeats
+	// against the original labels: comparing against already-numbered ones
+	// would collapse the third and later rows onto " (2)".
+	std::vector<std::string> base;
+	base.reserve(out.size());
+	for (const ProviderShortcut &s : out) base.push_back(s.label);
 	for (size_t i = 0; i < out.size(); i++) {
-		int seen = 1;
-		for (size_t j = 0; j < i; j++) seen += out[j].label == out[i].label ? 1 : 0;
-		if (seen > 1) out[i].label += " (" + std::to_string(seen) + ")";
+		int ordinal = 1;
+		for (size_t j = 0; j < i; j++) ordinal += base[j] == base[i] ? 1 : 0;
+		if (ordinal > 1) {
+			// The rail truncates on the right, so a suffix would be invisible for
+			// long names; put the ordinal beside the port instead.
+			const size_t dot = base[i].find(" \xc2\xb7 ");
+			const std::string tag = " #" + std::to_string(ordinal);
+			out[i].label = dot == std::string::npos ? base[i] + tag
+			                                      : base[i].substr(0, dot) + tag + base[i].substr(dot);
+		}
 	}
 	return out;
 }

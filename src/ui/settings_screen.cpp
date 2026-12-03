@@ -347,7 +347,12 @@ void SettingsScreen::draw(Renderer &r) {
 	const float pitch = item_h() + item_gap();
 	const int visible = std::max(1, (int)((1080 - S(70) - items_top()) / pitch));
 	const int total = (int)items_.size();
-	const int first = std::clamp(total - visible, 0, std::max(0, index_ >= visible ? index_ - visible + 1 : 0));
+	// Keep the focused row visible without ever inverting the clamp bounds:
+	// std::clamp(low > high) is undefined and libc++ on the console may keep a
+	// stale offset that hides the first rows.
+	const int max_first = std::max(0, total - visible);
+	const int wanted = index_ >= visible ? index_ - visible + 1 : 0;
+	const int first = std::clamp(wanted, 0, max_first);
 	for (int i = first; i < total && i < first + visible; i++) {
 		const Item &item = items_[i];
 		const float y = items_top() + (i - first) * pitch;
