@@ -54,6 +54,7 @@ std::string metas(const std::vector<std::string> &ids) {
 }
 
 http::Response answer(const http::Request &r) {
+	if (r.url == std::string(API) + "getUser") return fake::api_result(R"({"_id":"me","email":"me@example.com"})");
 	if (r.url == std::string(API) + "datastoreGet") return fake::api_result(LIBRARY);
 	if (r.url == std::string(API) + "addonCollectionGet") return fake::api_result(ADDONS);
 	if (r.url == std::string(API) + "datastorePut") return fake::api_result(R"({"success":true})");
@@ -109,6 +110,214 @@ TEST(stremio_session_sync_and_board) {
 	CHECK_EQ(s.board()[1].title, "Popular - Series");
 	// The API calls carry the auth key.
 	CHECK(fake::requests[0].body.find("\"authKey\":\"key\"") != std::string::npos);
+}
+
+namespace {
+
+void board_session(const std::string &key = "key") {
+	fake::files["/fake/session.json"] = Json(Json::Object{ { "authKey", key } }).dump();
+}
+
+std::string board_user(const Json &board, const std::string &id = "me") {
+	return Json(Json::Object{
+		{ "_id", id }, { "email", id + "@example.com" },
+		{ "features", Json::Object{ { "catalog_weights", true } } },
+		{ "premiumPrefs", Json::Object{ { "catalogWeights", Json::Object{
+			{ "board", board }, { "search", Json::array() }, { "streams", Json::array() }
+		} } } }
+	}).dump();
+}
+
+std::string numbered_addons(int count) {
+	Json collection = Json::parse(ADDONS);
+	Json descriptor = collection["addons"][0];
+	Json manifest = descriptor["manifest"];
+	Json catalogs = Json::array();
+	for (int i = 1; i <= count; i++) {
+		catalogs.push(Json::Object{
+			{ "id", std::to_string(i) }, { "type", "movie" }, { "name", "Duplicate" }
+		});
+	}
+	manifest.set("catalogs", catalogs);
+	descriptor.set("manifest", manifest);
+	return Json(Json::Object{ { "addons", Json::Array{ descriptor } } }).dump();
+}
+
+size_t board_requests() {
+	return std::count_if(fake::requests.begin(), fake::requests.end(), [](const auto &request) {
+		return request.url.find("/catalog/movie/") != std::string::npos;
+	});
+}
+
+} // namespace
+
+TEST(stremio_board_scales_and_skips_hidden_requests) {
+	for (int count : {16, 32, 64, 108}) {
+		for (bool mixed : {false, true}) {
+			fake::reset();
+			board_session();
+			Json weights = Json::array();
+			std::vector<std::string> expected;
+			for (int id = count; id >= 1; id--) {
+				const bool hidden = mixed && id % 3 == 0;
+				const int weight = hidden ? -id : id;
+				weights.push(id % 2 == 0 ? Json(Json::Array{ weight, "Custom" }) : Json(weight));
+				if (!hidden) expected.push_back("https://meta.example/catalog/movie/" + std::to_string(id) + ".json");
+			}
+			const std::string addons = numbered_addons(count);
+			const std::string user = board_user(weights);
+			fake::handler = [&](const http::Request &request) {
+				if (ends_with(request.url, "/getUser")) return fake::api_result(user);
+				if (ends_with(request.url, "/addonCollectionGet")) return fake::api_result(addons);
+				if (request.url.find("/catalog/movie/") != std::string::npos) {
+					return fake::json(metas({ "item" }));
+				}
+				return answer(request);
+			};
+			Stremio s;
+			s.init();
+			s.refresh();
+			s.refresh();
+			CHECK_EQ(fake::requests.size(), size_t(3));
+			CHECK_EQ(board_requests(), size_t(0));
+			http::poll();
+			CHECK_EQ(s.board().size(), expected.size());
+			CHECK_EQ(board_requests(), size_t(3));
+			http::poll();
+			CHECK_EQ(board_requests(), size_t(6));
+			CHECK(!s.board().at(0).loading);
+			CHECK(s.board().at(3).loading);
+			fake::settle();
+			CHECK_EQ(board_requests(), expected.size());
+			for (size_t i = 0; i < s.board().size() && i < expected.size(); i++) {
+				const auto &row = s.board()[i];
+				CHECK_EQ(row.url, expected[i]);
+				const char last_digit = expected[i][expected[i].size() - 6];
+				CHECK_EQ(row.title, (last_digit - '0') % 2 == 0 ? "Custom" : "Duplicate - Movie");
+				CHECK_EQ(row.items.size(), size_t(1));
+			}
+			for (const auto &request : fake::requests) {
+				if (request.url.find("/catalog/movie/") != std::string::npos) {
+					CHECK(std::find(expected.begin(), expected.end(), request.url) != expected.end());
+				}
+			}
+		}
+	}
+}
+
+TEST(stremio_board_restart_failures_and_account_isolation) {
+	fake::reset();
+	board_session();
+	bool user_available = true;
+	bool first_row_available = false;
+	bool changed_inventory = false;
+	fake::handler = [&](const http::Request &request) {
+		if (ends_with(request.url, "/getUser")) {
+			if (!user_available) return fake::json("unavailable", 503);
+			const bool other = Json::parse(request.body)["authKey"].as_string() == "other-key";
+			return fake::api_result(other ? board_user(Json::Array{ 1, -2 }, "other")
+										  : board_user(Json::Array{ -1, Json::Array{ 2, "Series picks" } }));
+		}
+		if (ends_with(request.url, "/addonCollectionGet") && changed_inventory) {
+			return fake::api_result(numbered_addons(3));
+		}
+		if (ends_with(request.url, "/catalog/series/top.json") && !first_row_available) {
+			return fake::json(R"({"metas":[]})", 503);
+		}
+		return answer(request);
+	};
+	{
+		Stremio s;
+		s.init();
+		s.refresh();
+		fake::settle();
+		CHECK_EQ(s.board().size(), size_t(1));
+		CHECK_EQ(s.board().at(0).title, "Series picks");
+		CHECK_EQ(s.board().at(0).error, "HTTP 503");
+	}
+
+	user_available = false;
+	first_row_available = true;
+	Stremio restarted;
+	restarted.init();
+	restarted.refresh();
+	fake::settle();
+	CHECK(!restarted.board_error().empty());
+	CHECK_EQ(restarted.board().size(), size_t(1));
+	CHECK_EQ(restarted.board().at(0).title, "Series picks");
+	CHECK_EQ(restarted.board().at(0).items.size(), size_t(1));
+	CHECK_EQ(board_requests(), size_t(0));
+	CHECK(restarted.library_loaded());
+	changed_inventory = true;
+	restarted.refresh();
+	fake::settle();
+	CHECK(restarted.board().empty());
+	CHECK_EQ(board_requests(), size_t(0));
+	restarted.logout();
+	CHECK(!fake::files.count("/fake/session.json"));
+	fake::settle();
+
+	board_session("other-key");
+	user_available = first_row_available = true;
+	changed_inventory = false;
+	Stremio other;
+	other.init();
+	other.refresh();
+	fake::settle();
+	CHECK_EQ(other.user_email(), "other@example.com");
+	CHECK_EQ(other.board().size(), size_t(1));
+	CHECK_EQ(other.board().at(0).title, "Popular - Movie");
+	CHECK_EQ(board_requests(), size_t(1));
+}
+
+TEST(stremio_board_maps_legacy_required_extra_weights) {
+	fake::reset();
+	board_session();
+	fake::handler = [](const http::Request &request) {
+		if (ends_with(request.url, "/getUser")) {
+			return fake::api_result(board_user(Json::Array{ Json::Array{ 3, "Series picks" }, -1, 2 }));
+		}
+		if (ends_with(request.url, "/addonCollectionGet")) {
+			Json collection = Json::parse(ADDONS);
+			Json descriptor = collection["addons"][0];
+			Json manifest = descriptor["manifest"];
+			const Json original = manifest["catalogs"];
+			const Json requires_genre = Json::parse(R"({"type":"movie","id":"genre","extra":[{"name":"genre","isRequired":true,"options":["Drama"]}]})");
+			manifest.set("catalogs", Json::Array{ original[0], requires_genre, original[1], original[2] });
+			descriptor.set("manifest", manifest);
+			return fake::api_result(Json(Json::Object{ { "addons", Json::Array{ descriptor } } }).dump());
+		}
+		return answer(request);
+	};
+	Stremio s;
+	s.init();
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(s.board().size(), size_t(1));
+	CHECK_EQ(s.board().at(0).title, "Series picks");
+	CHECK_EQ(board_requests(), size_t(0));
+}
+
+TEST(stremio_board_drops_queued_work_at_logout) {
+	fake::reset();
+	board_session();
+	const std::string addons = numbered_addons(16);
+	fake::handler = [&](const http::Request &request) {
+		if (ends_with(request.url, "/addonCollectionGet")) return fake::api_result(addons);
+		if (request.url.find("/catalog/movie/") != std::string::npos) return fake::json(metas({ "item" }));
+		return answer(request);
+	};
+	Stremio s;
+	s.init();
+	s.refresh();
+	http::poll();
+	CHECK_EQ(s.board().size(), size_t(16));
+	CHECK_EQ(board_requests(), size_t(3));
+	s.logout();
+	fake::settle();
+	CHECK(s.board().empty());
+	CHECK(s.library("", Stremio::LibrarySort::LAST_WATCHED).empty());
+	CHECK_EQ(board_requests(), size_t(3));
 }
 
 TEST(stremio_notifications_and_continue_watching) {
@@ -233,7 +442,7 @@ TEST(stremio_player_new_title_is_temporary) {
 		CHECK(item->temp);
 		CHECK(item->is_in_continue_watching()); // temporary items still show there
 	}
-	CHECK_EQ(last_put_item()["_id"].as_string(), "tt7777777");
+	CHECK_EQ(last_put_item()["_id"].as_string(""), "tt7777777");
 }
 
 TEST(stremio_search_drops_stale_answers) {

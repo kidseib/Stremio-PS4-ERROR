@@ -22,6 +22,8 @@ namespace {
 
 const int MAX_WIDTH = 640;          // artwork is shown at card size
 const size_t MAX_TEXTURES = 160;    // ~160 x 0.9 MB of VRAM at most
+const size_t MAX_FAILED = 160;
+const size_t MAX_LOADING = 8;      // includes decoded images waiting for upload
 const int UPLOADS_PER_FRAME = 2;    // avoid frame hitches
 // Limits checked before decoding: a small file can claim a huge picture.
 const size_t MAX_FILE = 16 * 1024 * 1024;
@@ -46,6 +48,7 @@ struct Entry {
 std::unordered_map<std::string, Entry> g_entries;
 std::deque<std::pair<std::string, std::shared_ptr<Decoded>>> g_pending;
 uint64_t g_frame = 0;
+size_t g_loading = 0;
 const Texture INVALID;
 
 // Halves the image (2x2 box filter) until it is at most MAX_WIDTH wide.
@@ -110,6 +113,7 @@ bool decode_webp(const std::string &data, Decoded &out) {
 
 void start(const std::string &url) {
 	g_entries[url].last_used = g_frame;
+	g_loading++;
 	http::Request request;
 	request.url = url;
 	request.max_body = MAX_FILE;
@@ -119,6 +123,7 @@ void start(const std::string &url) {
 				auto decoded = std::static_pointer_cast<Decoded>(res.payload);
 				if (!res.ok() || !decoded) {
 					g_entries[url].state = State::FAILED;
+					g_loading--;
 					return;
 				}
 				g_pending.emplace_back(url, decoded);
@@ -159,7 +164,7 @@ const Texture &get(const std::string &url, State *state) {
 	}
 	auto it = g_entries.find(url);
 	if (it == g_entries.end()) {
-		start(url);
+		if (g_loading < MAX_LOADING) start(url);
 		if (state) *state = State::LOADING;
 		return INVALID;
 	}
@@ -186,25 +191,25 @@ void update() {
 		Entry &e = g_entries[job.first];
 		e.texture = make_texture(job.second->width, job.second->height, job.second->rgba.data());
 		e.state = State::READY;
+		g_loading--;
 	}
-	// Evict the least recently used textures beyond the budget.
-	size_t ready = 0;
-	for (auto &kv : g_entries) {
-		ready += kv.second.state == State::READY;
-	}
-	while (ready > MAX_TEXTURES) {
-		auto oldest = g_entries.end();
-		for (auto it = g_entries.begin(); it != g_entries.end(); ++it) {
-			if (it->second.state == State::READY && (oldest == g_entries.end() || it->second.last_used < oldest->second.last_used)) {
-				oldest = it;
+	// Evict old textures and negative cache entries independently.
+	for (State state : { State::READY, State::FAILED }) {
+		const size_t limit = state == State::READY ? MAX_TEXTURES : MAX_FAILED;
+		size_t count = 0;
+		for (const auto &kv : g_entries) count += kv.second.state == state;
+		while (count > limit) {
+			auto oldest = g_entries.end();
+			for (auto it = g_entries.begin(); it != g_entries.end(); ++it) {
+				if (it->second.state == state && (oldest == g_entries.end() || it->second.last_used < oldest->second.last_used)) {
+					oldest = it;
+				}
 			}
+			if (oldest == g_entries.end() || oldest->second.last_used + 2 > g_frame) break;
+			if (state == State::READY) glDeleteTextures(1, &oldest->second.texture.id);
+			g_entries.erase(oldest);
+			count--;
 		}
-		if (oldest == g_entries.end() || oldest->second.last_used + 2 > g_frame) {
-			break; // everything is in use right now
-		}
-		glDeleteTextures(1, &oldest->second.texture.id);
-		g_entries.erase(oldest);
-		ready--;
 	}
 }
 

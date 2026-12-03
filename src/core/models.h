@@ -79,7 +79,7 @@ struct MetaItem {
 
 // Items of a catalog ResourceResponse: {"metas": [...]} or {"metasDetailed": [...]}.
 // Returns false if the response is neither.
-bool metas_from_response(const Json &result, std::vector<MetaItem> &out);
+bool metas_from_response(const Json &result, std::vector<MetaItem> &out, size_t limit = SIZE_MAX);
 
 struct ExtraProp {
 	std::string name;

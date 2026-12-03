@@ -5,8 +5,11 @@
 #include "../platform/platform.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <set>
+#include <tuple>
 
 namespace {
 
@@ -16,6 +19,7 @@ const char *LIBRARY_COLLECTION = "libraryItem";
 const size_t CATALOG_PREVIEW_SIZE = 100;
 const int NOTIFICATION_ITEMS_COUNT = 100;
 const size_t BOARD_ROW_SIZE = 30;
+const size_t BOARD_REQUESTS = 3;
 const double LINK_POLL_SECONDS = 3.0;
 const double LINK_CODE_TTL_SECONDS = 300.0;
 
@@ -108,6 +112,7 @@ void Stremio::init() {
 		if (s["authKey"].is_string()) {
 			auth_key_ = s["authKey"].as_string();
 			user_ = s["user"];
+			saved_board_inventory_ = s["boardInventory"];
 		}
 	}
 	platform::log("session: %s", logged_in() ? "signed in" : "signed out");
@@ -128,13 +133,19 @@ void Stremio::start_demo() {
 void Stremio::save_session() {
 	if (demo_) return;
 	Json s = Json::object();
-	s.set("authKey", auth_key_).set("user", user_);
-	platform::write_file(session_path(), s.dump());
+	s.set("authKey", auth_key_).set("user", user_).set("boardInventory", saved_board_inventory_);
+	const std::string destination = session_path();
+	const std::string temporary = destination + ".tmp";
+	if (!platform::write_file(temporary, s.dump()) || !platform::replace_file(temporary, destination)) {
+		platform::remove_file(temporary);
+		platform::log("couldn't save session");
+	}
 }
 
 void Stremio::apply_auth(const Json &result) {
 	auth_key_ = result["authKey"].as_string();
 	user_ = result["user"];
+	saved_board_inventory_ = Json();
 	save_session();
 	auth_rev++;
 }
@@ -149,16 +160,32 @@ void Stremio::logout() {
 	auth_key_.clear();
 	user_ = Json();
 	gen_++;
+	pending_syncs_ = 0;
+	pending_board_syncs_ = 0;
 	library_.clear();
 	library_loaded_ = false;
+	library_error_.clear();
 	addons_.clear();
 	addons_loaded_ = false;
+	addons_error_.clear();
 	notifications_.clear();
 	board_.clear();
+	board_generation_++;
+	board_error_.clear();
+	next_board_row_ = 0;
+	saved_board_inventory_ = Json();
+	search_.clear();
+	search_query_.clear();
+	search_gen_++;
+	discover_gen_++;
+	player_active_ = false;
 	discover_ = Discover();
 	discover_opened_ = false;
 	discover_sources_.clear();
-	if (!demo_) platform::remove_file(session_path());
+	if (!demo_) {
+		platform::remove_file(session_path());
+		platform::remove_file(session_path() + ".tmp");
+	}
 	demo_ = false;
 	auth_rev++;
 	library_rev++;
@@ -253,10 +280,11 @@ static const char *DEMO_LIBRARY = R"([
 #endif
 
 void Stremio::refresh() {
-	if (!logged_in()) return;
+	if (!logged_in() || pending_syncs_ > 0) return;
 #if defined(STREMIO_DEV)
 	if (demo_) {
 		pending_syncs_ = 1;
+		pending_board_syncs_ = 1;
 		library_.clear();
 		const Json demo = Json::parse(DEMO_LIBRARY); // keep alive for the loop
 		for (const Json &d : demo.elements()) {
@@ -268,14 +296,42 @@ void Stremio::refresh() {
 		addons_.clear();
 		add_extra_addons({ "https://v3-cinemeta.strem.io/manifest.json" }, [this] {
 			addons_loaded_ = true;
-			after_sync();
+			discover_rebuild();
+			after_sync(true);
 		});
 		return;
 	}
 #endif
-	pending_syncs_ = 2;
+	pending_syncs_ = 3;
+	pending_board_syncs_ = 2;
 	sync_library();
 	sync_addons();
+	sync_user();
+}
+
+void Stremio::sync_user() {
+	const int gen = gen_;
+	Json body = Json::object();
+	body.set("type", "GetUser").set("authKey", auth_key_);
+	call_api("getUser", body, [this, gen](bool ok, const Json &result, const std::string &error) {
+		if (gen != gen_) return;
+		const std::string &id = result["_id"].as_string();
+		if (ok && !id.empty()) {
+			if (!user_["_id"].as_string().empty() && id != user_["_id"].as_string()) {
+				logout();
+				return;
+			}
+			if (user_["premiumPrefs"].dump() != result["premiumPrefs"].dump() ||
+					user_["_id"].as_string() != id) {
+				saved_board_inventory_ = Json();
+			}
+			user_ = result;
+			board_error_.clear();
+		} else {
+			board_error_ = ok ? "Unexpected user response" : error;
+		}
+		after_sync(true);
+	});
 }
 
 void Stremio::sync_library() {
@@ -307,7 +363,7 @@ void Stremio::sync_library() {
 		}
 		library_loaded_ = true;
 		library_rev++;
-		after_sync();
+		after_sync(false);
 	});
 }
 
@@ -317,9 +373,9 @@ void Stremio::sync_addons() {
 	body.set("type", "AddonCollectionGet").set("authKey", auth_key_).set("update", true);
 	call_api("addonCollectionGet", body, [this, gen](bool ok, const Json &result, const std::string &error) {
 		if (gen != gen_) return;
-		if (!ok) {
-			addons_error_ = error;
-			platform::log("add-ons sync failed: %s", error.c_str());
+		if (!ok || !result["addons"].is_array()) {
+			addons_error_ = ok ? "Unexpected add-on collection" : error;
+			platform::log("add-ons sync failed: %s", addons_error_.c_str());
 		} else {
 			addons_.clear();
 			for (const Json &d : result["addons"].elements()) {
@@ -331,7 +387,8 @@ void Stremio::sync_addons() {
 		auto done = [this, gen] {
 			if (gen != gen_) return;
 			addons_loaded_ = true;
-			after_sync();
+			discover_rebuild();
+			after_sync(true);
 		};
 #if defined(STREMIO_DEV)
 		add_extra_addons({}, done);
@@ -385,11 +442,12 @@ void Stremio::add_extra_addons(std::vector<std::string> urls, std::function<void
 }
 #endif
 
-void Stremio::after_sync() {
-	if (--pending_syncs_ > 0) return;
-	load_board();
-	discover_rebuild();
-	pull_notifications();
+void Stremio::after_sync(bool board_dependency) {
+	if (board_dependency && --pending_board_syncs_ == 0) {
+		load_board();
+		if (board_error_.empty() && addons_error_.empty()) save_session();
+	}
+	if (--pending_syncs_ == 0) pull_notifications();
 }
 
 // --- Continue watching ----------------------------------------------------------------
@@ -491,22 +549,145 @@ void Stremio::pull_notifications() {
 
 // --- Board: port of models/catalogs_with_extra.rs with no extra --------------------------
 
+namespace {
+
+struct BoardCatalog {
+	const Addon *addon;
+	const Catalog *catalog;
+	size_t position;
+	bool hidden = false;
+	std::string title;
+};
+
+// stremio-core's Board weights address catalogs by one-based manifest order.
+// Older clients also counted catalogs with a required extra other than search.
+int64_t weight_id(const Json &weight) {
+	const double id = (weight.is_array() ? weight[0] : weight).as_number();
+	if (!std::isfinite(id) || std::trunc(id) != id || id < -INT32_MAX || id > INT32_MAX) return 0;
+	return static_cast<int64_t>(id);
+}
+
+bool complete_weights(const Json &weights, size_t count) {
+	if (weights.size() != count) return false;
+	std::vector<bool> seen(count);
+	for (const Json &weight : weights.elements()) {
+		const size_t id = static_cast<size_t>(std::abs(weight_id(weight)));
+		if (id == 0 || id > count || seen[id - 1]) return false;
+		seen[id - 1] = true;
+	}
+	return true;
+}
+
+} // namespace
+
 void Stremio::load_board() {
 	board_.clear();
+	board_generation_++;
+	next_board_row_ = 0;
+	board_rev++;
+	if (!addons_error_.empty()) return;
+
+	std::vector<BoardCatalog> catalogs;
+	std::vector<size_t> legacy;
+	std::set<std::tuple<std::string, std::string, std::string>> seen;
+	Json inventory = Json::array();
+	const size_t missing = static_cast<size_t>(-1);
 	for (const Addon &addon : addons_) {
+		const auto &resources = addon.resources.elements();
+		if (std::none_of(resources.begin(), resources.end(), [](const Json &entry) {
+				const auto &name = (entry.is_string() ? entry : entry["name"]).as_string();
+				return name == "catalog" || name == "meta";
+			})) continue;
 		for (const Catalog &cat : addon.catalogs) {
-			if (!cat.are_extra_names_supported({})) continue;
-			const std::string url = addon.resource_url("catalog", cat.type, cat.id);
-			if (url.empty()) continue;
-			BoardRow row;
-			row.title = (cat.name.empty() ? cat.id : cat.name) + " - " + capitalize(cat.type);
-			row.url = url;
-			board_.push_back(row);
+			if (cat.extra_prop("lastVideosIds") || cat.extra_prop("calendarVideosIds")) continue;
+			const auto *search = cat.extra_prop("search");
+			if (search && search->is_required) continue;
+			if (!seen.emplace(addon.transport_url, cat.type, cat.id).second) continue;
+			const bool eligible = cat.are_extra_names_supported({});
+			legacy.push_back(eligible ? catalogs.size() : missing);
+			inventory.push(Json::Array{ addon.transport_url, cat.type, cat.id, eligible });
+			if (eligible) catalogs.push_back({ &addon, &cat, catalogs.size(), false, "" });
 		}
 	}
-	board_rev++;
-	const int gen = gen_;
-	fetch_rows(board_, board_rev, [this, gen] { return gen == gen_; });
+
+	// Only reuse the last successful user record with the same ordered inventory.
+	// Applying an old ordinal to a changed inventory could reveal a hidden row.
+	if (!board_error_.empty() && (!saved_board_inventory_.is_array() ||
+			inventory.dump() != saved_board_inventory_.dump())) return;
+	if (board_error_.empty()) saved_board_inventory_ = inventory;
+
+	const bool has_catalog_weights = user_["features"]["catalog_weights"].as_bool() ||
+			parse_time(user_["premium_expire"]) > platform::unix_time();
+	const Json &weights = user_["premiumPrefs"]["catalogWeights"]["board"];
+	if ((has_catalog_weights || !board_error_.empty()) && weights.is_array()) {
+		const bool use_legacy = legacy.size() != catalogs.size() &&
+				complete_weights(weights, legacy.size());
+		std::vector<bool> configured(catalogs.size());
+		for (size_t position = 0; position < weights.size(); position++) {
+			const Json &weight = weights[position];
+			const int64_t signed_id = weight_id(weight);
+			const size_t id = static_cast<size_t>(std::abs(signed_id));
+			if (!id || id > (use_legacy ? legacy.size() : catalogs.size())) continue;
+			const size_t index = use_legacy ? legacy[id - 1] : id - 1;
+			if (index == missing || configured[index]) continue;
+			configured[index] = true;
+			BoardCatalog &entry = catalogs[index];
+			entry.position = position;
+			entry.hidden = signed_id < 0;
+			if (weight.is_array()) entry.title = weight[1].as_string();
+		}
+		std::stable_sort(catalogs.begin(), catalogs.end(), [](const auto &a, const auto &b) {
+			return a.position < b.position;
+		});
+	}
+
+	for (const BoardCatalog &entry : catalogs) {
+		if (entry.hidden) continue;
+		const Catalog &cat = *entry.catalog;
+		BoardRow row;
+		row.url = entry.addon->resource_url("catalog", cat.type, cat.id);
+		if (row.url.empty()) continue;
+		row.title = entry.title.empty() ? (cat.name.empty() ? cat.id : cat.name) + " - " + capitalize(cat.type) : entry.title;
+		row.revision = board_rev;
+		board_.push_back(std::move(row));
+	}
+	fetch_board_rows();
+}
+
+void Stremio::fetch_board_rows() {
+	const int generation = board_generation_;
+	while (board_requests_ < BOARD_REQUESTS && next_board_row_ < board_.size()) {
+		const size_t index = next_board_row_++;
+		board_requests_++;
+		http::get(board_[index].url, [this, generation, index](http::Response &res) {
+			board_requests_--;
+			if (generation == board_generation_) {
+				BoardRow &row = board_[index];
+				row.loading = false;
+				if (auto items = std::static_pointer_cast<std::vector<MetaItem>>(res.payload)) {
+					row.items = std::move(*items);
+				} else {
+					row.error = res.error;
+				}
+				row.revision = ++board_rev;
+			}
+			fetch_board_rows();
+		}, [](http::Response &res) {
+			if (!res.ok()) {
+				if (res.error.empty()) res.error = "HTTP " + std::to_string(res.status);
+				return;
+			}
+			parse_on_worker(res);
+			if (!res.error.empty()) return;
+			auto items = std::make_shared<std::vector<MetaItem>>();
+			if (metas_from_response(*std::static_pointer_cast<Json>(res.payload), *items, BOARD_ROW_SIZE)) {
+				res.payload = std::move(items);
+			} else {
+				res.payload.reset();
+				res.error = "Unexpected catalog response";
+			}
+		});
+	}
 }
 
 void Stremio::fetch_rows(std::vector<BoardRow> &rows, int &rev, std::function<bool()> current) {

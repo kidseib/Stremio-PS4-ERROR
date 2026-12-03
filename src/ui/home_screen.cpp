@@ -6,6 +6,7 @@
 #include "theme.h"
 
 #include <algorithm>
+#include <map>
 
 namespace {
 
@@ -30,10 +31,14 @@ void HomeScreen::rebuild_rows() {
 	seen_library_rev_ = s.library_rev;
 	seen_board_rev_ = s.board_rev;
 	seen_notifications_rev_ = s.notifications_rev;
-	const std::string focused_title = focus_row_ >= 0 && focus_row_ < (int)rows_.size() ? rows_[focus_row_].title : "";
+	const std::string focused_key = focus_row_ >= 0 && focus_row_ < (int)rows_.size() ? rows_[focus_row_].key : "";
 
+	std::map<std::string, CardRow *> previous;
+	for (CardRow &row : rows_) previous.emplace(row.key, &row);
 	std::vector<CardRow> rows;
+	rows.reserve(s.board().size() + 2);
 	CardRow cw;
+	cw.key = "continue-watching";
 	cw.title = "Continue watching";
 	if (!s.library_loaded()) {
 		cw.status = "Loading your library\xE2\x80\xA6";
@@ -60,30 +65,42 @@ void HomeScreen::rebuild_rows() {
 		}
 		if (cw.cards.empty()) cw.status = "Nothing to continue yet. Start something in Stremio and it will show up here.";
 	}
-	rows.push_back(cw);
+	if (auto old = previous.find(cw.key); old != previous.end()) carry_over(cw, *old->second);
+	rows.push_back(std::move(cw));
 
-	if (!s.addons_error().empty()) {
+	if (!s.addons_error().empty() || !s.board_error().empty()) {
 		CardRow err;
-		err.title = "Add-ons";
-		err.status = "Couldn't load your add-ons: " + s.addons_error();
+		err.key = "board-error";
+		err.title = "Catalog sync";
+		err.status = s.addons_error().empty() ? "Couldn't refresh your Board preferences." : "Couldn't refresh your add-ons.";
+		err.status += " Press Square to retry.";
 		err.status_is_error = true;
-		rows.push_back(err);
+		rows.push_back(std::move(err));
 	}
 	for (const BoardRow &b : s.board()) {
+		const auto old = previous.find(b.url);
+		if (old != previous.end() && old->second->revision == b.revision) {
+			rows.push_back(std::move(*old->second));
+			continue;
+		}
 		CardRow row;
-		if (CardRow::from_board(b, "Loading\xE2\x80\xA6", "Couldn't load this catalog: ", row)) rows.push_back(row);
+		if (!CardRow::from_board(b, "Loading\xE2\x80\xA6", "Couldn't load this catalog: ", row)) continue;
+		if (old != previous.end()) carry_over(row, *old->second);
+		rows.push_back(std::move(row));
 	}
-	carry_over(rows, rows_);
 	rows_.swap(rows);
 
 	// Before the user has moved, focus follows the first row with cards as
-	// data arrives. Afterwards it stays on the same row (by title) or in the
+	// data arrives. Afterwards it stays on the same catalog or in the
 	// nav bar; if its row disappeared, it goes to the first row with cards.
 	const bool was_on_nav = user_moved_ && focus_row_ < 0;
 	focus_row_ = -1;
 	if (user_moved_) {
 		for (int i = 0; i < (int)rows_.size(); i++) {
-			if (rows_[i].title == focused_title && !rows_[i].cards.empty()) focus_row_ = i;
+			if (rows_[i].key == focused_key && !rows_[i].cards.empty()) {
+				focus_row_ = i;
+				break;
+			}
 		}
 	}
 	if (focus_row_ < 0 && !was_on_nav) {
@@ -131,6 +148,7 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 	}
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 	if (focus_row_ < 0 && bar_.handle_focused(pressed, fonts_, navigator_)) return;
+	if (pressed & platform::BUTTON_SQUARE) s.refresh();
 	if (focus_row_ >= 0 && (pressed & platform::BUTTON_LEFT)) move(-1, 0);
 	if (focus_row_ >= 0 && (pressed & platform::BUTTON_RIGHT)) move(1, 0);
 	if (pressed & platform::BUTTON_UP) move(0, -1);
@@ -140,7 +158,15 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 		open_details(rows_[focus_row_].cards[rows_[focus_row_].selected], fonts_, navigator_);
 	}
 
-	for (int r = 0; r < (int)rows_.size(); r++) update_row(rows_[r], r == focus_row_, layout(), VIEW_W, dt);
+	const auto row_layout = layout();
+	float y = rows_top() - content_scroll_;
+	for (int r = 0; r < (int)rows_.size(); r++) {
+		const float h = row_height(rows_[r], row_layout);
+		if (r == focus_row_ || (y < tabs::content_bottom() && y + h > 0)) {
+			update_row(rows_[r], r == focus_row_, row_layout, VIEW_W, dt);
+		}
+		y += h;
+	}
 	bar_.update(dt, focus_row_ < 0);
 	if (focus_row_ >= 0) {
 		content_scroll_ = ui::follow(content_scroll_, row_top(focus_row_), row_height(rows_[focus_row_], layout()),
@@ -162,9 +188,11 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 
 void HomeScreen::draw(Renderer &r) {
 	float y = rows_top() - content_scroll_;
+	const auto row_layout = layout();
 	for (const CardRow &row : rows_) {
-		const float h = row_height(row, layout());
-		if (y < tabs::content_bottom() && y + h > 0) draw_row(r, fonts_, row, layout(), MARGIN_X, y, VIEW_W);
+		if (y >= tabs::content_bottom()) break;
+		const float h = row_height(row, row_layout);
+		if (y + h > 0) draw_row(r, fonts_, row, row_layout, MARGIN_X, y, VIEW_W);
 		y += h;
 	}
 

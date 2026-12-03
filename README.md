@@ -14,6 +14,7 @@ itself.
 - **Home:**
   - Continue watching, with progress and new-episode badges.
   - Rows from your add-on catalogues.
+  - Reads the active Stremio user's Board visibility, order, and custom names when available.
 - **Discover:** browse any add-on catalogue as a poster grid, loading more
   titles as you scroll. □ opens the filters: type, catalogue and genre (or
   year).
@@ -71,6 +72,7 @@ itself.
 | ▲ (in the player) | Audio & subtitles |
 | △ (in the player) | Aspect ratio |
 | □ (in Discover) | Filters |
+| □ (on Home) | Refresh Board preferences, add-ons, and library |
 | ◀ ▶ (on Settings' UI scale) | Smaller / larger; × resets to 100% |
 
 ## Limitations

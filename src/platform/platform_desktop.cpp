@@ -407,4 +407,8 @@ bool remove_file(const std::string &path) {
 	return ::remove(path.c_str()) == 0;
 }
 
+bool replace_file(const std::string &source, const std::string &destination) {
+	return ::rename(source.c_str(), destination.c_str()) == 0;
+}
+
 } // namespace platform

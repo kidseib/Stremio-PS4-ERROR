@@ -60,6 +60,7 @@ int64_t unix_time();
 bool read_file(const std::string &path, std::string &out);
 bool write_file(const std::string &path, const std::string &data);
 bool remove_file(const std::string &path);
+bool replace_file(const std::string &source, const std::string &destination);
 
 #if defined(STREMIO_PS4)
 // Loads libSceGnmDriver (AvPlayer's H.264 decoder needs it). Once loaded, the

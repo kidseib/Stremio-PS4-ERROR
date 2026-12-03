@@ -123,6 +123,8 @@ void open_details(const Card &c, Fonts &fonts, Navigator &nav) {
 bool CardRow::from_board(const BoardRow &b, const std::string &loading, const std::string &error_prefix, CardRow &out) {
 	out = CardRow();
 	out.title = b.title;
+	out.key = b.url;
+	out.revision = b.revision;
 	if (b.loading) {
 		out.status = loading;
 	} else if (!b.error.empty()) {
@@ -143,16 +145,18 @@ int next_row_with_cards(const std::vector<CardRow> &rows, int from, int step) {
 }
 
 void carry_over(std::vector<CardRow> &rows, const std::vector<CardRow> &old) {
-	std::map<std::string, const CardRow *> by_title;
-	for (const CardRow &r : old) by_title[r.title] = &r;
+	std::map<std::string, const CardRow *> by_key;
+	for (const CardRow &r : old) by_key[r.key.empty() ? r.title : r.key] = &r;
 	for (CardRow &r : rows) {
-		auto it = by_title.find(r.title);
-		if (it == by_title.end()) continue;
-		const CardRow &o = *it->second;
-		r.scroll = o.scroll;
-		r.selected = std::min(o.selected, std::max(0, (int)r.cards.size() - 1));
-		for (size_t i = 0; i < r.cards.size() && i < o.cards.size(); i++) r.cards[i].focus = o.cards[i].focus;
+		auto it = by_key.find(r.key.empty() ? r.title : r.key);
+		if (it != by_key.end()) carry_over(r, *it->second);
 	}
+}
+
+void carry_over(CardRow &row, const CardRow &old) {
+	row.scroll = old.scroll;
+	row.selected = std::min(old.selected, std::max(0, (int)row.cards.size() - 1));
+	for (size_t i = 0; i < row.cards.size() && i < old.cards.size(); i++) row.cards[i].focus = old.cards[i].focus;
 }
 
 float row_height(const CardRow &row, const CardRowLayout &l) {

@@ -19,6 +19,7 @@ struct BoardRow {
 	std::vector<MetaItem> items;
 	bool loading = true;
 	std::string error;
+	int revision = 0;
 };
 
 // Discover (stremio-core CatalogWithFilters): one add-on catalog at a time,
@@ -88,6 +89,7 @@ public:
 	bool library_loaded() const { return library_loaded_; }
 	const std::string &library_error() const { return library_error_; }
 	const std::string &addons_error() const { return addons_error_; }
+	const std::string &board_error() const { return board_error_; }
 
 	// Meta details from the first add-on that provides them.
 	using MetaCallback = std::function<void(bool ok, const MetaItem &meta, const std::string &error)>;
@@ -138,11 +140,13 @@ private:
 	void save_session();
 	void sync_library();
 	void sync_addons();
-	void after_sync();
+	void sync_user();
+	void after_sync(bool board_dependency);
 #if defined(STREMIO_DEV)
 	void add_extra_addons(std::vector<std::string> urls, std::function<void()> done);
 #endif
 	void load_board();
+	void fetch_board_rows();
 	// Loads each row's catalog URL into its items; answers are dropped once
 	// `current` is false (a newer board / search). Bumps `rev` per answer.
 	void fetch_rows(std::vector<BoardRow> &rows, int &rev, std::function<bool()> current);
@@ -166,6 +170,8 @@ private:
 	bool demo_ = false;
 	std::string auth_key_;
 	Json user_;
+	Json saved_board_inventory_;
+	std::string board_error_;
 	int gen_ = 0; // bumped on logout: responses for the old session are dropped
 
 	std::map<std::string, LibraryItem> library_;
@@ -175,6 +181,7 @@ private:
 	bool addons_loaded_ = false;
 	std::string addons_error_;
 	int pending_syncs_ = 0;
+	int pending_board_syncs_ = 0;
 
 	struct Notif {
 		int count = 0;
@@ -182,6 +189,9 @@ private:
 	};
 	std::map<std::string, Notif> notifications_;
 	std::vector<BoardRow> board_;
+	int board_generation_ = 0;
+	size_t next_board_row_ = 0;
+	size_t board_requests_ = 0;
 
 	void push_library_item(LibraryItem item);
 	void player_push_throttled();

@@ -54,7 +54,8 @@ void open_details(const Card &c, Fonts &fonts, Navigator &nav);
 // A titled, horizontally scrolling row of cards; without cards it shows a
 // status line instead (loading, error).
 struct CardRow {
-	std::string title, status;
+	std::string title, status, key;
+	int revision = 0;
 	bool status_is_error = false;
 	std::vector<Card> cards;
 	int selected = 0;
@@ -74,9 +75,10 @@ struct CardRowLayout {
 
 // Index of the next row with cards after `from` in direction `step`, or -1.
 int next_row_with_cards(const std::vector<CardRow> &rows, int from, int step);
-// Keeps the selection, scroll and focus animation of rows (by title) that
+// Keeps the selection, scroll and focus animation of rows (by identity) that
 // existed before a rebuild.
 void carry_over(std::vector<CardRow> &rows, const std::vector<CardRow> &old);
+void carry_over(CardRow &row, const CardRow &old);
 float row_height(const CardRow &row, const CardRowLayout &l);
 // Animates card focus (`focused` = this row has the focus) and the scroll
 // that keeps the selected card in a `view` px wide window.

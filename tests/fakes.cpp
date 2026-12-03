@@ -91,6 +91,14 @@ bool remove_file(const std::string &path) {
 	return fake::files.erase(path) > 0;
 }
 
+bool replace_file(const std::string &source, const std::string &destination) {
+	auto file = fake::files.find(source);
+	if (file == fake::files.end()) return false;
+	fake::files[destination] = std::move(file->second);
+	fake::files.erase(file);
+	return true;
+}
+
 } // namespace platform
 
 // --- http ----------------------------------------------------------------------------

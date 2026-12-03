@@ -279,10 +279,11 @@ MetaItem MetaItem::from_json(const Json &j) {
 	return m;
 }
 
-bool metas_from_response(const Json &result, std::vector<MetaItem> &out) {
+bool metas_from_response(const Json &result, std::vector<MetaItem> &out, size_t limit) {
 	const char *key = result.has("metas") ? "metas" : result.has("metasDetailed") ? "metasDetailed" : nullptr;
 	if (!key) return false;
 	for (const Json &m : result[key].elements()) { // null means empty
+		if (out.size() >= limit) break;
 		if (m.is_object()) out.push_back(MetaItem::from_json(m));
 	}
 	return true;
@@ -372,8 +373,12 @@ bool Addon::is_resource_supported(const std::string &resource, const std::string
 std::string Addon::resource_url(const std::string &resource, const std::string &type, const std::string &id,
 		const std::vector<std::pair<std::string, std::string>> &extra) const {
 	static const std::string manifest = "/manifest.json";
-	if (transport_url.size() < manifest.size() ||
-			transport_url.compare(transport_url.size() - manifest.size(), manifest.size(), manifest) != 0) {
+	const size_t fragment = transport_url.find('#');
+	const size_t end = fragment == std::string::npos ? transport_url.size() : fragment;
+	const size_t query = transport_url.find('?');
+	const size_t path_end = query < end ? query : end;
+	if (path_end < manifest.size() ||
+			transport_url.compare(path_end - manifest.size(), manifest.size(), manifest) != 0) {
 		return ""; // legacy /stremio/v1 transports are not supported
 	}
 	std::string path = "/" + uri_encode(resource) + "/" + uri_encode(type) + "/" + uri_encode(id);
@@ -384,7 +389,8 @@ std::string Addon::resource_url(const std::string &resource, const std::string &
 			path += uri_encode(extra[i].first) + "=" + uri_encode(extra[i].second);
 		}
 	}
-	return transport_url.substr(0, transport_url.size() - manifest.size()) + path + ".json";
+	return transport_url.substr(0, path_end - manifest.size()) + path + ".json" +
+			transport_url.substr(path_end, end - path_end);
 }
 
 // --- MetaItem helpers ---------------------------------------------------------------

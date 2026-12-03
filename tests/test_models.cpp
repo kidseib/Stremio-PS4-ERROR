@@ -101,6 +101,13 @@ TEST(models_addon_resources) {
 	CHECK_EQ(legacy.resource_url("stream", "movie", "tt1"), "");
 }
 
+TEST(addon_catalog_url_keeps_manifest_query_and_port) {
+	Addon addon;
+	addon.transport_url = "https://addon.example:8081/config/manifest.json?mode=test#unused";
+	CHECK_EQ(addon.resource_url("catalog", "movie", "top"),
+			"https://addon.example:8081/config/catalog/movie/top.json?mode=test");
+}
+
 TEST(models_streams) {
 	const StreamItem direct = StreamItem::from_json(Json::parse(R"({"url":"https://cdn.example/v.mkv","name":"1080p",
 		"title":"Film.mkv","behaviorHints":{"filename":"Film.mkv","videoSize":123456789,
