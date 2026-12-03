@@ -26,8 +26,9 @@ the Jellyfin sign-in that succeeded and then failed on every library request,
 moves Prism's data to `/data/prism_ps4/` without asking for the accounts again,
 rebuilds the controller keyboard (Circle is backspace, Shift gives capitals,
 Symbols and Show/Hide are explicit keys; Search uses it too), and tightens the
-data folder to `0700` with `0600` files so the session and tokens are not
-world-readable. The
+data folder to `0700` with `0600` files, requesting that the session and tokens
+not be world-readable (whether the console's `/data` mount enforces the bits is
+not hardware-verified). The
 [release notes](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.3-preview.1)
 carry the details and the console checklist.
 
