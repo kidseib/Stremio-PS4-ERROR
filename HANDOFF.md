@@ -4,23 +4,29 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.6.1-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.1-preview.1)
-— `prism-ps4-1.6.1.pkg`, APP_VER `01.06`, 39,714,816 bytes, SHA256
-`3e16003fa124d591ae7e9e067f808bcb51fd9c15cfe9a922e616bd446a72dd28` — built from
-`c149501d9bdc2d9114a82ca057db28dd4fea4938` by run
-[47177961451](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47177961451)
-(green: PS4 package validated, desktop build and 105 unit + 44 live checks
+Latest preview: [ps4-1.6.2-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.2-preview.1)
+— `prism-ps4-1.6.2.pkg`, APP_VER `01.06`, 39,714,816 bytes, SHA256
+`a6df7f371b5ac6eb2717dce6b621f3c29a0f146decbef8918c16feccbc56ce81` — built from
+`dd73c431cd744461f28aa76a9aa6133e042c0dfb` by run
+[47183839573](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47183839573)
+(green: PS4 package validated, desktop build and 106 unit + 52 live checks
 passed, publish job verified the public download against that checksum; the
 tag resolves to the same commit). **This preview has not run on a PS4 or a real
-Jellyfin server.** It is a patch release over 1.6.0 with the same APP_VER: it
-fixes the Jellyfin session header, moves data to `/data/prism_ps4/` and rebuilds
-the keyboard; the 1.6.1 checklist below is the owner's next step.
+Jellyfin server.** It is a patch release over 1.6.1 with the same APP_VER: it
+puts Search on the shared keyboard, carries the playback preferences across the
+data move and upgrades a 1.6.1-era migration marker additively; the hardware
+checklist below is the owner's next step.
 
 The previous package,
+[ps4-1.6.1-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.1-preview.1)
+(`3e16003f…dd28`, 39,714,816 bytes, run 47177961451), has the Jellyfin session
+fix, the independent data folder and the new keyboard, but Search still used
+its own lowercase grid and three playback preferences were not migrated. 1.6.2
+supersedes it.
+
 [ps4-1.6.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
-(`70836752…56bb7`, 39,714,816 bytes, run 47125890456), has the same features but
-the Jellyfin bug: its device login succeeded and every library request was
-refused. 1.6.1 supersedes it.
+(`70836752…56bb7`, 39,714,816 bytes, run 47125890456) has the Jellyfin bug: its
+device login succeeded and every library request was refused.
 
 This is the first package with Prism's **own** console identity: title
 `PRSM00001`, content `IV0000-PRSM00001_00-PRISMPS4CLIENT01`, APP_VER `01.06`.
@@ -109,12 +115,12 @@ Done/Cancel/Symbols/Show-Hide keys, hold-to-repeat Circle backspace and
 Options submit. Circle on an empty field does nothing, so Back can no longer
 discard typed text; the on-screen Cancel key is the way out. Passwords are dots
 unless revealed, and the callback still receives the real text. Mode and shift
-changes keep the text and the caret. Every text field (search, address, user
-name, password) uses this screen; the PIN pad is unchanged.
+changes keep the text and the caret. The server address, user name, password and
+sign-in screens use this screen; the PIN pad is unchanged. Search moved onto it
+in 1.6.2 (1.6.1 still had its own lowercase grid).
 
-**Validation.** 105 unit tests, 0 failed (refused-session message, header
-construction, Test connection, migration: copy, no-overwrite, incomplete target,
-marker, fresh install). 44 live checks over real HTTP against two mock servers
+**Validation.** 105 unit tests, 0 failed (refused-session message, header construction, Test connection, migration: copy, no-overwrite, incomplete target,
+marker, fresh install). 46 live checks over real HTTP against two mock servers
 that enforce the current scheme: sign-in, libraries, items, details, episodes,
 playback, a real MP4 range read, progress, two servers and per-server tokens, a
 token from one server refused by the other, the legacy header refused, and a
@@ -123,6 +129,23 @@ and was driven headlessly to render the keyboard: QWERTY and uppercase layouts
 fit at 1080p, typing produced `QE`, and two Circle presses deleted both
 characters without leaving the screen. The PS4 package is built and validated
 with `PkgTool.Core pkg_validate` by the release run.
+
+**1.6.2 follow-up, from the audit of the 1.6.1 package.** Two gaps: Search still
+had its own lowercase `a-z0-9` grid, and the migration whitelist missed the
+three playback preferences (`subtitle_language.txt`, `audio_language.txt`,
+`aspect_ratio.txt`). Search now opens `TextEntryScreen` through Cross or Options
+and shows full-width results; the three files are copied; and the marker is
+version-aware, so a 1.6.1 marker (version 1) is upgraded on first launch by
+copying only the files missing from `/data/prism_ps4/`. The audit also led to a
+live Test connection check (accepted session names the account, stale token
+reads as a refused session), an F10 mapping for Options on desktop, and the
+`normalize_base_url` no-op removal. Validation for 1.6.2: 106 unit tests and 52
+live checks, 0 failed; headless runs proved Search's keyboard and results, the
+UI showing "Signed in as owner.", and a migration dry-run with a version-1
+marker that copied only the four missing files, wrote version 2, kept the newer
+Prism file and left the old folder byte-identical. The package is
+`prism-ps4-1.6.2.pkg`, SHA256 `a6df7f37…ce81`, run 47183839573. Still not on a
+console or a real server.
 
 **Not verified.** A real Jellyfin server (the owner's is the first), a real PS4
 (install over 1.6.0, the keyboard feel, migration on the console's `/data`), and
@@ -133,10 +156,10 @@ package. `X-Emby-Token` is no longer used at all, so a server with legacy
 authorization enabled or disabled both work. Direct play only; no Plex/Emby work
 starts until Jellyfin is reliable on hardware.
 
-### Hardware checklist for 1.6.1
+### Hardware checklist for 1.6.1/1.6.2
 
-1. Install 1.6.1 over 1.6.0 (or after removing it) and launch. The Settings
-   header reads `1.6.1`; the account, profiles and connected servers are still
+1. Install 1.6.2 over 1.6.0/1.6.1 (or after removing them) and launch. The
+   Settings header reads `1.6.2`; the account, profiles and connected servers are still
    there without signing in again; `/data/prism_ps4/` exists and
    `/data/catalog_stream_ps4/` is unchanged.
 2. Connected services → the saved server → **Options (Test connection)**: it
@@ -155,8 +178,13 @@ starts until Jellyfin is reliable on hardware.
    keyboard.
 7. Password field: dots by default, Show reveals, and sign-in accepts the typed
    password.
-8. Search and profile PIN entry still behave as before, and Circle outside a
-   text field still navigates back.
+8. Search: Cross opens the same QWERTY keyboard; type `QE` (Shift gives
+   capitals), press Options, and the results appear. Type a title with `-` or
+   `:` to confirm symbols reach the field. Profile PIN entry keeps its keypad.
+9. Circle outside a text field still navigates back; Circle on an empty
+   keyboard field does nothing.
+10. Playback preferences: after playing, the chosen subtitle/audio language and
+   aspect survive a restart (1.6.2 carries the old files over on first launch).
 
 ## 1.5.0 — native Jellyfin and the Back fix
 
