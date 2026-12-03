@@ -18,6 +18,8 @@ extern int64_t unix_time;                        // platform::unix_time()
 
 // Answers a request (method, URL, body). Unset: every request fails.
 extern std::function<http::Response(const http::Request &)> handler;
+using RangeHandler = std::function<int(uint64_t, uint64_t, std::vector<uint8_t> &, uint64_t *)>;
+extern RangeHandler range_handler;
 extern std::vector<http::Request> requests; // every request sent, in order
 
 void reset();

@@ -1,5 +1,6 @@
 // Desktop HTTP backend: libcurl.
 #include "http.h"
+#include "http_range.h"
 
 #include "../platform/platform.h"
 #include "urls.h"
@@ -46,7 +47,7 @@ Response perform(const Request &request) {
 		headers = curl_slist_append(headers, h.c_str());
 	}
 	curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
-	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, request.method == "GET" ? 1L : 0L);
 	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 8L);
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
@@ -100,7 +101,7 @@ public:
 			error = "curl init failed";
 			return -1;
 		}
-		Transfer t{ &out, &cancel, end - start + 1, std::string() };
+		Transfer t{ &out, &cancel, end - start + 1, start, 0, {} };
 		char range[64];
 		snprintf(range, sizeof(range), "%llu-%llu", (unsigned long long)start, (unsigned long long)end);
 		curl_easy_reset(curl_); // keeps the connection
@@ -118,18 +119,33 @@ public:
 		curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &t);
 		curl_easy_setopt(curl_, CURLOPT_HEADERFUNCTION, on_header);
 		curl_easy_setopt(curl_, CURLOPT_HEADERDATA, &t);
+		curl_easy_setopt(curl_, CURLOPT_NOPROGRESS, 0L);
+		curl_easy_setopt(curl_, CURLOPT_XFERINFOFUNCTION, on_progress);
+		curl_easy_setopt(curl_, CURLOPT_XFERINFODATA, &t);
 		const CURLcode rc = curl_easy_perform(curl_);
 		long status = 0;
 		curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &status);
 		// A write "error" is us stopping once we have the range.
-		if (rc != CURLE_OK && !(rc == CURLE_WRITE_ERROR && out.size() >= t.want)) {
+		const bool ignored_range = status == 200 && start != 0;
+		const bool intentionally_stopped = rc == CURLE_WRITE_ERROR &&
+				(out.size() >= t.want || ignored_range || status >= 400);
+		if (rc != CURLE_OK && !intentionally_stopped) {
 			error = curl_easy_strerror(rc);
 			if (cancel) error = "cancelled";
 			return -1;
 		}
-		if (total) {
-			*total = parse_total(t.headers, status);
+		uint64_t resource_size = 0;
+		if (status == 206) {
+			resource_size = validated_range_total(t.headers, start, end);
+			if (!resource_size) {
+				out.clear();
+				error = "Provider returned an invalid Content-Range";
+				return -1;
+			}
+		} else if (status == 200 && !ignored_range && total) {
+			resource_size = content_length(t.headers);
 		}
+		if (total) *total = resource_size;
 		// Request the redirect target directly from now on (debrid links go
 		// through the add-on's resolver first).
 		char *effective = nullptr;
@@ -154,13 +170,14 @@ private:
 	struct Transfer {
 		std::vector<uint8_t> *out;
 		const std::atomic<bool> *cancel;
-		uint64_t want;
+		uint64_t want, start;
+		long status;
 		std::string headers;
 	};
 
 	static size_t on_body(char *data, size_t size, size_t n, void *user) {
 		Transfer &t = *static_cast<Transfer *>(user);
-		if (*t.cancel) return 0;
+		if (*t.cancel || (t.status == 200 && t.start != 0) || t.status >= 400) return 0;
 		const size_t len = size * n;
 		const size_t take = (size_t)std::min<uint64_t>(len, t.want - std::min<uint64_t>(t.want, t.out->size()));
 		t.out->insert(t.out->end(), data, data + take);
@@ -170,21 +187,17 @@ private:
 	static size_t on_header(char *data, size_t size, size_t n, void *user) {
 		Transfer &t = *static_cast<Transfer *>(user);
 		std::string line(data, size * n);
-		if (line.rfind("HTTP/", 0) == 0) t.headers.clear(); // a redirect's headers don't count
+		if (line.rfind("HTTP/", 0) == 0) {
+			t.headers.clear(); // only the final response describes the bytes
+			const size_t space = line.find(' ');
+			t.status = space == std::string::npos ? 0 : std::strtol(line.c_str() + space + 1, nullptr, 10);
+		}
 		t.headers += line;
 		return size * n;
 	}
 
-	static uint64_t parse_total(std::string h, long status) {
-		for (char &c : h) c = (char)tolower((unsigned char)c);
-		size_t at = h.find("content-range:");
-		if (at != std::string::npos) {
-			const size_t slash = h.find('/', at);
-			if (slash != std::string::npos) return strtoull(h.c_str() + slash + 1, nullptr, 10);
-		}
-		at = h.find("content-length:");
-		if (status == 200 && at != std::string::npos) return strtoull(h.c_str() + at + 15, nullptr, 10);
-		return 0;
+	static int on_progress(void *user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+		return *static_cast<Transfer *>(user)->cancel ? 1 : 0;
 	}
 
 	std::string url_;

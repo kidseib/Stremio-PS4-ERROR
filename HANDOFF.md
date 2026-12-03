@@ -26,13 +26,22 @@ Stream Selection with optional fallback. OpenOrbis validated the PKG, the
 public download SHA256 matched, and 61 host tests passed.
 [Console checks and diagnostic export](docs/PREVIEW_2.md).
 
-## In progress
+## Current milestone
 
-The next checkpoint strengthens HTTP byte-range playback. The current
-backends accept an HTTP 206 response based on its length without checking
-its offset. Desktop ordinary downloads and playback use separate HTTP
-paths. Cover malformed responses and legitimate range servers with local
-fixtures. A live NoTorrent trace has not been supplied.
+- Both HTTP backends now validate each 206 response against the requested
+  byte offset and reject ambiguous response headers. The player retries
+  short reads and checks the resource size before caching a block. It
+  discards HTTP error bodies and avoids downloading a full response to a
+  nonzero seek that the server ignored.
+- Authenticated API POST requests do not follow redirects. Public GET
+  redirects still work.
+- 66 host tests passed, including five range parser/reader regressions.
+  The libcurl loopback test passed normal playback redirects, exact and
+  mismatched offsets, ignored ranges, denied responses, and POST redirect
+  containment. Run it through CTest with Python 3 installed, or directly:
+  `c++ -std=c++17 tests/http_transport_fixture.cpp src/net/{http_curl,urls}.cpp $(curl-config --cflags --libs) -o /tmp/catalog-http-test && python3 tests/http_transport_fixture.py /tmp/catalog-http-test`.
+- PS4 package and hardware checks are pending. The target for this milestone
+  is `ps4-1.2.0-preview.3`. A live NoTorrent trace has not been supplied.
 
 ## Reproduce and publish
 

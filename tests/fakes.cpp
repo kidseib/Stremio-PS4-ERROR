@@ -14,6 +14,7 @@ std::map<std::string, std::string> files;
 double now = 1000;
 int64_t unix_time = 1760000000; // 2025-10-09
 std::function<http::Response(const http::Request &)> handler;
+RangeHandler range_handler;
 std::vector<http::Request> requests;
 
 namespace {
@@ -29,6 +30,7 @@ void reset() {
 	now = 1000;
 	unix_time = 1760000000;
 	handler = nullptr;
+	range_handler = nullptr;
 	requests.clear();
 	g_pending.clear();
 }
@@ -104,6 +106,27 @@ bool replace_file(const std::string &source, const std::string &destination) {
 // --- http ----------------------------------------------------------------------------
 
 namespace http {
+
+namespace {
+class FakeRangeConnection : public RangeConnection {
+public:
+	explicit FakeRangeConnection(const std::string &url) : url_(url) {}
+	std::string url() const override { return url_; }
+
+	int fetch(uint64_t start, uint64_t end, std::vector<uint8_t> &data, uint64_t *total,
+			const std::atomic<bool> &cancel, std::string &) override {
+		data.clear();
+		return !cancel && fake::range_handler ? fake::range_handler(start, end, data, total) : -1;
+	}
+
+private:
+	std::string url_;
+};
+} // namespace
+
+std::unique_ptr<RangeConnection> open_range(const std::string &url, const std::vector<std::string> &) {
+	return std::make_unique<FakeRangeConnection>(url);
+}
 
 void send(const Request &request, Callback on_done, Callback on_worker) {
 	fake::requests.push_back(request);

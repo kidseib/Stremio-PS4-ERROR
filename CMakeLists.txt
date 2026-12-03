@@ -105,6 +105,7 @@ if(STREMIO_TESTS)
         tests/fakes.cpp
         tests/test_bidi.cpp
         tests/test_charset.cpp
+        tests/test_http_range.cpp
         tests/test_json.cpp
         tests/test_models.cpp
         tests/test_nv12.cpp
@@ -114,6 +115,7 @@ if(STREMIO_TESTS)
         tests/test_torrent.cpp
         tests/test_urls.cpp
         src/net/urls.cpp
+        src/net/range_reader.cpp
         src/torrent/bencode.cpp
         src/torrent/magnet.cpp
         src/torrent/sha1.cpp
@@ -129,4 +131,18 @@ if(STREMIO_TESTS)
     target_link_libraries(stremio_ps4_tests PRIVATE PkgConfig::DEPS)
     target_compile_options(stremio_ps4_tests PRIVATE -Wall -Wno-unused-function)
     add_test(NAME unit COMMAND stremio_ps4_tests)
+
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_executable(stremio_http_transport_fixture
+            tests/http_transport_fixture.cpp
+            src/net/http_curl.cpp
+            src/net/urls.cpp
+        )
+        target_link_libraries(stremio_http_transport_fixture PRIVATE PkgConfig::DEPS)
+        add_test(NAME http_transport COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/http_transport_fixture.py
+            $<TARGET_FILE:stremio_http_transport_fixture>)
+        set_tests_properties(http_transport PROPERTIES TIMEOUT 20)
+    endif()
 endif()

@@ -1,6 +1,7 @@
 // PS4 HTTP backend: libSceHttp (+ SSL). Must run on a thread with a large
 // stack (see http.cpp).
 #include "http.h"
+#include "http_range.h"
 
 #include "../platform/platform.h"
 #include "urls.h"
@@ -59,7 +60,7 @@ Response perform(const Request &request) {
 		res.error = describe(tpl);
 		return res;
 	}
-	http_set_auto_redirect(tpl, 1); // only the app's own requests: no credential headers
+	http_set_auto_redirect(tpl, post ? 0 : 1); // authenticated API POST bodies stay at their configured endpoint
 	sceHttpSetConnectTimeOut(tpl, 10 * 1000 * 1000);
 	http_set_recv_timeout(tpl, 30 * 1000 * 1000);
 	int conn = sceHttpCreateConnectionWithURL(tpl, request.url.c_str(), 1);
@@ -116,17 +117,6 @@ Response perform(const Request &request) {
 
 namespace {
 
-uint64_t content_range_total(const char *headers, size_t len) {
-	std::string h(headers, len);
-	for (char &c : h) c = (char)tolower((unsigned char)c);
-	const size_t at = h.find("content-range:");
-	if (at == std::string::npos) return 0;
-	const size_t slash = h.find('/', at);
-	const size_t eol = h.find('\n', at);
-	if (slash == std::string::npos || (eol != std::string::npos && slash > eol)) return 0;
-	return strtoull(h.c_str() + slash + 1, nullptr, 10);
-}
-
 // One template + connection per stream, a request per range.
 class SceRange : public RangeConnection {
 public:
@@ -169,17 +159,6 @@ public:
 	std::string url() const override { return url_; }
 
 private:
-	static std::string header_value(const char *headers, size_t len, const char *name) {
-		std::string h = "\n" + std::string(headers, len), lower = h; // "\n" so the first line matches too
-		for (char &c : lower) c = (char)tolower((unsigned char)c);
-		const size_t at = lower.find(std::string("\n") + name + ":");
-		if (at == std::string::npos) return "";
-		size_t from = at + strlen(name) + 2;
-		while (from < h.size() && h[from] == ' ') from++;
-		const size_t eol = h.find_first_of("\r\n", from);
-		return h.substr(from, eol == std::string::npos ? std::string::npos : eol - from);
-	}
-
 	int fetch_once(uint64_t start, uint64_t end, std::vector<uint8_t> &out, uint64_t *total,
 			const std::atomic<bool> &cancel, std::string &error, std::string &location) {
 		out.clear();
@@ -214,7 +193,7 @@ private:
 		size_t headers_len = 0;
 		const bool have_headers = sceHttpGetAllResponseHeaders(req, &headers, &headers_len) >= 0 && headers;
 		if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-			if (have_headers) location = header_value(headers, headers_len, "location");
+			if (have_headers) location = response_header({ headers, headers_len }, "location");
 			sceHttpDeleteRequest(req);
 			if (location.empty()) {
 				error = "Redirect without a location";
@@ -222,16 +201,20 @@ private:
 			}
 			return status;
 		}
-		if (total) {
-			*total = 0;
-			if (have_headers) *total = content_range_total(headers, headers_len);
-			if (*total == 0 && status == 200) {
-				int32_t type = 0;
-				size_t length = 0;
-				if (sceHttpGetResponseContentLength(req, &type, &length) >= 0) *total = length;
+		const std::string_view header_block = have_headers ? std::string_view(headers, headers_len) : std::string_view();
+		uint64_t resource_size = 0;
+		if (status == 206) {
+			resource_size = validated_range_total(header_block, start, end);
+			if (!resource_size) {
+				error = "Provider returned an invalid Content-Range";
+				sceHttpDeleteRequest(req);
+				return -1;
 			}
+		} else if (status == 200 && total && start == 0) {
+			resource_size = content_length(header_block);
 		}
-		if (status == 206 || status == 200) {
+		if (total) *total = resource_size;
+		if (status == 206 || (status == 200 && start == 0)) {
 			const uint64_t want = end - start + 1;
 			out.reserve((size_t)want);
 			chunk_.resize(64 * 1024);
