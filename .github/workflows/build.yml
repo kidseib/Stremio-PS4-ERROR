@@ -256,5 +256,10 @@ jobs:
           gh release download "$TAG" --pattern 'prism-ps4-*.pkg' --dir published --clobber
           sha256sum published/prism-ps4-*.pkg
           ( cd published && sha256sum -c ../dist/SHA256SUMS.txt )
-          # The tag must still name this exact source.
-          test "$(git rev-list -n1 "$TAG")" = "$GITHUB_SHA"
+          # The tag must name this exact source. The tag is created by the Publish
+          # step moments ago, so it is not in the clone that actions/checkout made
+          # before it existed: fetch it first, or the lookup fails and this job
+          # goes red even though the asset verified.
+          git fetch --force --quiet origin "refs/tags/$TAG:refs/tags/$TAG"
+          test "$(git rev-list -n1 "refs/tags/$TAG")" = "$GITHUB_SHA"
+          echo "Verified: $TAG -> $GITHUB_SHA, published package matches dist/SHA256SUMS.txt."
