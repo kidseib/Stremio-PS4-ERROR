@@ -1,5 +1,7 @@
 #include "details_screen.h"
 
+#include <cstdio>
+
 #include "../core/stremio.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
@@ -418,11 +420,19 @@ void DetailsScreen::draw(Renderer &r) {
 	}
 
 	float y = S(110);
+	// Rating badge above the title, as on the Home hero.
+	if (has_meta_ && meta_.imdb_rating > 0) {
+		char rating[32];
+		snprintf(rating, sizeof rating, "IMDb %.1f", meta_.imdb_rating);
+		ui::badge(r, fonts_.small, rating, MARGIN, S(60), theme::ACCENT, theme::ACCENT_CONTENT);
+	}
 	r.text(fonts_.page_header, fonts_.page_header.ellipsize(target_.name, W - 2 * MARGIN), MARGIN, y, theme::BASE_CONTENT);
 	y += S(44);
 	std::string info = target_.type.empty() ? "" : std::string(1, (char)toupper(target_.type[0])) + target_.type.substr(1);
-	if (!target_.release_info.empty()) info += "  \xC2\xB7  " + target_.release_info;
-	const float info_w = r.text(fonts_.body, info, MARGIN, y, theme::BASE_CONTENT_MUTED);
+	const std::string detail = has_meta_ ? meta_.info_line() : std::string();
+	const std::string line = detail.empty() ? target_.release_info : detail;
+	if (!line.empty()) info += "  \xC2\xB7  " + line;
+	const float info_w = r.text(fonts_.body, fonts_.body.ellipsize(info, S(1150)), MARGIN, y, theme::BASE_CONTENT_MUTED);
 	if (stremio().in_library(target_.meta_id)) {
 		const float bx = MARGIN + info_w + (info.empty() ? 0 : S(20));
 		const float by = y - fonts_.body.size() * 0.36f - ui::badge_height(fonts_.small) / 2;
@@ -458,7 +468,7 @@ void DetailsScreen::draw(Renderer &r) {
 	}
 	const float sw = W - MARGIN - streams_x;
 	r.text(fonts_.section, fonts_.section.ellipsize(title, sw), streams_x, lists_top(), theme::BASE_CONTENT);
-	if (!streams_status_.empty()) {
+	if (!streams_status_.empty() && !streams_.empty()) { // when nothing came back the panel below says it
 		r.text(fonts_.body, fonts_.body.ellipsize(streams_status_, sw), streams_x, lists_top() + S(60), theme::BASE_CONTENT_MUTED);
 	}
 	float streams_y = list_y(), streams_h = list_h();
@@ -484,7 +494,25 @@ void DetailsScreen::draw(Renderer &r) {
 		}
 		rows.push_back(row);
 	}
-	draw_list(r, streams_list_, rows, -1, streams_x, streams_y, sw, streams_h);
+	if (rows.empty()) {
+		// Empty state instead of a bare status line: say what happened, why it
+		// can happen, and what to try next.
+		const float ph = S(200);
+		r.rounded_rect(streams_x, streams_y, sw, ph, theme::radius_box(), theme::BASE_200.with_alpha(0.85f));
+		r.text(fonts_.section, "No playable sources",
+				streams_x + (sw - fonts_.section.measure("No playable sources")) / 2, streams_y + S(58), theme::BASE_CONTENT);
+		const std::string why = streams_status_.empty() ? "Your add-ons returned nothing for this selection."
+																			: clean(streams_status_);
+			r.text(fonts_.body, fonts_.body.ellipsize(why, sw - S(48)),
+					streams_x + (sw - fonts_.body.measure(fonts_.body.ellipsize(why, sw - S(48)))) / 2, streams_y + S(104),
+					theme::BASE_CONTENT_MUTED);
+		const std::string next = has_episodes ? "Pick another episode, or check Settings \xE2\x86\x92 Add-ons & Catalogs"
+													: "Check Settings \xE2\x86\x92 Add-ons & Catalogs";
+		r.text(fonts_.small, next, streams_x + (sw - fonts_.small.measure(next)) / 2, streams_y + S(148),
+				theme::BASE_CONTENT_MUTED);
+	} else {
+		draw_list(r, streams_list_, rows, -1, streams_x, streams_y, sw, streams_h);
+	}
 
 	const bool saved = stremio().in_library(target_.meta_id);
 	ui::hints(r, fonts_.small,

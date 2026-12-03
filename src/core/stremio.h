@@ -99,6 +99,13 @@ public:
 	void request_startup_profile();
 	void mark_profile_ready() { startup_profile_pending_ = false; }
 
+	// "Remember last profile" (default off). When on, the picker preselects the
+	// last profile and signs in to it at launch, unless it is locked: a PIN is
+	// always asked for. Stored beside the session, per account.
+	bool remember_profile() const { return remember_profile_; }
+	void set_remember_profile(bool on);
+	const std::string &remembered_profile() const { return remembered_profile_; }
+
 	// QR / link login (stremio-core models/link.rs).
 	void start_link_login();
 	void stop_link_login();
@@ -187,6 +194,8 @@ private:
 
 	void apply_auth(const Json &result);
 	void save_session();
+	void load_profile_prefs();
+	void save_profile_prefs();
 	void reset_account_data();
 	void sync_library();
 	void sync_addons();
@@ -227,6 +236,8 @@ private:
 	Json profile_roster_;
 	bool switching_profile_ = false;
 	bool startup_profile_pending_ = false;
+	bool remember_profile_ = false;
+	std::string remembered_profile_;
 	bool demo_profiles_ = false; // STREMIO_DEV fixture, see start_demo_profiles()
 	std::string board_error_;
 	int gen_ = 0; // bumped on logout: responses for the old session are dropped

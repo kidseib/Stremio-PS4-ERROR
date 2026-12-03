@@ -52,4 +52,5 @@ private:
 	int seen_auth_rev_ = -1;
 	int seen_switch_rev_ = -1;
 	float appear_ = 0;
+	bool auto_tried_ = false; // "remember last profile" is decided once per launch
 };

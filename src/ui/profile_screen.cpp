@@ -166,6 +166,20 @@ void ProfileScreen::update(double dt, uint32_t pressed) {
 		finish();
 		return;
 	}
+	// "Remember last profile" (off by default): sign straight in to the last
+	// profile on launch. A locked profile is only preselected; its PIN is
+	// always asked for, and a profile that no longer exists falls back to the
+	// picker.
+	if (startup_ && !auto_tried_ && !waiting_ && s.remember_profile() && s.profiles_known()) {
+		auto_tried_ = true;
+		for (size_t i = 0; i < tiles_.size(); i++) {
+			if (tiles_[i].id != s.remembered_profile()) continue;
+			selected_ = (int)i;
+			if (tiles_[i].pin || tiles_[i].id == s.profile_id()) break;
+			activate();
+			return;
+		}
+	}
 	if (waiting_ && !s.switching_profile()) {
 		waiting_ = false;
 		if (!s.profile_error().empty()) {

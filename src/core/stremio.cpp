@@ -32,6 +32,10 @@ std::string board_cache_path() {
 	return platform::data_dir() + "board-cache.json";
 }
 
+std::string profile_prefs_path() {
+	return platform::data_dir() + "profile-prefs.json";
+}
+
 bool save_file(const std::string &destination, const std::string &data) {
 	const std::string temporary = destination + ".tmp";
 	if (platform::write_file(temporary, data) && platform::replace_file(temporary, destination)) return true;
@@ -145,7 +149,31 @@ void Stremio::init() {
 			board_status_.last_success = cache["time"].as_int();
 		}
 	}
+	load_profile_prefs();
 	platform::log("session: %s", logged_in() ? "signed in" : "signed out");
+}
+
+void Stremio::load_profile_prefs() {
+	remember_profile_ = false;
+	remembered_profile_.clear();
+	std::string text;
+	if (!platform::read_file(profile_prefs_path(), text)) return;
+	const Json prefs = Json::parse(text);
+	remember_profile_ = prefs["remember"].as_int() != 0;
+	remembered_profile_ = prefs["profile"].as_string();
+}
+
+void Stremio::save_profile_prefs() {
+	if (demo_) return;
+	Json prefs = Json::object();
+	prefs.set("remember", remember_profile_).set("profile", remembered_profile_);
+	if (!save_file(profile_prefs_path(), prefs.dump())) platform::log("couldn't save profile preferences");
+}
+
+void Stremio::set_remember_profile(bool on) {
+	remember_profile_ = on;
+	if (on && remembered_profile_.empty()) remembered_profile_ = profile_id();
+	save_profile_prefs();
 }
 
 #if defined(STREMIO_DEV)
@@ -244,6 +272,8 @@ void Stremio::switch_profile(const std::string &id, const std::string &pin) {
 		master_key_ = id == master_id_ ? "" : key;
 		profile_switch_rev++;
 		startup_profile_pending_ = false;
+		remembered_profile_ = id;
+		save_profile_prefs();
 		apply_auth(result);
 	});
 }
@@ -302,6 +332,8 @@ void Stremio::logout() {
 	if (!demo_) {
 		platform::remove_file(session_path());
 		platform::remove_file(session_path() + ".tmp");
+		remembered_profile_.clear();
+		save_profile_prefs();
 	}
 	demo_ = false;
 	auth_rev++;

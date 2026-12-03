@@ -54,6 +54,16 @@ except the WebP decode fix below. Nothing here has run on a PS4 yet.
   `MetaItem` gained `released`, `genres`, `runtime`, `imdb_rating` and
   `info_line()`; hero metadata is fetched once per focused title, debounced
   0.22 s, with one retry after add-ons load.
+- **Remember last profile (default off).** Settings → "Remember last
+  profile" toggles a stored preference (`profile-prefs.json` beside the
+  session). When on, launch signs straight in to the last profile; a locked
+  profile is only preselected, so its PIN is still asked, and a profile that
+  no longer exists falls back to the picker. Signing out forgets the profile
+  but keeps the preference. The switch itself still uses AuthenticateProfile.
+- **P3 details pass.** The details page now shows the title's IMDb rating and
+  `year · runtime · genres` (from the new `MetaItem` fields), and replaces the
+  bare "No streams returned by your add-ons" line with a panel that says what
+  happened and what to try next.
 - **Heap-corruption fix.** `src/net/images.cpp` wrote past the last row of
   decoded WebP posters because `sws_scale` was given the packed width as its
   stride. It now decodes into a 64-byte-aligned padded stride and repacks.
@@ -62,8 +72,8 @@ except the WebP decode fix below. Nothing here has run on a PS4 yet.
 - Screenshots in [docs/screenshots](docs/screenshots) were rendered headlessly
   from the real screens (Xvfb + Mesa llvmpipe): `home-hero.png`,
   `home-collapsed.png`, `discover.png`, `search.png`, `library.png`,
-  `settings.png`, `profiles.png`, `profile-pin.png`, and `baseline-home.png`
-  for comparison. The picker screenshots use the `STREMIO_PS4_DEMO_PROFILES`
+  `settings.png`, `details.png`, `profiles.png`, `profile-pin.png`, and
+  `baseline-home.png` for comparison. The picker screenshots use the `STREMIO_PS4_DEMO_PROFILES`
   dev-only roster, because the headless host has no Stremio account. That
   fixture is compiled only into `STREMIO_DEV` desktop builds.
 - Host: app builds, 66 tests pass. Verified by screenshot: hero metadata and

@@ -243,6 +243,7 @@ void SettingsScreen::refresh_items() {
 	std::vector<Item> items;
 	const bool armed = sign_out_armed_ > 0;
 	items.push_back({ PROFILE, "Switch profile", stremio().profile_label() });
+	items.push_back({ REMEMBER_PROFILE, "Remember last profile", stremio().remember_profile() ? "On" : "Off" });
 	items.push_back({ SIGN_OUT, armed ? "Press \xC3\x97 again to sign out" : "Sign out", stremio().user_email(), armed });
 	// "◀ 110% ▶", with an arrow only where there's further to go.
 	const int pct = theme::ui_scale_percent();
@@ -271,6 +272,11 @@ void SettingsScreen::activate() {
 	const Action action = items_[index_].action;
 	if (action == PROFILE) {
 		navigator_.push(std::make_unique<ProfileScreen>(fonts_, navigator_, false));
+	} else if (action == REMEMBER_PROFILE) {
+		const bool on = !stremio().remember_profile();
+		stremio().set_remember_profile(on);
+		bar_.show_toast(on ? "Launch will remember the last profile (PINs still asked)"
+											 : "Launch will ask who is watching");
 	} else if (action == SIGN_OUT) {
 		if (sign_out_armed_ > 0) {
 			stremio().logout(); // the app switches to the sign-in screen

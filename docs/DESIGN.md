@@ -28,6 +28,11 @@ picture, so the tile shows the initial on a tinted circle chosen
 deterministically from the name, the profile's name, a `PIN` badge when it is
 locked, and an accent dot on the profile in use.
 
+Details keeps the full-bleed backdrop (no rail) so the artwork carries the
+page, with the rating badge, `year · runtime · genres`, a three-line synopsis,
+the episode list and the stream list. A stream list with nothing in it shows a
+panel naming the situation and the next step instead of an empty column.
+
 ## Typography
 
 Font: Inter (`assets/fonts`), with Noto fallbacks for other scripts (Arabic, Hebrew, Indic, Thai, CJK...).
