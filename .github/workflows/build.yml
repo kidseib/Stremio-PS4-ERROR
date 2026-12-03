@@ -66,7 +66,7 @@ jobs:
           echo "app_ver=$(awk -F. '{ printf "%02d.%02d", $1, $2 }' VERSION)" >> "$GITHUB_OUTPUT"
 
       # APP_VER is MAJOR.MINOR: a package that must install over the previous
-      # PRSM00001 needs a higher MAJOR.MINOR (PATCH is display-only). Refuse a
+      # CSTV12642 needs a higher MAJOR.MINOR (PATCH is display-only). Refuse a
       # version that would silently be treated as the same package, and require
       # a changelog for every build.
       - name: Version policy
@@ -103,14 +103,9 @@ jobs:
           test -f "$pkg"
           test -f build_ps4/SHA256SUMS.txt
           test -f build_ps4/pkg/sce_sys/param.sfo
-          # Prism's own title must survive every build. It must never carry
-          # Catalog Stream's identity, which would install over that app.
-          grep -a -q PRSM00001 build_ps4/pkg/sce_sys/param.sfo
-          grep -a -q 'IV0000-PRSM00001_00-PRISMPS4CLIENT01' build_ps4/pkg/sce_sys/param.sfo
-          if grep -a -q CSTV12642 build_ps4/pkg/sce_sys/param.sfo; then
-            echo "::error::package still carries Catalog Stream's title ID CSTV12642"
-            exit 1
-          fi
+          # The independent identity must survive every build and rebrand.
+          grep -a -q CSTV12642 build_ps4/pkg/sce_sys/param.sfo
+          grep -a -q 'IV0000-CSTV12642_00-CATALOGSTREAMPS4' build_ps4/pkg/sce_sys/param.sfo
           # APP_VER is what the console compares on update.
           grep -a -q "$APP_VER" build_ps4/pkg/sce_sys/param.sfo || {
             echo "::error::param.sfo does not carry APP_VER $APP_VER"; exit 1; }
@@ -213,7 +208,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "**Prism** $VERSION for PS4 — an unofficial Stremio client. Title ID \`PRSM00001\`, APP_VER \`$APP_VER\`."
+            echo "**Prism** $VERSION for PS4 — an unofficial Stremio client. Title ID \`CSTV12642\`, APP_VER \`$APP_VER\`."
             echo
             echo "Built and validated in GitHub Actions run [$GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) from \`$GITHUB_SHA\`."
             echo "The package passed \`PkgTool.Core pkg_validate\`; its public download is re-checked against the checksum below before this job finishes."
@@ -227,8 +222,8 @@ jobs:
             echo '```'
             echo
             echo '### App identity'
-            echo 'Title ID `PRSM00001`, Content ID `IV0000-PRSM00001_00-PRISMPS4CLIENT01`, data folder `/data/catalog_stream_ps4/`.'
-            echo 'Prism is its own title from 1.6.0: it installs beside Catalog Stream and older Prism packages instead of replacing them, and keeps using the existing data folder, so your sign-in, profiles, catalogs and connected servers carry over.'
+            echo 'Title ID `CSTV12642`, Content ID `IV0000-CSTV12642_00-CATALOGSTREAMPS4`, data folder `/data/catalog_stream_ps4/`.'
+            echo 'The rebrand does not rename the repository, the title ID or the data folder: this installs over Catalog Stream and keeps its profiles and catalog preferences.'
             echo
             echo '### Install'
             echo '1. Copy the `.pkg` to the root of a USB drive as `prism-ps4.pkg` (FAT32, exFAT).'

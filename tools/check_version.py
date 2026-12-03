@@ -12,8 +12,6 @@ makes that rule explicit and testable:
   4. The version is newer than the last line of docs/releases/package-history.txt,
      and its MAJOR.MINOR is strictly higher (a monotonic APP_VER).
   5. docs/releases/<VERSION>.md exists, so every package has a changelog.
-  6. Makefile.ps4 still packages under Prism's own title PRSM00001 and content
-     ID IV0000-PRSM00001_00-PRISMPS4CLIENT01, never Catalog Stream's CSTV12642.
 
 Rebuilding the exact last published version is allowed (a re-run of the same
 source); moving backwards is not. Run from the repository root.
@@ -25,8 +23,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ERRORS = []
-TITLE_ID = "PRSM00001"
-CONTENT_ID = "IV0000-PRSM00001_00-PRISMPS4CLIENT01"
 
 
 def fail(message):
@@ -62,12 +58,6 @@ def main():
     app_ver = f"{major:02d}.{minor:02d}"
     if not re.search(r"awk\s+-F\.\s+'\{ printf \"%02d\.%02d\"", makefile):
         fail("Makefile.ps4 no longer derives APP_VER as %02d.%02d from MAJOR.MINOR")
-    if not re.search(rf"^TITLE_ID\s*:=\s*{TITLE_ID}\s*$", makefile, re.MULTILINE):
-        fail(f"Makefile.ps4 must keep Prism's own title ID {TITLE_ID} (not Catalog Stream)")
-    if not re.search(rf"^CONTENT_ID\s*:=\s*{re.escape(CONTENT_ID)}\s*$", makefile, re.MULTILINE):
-        fail(f"Makefile.ps4 must keep content ID {CONTENT_ID}")
-    if re.search(r"^TITLE_ID\s*:=\s*CSTV12642\s*$", makefile, re.MULTILINE):
-        fail("Makefile.ps4 still uses Catalog Stream's CSTV12642; it would replace that app")
 
     history_path = ROOT / "docs/releases/package-history.txt"
     lines = [

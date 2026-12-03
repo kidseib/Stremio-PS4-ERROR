@@ -10,17 +10,14 @@
 
 # The version lives in ./VERSION (major.minor.patch). The package's APP_VER
 # is "MM.mm" as the PS4 expects, from MAJOR.MINOR only: PATCH is display-only,
-# so a version that must install over an existing PRSM00001 needs a new
+# so a version that must install over an existing CSTV12642 needs a new
 # MAJOR.MINOR. tools/check_version.py enforces that before a release.
-#
-# PRSM00001 is Prism's own title, separate from Catalog Stream's CSTV12642 and
-# from the project it was forked from, so a package installs beside them.
 APP_VERSION := $(shell cat VERSION)
 PKG_VERSION := $(shell awk -F. '{ printf "%02d.%02d", $$1, $$2 }' VERSION)
 PKG_NAME    := prism-ps4-$(APP_VERSION).pkg
 TITLE       := Prism - Unofficial Stremio Client
-TITLE_ID    := PRSM00001
-CONTENT_ID  := IV0000-PRSM00001_00-PRISMPS4CLIENT01
+TITLE_ID    := CSTV12642
+CONTENT_ID  := IV0000-CSTV12642_00-CATALOGSTREAMPS4
 
 TOOLCHAIN   := $(OO_PS4_TOOLCHAIN)
 BIN         := $(TOOLCHAIN)/bin/linux
