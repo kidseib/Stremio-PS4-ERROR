@@ -4,8 +4,12 @@
 #
 # APP_VER is what the console compares when installing over an existing title:
 # it is MAJOR.MINOR of the version (PATCH is display-only). A new package that
-# must install as an update of CSTV12642 therefore needs a HIGHER MAJOR.MINOR
+# must install as an update of PRSM00001 therefore needs a HIGHER MAJOR.MINOR
 # than the last line here. tools/check_version.py enforces that.
+#
+# 1.5.0 and earlier used Catalog Stream's CSTV12642 and installed over that
+# app. From 1.6.0 Prism is its own title (PRSM00001), so it installs beside
+# Catalog Stream and those old packages; the data folder is unchanged.
 #
 # Never edit a line after it is published: it is the record of a shipped asset.
 1.3.0  01.03  stremio-ps4-1.3.0.pkg  5e2093c47d2993d725acf9f48a1c9a9b3eb09f5590b67fc7f9ecd76b5adec359

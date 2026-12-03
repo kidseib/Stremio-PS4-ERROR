@@ -279,9 +279,10 @@ The workflow now:
 - caches FFmpeg and HarfBuzz, so a warm package run takes about three minutes
   (a cold one about four);
 - validates the package with the toolchain's own `PkgTool.Core pkg_validate`,
-  greps `param.sfo` for `CSTV12642` and
-  `IV0000-CSTV12642_00-CATALOGSTREAMPS4`, writes `SHA256SUMS.txt`, and uploads
-  both as the `stremio-ps4-<version>` artifact (90 days);
+  greps `param.sfo` for Prism's own `PRSM00001` and
+  `IV0000-PRSM00001_00-PRISMPS4CLIENT01` (and fails if Catalog Stream's
+  `CSTV12642` is present), writes `SHA256SUMS.txt`, and uploads both as the
+  `stremio-ps4-<version>` artifact (90 days);
 - on a tag or a dispatch with `release_tag`, publishes a release with the
   package, the checksum and the main screenshots, then downloads the published
   package and checks its SHA256 against the built file. A release that exists
