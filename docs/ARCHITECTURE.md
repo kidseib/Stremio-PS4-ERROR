@@ -147,3 +147,38 @@ do (`src/net/urls.h`, unit tested):
 ## Debugging on the console
 
 See [BUILDING.md](../BUILDING.md#debugging-on-the-console).
+
+
+## Provider layer (1.5.0)
+
+```
+screens (Home, Settings, connected-service pages)
+        |
+  ui/provider_screen.cpp      ui/connected_services_screen.cpp
+        |                              |
+  providers::Store  <-- connections.json (versioned, atomic) -->  platform files
+        |
+  providers/jellyfin.cpp  (auth, views, items, episodes, playback, progress)
+        |
+  net/http.cpp -> libcurl (desktop) / sceNet + SceSsl (PS4)
+        |
+  net/byte_source.cpp + video/  (the same player as Stremio streams)
+```
+
+- **Identity** is a generated connection id stored in the file; label, order,
+  enable/rail/unified flags and the account id are separate fields. No screen
+  ever picks "the active server": a provider page holds the connection it was
+  opened from, which is what keeps two servers independent.
+- **Auth** signs in with Jellyfin's `MediaBrowser` client header and stores
+  the returned token. Every later request, including artwork and the video
+  stream, sends `X-Emby-Token`; nothing is put in a URL, so redirects and logs
+  cannot leak it. TLS verification is never disabled.
+- **Playback** asks `POST /Items/{id}/PlaybackInfo` for sources, prefers the
+  first direct source, and passes its absolute URL plus the token header to
+  the existing `VideoPlayer`. Provider playback reports start/progress/stop to
+  the connection that was played; Stremio's player rules are untouched.
+- **Storage** is `<data dir>/connections.json`, written to `.tmp` and renamed;
+  an unreadable file is kept as `.bad`. It is not encrypted; the PS4 data
+  folder is per-title, which is the protection that exists.
+- **Images** gained an optional header list (`Card::image_headers`), because
+  provider artwork needs the token and the URL is still the cache key.

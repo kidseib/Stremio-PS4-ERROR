@@ -17,6 +17,7 @@ struct Card {
 	std::string title, subtitle, badge;
 	float progress = 0;              // 0..1, 0 = no bar
 	std::vector<std::string> images; // artwork URLs, best first
+	std::vector<std::string> image_headers; // sent with artwork requests (provider tokens)
 	std::vector<std::string> backdrop; // wide artwork for the Home panel
 	std::string meta_id, type;       // what the card opens
 	std::string poster, release_info;

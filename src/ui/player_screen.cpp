@@ -5,6 +5,8 @@
 #include "../core/charset.h"
 #include "../core/languages.h"
 #include "../core/stremio.h"
+#include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
 #include "../net/http.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
@@ -118,9 +120,20 @@ std::string tab_name(const std::string &lang) {
 
 PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 	: fonts_(fonts), nav_(nav), args_(args), player_(VideoPlayer::create()) {
-	const int64_t resume_ms = stremio().player_start(args_.meta_id, args_.video_id, args_.has_meta ? &args_.meta : nullptr);
-	session_ = true;
-	resume_ = resume_ms / 1000.0;
+	if (args_.provider_id.empty()) {
+		const int64_t resume_ms = stremio().player_start(args_.meta_id, args_.video_id,
+				args_.has_meta ? &args_.meta : nullptr);
+		session_ = true;
+		resume_ = resume_ms / 1000.0;
+	} else {
+		// A provider stream has its own resume position and history.
+		session_ = false;
+		resume_ = args_.resume_seconds;
+		if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
+			jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id,
+					(int64_t)(resume_ * 1000), false, "start");
+		}
+	}
 	open_source(resume_);
 	overlay_timer_ = OVERLAY_HIDE;
 	pref_sub_lang_ = read_pref(PREF_SUB);
@@ -140,8 +153,9 @@ void PlayerScreen::open_source(double resume) {
 			hardware_, static_cast<int>(args_.stream.request_headers.size()));
 	player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume);
 
-	// Subtitles from add-ons (OpenSubtitles etc.), matched to this file when
-	// the stream says which file it is.
+	// Add-on subtitles are a Stremio feature; a provider stream keeps its own
+	// embedded tracks and does not query the Stremio add-ons.
+	if (args_.provider_id.empty()) {
 	std::weak_ptr<int> alive = alive_;
 	const std::string type = args_.type.empty() ? "movie" : args_.type;
 	stremio().request_subtitles(type, args_.video_id, &args_.stream, [this, alive](std::vector<SubtitleItem> &subs) {
@@ -150,6 +164,7 @@ void PlayerScreen::open_source(double resume) {
 		rebuild_subtitle_options();
 		auto_select();
 	});
+	}
 }
 
 bool PlayerScreen::try_fallback() {
@@ -190,7 +205,29 @@ void PlayerScreen::exit() {
 		session_ = false;
 		stremio().player_stop();
 	}
+	report_stop();
 	nav_.pop();
+}
+
+// Provider progress: the same throttle as Stremio's, but scoped to the
+// connection and item that were actually played.
+void PlayerScreen::report_time(int64_t time_ms, int64_t duration_ms, bool paused) {
+	if (args_.provider_id.empty()) {
+		stremio().player_time_changed(time_ms, duration_ms);
+		return;
+	}
+	if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
+		jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id, time_ms, paused,
+				"progress");
+	}
+}
+
+void PlayerScreen::report_stop() {
+	if (args_.provider_id.empty()) return;
+	if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
+		jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id,
+				(int64_t)(player_->position() * 1000), false, "stop");
+	}
 }
 
 void PlayerScreen::queue_seek(double step) {
@@ -441,7 +478,7 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		if (state == VideoPlayer::PAUSED) show_overlay();
 		if (state == VideoPlayer::ENDED) {
 			const int64_t d = (int64_t)(player_->duration() * 1000);
-			stremio().player_time_changed(d, d);
+			report_time(d, d, false);
 			exit();
 			return;
 		}
@@ -488,7 +525,11 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		seek_timer_ -= dt;
 		if (seek_timer_ <= 0) {
 			player_->seek(pending_seek_);
-			stremio().player_seeked((int64_t)(pending_seek_ * 1000), (int64_t)(player_->duration() * 1000));
+			if (args_.provider_id.empty()) {
+				stremio().player_seeked((int64_t)(pending_seek_ * 1000), (int64_t)(player_->duration() * 1000));
+			} else {
+				report_time((int64_t)(pending_seek_ * 1000), (int64_t)(player_->duration() * 1000), state == VideoPlayer::PAUSED);
+			}
 			pending_seek_ = -1;
 		}
 	}
@@ -497,7 +538,7 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		report_timer_ -= dt;
 		if (report_timer_ <= 0) {
 			report_timer_ = REPORT_EVERY;
-			stremio().player_time_changed((int64_t)(player_->position() * 1000), (int64_t)(player_->duration() * 1000));
+			report_time((int64_t)(player_->position() * 1000), (int64_t)(player_->duration() * 1000), false);
 		}
 	}
 

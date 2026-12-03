@@ -37,7 +37,7 @@ namespace {
 // Artwork (or the title's initial) in a rounded w x h box.
 void draw_artwork(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h) {
 	r.rounded_rect(x, y, w, h, theme::radius_field(), theme::BASE_300);
-	const Texture &art = images::first(c.images);
+	const Texture &art = images::first(c.images, c.image_headers);
 	if (art.valid()) {
 		r.image_cover(art, x, y, w, h);
 	} else {

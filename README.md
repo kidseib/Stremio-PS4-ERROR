@@ -61,8 +61,20 @@ Screens rendered from this source (demo session, not a mockup):
   Play Best says why and leaves the ranked list in focus rather than guessing.
 - **Liquid-glass theme:** ink-navy canvas, translucent surfaces with lit edges,
   and cyan/violet light over the artwork, with larger type for a 10-foot view.
-- **Left navigation rail:** Home, Discover, Search, Library and Settings, plus
-  your profile, on the left instead of a bottom bar.
+- **Left navigation rail:** Home, Discover, Search, Library and Settings, then
+  a **CONNECTED** section with one shortcut per connected service, then your
+  profile. Circle/B from any page focuses and expands the rail without losing
+  the selected card, the scroll position or the artwork behind it.
+- **Native Jellyfin (no add-on, no companion PC):** Settings → Connected
+  services signs in to a Jellyfin server you already own and lists its
+  libraries, movies and series, their artwork and episodes with resume
+  positions. Playing uses a direct source negotiated with that server, in
+  Prism's own player, and reports watch progress back to the server that was
+  played. Multiple independent servers are supported: one stable connection
+  each, with its own label, rail shortcut and credentials.
+- **Provider-independent:** a Jellyfin connection never changes your Stremio
+  account, Board, library or progress, and nothing is merged or aggregated
+  unless you ask for it (unification is not in this release).
 - **Sign in with a QR code:** scan it with a phone that's logged in to
   Stremio. No typing on the TV.
 - **Home:**
@@ -126,7 +138,7 @@ profile selection, playback ratings and the separate PS4 installation.
 |---|---|
 | D-pad | Move |
 | × | Select / play-pause |
-| ○ | Back |
+| ○ | Back: dismiss a menu, pop a page, or focus the rail (never quits from the rail) |
 | L1 / R1 | Previous / next tab (Home, Discover, Search, Library, Settings); on a details page, the add-on filter; in Audio & subtitles, the subtitle language |
 | ◀ ▶ (in the player) | Seek 10 s (presses add up) |
 | ▲ (in the player) | Audio & subtitles |
@@ -141,6 +153,11 @@ profile selection, playback ratings and the separate PS4 installation.
   are kept in memory (about 200 MB at most), not on disk, so going back
   more than a few seconds, or to a part watched long ago, downloads it
   again. Torrents with few reachable peers can take 10–20 s to start.
+- **Native Jellyfin is direct-play first.** Prism asks the server for a direct
+  source and plays it; server transcoding / HLS is not routed through its byte
+  reader yet, so a server that offers only a transcode says so instead of
+  quietly failing. Provider search, favourites and unified views are not in
+  this release.
 - **Seeders and size only show for Torrentio.** The app reads them from the
   stats line Torrentio adds to each stream; streams from other add-ons show
   their own text, without the badge.

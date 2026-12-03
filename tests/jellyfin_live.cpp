@@ -1,0 +1,153 @@
+// Live test of the native Jellyfin client over the real HTTP backend (libcurl
+// on desktop, the PS4 network stack on console). Run against tools/mock_jellyfin.py:
+//
+//   python3 tools/mock_jellyfin.py 8096 &
+//   build/jellyfin_live http://127.0.0.1:8096
+//
+// It exercises the same code paths the UI uses: sign-in, libraries, paged
+// items, episodes, playback negotiation and progress reports — over HTTP, not
+// a fake transport.
+#include "../src/net/http.h"
+#include "../src/platform/platform.h"
+#include "../src/providers/connection_store.h"
+#include "../src/providers/jellyfin.h"
+
+#include <chrono>
+#include <cstdio>
+#include <thread>
+#include <unistd.h>
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char *what) {
+	std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+	if (!ok) failures++;
+}
+
+// Runs the request loop until `done` (with a deadline), like the app's frame
+// loop does with http::poll().
+template <class Predicate>
+bool wait_for(Predicate done, int seconds = 10) {
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+	while (std::chrono::steady_clock::now() < deadline) {
+		http::poll();
+		if (done()) return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+	return false;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+	const std::string base = argc > 1 ? argv[1] : "http://127.0.0.1:8096";
+	http::init(2);
+
+	providers::Connection c;
+	c.kind = providers::Kind::JELLYFIN;
+	c.base_url = base;
+	c.device_id = "PRISM-TEST-DEVICE";
+	c.label = "Mock Jellyfin";
+
+	// Sign in.
+	bool login_done = false;
+	jellyfin::Auth auth;
+	std::string login_error;
+	jellyfin::login(c, "owner", "prism", [&](bool ok, const jellyfin::Auth &a, const std::string &e) {
+		login_done = true;
+		auth = a;
+		login_error = e;
+	});
+	check(wait_for([&] { return login_done; }), "sign-in answers");
+	check(login_done && !auth.token.empty(), "sign-in returns a token");
+	check(login_done && auth.user_id == "user-1", "sign-in returns the account id");
+	if (!login_error.empty()) std::printf("     error: %s\n", login_error.c_str());
+
+	c.token = auth.token;
+	c.user_id = auth.user_id;
+	c.username = auth.user_name;
+
+	// Wrong password is a readable failure, not a crash.
+	bool bad_done = false;
+	std::string bad_error;
+	jellyfin::login(c, "owner", "wrong", [&](bool ok, const jellyfin::Auth &, const std::string &e) {
+		bad_done = true;
+		check(!ok, "wrong password is rejected");
+		bad_error = e;
+	});
+	check(wait_for([&] { return bad_done; }), "rejected sign-in answers");
+	check(bad_error.find("sign-in") != std::string::npos || bad_error.find("rejected") != std::string::npos,
+			"rejection says what to check");
+
+	// Libraries.
+	bool views_done = false;
+	std::vector<jellyfin::Library> views;
+	jellyfin::fetch_views(c, [&](bool ok, std::vector<jellyfin::Library> &list, const std::string &) {
+		views_done = true;
+		if (ok) views = list;
+	});
+	check(wait_for([&] { return views_done; }), "library list answers");
+	check(views.size() == 2, "two libraries");
+
+	// Movies.
+	bool items_done = false;
+	std::vector<jellyfin::Item> items;
+	jellyfin::fetch_items(c, "lib-movies", 0, 60, [&](bool ok, std::vector<jellyfin::Item> &list, const std::string &) {
+		items_done = true;
+		if (ok) items = list;
+	});
+	check(wait_for([&] { return items_done; }), "movie page answers");
+	check(items.size() == 3, "three titles");
+	bool has_progress = false;
+	for (const jellyfin::Item &i : items) has_progress = has_progress || i.progress() > 0;
+	check(has_progress, "resume position is mapped");
+	bool has_series = false;
+	for (const jellyfin::Item &i : items) has_series = has_series || i.is_series();
+	check(has_series, "series and movies are told apart");
+
+	// Episodes.
+	bool episodes_done = false;
+	std::vector<jellyfin::Item> episodes;
+	jellyfin::fetch_episodes(c, "m2", [&](bool ok, std::vector<jellyfin::Item> &list, const std::string &) {
+		episodes_done = true;
+		if (ok) episodes = list;
+	});
+	check(wait_for([&] { return episodes_done; }), "episode list answers");
+	check(episodes.size() == 2, "two episodes");
+	check(episodes.size() == 2 && episodes[1].episode_label().find("S1") == 0, "episode labels include the season");
+
+	// Playback negotiation.
+	bool playback_done = false;
+	std::vector<jellyfin::MediaSource> sources;
+	jellyfin::fetch_playback(c, "m1", [&](bool ok, std::vector<jellyfin::MediaSource> &list, const std::string &) {
+		playback_done = true;
+		if (ok) sources = list;
+	});
+	check(wait_for([&] { return playback_done; }), "playback info answers");
+	check(!sources.empty() && sources[0].has_direct_url(), "a direct source is offered");
+	check(!sources.empty() && sources[0].direct_url.find(base + "/Videos/m1/stream") == 0,
+			"the direct URL is absolute and points at the item");
+
+	// Progress reports are accepted (204/200), and a missing token is refused.
+	jellyfin::report_progress(c, "m1", sources.empty() ? "" : sources[0].id, 1000, false, "start");
+	jellyfin::report_progress(c, "m1", sources.empty() ? "" : sources[0].id, 2000, false, "progress");
+	jellyfin::report_progress(c, "m1", sources.empty() ? "" : sources[0].id, 3000, true, "stop");
+	wait_for([] { return false; }, 1); // let them drain; failures only log
+
+	providers::Connection no_token = c;
+	no_token.token.clear();
+	bool unauth_done = false;
+	jellyfin::fetch_views(no_token, [&](bool ok, std::vector<jellyfin::Library> &, const std::string &) {
+		unauth_done = true;
+		check(!ok, "a request without a token is refused");
+	});
+	check(wait_for([&] { return unauth_done; }), "refused request answers");
+
+	std::printf("\n%s (%d failures)\n", failures == 0 ? "PASS" : "FAILED", failures);
+	std::fflush(stdout);
+	// The HTTP workers are still parked in curl: an app loops forever, a test
+	// must exit, so leave without waiting for them.
+	_exit(failures == 0 ? 0 : 1);
+}

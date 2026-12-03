@@ -28,6 +28,10 @@ public:
 		std::string meta_id, type, video_id, title, subtitle;
 		bool has_meta = false;
 		MetaItem meta;
+		// Native provider playback: progress is reported to this connection,
+		// never to Stremio. Empty provider_id means a Stremio stream.
+		std::string provider_id, provider_item_id, media_source_id;
+		double resume_seconds = 0;
 	};
 	PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args);
 	~PlayerScreen() override;
@@ -58,6 +62,8 @@ private:
 	void queue_seek(double step);
 	void exit();
 	void show_overlay();
+	void report_time(int64_t time_ms, int64_t duration_ms, bool paused);
+	void report_stop();
 
 	void rebuild_subtitle_options();
 	void show_language_tab(int tab);

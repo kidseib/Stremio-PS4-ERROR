@@ -2,6 +2,7 @@
 // desktop with SDL2 for development. See README.md.
 
 #include "core/stremio.h"
+#include "providers/connection_store.h"
 #include "net/http.h"
 #include "net/images.h"
 #include "platform/platform.h"
@@ -85,6 +86,7 @@ int main() {
 	theme::load_ui_scale();
 	ok = ok && load_fonts(fonts);
 	platform::log("fonts: %d", ok);
+	providers::load_store();
 	ok = ok && http::init(HTTP_WORKERS);
 	platform::log("http: %d", ok);
 	if (!ok) {

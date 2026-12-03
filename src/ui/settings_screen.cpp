@@ -1,10 +1,12 @@
 #include "settings_screen.h"
 
 #include "../core/stremio.h"
+#include "../providers/connection_store.h"
 #include "../platform/platform.h"
 #include "../video/video_player.h"
 #include "components.h"
 #include "nav_policy.h"
+#include "connected_services_screen.h"
 #include "profile_screen.h"
 #include "theme.h"
 
@@ -250,6 +252,9 @@ void SettingsScreen::refresh_items() {
 	const int pct = theme::ui_scale_percent();
 	items.push_back({ CATALOG_SETTINGS, "Add-ons & Catalogs", "" });
 	items.push_back({ PLAYBACK_SETTINGS, "Playback", "" });
+	const size_t servers = providers::store().all().size();
+	items.push_back({ CONNECTED_SERVICES, "Connected services",
+		servers == 0 ? "None" : std::to_string(servers) + (servers == 1 ? " server" : " servers") });
 	items.push_back({ UI_SCALE, "UI scale",
 		std::string(pct > theme::UI_SCALE_MIN ? "\xE2\x97\x80  " : "") + std::to_string(pct) + "%" +
 				(pct < theme::UI_SCALE_MAX ? "  \xE2\x96\xB6" : "") });
@@ -286,6 +291,8 @@ void SettingsScreen::activate() {
 		sign_out_armed_ = SIGN_OUT_CONFIRM_SECONDS;
 	} else if (action == PLAYBACK_SETTINGS) {
 		navigator_.push(std::make_unique<PlaybackSettingsScreen>(fonts_, navigator_));
+	} else if (action == CONNECTED_SERVICES) {
+		navigator_.push(std::make_unique<ConnectedServicesScreen>(fonts_, navigator_));
 	} else if (action == CATALOG_SETTINGS) {
 		navigator_.push(std::make_unique<CatalogSettingsScreen>(fonts_, navigator_));
 	} else if (action == UI_SCALE) {

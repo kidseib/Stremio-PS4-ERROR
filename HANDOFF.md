@@ -26,6 +26,72 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.5.0 — native Jellyfin and the Back fix
+
+Accepted baseline: the owner reports 1.4.0 works on GoldHEN 14.02 ("nice
+working well") and authorised 1.5.0. The one defect named was Circle/B doing
+nothing from Home content and the main Settings list.
+
+**Back navigation (P0, done).** Every screen now resolves Back through one
+policy (`src/ui/nav_policy.h`): the rail is inert, a transient layer (filter
+menu, keyboard text) is dismissed first, a pushed screen pops one level, and
+otherwise focus moves into the rail. Home, Discover, Search, Library, Settings
+and each provider page use it. Home snapshots the selected title on the way in,
+so the backdrop, hero and scroll stay exactly as they were and accepting the
+current page returns to the same card. Tests: `tests/test_nav_policy.cpp`;
+rendered proof: `docs/screenshots/back-home-rail.png` (rail expanded, artwork
+and hero intact) and `back-settings-rail.png`. Console retest pending.
+
+**Provider foundation (done).**
+- `src/providers/connection_store.*`: a versioned `connections.json` in the data
+  folder, written atomically (temp + rename), with stable ids, per-connection
+  device ids, enable / rail / unified flags and order. A corrupt file is kept as
+  `.bad` rather than overwritten. The token is a separate field, sent only as a
+  header; it is not encrypted at rest (the PS4 data folder is per-title).
+- `src/providers/jellyfin.*`: native client over the existing HTTP layer —
+  `AuthenticateByName`, libraries (`/Users/{id}/Views`), paged items, episodes,
+  `PlaybackInfo` (direct source preferred, server path made absolute), and
+  `/Sessions/Playing` start/progress/stop reports. Readable errors for DNS,
+  timeout, certificate, 401/403/404/5xx. Artwork, API calls and the video stream
+  all use `X-Emby-Token`; no token in any URL.
+
+**Native Jellyfin in the UI (first vertical slice, done).**
+- Settings → **Connected services**: list connections, enable/disable (left /
+  right / Cross), show or hide in the rail (Square), remove with a second
+  confirmation (Triangle), and "Add Jellyfin server" — address (normalised and
+  validated), user name, password, then the server's own sign-in.
+- The rail grows a **CONNECTED** section: one shortcut per enabled, in-rail
+  connection, with its own page.
+- The provider page lists that account's libraries (L1/R1 or Square) and a
+  paged grid of movies/series. Cross on a movie negotiates a direct source and
+  opens the existing Prism player with the connection's token header; series
+  open an episode list with per-episode resume bars and play the same way.
+- Playback reports `start` / `progress` / `stop` to the Jellyfin connection that
+  was played, never to Stremio; Stremio progress is untouched for provider
+  streams.
+
+**Verified in this checkpoint**
+- `93 tests, 0 failed checks` (18 new provider/storage tests + 5 Back-policy).
+- `build/jellyfin_live` against `tools/mock_jellyfin.py`: 20/20 checks over real
+  HTTP (sign-in, rejection, libraries, items, progress mapping, episodes,
+  playback URL, unauthorised refusal). Wired into the desktop CI job.
+- Rendered from the real UI against the mock server: provider grid and rail
+  (`docs/screenshots/jellyfin-library.png`, `jellyfin-rail.png`), connected
+  services and the on-screen keyboard (`jellyfin-services.png`,
+  `jellyfin-keyboard.png`).
+
+**Not done / not verified in 1.5.0 so far**
+- Nothing here has run on a PS4. The package builds and validates, but native
+  Jellyfin has only been exercised on the desktop host and against the mock
+  server, not a real server and not the console.
+- Direct play only. Server transcoding / HLS is not routed through the byte
+  reader; the client prefers a direct source and says so when none is offered.
+- No provider search, favourites, unified views or local profiles without
+  Stremio yet. Those are the next milestones (C/D), not shipped.
+- Two servers are independent in storage, rail and pages, but the two-server
+  live test (conflicting ids, reorder, reconnect) is still pending.
+- NoTorrent `404` / `0x80951D78` remains unresolved.
+
 ## 1.4.0 — the Prism rebrand
 
 **The owner's console report for 1.3.0** (source `6217ae3`, package

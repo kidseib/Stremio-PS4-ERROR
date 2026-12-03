@@ -260,3 +260,22 @@ Stremio PS4 itself is licensed under the GNU GPL v3.0 ([LICENSE](LICENSE)).
   `src/core` is ported from [stremio-core](https://github.com/Stremio/stremio-core),
   MIT, Copyright © 2019 SmartCode OOD
   (`third_party/stremio-core/LICENSE.md`).
+
+
+## Native provider tests (1.5.0)
+
+The Jellyfin client is covered twice:
+
+- **Unit tests** (`tests/test_providers.cpp`, part of `ctest`): URL
+  normalising, the connection store (round trip, atomic save, corrupt file,
+  independent ids, rail filtering), API parsing and the exact request shapes.
+- **Live HTTP test** (`jellyfin_live`) against a local mock server, exercising
+  sign-in, rejection, libraries, paging, episodes, playback negotiation and
+  progress over real libcurl:
+
+      python3 tools/mock_jellyfin.py 8096 &
+      ./build/jellyfin_live http://127.0.0.1:8096
+
+  CI runs this in the desktop job. The mock also stands in for a real server
+  when rendering provider screenshots (`tools/demo_addon.py` for Stremio,
+  `tools/mock_jellyfin.py` for Jellyfin).

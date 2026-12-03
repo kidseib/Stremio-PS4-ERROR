@@ -145,6 +145,19 @@ jobs:
         run: ./build.sh desktop
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
+      # The native Jellyfin client over the real HTTP backend, against a local
+      # mock server: sign-in, libraries, paging, episodes, playback, progress.
+      - name: Native provider client (live HTTP)
+        run: |
+          set -euo pipefail
+          python3 tools/mock_jellyfin.py 8096 &
+          server=$!
+          trap 'kill $server' EXIT
+          for i in $(seq 1 50); do
+            if curl -s -o /dev/null http://127.0.0.1:8096/Users/user-1/Views; then break; fi
+            sleep 0.2
+          done
+          ./build/jellyfin_live http://127.0.0.1:8096
       - name: Build with developer tools
         run: |
           rm -rf build

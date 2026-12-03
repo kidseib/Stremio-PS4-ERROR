@@ -65,6 +65,9 @@ add_executable(stremio_ps4
     src/ui/search_screen.cpp
     src/ui/library_screen.cpp
     src/ui/settings_screen.cpp
+    src/ui/connected_services_screen.cpp
+    src/ui/keyboard_screen.cpp
+    src/ui/provider_screen.cpp
     src/ui/login_screen.cpp
     src/ui/profile_screen.cpp
     src/ui/details_screen.cpp
@@ -138,6 +141,23 @@ if(STREMIO_TESTS)
     target_link_libraries(stremio_ps4_tests PRIVATE PkgConfig::DEPS)
     target_compile_options(stremio_ps4_tests PRIVATE -Wall -Wno-unused-function)
     add_test(NAME unit COMMAND stremio_ps4_tests)
+
+
+# Live client test: the real Jellyfin client over the real HTTP backend,
+# against tools/mock_jellyfin.py (see the desktop CI job).
+add_executable(jellyfin_live
+    tests/jellyfin_live.cpp
+    tests/live_platform.cpp
+    src/providers/connection_store.cpp
+    src/providers/jellyfin.cpp
+    src/net/http.cpp
+    src/net/http_curl.cpp
+    src/net/urls.cpp
+    src/core/json.cpp
+)
+target_link_libraries(jellyfin_live PRIVATE PkgConfig::DEPS)
+target_compile_options(jellyfin_live PRIVATE -Wall -Wno-unused-function)
+target_compile_definitions(jellyfin_live PRIVATE APP_VERSION="${APP_VERSION}")
 
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)

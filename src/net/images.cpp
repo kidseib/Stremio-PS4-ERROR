@@ -123,11 +123,17 @@ bool decode_webp(const std::string &data, Decoded &out) {
 	return ok;
 }
 
+// Headers to use the first time a URL is requested (Jellyfin artwork needs a
+// token header; the URL itself stays the cache key).
+std::unordered_map<std::string, std::vector<std::string>> g_headers;
+
 void start(const std::string &url) {
 	g_entries[url].last_used = g_frame;
 	g_loading++;
 	http::Request request;
 	request.url = url;
+	auto known = g_headers.find(url);
+	if (known != g_headers.end()) request.headers = known->second;
 	request.max_body = MAX_FILE;
 	http::send(
 			request,
@@ -169,11 +175,14 @@ void start(const std::string &url) {
 
 } // namespace
 
-const Texture &get(const std::string &url, State *state) {
+const Texture &get(const std::string &url, State *state) { return get(url, {}, state); }
+
+const Texture &get(const std::string &url, const std::vector<std::string> &headers, State *state) {
 	if (url.empty()) {
 		if (state) *state = State::FAILED;
 		return INVALID;
 	}
+	if (!headers.empty()) g_headers.emplace(url, headers);
 	auto it = g_entries.find(url);
 	if (it == g_entries.end()) {
 		if (g_loading < MAX_LOADING) start(url);
@@ -185,10 +194,10 @@ const Texture &get(const std::string &url, State *state) {
 	return it->second.state == State::READY ? it->second.texture : INVALID;
 }
 
-const Texture &first(const std::vector<std::string> &urls) {
+const Texture &first(const std::vector<std::string> &urls, const std::vector<std::string> &headers) {
 	for (const std::string &url : urls) {
 		State state;
-		const Texture &t = get(url, &state);
+		const Texture &t = get(url, headers, &state);
 		if (state == State::READY) return t;
 		if (state == State::LOADING) return INVALID; // wait before trying fallbacks
 	}
