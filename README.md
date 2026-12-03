@@ -17,17 +17,18 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.6.2 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.2-preview.1) —
-`prism-ps4-1.6.2.pkg` (39.7 MB), title ID `PRSM00001`, APP_VER `01.06`, SHA256
-`a6df7f371b5ac6eb2717dce6b621f3c29a0f146decbef8918c16feccbc56ce81` (built
-from `dd73c43`, validated with `PkgTool.Core pkg_validate`, and the public
+[**PS4 1.6.3 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.3-preview.1) —
+`prism-ps4-1.6.3.pkg` (39.7 MB), title ID `PRSM00001`, APP_VER `01.06`, SHA256
+`6dd1161e36161bcf35b04e95ee405782e6ddce396dd844e0bf3d0fbbc83b9e2f` (built
+from `b5c210b`, validated with `PkgTool.Core pkg_validate`, and the public
 download was re-checked against that checksum by the publishing job). It fixes
 the Jellyfin sign-in that succeeded and then failed on every library request,
 moves Prism's data to `/data/prism_ps4/` without asking for the accounts again,
-and rebuilds the controller keyboard (Circle is backspace, Shift gives
-capitals, Symbols and Show/Hide are explicit keys; Search uses it too). It also
-carries the subtitle, audio and aspect-ratio preferences across the move. The
-[release notes](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.2-preview.1)
+rebuilds the controller keyboard (Circle is backspace, Shift gives capitals,
+Symbols and Show/Hide are explicit keys; Search uses it too), and tightens the
+data folder to `0700` with `0600` files so the session and tokens are not
+world-readable. The
+[release notes](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.3-preview.1)
 carry the details and the console checklist.
 
 The package is built and validated by GitHub Actions on every release. The
@@ -35,7 +36,7 @@ owner reports **1.4.0 works on a real PS4 on GoldHEN 14.02**; the detailed
 console results below are from
 [1.3.0 Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
 which remains the tested rollback package. The 1.6.0 Jellyfin failure was
-reported from the owner's console, but 1.6.2 itself and the 1.6.0 home-screen
+reported from the owner's console, but 1.6.3 itself and the 1.6.0 home-screen
 entry have not been checked on one.
 
 Screens rendered from this source (demo session, not a mockup):

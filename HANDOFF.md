@@ -4,25 +4,27 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.6.2-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.2-preview.1)
-— `prism-ps4-1.6.2.pkg`, APP_VER `01.06`, 39,714,816 bytes, SHA256
-`a6df7f371b5ac6eb2717dce6b621f3c29a0f146decbef8918c16feccbc56ce81` — built from
-`dd73c431cd744461f28aa76a9aa6133e042c0dfb` by run
-[47183839573](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47183839573)
+Latest preview: [ps4-1.6.3-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.3-preview.1)
+— `prism-ps4-1.6.3.pkg`, APP_VER `01.06`, 39,714,816 bytes, SHA256
+`6dd1161e36161bcf35b04e95ee405782e6ddce396dd844e0bf3d0fbbc83b9e2f` — built from
+`b5c210bafbae54613af82b4802c059fb0ebd5b39` by run
+[47187396903](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47187396903)
 (green: PS4 package validated, desktop build and 106 unit + 52 live checks
 passed, publish job verified the public download against that checksum; the
 tag resolves to the same commit). **This preview has not run on a PS4 or a real
-Jellyfin server.** It is a patch release over 1.6.1 with the same APP_VER: it
-puts Search on the shared keyboard, carries the playback preferences across the
-data move and upgrades a 1.6.1-era migration marker additively; the hardware
-checklist below is the owner's next step.
+Jellyfin server.** It is a credential-hygiene patch over 1.6.2 with the same
+APP_VER: the data folder is `0700` and its files `0600` (existing files are
+tightened at startup), and Options no longer opens a search result; the
+hardware checklist below is the owner's next step.
 
-The previous package,
+The previous packages,
+[ps4-1.6.2-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.2-preview.1)
+(`a6df7f37…ce81`, 39,714,816 bytes, run 47183839573) and
 [ps4-1.6.1-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.1-preview.1)
-(`3e16003f…dd28`, 39,714,816 bytes, run 47177961451), has the Jellyfin session
-fix, the independent data folder and the new keyboard, but Search still used
-its own lowercase grid and three playback preferences were not migrated. 1.6.2
-supersedes it.
+(`3e16003f…dd28`, run 47177961451), have the Jellyfin session fix, the
+independent data folder and the new keyboard; 1.6.2 put Search on that keyboard
+and carried the playback preferences, 1.6.3 supersedes both. The 1.6.2 public
+notes were corrected for their dry-run and live-check wording.
 
 [ps4-1.6.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
 (`70836752…56bb7`, 39,714,816 bytes, run 47125890456) has the Jellyfin bug: its
@@ -147,6 +149,22 @@ Prism file and left the old folder byte-identical. The package is
 `prism-ps4-1.6.2.pkg`, SHA256 `a6df7f37…ce81`, run 47183839573. Still not on a
 console or a real server.
 
+**1.6.3 patch, from the second audit.** The PS4 backend created
+`/data/prism_ps4` `0777` and wrote files with the default mode (usually `0644`),
+while desktop used `0700`; the folder holds the Stremio auth key and the
+Jellyfin tokens. 1.6.3 creates and chmods the folder `0700`, writes each file
+`0600`, and at startup tightens every regular file already there, including
+files 1.6.1/1.6.2 wrote; desktop runs the same pass. Whether the console's
+`/data` mount enforces POSIX bits is not hardware-verified. Search's Options no
+longer doubles as Cross on the results grid (only Cross opens a result), and
+its keyboard callback now holds a weak lifetime token. Validation: 106 unit and
+52 live checks, 0 failed; a migration dry-run with a version-1 marker and a
+valid pre-existing `connections.json` (mode `0644`) copied the four missing
+files, left that file byte-identical, wrote marker 2, left the legacy folder
+identical, and ended with the folder `0700` and every file `0600`. The package
+is `prism-ps4-1.6.3.pkg`, SHA256 `6dd1161e…b9e2f`, run 47187396903. Still not on
+a console or a real server.
+
 **Not verified.** A real Jellyfin server (the owner's is the first), a real PS4
 (install over 1.6.0, the keyboard feel, migration on the console's `/data`), and
 media playback on hardware. APP_VER stays `01.06`, the same as 1.6.0: the
@@ -156,10 +174,10 @@ package. `X-Emby-Token` is no longer used at all, so a server with legacy
 authorization enabled or disabled both work. Direct play only; no Plex/Emby work
 starts until Jellyfin is reliable on hardware.
 
-### Hardware checklist for 1.6.1/1.6.2
+### Hardware checklist for 1.6.1/1.6.2/1.6.3
 
-1. Install 1.6.2 over 1.6.0/1.6.1 (or after removing them) and launch. The
-   Settings header reads `1.6.2`; the account, profiles and connected servers are still
+1. Install 1.6.3 over 1.6.0/1.6.1/1.6.2 (or after removing them) and launch. The
+   Settings header reads `1.6.3`; the account, profiles and connected servers are still
    there without signing in again; `/data/prism_ps4/` exists and
    `/data/catalog_stream_ps4/` is unchanged.
 2. Connected services → the saved server → **Options (Test connection)**: it
