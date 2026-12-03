@@ -4,10 +4,12 @@
 #include "../net/images.h"
 #include "../platform/platform.h"
 #include "components.h"
+#include "prism.h"
 #include "theme.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <map>
 
 namespace {
@@ -15,22 +17,22 @@ namespace {
 using theme::S;
 
 const float W = 1920;
-const float HERO_EXPANDED = 430; // base px, scaled with S()
-const float HERO_COLLAPSED = 104;
+const float HERO_EXPANDED = 460; // base px, scaled with S()
+const float HERO_COLLAPSED = 96;
 const float HERO_DELAY = 0.22f; // seconds before fetching the focused title's meta
 
 float left() { return tabs::content_left(); }
-float footer_top() { return 1080 - S(58); }
+float footer_top() { return 1080 - S(56); }
 float view_w() { return tabs::content_right() - left(); }
-int columns() { return 8; }
-float gap() { return S(20); }
+int columns() { return 7; }
+float gap() { return S(22); }
 float card_w() { return (view_w() - (columns() - 1) * gap()) / columns(); }
 float card_h() { return card_w() * 1.5f; }
-float row_title_h() { return S(34); }
+float row_title_h() { return S(38); }
 float status_h() { return S(64); }
-float row_gap() { return S(26); }
+float row_gap() { return S(34); }
 float pitch() { return row_title_h() + card_h() + poster_tile_caption_h() + row_gap(); }
-// An opaque colour faded toward the backdrop (PS4 text ignores fill alpha).
+// An opaque colour faded toward the canvas (PS4 text ignores fill alpha).
 Color fade(const Color &c, float alpha) { return mix(theme::BASE_100, c, alpha); }
 
 } // namespace
@@ -104,7 +106,7 @@ void HomeScreen::rebuild_rows() {
 		}
 		CardRow row;
 		if (!CardRow::from_board(b, "Loading\xE2\x80\xA6", "Couldn't load this catalog: ", row)) continue;
-		// Rows use portrait posters; the wide artwork is kept for the panel.
+		// Rows use portrait posters; the wide artwork is kept for the backdrop.
 		for (Card &c : row.cards) c.images = poster_artwork(c.meta_id, c.poster);
 		if (old != previous.end()) carry_over(row, *old->second);
 		rows.push_back(std::move(row));
@@ -235,6 +237,13 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 			if (!c.backdrop.empty()) c.images = c.backdrop; // details wants wide artwork
 			open_details(c, fonts_, navigator_);
 		}
+		// Triangle is the one-click path: open the title and play its best
+		// compatible source as soon as the add-ons answer.
+		if ((pressed & platform::BUTTON_TRIANGLE) && focused_card()) {
+			Card c = *focused_card();
+			if (!c.backdrop.empty()) c.images = c.backdrop;
+			open_details(c, fonts_, navigator_, true);
+		}
 	}
 	if (pressed & platform::BUTTON_SQUARE) s.refresh_catalogs();
 
@@ -264,9 +273,9 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 	const float target_hero = focus_row_ <= 0 ? S(HERO_EXPANDED) : S(HERO_COLLAPSED);
 	hero_h_ = ui::approach(hero_h_, target_hero, dt);
 
-	const float view = footer_top() - hero_h_ - S(44) - row_title_h();
+	const float view = footer_top() - hero_h_ - S(40) - row_title_h();
 	const float row_layout_h = pitch();
-	float y = hero_h_ + S(44) - content_scroll_;
+	float y = hero_h_ + S(40) - content_scroll_;
 	for (int r = 0; r < (int)rows_.size(); r++) {
 		const float h = rows_[r].cards.empty() ? row_title_h() + status_h() + row_gap() : row_layout_h;
 		if (r == focus_row_ || (y < tabs::content_bottom() && y + h > 0)) {
@@ -279,6 +288,11 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 	if (focus_row_ >= 0) {
 		content_scroll_ = ui::follow(content_scroll_, row_top(focus_row_),
 				rows_[focus_row_].cards.empty() ? row_title_h() + status_h() : row_layout_h, view, dt);
+		// The rows may never scroll up into the hero panel, and never past their own
+		// top: with the panel open a single row is taller than the space below it,
+		// and the list used to ride up with it, printing the first row title over
+		// the hero's progress bar.
+		content_scroll_ = std::clamp(content_scroll_, 0.0f, row_top(focus_row_));
 	}
 
 #if defined(STREMIO_DEV)
@@ -297,60 +311,68 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 void HomeScreen::draw(Renderer &r) {
 	const float x = left();
 	const float w = view_w();
-	const float rows_top = hero_h_ + S(44) - content_scroll_;
-
-	r.rect(0, 0, W, 1080, theme::BASE_100);
+	const float rows_top = hero_h_ + S(40) - content_scroll_;
 
 	const Card *card = focused_card();
 	const float collapse = std::clamp((hero_h_ - S(HERO_COLLAPSED)) / (S(HERO_EXPANDED) - S(HERO_COLLAPSED)), 0.0f, 1.0f);
 
-	// Backdrop of the selected title, full width, fading into the rows.
-	if (card && !card->backdrop.empty() && collapse > 0.02f) {
-		const Texture &art = images::first(card->backdrop);
-		if (art.valid()) r.image_cover(art, 0, 0, W, hero_h_ + S(20), 0.55f * collapse);
-	}
-	if (hero_h_ > S(HERO_COLLAPSED) + 1) {
-		r.vertical_fade(0, hero_h_ * 0.30f, W, hero_h_ * 0.70f + S(30), theme::BASE_100, 0.0f, 1.0f);
-		r.vertical_fade(0, 0, W, hero_h_ * 0.42f, theme::BASE_100, 0.55f, 0.0f);
+	// Artwork behind everything: the focused title's own backdrop, edge to edge
+	// behind the rail, hero and rows, with scrims that keep text legible.
+	if (card && !card->backdrop.empty()) {
+		prism::backdrop(r, card->backdrop, x, 0.78f + 0.22f * collapse);
 	} else {
-		r.rect(0, 0, W, hero_h_ + S(1), theme::BASE_100.with_alpha(0.82f));
+		prism::empty_backdrop(r);
 	}
+	// A quiet veil over the rows, anchored to the panel height rather than the
+	// scroll offset, so row titles keep contrast however far the page moves.
+	r.vertical_fade(0, hero_h_, W, 1080 - hero_h_, theme::BASE_100, 0.12f, 0.80f);
 
-	if (card) {
+	// The hero text block is only drawn while the panel is open. Text cannot be
+	// faded on this renderer (the PS4 fill colour ignores alpha), so a fading
+	// copy would leave ghost titles over the rows; the crossfade happens over the
+	// half of the animation where the glass band takes over instead.
+	if (card && collapse > 0.5f) {
 		const Hero &hero = hero_for(*card);
 		const MetaItem &m = hero.meta;
-		const float text_alpha = collapse;
-		const float ty = hero_h_ - S(196) * collapse - S(20) * (1.0f - collapse);
-		if (collapse > 0.15f && m.imdb_rating > 0) {
-			char rating[32];
-			snprintf(rating, sizeof(rating), "IMDb %.1f", m.imdb_rating);
-			ui::badge(r, fonts_.small, rating, x, ty - S(58), theme::ACCENT, theme::ACCENT_CONTENT);
+
+		// Laid out from the bottom of the panel: title, metadata, two lines of
+		// synopsis and the progress row, so the progress bar can never collide
+		// with the first catalog row (the 1.3.0 layout anchored it to the top).
+		float bottom = hero_h_ - S(52);
+		if (card->progress > 0) {
+			const float bar_h = S(5), bar_y = bottom - bar_h;
+			const float label_y = bar_y - S(20);
+			const std::string progress = card->subtitle.empty() ? "Continue watching" : card->subtitle;
+			r.text(fonts_.small, fonts_.small.ellipsize(progress, S(560)), x, label_y, theme::BASE_CONTENT_MUTED);
+			ui::progress(r, x, bar_y, S(380), bar_h, card->progress);
+			bottom = label_y - S(36);
 		}
-		r.text(fonts_.page_header, fonts_.page_header.ellipsize(m.name.empty() ? card->title : m.name, w - S(120)),
-				x, ty, fade(theme::BASE_CONTENT, text_alpha));
+		std::string description = m.description;
+		if (description.empty()) description = card->subtitle;
+		const std::vector<std::string> lines = description.empty() ? std::vector<std::string>()
+			: fonts_.body.wrap(description, S(880), 2);
+		const float line_h = S(32);
+		float synopsis_top = bottom;
+		if (!lines.empty()) {
+			synopsis_top = bottom - (float)(lines.size() - 1) * line_h;
+			for (size_t i = 0; i < lines.size(); i++) {
+				r.text(fonts_.body, lines[i], x, synopsis_top + (float)i * line_h, theme::fade(theme::BASE_CONTENT, 0.92f));
+			}
+		}
 		std::string meta = m.info_line();
 		if (meta.empty()) meta = card->release_info;
 		if (meta.empty() && card->progress <= 0) meta = card->subtitle;
+		const float meta_y = synopsis_top - (lines.empty() ? S(18) : S(44));
 		if (!meta.empty()) {
-			r.text(fonts_.body, fonts_.body.ellipsize(meta, w - S(160)), x, ty + S(46), fade(theme::BASE_CONTENT_MUTED, text_alpha));
+			r.text(fonts_.body, fonts_.body.ellipsize(meta, w - S(160)), x, meta_y, theme::BASE_CONTENT_MUTED);
 		}
-		if (collapse > 0.55f) {
-			const std::string description = m.description;
-			if (!description.empty()) {
-				float dy = ty + S(96);
-				for (const std::string &line : fonts_.body.wrap(description, S(900), 2)) {
-					r.text(fonts_.body, line, x, dy, fade(theme::BASE_CONTENT, text_alpha));
-					dy += S(28);
-				}
-			}
-			if (card->progress > 0) {
-				const float bar_y = hero_h_ - S(34);
-				const float bar_w = S(380);
-				ui::progress(r, x, bar_y, bar_w, S(6), card->progress);
-				const std::string progress = card->subtitle.empty() ? "Continue watching" : card->subtitle;
-				r.text(fonts_.small, fonts_.small.ellipsize(progress, S(520)), x, bar_y - S(20),
-						fade(theme::BASE_CONTENT_MUTED, text_alpha));
-			}
+		const float title_y = meta_y - S(50);
+		r.text(fonts_.page_header, fonts_.page_header.ellipsize(m.name.empty() ? card->title : m.name, w - S(120)),
+				x, title_y, theme::BASE_CONTENT);
+		if (m.imdb_rating > 0) {
+			char rating[32];
+			snprintf(rating, sizeof(rating), "IMDb %.1f", m.imdb_rating);
+			ui::badge(r, fonts_.small, rating, x, title_y - S(66), theme::ACCENT, theme::ACCENT_CONTENT);
 		}
 	}
 
@@ -360,13 +382,14 @@ void HomeScreen::draw(Renderer &r) {
 		const float h = row.cards.empty() ? row_title_h() + status_h() + row_gap() : pitch();
 		if (y >= footer_top()) break;
 		if (y + h > 0) {
-			const float baseline = y + S(26);
-			r.text(fonts_.card_title, fonts_.card_title.ellipsize(row.title, w), x, baseline, theme::BASE_CONTENT);
+			const float baseline = y + S(28);
+			r.rounded_rect(x - S(16), y + S(4), S(3), S(22), S(1.5f), theme::PRIMARY);
+			r.text(fonts_.card_title, fonts_.card_title.ellipsize(row.title, w - S(30)), x, baseline, theme::BASE_CONTENT);
 			if (row.cards.empty()) {
 				r.text(fonts_.body, fonts_.body.ellipsize(row.status, w), x, y + row_title_h() + S(30),
 						row.status_is_error ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 			} else {
-				const float cards_y = y + row_title_h() + S(12);
+				const float cards_y = y + row_title_h() + S(10);
 				for (int pass = 0; pass < 2; pass++) {
 					for (int i = 0; i < (int)row.cards.size(); i++) {
 						if ((pass == 0) == (row.cards[i].focus > 0.5f)) continue;
@@ -380,34 +403,38 @@ void HomeScreen::draw(Renderer &r) {
 		y += h;
 	}
 
-	// Compact header once the panel has folded away: an opaque band above the
-	// rows, so a scrolled row title never shows through it.
-	if (card && collapse < 0.55f) {
-		const float band = hero_h_ + S(14);
-		r.rect(0, 0, W, band, theme::BASE_100);
-		r.rect(0, band, W, S(1), theme::BASE_200.with_alpha(0.5f));
-		const float alpha = 1.0f - collapse / 0.55f;
-		const std::string label = card->title;
-		const std::string meta = card->release_info;
-		r.text(fonts_.card_title, fonts_.card_title.ellipsize(label, w - S(200)), x, band - S(24),
-				fade(theme::BASE_CONTENT, alpha));
-		if (!meta.empty()) {
-			r.text(fonts_.small, fonts_.small.ellipsize(meta, w - S(200)),
-					x + fonts_.card_title.measure(fonts_.card_title.ellipsize(label, w - S(200))) + S(16),
-					band - S(24), fade(theme::BASE_CONTENT_MUTED, alpha * 0.9f));
+	// Compact header while the panel is folded: an opaque-enough glass band over
+	// the artwork so scrolled rows pass underneath it without showing through.
+	if (card && collapse < 0.5f) {
+		const float band = S(HERO_COLLAPSED) - S(12);
+		// Opaque, with a brand-tinted glass tone rather than pure black, and a soft
+		// fade below: rows scroll under it and must not show through the text.
+		const Color glass = mix(theme::BASE_100, theme::PRIMARY, 0.045f);
+		r.rect(0, 0, W, band, glass);
+		r.vertical_fade(0, band, W, S(26), glass, 1.0f, 0.0f);
+		r.rect(0, band - S(1), W, S(1), theme::HIGHLIGHT.with_alpha(0.06f));
+		const float label_baseline = band * 0.5f + fonts_.card_title.size() * 0.36f;
+		const std::string label = fonts_.card_title.ellipsize(card->title, w - S(220));
+		r.text(fonts_.card_title, label, x, label_baseline, theme::BASE_CONTENT);
+		if (!card->release_info.empty()) {
+			r.text(fonts_.small, fonts_.small.ellipsize(card->release_info, w - S(220)),
+					x + fonts_.card_title.measure(label) + S(18), label_baseline, theme::BASE_CONTENT_MUTED);
 		}
 	}
 
-	r.rect(0, footer_top(), W, 1080 - footer_top(), theme::BASE_100);
-	r.rect(0, footer_top(), W, S(1), theme::BASE_200);
-	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x96\xA1", "Refresh catalogs" } };
-	ui::hints(r, fonts_.small, hints, x, footer_top() + S(38));
+	// Footer: a glass strip with the controller hints.
+	r.vertical_fade(0, footer_top() - S(18), W, S(74), theme::BASE_100, 0.0f, 0.86f);
+	r.rect(0, footer_top(), W, 1080 - footer_top(), theme::BASE_100.with_alpha(0.80f));
+	r.rect(0, footer_top(), W, S(1), theme::HIGHLIGHT.with_alpha(0.07f));
+	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Details" }, { "\xE2\x96\xB3", "Play best" },
+		{ "\xE2\x96\xA1", "Refresh catalogs" } };
+	ui::hints(r, fonts_.small, hints, x, footer_top() + S(36));
 
 	bar_.draw(r, fonts_);
 
 #if defined(STREMIO_DEV)
 	char stats[64];
 	snprintf(stats, sizeof(stats), "%d fps \xC2\xB7 %d draw calls", fps_, r.draw_calls());
-	r.text(fonts_.small, stats, tabs::content_right() - fonts_.small.measure(stats), 1080 - S(18), theme::BASE_CONTENT_MUTED);
+	r.text(fonts_.small, stats, tabs::content_right() - fonts_.small.measure(stats), 1080 - S(16), theme::BASE_CONTENT_MUTED);
 #endif
 }

@@ -220,6 +220,11 @@ void SearchScreen::draw(Renderer &r) {
 		y += h;
 	}
 
+	// A row can carry more cards than fit the column: fade the overflow into the
+	// right margin so the screen edge never cuts a poster in half.
+	const float edge = W - tabs::content_right();
+	r.horizontal_fade(tabs::content_right(), content_top(), edge, tabs::content_bottom() - content_top(), theme::BASE_100, 0.0f, 1.0f);
+
 	// Left band: query + keyboard (covers cards scrolled to the left).
 	r.rect(0, content_top() - S(10), results_x() - S(24), tabs::content_bottom() - content_top() + S(10), theme::BASE_100);
 	r.rect(0, 0, W, content_top() - S(10), theme::BASE_100);

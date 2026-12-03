@@ -1,6 +1,7 @@
-# PS4 build (OpenOrbis) of Stremio PS4. Usually run through ./build.sh ps4.
+# PS4 build (OpenOrbis) of Prism, the unofficial Stremio client. Usually run
+# through ./build.sh ps4.
 #
-#   make -f Makefile.ps4          -> build_ps4/stremio-ps4-<version>.pkg
+#   make -f Makefile.ps4          -> build_ps4/prism-ps4-<version>.pkg
 #   make -f Makefile.ps4 clean
 #
 # Needs OO_PS4_TOOLCHAIN, FFmpeg and HarfBuzz built by tools/build_ffmpeg_ps4.sh and
@@ -8,10 +9,13 @@
 # packaging, OpenSSL 1.1 + DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1.
 
 # The version lives in ./VERSION (major.minor.patch). The package's APP_VER
-# is "MM.mm" as the PS4 expects.
+# is "MM.mm" as the PS4 expects, from MAJOR.MINOR only: PATCH is display-only,
+# so a version that must install over an existing CSTV12642 needs a new
+# MAJOR.MINOR. tools/check_version.py enforces that before a release.
 APP_VERSION := $(shell cat VERSION)
 PKG_VERSION := $(shell awk -F. '{ printf "%02d.%02d", $$1, $$2 }' VERSION)
-TITLE       := Catalog Stream - Unofficial
+PKG_NAME    := prism-ps4-$(APP_VERSION).pkg
+TITLE       := Prism - Unofficial Stremio Client
 TITLE_ID    := CSTV12642
 CONTENT_ID  := IV0000-CSTV12642_00-CATALOGSTREAMPS4
 
@@ -26,7 +30,7 @@ SRCS        := src/main.cpp src/platform/platform_ps4.cpp src/render/renderer.cp
                src/torrent/bencode.cpp src/torrent/dht.cpp src/torrent/magnet.cpp src/torrent/net.cpp src/torrent/sha1.cpp \
                src/torrent/torrent_stream.cpp src/torrent/trackers.cpp \
                src/ui/home_screen.cpp src/ui/discover_screen.cpp src/ui/login_screen.cpp src/ui/details_screen.cpp src/ui/player_screen.cpp \
-               src/ui/card.cpp src/ui/components.cpp src/ui/tab_bar.cpp src/ui/theme.cpp src/ui/search_screen.cpp src/ui/library_screen.cpp src/ui/settings_screen.cpp src/ui/profile_screen.cpp \
+               src/ui/card.cpp src/ui/components.cpp src/ui/tab_bar.cpp src/ui/theme.cpp src/ui/prism.cpp src/ui/search_screen.cpp src/ui/library_screen.cpp src/ui/settings_screen.cpp src/ui/profile_screen.cpp \
                src/video/video_avplayer.cpp src/video/video_ffmpeg.cpp src/video/video_player.cpp
 OBJS        := $(patsubst src/%.cpp,$(OUT)/obj/%.o,$(SRCS))
 
@@ -91,16 +95,20 @@ stage: $(STAGE)/eboot.bin
 $(OUT)/$(CONTENT_ID).pkg: stage
 	cd $(STAGE) && $(BIN)/create-gp4 -out pkg.gp4 --content-id=$(CONTENT_ID) --files "$(STAGED)"
 	cd $(STAGE) && $(BIN)/PkgTool.Core pkg_build pkg.gp4 ..
-	cp $@ $(OUT)/stremio-ps4-$(APP_VERSION).pkg
+	cp $@ $(OUT)/$(PKG_NAME)
 
 # Checks the package with the toolchain's own validator and records its hash, so
 # a release can state exactly what was uploaded.
 validate: $(OUT)/$(CONTENT_ID).pkg
 	cd $(STAGE) && DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 $(BIN)/PkgTool.Core pkg_validate ../$(CONTENT_ID).pkg
-	cd $(OUT) && sha256sum stremio-ps4-$(APP_VERSION).pkg > SHA256SUMS.txt
+	cd $(OUT) && sha256sum $(PKG_NAME) > SHA256SUMS.txt
 	@cat $(OUT)/SHA256SUMS.txt
+
+# The version policy itself is testable without a console or a package.
+check-version:
+	python3 tools/check_version.py
 
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all stage validate clean
+.PHONY: all stage validate check-version clean

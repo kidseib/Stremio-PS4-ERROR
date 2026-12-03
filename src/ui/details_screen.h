@@ -1,6 +1,7 @@
-// Details for one title: description, episode list (series) and the streams
-// for the selected video from all add-ons. Picking a playable stream opens
-// the player (stremio-core MetaDetails).
+// Details for one title: a full-bleed cinematic backdrop, the synopsis, the
+// Play Best / All Sources actions, the episode list (series) and the ranked
+// streams for the selected video from all add-ons. Picking a stream opens the
+// player (stremio-core MetaDetails).
 #pragma once
 
 #include "../core/models.h"
@@ -17,6 +18,7 @@ public:
 	struct Target {
 		std::string meta_id, type, name, poster, release_info;
 		std::vector<std::string> images;
+		bool play_best = false; // start the best compatible source once streams arrive
 	};
 	DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target);
 	void update(double dt, uint32_t pressed) override;
@@ -31,6 +33,11 @@ private:
 	void on_meta(const MetaItem &meta);
 	void load_streams(const std::string &video_id);
 	void play(size_t index);
+	// Play Best: the highest-ranked credible source, or a ranked manual list
+	// with the reason when nothing is credible.
+	void play_best();
+	void maybe_autoplay();
+	int best_index() const;
 	void toggle_library();
 	// One row of a list: a title, an optional second line, greyed out if
 	// `muted`.
@@ -40,6 +47,8 @@ private:
 		std::string badge; // optional, at the right end of line 1
 		Color badge_bg;
 		std::string note; // optional, muted, before the badge (e.g. the size)
+		std::string tag;  // optional compatibility pill at the start of line 2
+		Color tag_bg, tag_fg;
 	};
 	void draw_list(Renderer &r, ListState &list, const std::vector<ListRow> &rows, int active, float x, float y, float w,
 			float h);
@@ -50,6 +59,8 @@ private:
 	void refilter(); // rebuilds visible_ from streams_ and filter_
 	void draw_filter(Renderer &r, float x, float y, float w);
 	std::vector<float> filter_widths(); // per chip
+	void draw_actions(Renderer &r, float x, float y);
+	const char *action_label(int index) const;
 
 	Fonts &fonts_;
 	Navigator &nav_;
@@ -74,8 +85,15 @@ private:
 	bool filter_focused_ = false;
 	std::vector<float> filter_focus_;
 	float filter_scroll_ = 0;
-	bool streams_loading_ = false;
+	bool streams_loading_ = false, streams_done_ = false;
 	std::string streams_status_;
+
+	// Actions row (Play Best / All Sources) above the lists.
+	int action_ = 0;
+	bool actions_focused_ = true;
+	float action_focus_[2] = {};
+	bool play_best_pending_ = false; // a triangle press asked for one-click play
+	std::string play_best_note_;     // why Play Best did not start anything
 
 	ListState episodes_list_, streams_list_;
 	int column_ = 1; // 0 = episodes, 1 = streams

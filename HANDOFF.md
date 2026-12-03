@@ -4,11 +4,59 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest shipped package: [ps4-1.3.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
-built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by GitHub Actions run
-[47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525),
-validated with `PkgTool.Core pkg_validate`, and published with a checksum that
-was re-verified against the public download.
+Latest shipped package: [ps4-1.4.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.4.0-preview.1)
+— `prism-ps4-1.4.0.pkg`, APP_VER `01.04` — built by the `Build` workflow from
+this branch and validated with `PkgTool.Core pkg_validate` before publishing.
+The tested rollback is [ps4-1.3.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
+built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
+[47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
+
+## 1.4.0 — the Prism rebrand
+
+**The owner's console report for 1.3.0** (source `6217ae3`, package
+`ps4-1.3.0-preview.1`, FW 14.02 + GoldHEN, installed as an update):
+
+- **Passed:** real profiles and the startup picker, profile switching, catalog
+  visibility/order/names, focused artwork and metadata, scrolling, catalog
+  browsing, general playback, restart.
+- **Partial:** rail navigation, TV details layout, couch readability, Smart
+  Stream Selection.
+- **Not tested:** PIN-protected profiles, Kids restrictions, inactivity
+  re-locking.
+
+**What 1.4.0 changes.** Identity: `VERSION` 1.4.0, package
+`prism-ps4-1.4.0.pkg`, SFO title `Prism - Unofficial Stremio Client`, a new
+PS4 icon and an in-app mark/wordmark/splash (`src/ui/prism.*`), and a Prism
+palette in `src/ui/theme.h`. Title ID, Content ID and the data folder are
+unchanged, so it installs over Catalog Stream and keeps every account,
+profile, catalog and progress record. Product: the focused title's backdrop is
+now the full-screen environment behind rail, hero and rows; the rail is a scrim
+rather than a panel; the hero is laid out upward from the panel bottom so the
+progress row cannot collide with the first catalog row; details gained a
+prominent Play Best beside All Sources with ranked, labelled sources; Home's
+Triangle opens a title and starts its best source. The version policy is
+enforced by `tools/check_version.py` (wired into `build.sh` and the workflow)
+and recorded in `docs/releases/package-history.txt`.
+
+**Verified while building it** (desktop host, not a console):
+
+- `build.sh desktop --dev` compiles; `68 tests, 0 failed checks`.
+- PS4 package built with the local OpenOrbis toolchain and
+  `PkgTool.Core pkg_validate`: all checks `[OK]`; 39,452,672 bytes.
+- Real renders at 1920×1080, 1280×720 and 130% UI scale, inspected: the
+  checked-in `docs/screenshots/` set is from this source.
+- Layout defects found and fixed from those renders: the hero progress bar
+  printed over the first row title (rows scrolled up into the panel), a fading
+  hero title left ghost text (PS4 text ignores fill alpha), the collapsed
+  header band was translucent over rows, Discover's and Library's last poster
+  column ran past the right edge, Search clipped its third card at the screen
+  edge, every ranked source read "Best Match", and the details episode line sat
+  under the first source row.
+
+**Not verified:** nothing in 1.4.0 has run on a PS4. The rail on a controller,
+L1/R1 tab switching, the collapsed-hero transition, Play Best on real streams
+and frame rate with seven posters per row all need a console pass. PIN and Kids
+behaviour remain untested on hardware.
 
 ## Rollback
 
@@ -172,16 +220,17 @@ PS4 treats it as an update of the same title ID.
 
 ## Next work (not started)
 
-- **Search result row titles.** Rows in Search are labelled with the catalog's
-  own name ("Popular - Movie"), so a search result looks like a board row. They
-  should name the add-on that answered (or say "Search results").
-- **Home hero spacing.** At 1080p the `S2 · E5 · 27 min left` line sits very
-  close under the two-line synopsis. Worth a few pixels when the hero is next
-  touched.
 - **NoTorrent 404 / `0x80951D78`.** Untouched since Preview 3; needs a console
   trace or a diagnostics export, not a guess.
-- **Compatibility labels.** Audit that every `smart::Rating` reads honestly on a
-  10-foot screen before the next release notes claim anything about filtering.
+- **Compatibility labels.** The ranked list now labels only the best candidate
+  "Best Match" (everything else compatible reads "Compatible"), but the
+  underlying `smart::Rating` claims still need a console audit against real
+  providers before release notes describe filtering as reliable.
+- **Season selector.** Details lists every episode with its season in the
+  label; a long series needs a season picker above the list.
+- **Two chip groups.** Library shows type chips and sort chips in the same
+  style, so two pills look selected at once; one group should read as a
+  secondary control.
 
 ## Remaining console validation
 

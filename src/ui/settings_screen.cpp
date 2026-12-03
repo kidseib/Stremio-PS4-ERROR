@@ -340,6 +340,7 @@ void SettingsScreen::draw(Renderer &r) {
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
 	}
 	const float info_y = items_top() + items_.size() * (item_h() + item_gap()) + S(40);
-	r.text(fonts_.body, std::string("Catalog Stream (Unofficial) ") + APP_VERSION, margin_x(), info_y, theme::BASE_CONTENT_MUTED);
+	r.text(fonts_.body, std::string("Prism ") + APP_VERSION + "  \xC2\xB7  Unofficial Stremio client", margin_x(), info_y,
+			theme::BASE_CONTENT_MUTED);
 	bar_.draw(r, fonts_);
 }

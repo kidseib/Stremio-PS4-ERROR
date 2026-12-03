@@ -34,7 +34,7 @@ void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float
 inline float poster_caption_h() { return theme::S(84); }
 // Compact caption (title, then the episode line in small type) for Home's
 // denser rows.
-inline float poster_tile_caption_h() { return theme::S(64); }
+inline float poster_tile_caption_h() { return theme::S(74); }
 void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h, bool compact = false);
 
 // The poster grid of Library and Discover, between the screen margins: 8
@@ -43,7 +43,11 @@ namespace poster_grid {
 inline int columns() { return std::clamp((int)std::lround(8 * 100.0 / theme::ui_scale_percent()), 5, 10); }
 inline float gap() { return theme::S(28); }
 inline float row_gap() { return theme::S(20); }
-inline float card_w() { return (1920 - 2 * 120 - (columns() - 1) * gap()) / columns(); }
+	// The grid lives between the rail and the right margin (rail 208 + margin 58 +
+	// margin 52), not in a centred 1680px box: the old width pushed the last
+	// column past the right edge of the screen.
+	inline float area_w() { return 1920 - theme::S(318); }
+	inline float card_w() { return (area_w() - (columns() - 1) * gap()) / columns(); }
 inline float card_h() { return card_w() * 1.5f; } // posters are 2:3
 inline float cell_h() { return card_h() + poster_caption_h(); }
 inline float pitch() { return cell_h() + row_gap(); }
@@ -52,8 +56,9 @@ inline float pitch() { return cell_h() + row_gap(); }
 // A content type as a filter label: "movie" -> "Movies", "anime" -> "Anime".
 std::string type_label(const std::string &type);
 
-// Pushes the details screen for `c`.
-void open_details(const Card &c, Fonts &fonts, Navigator &nav);
+// Pushes the details screen for `c`. `play_best` asks it to start the
+// highest-ranked compatible source as soon as the add-ons answer.
+void open_details(const Card &c, Fonts &fonts, Navigator &nav, bool play_best = false);
 
 // A titled, horizontally scrolling row of cards; without cards it shows a
 // status line instead (loading, error).

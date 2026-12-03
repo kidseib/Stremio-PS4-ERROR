@@ -33,6 +33,17 @@ jobs:
       - name: Build with developer tools
         run: ./build.sh desktop --dev
 
+      # A local add-on serving mixed fake sources (1080p, 4K HDR, HLS, AV1,
+      # unknown) so the ranked list and Play Best render with real content.
+      # Never shipped: it only answers on loopback.
+      - name: Start the demo source fixture
+        run: |
+          python3 tools/demo_addon.py 8788 > /tmp/demo-addon.log 2>&1 &
+          for _ in $(seq 1 40); do
+            curl -fsS http://127.0.0.1:8788/manifest.json && break
+            sleep 0.5
+          done
+
       - name: Render
         env:
           INPUT_SCRIPT: ${{ inputs.script }}
@@ -41,17 +52,27 @@ jobs:
           mkdir -p shots
           script="${INPUT_SCRIPT:-}"
           if [ -z "$script" ]; then
-            # Home -> Discover -> Search, then type "a" on the keyboard. The
-            # waits are frames (60 per second), the app needs a moment for
-            # artwork and catalog requests.
-            script="wait 420; shot shots/01-home.png; r1; wait 120; shot shots/02-discover.png; r1; wait 120; shot shots/03-search-empty.png; accept; wait 30; shot shots/04-search-typing.png; wait 420; shot shots/05-search-results.png; r1; wait 120; shot shots/06-library.png; r1; wait 180; shot shots/07-settings.png; quit"
+            # The canonical set. Waits are frames (60 per second): artwork and
+            # catalog requests need a moment after each move.
+            script="wait 360; shot shots/home-hero.png; down; wait 120; shot shots/home-collapsed.png; up; wait 60; accept; wait 600; shot shots/details.png; right; wait 90; accept; wait 480; shot shots/sources.png; back; wait 180; r1; wait 240; shot shots/discover.png; r1; wait 150; accept; wait 40; wait 600; shot shots/search.png; r1; wait 240; shot shots/library.png; r1; wait 240; shot shots/settings.png; quit"
           fi
           echo "script: $script"
           xvfb-run -a -s "-screen 0 1920x1080x24" \
-            env STREMIO_PS4_DEMO=1 STREMIO_PS4_WINDOW=1920x1080 STREMIO_PS4_DATA="$PWD/.demo-data" \
+            env STREMIO_PS4_DEMO=1 STREMIO_PS4_DEMO_ADDONS=http://127.0.0.1:8788/manifest.json \
+                STREMIO_PS4_WINDOW=1920x1080 STREMIO_PS4_DATA="$PWD/.demo-data" \
                 LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 SDL_VIDEO_X11_FORCE_EGL=1 \
                 STREMIO_PS4_SCRIPT="$script" ./build/stremio_ps4
           ls -l shots
+
+      - name: Render the profile picker and its PIN sheet
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            env STREMIO_PS4_DEMO=1 STREMIO_PS4_DEMO_PROFILES=1 STREMIO_PS4_WINDOW=1920x1080 \
+                STREMIO_PS4_DATA="$PWD/.demo-profiles" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11 \
+                SDL_VIDEO_X11_FORCE_EGL=1 \
+                STREMIO_PS4_SCRIPT="wait 240; shot shots/profiles.png; down; down; wait 60; accept; wait 180; shot shots/profile-pin.png; quit" \
+                ./build/stremio_ps4
 
       - name: Upload screenshots
         uses: actions/upload-artifact@v4

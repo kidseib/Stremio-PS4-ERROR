@@ -1,5 +1,6 @@
 #!/bin/bash
-# Stremio PS4: one entry point for all builds. See BUILDING.md.
+# Prism (unofficial Stremio client for PS4): one entry point for all builds.
+# See BUILDING.md.
 #
 #   ./build.sh ps4            PS4 package, built inside Docker/Podman (reproducible)
 #   ./build.sh ps4 --local    PS4 package with a locally installed toolchain
@@ -25,11 +26,14 @@ ps4)
 		if [ ! -f harfbuzz_ps4/install/lib/libharfbuzz.a ] || [ tools/build_harfbuzz_ps4.sh -nt harfbuzz_ps4/install/lib/libharfbuzz.a ]; then
 			tools/build_harfbuzz_ps4.sh
 		fi
+		# Refuse to build a version the console would not accept as an update of
+		# the installed title (see tools/check_version.py and BUILDING.md).
+		make -f Makefile.ps4 check-version
 		make -f Makefile.ps4 -j"$(nproc)"
 		# Validate the package and write build_ps4/SHA256SUMS.txt before anyone
 		# can mistake a broken pkg for a release.
 		make -f Makefile.ps4 validate
-		echo "Package: build_ps4/stremio-ps4-$(cat VERSION).pkg"
+		echo "Package: build_ps4/prism-ps4-$(cat VERSION).pkg"
 	else
 		engine=$(command -v docker || command -v podman || true)
 		if [ -z "$engine" ]; then

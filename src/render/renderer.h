@@ -59,6 +59,11 @@ public:
 	void round_corners(float x, float y, float w, float h, float radius, const Color &background);
 	// Vertical fade of `c` from alpha_top to alpha_bottom (e.g. card shading).
 	void vertical_fade(float x, float y, float w, float h, const Color &c, float alpha_top, float alpha_bottom);
+	// Horizontal fade of `c` from alpha_left to alpha_right (cinematic scrims).
+	void horizontal_fade(float x, float y, float w, float h, const Color &c, float alpha_left, float alpha_right);
+	// Solid triangle; batched with rectangles of the same colour. Public so the
+	// brand mark can be drawn with geometry instead of an image.
+	void triangle(float x0, float y0, float x1, float y1, float x2, float y2, const Color &c);
 	// Text with its baseline at y. Returns the advance width.
 	float text(Font &font, const std::string &utf8, float x, float baseline, const Color &c);
 
@@ -96,9 +101,9 @@ private:
 	// Starts a new batch unless the current one matches and has room.
 	void batch(Kind kind, GLuint texture, const Color &c, size_t vertices);
 	void transform_point(float &x, float &y) const;
-	void triangle(float x0, float y0, float x1, float y1, float x2, float y2, const Color &c);
 	void corner_fan(float cx, float cy, float r, int corner, bool inside, const Color &c);
 	const Texture &ramp(const Color &c);
+	const Texture &ramp_h(const Color &c);
 
 	Program programs_[3];
 	int width_ = 1920, height_ = 1080;
@@ -109,6 +114,7 @@ private:
 	std::vector<Transform> transforms_;
 	Color backdrop_;
 	std::map<uint32_t, Texture> ramps_; // fade textures by colour
+	std::map<uint32_t, Texture> ramps_h_; // horizontal fade textures by colour
 	int draw_calls_ = 0;
 	int last_draw_calls_ = 0;
 };

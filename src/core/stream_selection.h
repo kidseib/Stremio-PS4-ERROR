@@ -37,9 +37,18 @@ private:
 
 Settings load_settings();
 bool save_settings(const Settings &settings);
+// User-facing label: Best Match, Compatible, May Stutter, Unknown, Unsupported.
 const char *label(Rating rating);
 Format advertised_format(const StreamItem &stream);
 Assessment assess_format(const StreamItem &stream, bool hardware, const Format *observed = nullptr);
 bool preferred(const Assessment &a, const Assessment &b, int preferred_height);
+
+// A source Play Best may start without asking: confidently compatible, or one
+// this profile has already played successfully. Unknown and May Stutter are
+// offered in the list, never launched automatically.
+bool credible(const Assessment &a);
+// Index of the best credible assessment in `list`, or -1 when none is
+// credible. Ties resolve exactly like the list order (preferred()).
+int best_candidate(const std::vector<Assessment> &list, int preferred_height);
 
 } // namespace smart

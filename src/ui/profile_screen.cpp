@@ -4,6 +4,7 @@
 #include "../platform/platform.h"
 #include "components.h"
 #include "home_screen.h"
+#include "prism.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -14,7 +15,7 @@ namespace {
 using theme::S;
 
 const float W = 1920, H = 1080;
-float title_baseline() { return S(246); }
+float title_baseline() { return S(212); }
 float grid_top() { return S(300); }
 float tile_w() { return S(300); }
 float tile_h() { return S(268); }
@@ -244,12 +245,22 @@ void ProfileScreen::update(double dt, uint32_t pressed) {
 
 void ProfileScreen::draw(Renderer &r) {
 	Stremio &s = stremio();
-	// A soft cinematic wash behind the tiles.
-	r.rect(0, 0, W, H, theme::BASE_100);
-	r.vertical_fade(0, 0, W, S(520), theme::PRIMARY, 0.20f, 0.0f);
-	r.vertical_fade(0, S(700), W, S(380), theme::BASE_200, 0.0f, 0.45f);
+	// The Prism canvas: ink with two refracted washes behind the tiles.
+	prism::empty_backdrop(r);
+	r.vertical_fade(0, 0, W, S(420), theme::PRIMARY, 0.14f, 0.0f);
 
 	const float slide = (1.0f - appear_) * S(24);
+
+	// Brand lockup above the question.
+	{
+		const float msize = S(44);
+		const float wm = fonts_.card_title.measure("PRISM") + 5 * fonts_.card_title.size() * 0.18f;
+		const float total = msize + S(14) + wm;
+		const float bx = (W - total) / 2;
+		prism::mark(r, bx, S(64), msize);
+		prism::wordmark(r, fonts_.card_title, bx + msize + S(14), S(64) + msize * 0.5f + fonts_.card_title.size() * 0.36f,
+				theme::BASE_CONTENT, 0.18f);
+	}
 	r.push(W / 2, H / 2, 1.0f, std::min(1.0f, appear_));
 
 	const std::string title = "Who's watching?";
@@ -275,7 +286,7 @@ void ProfileScreen::draw(Renderer &r) {
 			if ((pass == 0) == (t.focus > 0.5f)) continue;
 			const float R = theme::radius_box();
 			ui::begin_focus(r, t.x, t.y, t.w, t.h, R, t.focus, 1.06f);
-			r.rounded_rect(t.x, t.y, t.w, t.h, R, mix(theme::BASE_200, theme::PRIMARY, 0.35f * t.focus));
+			prism::glass(r, t.x, t.y, t.w, t.h, R, 0.60f + 0.24f * t.focus, 0.30f * t.focus, theme::PRIMARY, 0.20f + 0.22f * t.focus);
 			if (t.selected) { // "in use" dot on the current profile
 				ui::status(r, t.x + t.w - S(22), t.y + S(22));
 			}
@@ -297,7 +308,7 @@ void ProfileScreen::draw(Renderer &r) {
 		// Keypad sheet over a dimmed picker: four digits, the active one bracketed.
 		r.rect(0, 0, W, H, theme::BASE_100.with_alpha(0.62f));
 		const float w = S(720), h = S(260), x = (W - w) / 2, y = H - S(330);
-		r.rounded_rect(x, y, w, h, theme::radius_box(), theme::BASE_200);
+		prism::glass(r, x, y, w, h, theme::radius_box(), 0.88f, 0.10f);
 		const std::string who = "PIN for " + (selected_ < (int)tiles_.size() ? tiles_[selected_].name : "");
 		r.text(fonts_.body, who, x + (w - fonts_.body.measure(who)) / 2, y + S(48), theme::BASE_CONTENT_MUTED);
 		std::string shown;

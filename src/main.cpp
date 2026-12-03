@@ -9,6 +9,7 @@
 #include "render/renderer.h"
 #include "ui/home_screen.h"
 #include "ui/login_screen.h"
+#include "ui/prism.h"
 #include "ui/profile_screen.h"
 #include "ui/theme.h"
 
@@ -105,7 +106,7 @@ int main() {
 		if (getenv("STREMIO_PS4_DEMO_PROFILES")) s.start_demo_profiles();
 	}
 #endif
-	platform::log("Catalog Stream %s", APP_VERSION);
+	platform::log("Prism %s (unofficial Stremio client)", APP_VERSION);
 	platform::log("ready");
 
 	// Screen stack: sign-in or Home at the bottom (switched whenever the session
@@ -138,6 +139,9 @@ int main() {
 	int seen_auth_rev = -1;
 	int seen_switch_rev = s.profile_switch_rev;
 	int frames = 0;
+	// Launch splash: the Prism lockup over the app for a moment, then it fades
+	// out. It also covers the first profile/catalog requests.
+	double splash_left = 1.7;
 	InputRepeater input;
 	double last = platform::now();
 	uint32_t held = 0;
@@ -172,6 +176,12 @@ int main() {
 		top.update(dt, input.update(held, now));
 		renderer.begin_frame(theme::BASE_100);
 		top.draw(renderer);
+		if (splash_left > 0) {
+			const float t = (float)(splash_left / 1.7);
+			const float alpha = std::min(1.0f, t / 0.32f); // hold, then fade
+			prism::splash(renderer, fonts, alpha, 1.0f - t);
+			splash_left -= dt;
+		}
 		renderer.end_frame();
 		platform::present();
 		stack.apply();

@@ -17,12 +17,12 @@ enum Tab { HOME, DISCOVER, SEARCH, LIBRARY, SETTINGS, COUNT };
 
 // Layout shared by the tab screens. The rail itself widens a little when it
 // has the focus; the content inset stays fixed so nothing jumps.
-inline float rail_w() { return theme::S(200); }
-inline float rail_expanded_w() { return theme::S(248); }
-inline float content_left() { return rail_w() + theme::S(64); }
-inline float content_right() { return 1920 - theme::S(56); }
-inline float content_bottom() { return 1080 - theme::S(56); }
-inline float item_h() { return theme::S(58); }
+inline float rail_w() { return theme::S(208); }
+inline float rail_expanded_w() { return theme::S(252); }
+inline float content_left() { return rail_w() + theme::S(58); }
+inline float content_right() { return 1920 - theme::S(52); }
+inline float content_bottom() { return 1080 - theme::S(52); }
+inline float item_h() { return theme::S(62); }
 
 // Shows `tab` as the bottom screen.
 void open(Tab tab, Fonts &fonts, Navigator &nav);

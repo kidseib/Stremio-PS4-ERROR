@@ -5,6 +5,7 @@
 #include "discover_screen.h"
 #include "home_screen.h"
 #include "library_screen.h"
+#include "prism.h"
 #include "profile_screen.h"
 #include "search_screen.h"
 #include "settings_screen.h"
@@ -18,29 +19,61 @@ using theme::S;
 const float W = 1920, H = 1080;
 const char *LABELS[COUNT] = { "Home", "Discover", "Search", "Library", "Settings" };
 
-float items_top() { return S(168); }
-float item_gap() { return S(6); }
+float items_top() { return S(190); }
+float item_gap() { return S(4); }
 float item_pitch() { return item_h() + item_gap(); }
-float profile_top() { return H - S(56) - S(76); }
+float profile_top() { return H - S(44) - S(86); }
 
-// One rail row: an accent bar for the current tab, a filled primary row while
-// focused. `icon` is a small geometric mark so the rail reads at a glance
-// without an icon font.
+// A small geometric glyph per tab, drawn from rectangles and triangles so the
+// rail reads at a glance without an icon font (or a texture).
+void glyph(Renderer &r, float x, float cy, int which, const Color &c) {
+	const float s = S(16);
+	switch (which) {
+		case HOME: // roof over a body
+			r.triangle(x, cy + S(1), x + s / 2, cy - s * 0.62f, x + s, cy + S(1), c);
+			r.rect(x + s * 0.16f, cy + S(1), s * 0.68f, s * 0.55f, c);
+			break;
+		case DISCOVER: // a diamond: light through a prism
+			r.triangle(x, cy, x + s / 2, cy - s * 0.62f, x + s, cy, c);
+			r.triangle(x, cy, x + s / 2, cy + s * 0.62f, x + s, cy, c);
+			break;
+		case SEARCH: // ring and handle
+			r.rounded_rect(x, cy - s * 0.60f, s * 0.72f, s * 0.72f, s * 0.36f, c);
+			r.rounded_rect(x + s * 0.16f, cy - s * 0.44f, s * 0.40f, s * 0.40f, s * 0.20f, theme::BASE_100);
+			r.rect(x + s * 0.54f, cy + s * 0.12f, s * 0.46f, S(3), c);
+			break;
+		case LIBRARY: // three spines
+			r.rect(x, cy - s * 0.55f, S(4), s * 1.1f, c);
+			r.rect(x + S(6), cy - s * 0.40f, S(4), s * 0.95f, c);
+			r.rect(x + S(12), cy - s * 0.55f, S(4), s * 1.1f, c);
+			break;
+		default: // two sliders
+			r.rect(x, cy - s * 0.30f, s, S(3), c);
+			r.rounded_rect(x + s * 0.62f, cy - s * 0.44f, S(7), S(7), S(4), c);
+			r.rect(x, cy + s * 0.30f, s, S(3), c);
+			r.rounded_rect(x + s * 0.24f, cy + s * 0.16f, S(7), S(7), S(4), c);
+			break;
+	}
+}
+
+// One rail row: glass fill and a lit edge while focused, a cyan accent bar for
+// the current tab, and an aqua dot for something in use.
 void nav_item(Renderer &r, Font &font, const std::string &label, float x, float y, float w, bool active,
 		bool focused, float focus, int icon) {
 	const float R = theme::radius_field();
 	const float h = item_h();
 	if (focused && focus > 0.02f) {
-		r.rounded_rect(x - S(2), y - S(2), w + S(4), h + S(4), R + S(2), theme::PRIMARY.with_alpha(0.5f * focus));
-		r.rounded_rect(x, y, w, h, R, mix(theme::PRIMARY, theme::SECONDARY, 0.25f));
+		prism::glass(r, x, y, w, h, R, 0.55f + 0.35f * focus, 0.35f * focus, theme::PRIMARY, 0.30f * focus);
+	} else if (active) {
+		r.rounded_rect(x, y, w, h, R, theme::BASE_200.with_alpha(0.55f));
 	}
 	if (active) {
-		r.rounded_rect(x, y, w, h, R, mix(theme::BASE_200, theme::PRIMARY, 0.18f + 0.22f * focus));
-		r.rounded_rect(x, y + h * 0.24f, S(4), h * 0.52f, S(2), theme::PRIMARY);
+		r.rounded_rect(x, y + h * 0.22f, S(3), h * 0.56f, S(2), theme::PRIMARY);
 	}
-	const float tx = x + S(30);
-	const Color fg = focused ? theme::PRIMARY_CONTENT : active ? theme::BASE_CONTENT : theme::BASE_CONTENT_MUTED;
-	r.text(font, label, tx, y + h / 2 + font.size() * 0.36f, fg);
+	const Color fg = focused ? theme::BASE_CONTENT : active ? theme::BASE_CONTENT : theme::BASE_CONTENT_MUTED;
+	const Color mark = focused ? theme::PRIMARY : active ? theme::PRIMARY : theme::BASE_CONTENT_MUTED;
+	glyph(r, x + S(22), y + h / 2, icon, mark);
+	r.text(font, label, x + S(52), y + h / 2 + font.size() * 0.36f, fg);
 }
 } // namespace
 
@@ -90,43 +123,47 @@ void TabBar::update(double dt, bool focused) {
 }
 
 void TabBar::draw(Renderer &r, Fonts &fonts) {
-	// The rail: a narrow band over the screen's backdrop, widening with focus.
+	// The rail is glass over the artwork: one left-to-right scrim instead of a
+	// slab, a short vertical wash behind the brand, and a single faint edge.
+	// (A flat panel here would cut a hard rectangle out of the backdrop.)
 	const float w = rail_w() + (rail_expanded_w() - rail_w()) * expand_;
-	r.rect(0, 0, w, H, theme::BASE_100.with_alpha(0.94f));
-	r.rect(w - S(1), 0, S(1), H, theme::BASE_200.with_alpha(0.9f));
+	r.horizontal_fade(0, 0, w + S(150), H, theme::BASE_100, 0.90f + 0.05f * expand_, 0.0f);
+	r.vertical_fade(0, 0, w + S(40), S(170), theme::BASE_100, 0.60f, 0.0f);
+	r.vertical_fade(0, H - S(150), w + S(40), S(150), theme::BASE_100, 0.0f, 0.55f);
+	r.rect(w - S(1), 0, S(1), H, theme::HIGHLIGHT.with_alpha(0.05f));
 
-	// Brand: the CS mark and the name on two tight lines.
-	const float bx = S(22), by = S(40), mark = S(46);
-	r.rounded_rect(bx, by, mark, mark, S(12), theme::PRIMARY);
-	{
-		const std::string cs = "CS";
-		const float cw = fonts.card_title.measure(cs);
-		r.text(fonts.card_title, cs, bx + (mark - cw) / 2, by + mark / 2 + fonts.card_title.size() * 0.36f,
-				theme::PRIMARY_CONTENT);
-	}
-	r.text(fonts.small, "Catalog", bx + mark + S(14), by + S(14), theme::BASE_CONTENT);
-	r.text(fonts.small, "Stream", bx + mark + S(14), by + S(36), theme::BASE_CONTENT_MUTED);
+	// Brand: the Prism mark and wordmark, with the app's nature under it.
+	const float mx = S(20), my = S(38), msize = S(34);
+	prism::mark(r, mx, my, msize);
+	prism::wordmark(r, fonts.card_title, mx + msize + S(12), my + msize * 0.5f + fonts.card_title.size() * 0.36f,
+			theme::BASE_CONTENT, 0.12f);
+	r.text(fonts.small, "UNOFFICIAL STREMIO", S(20), my + msize + S(26), theme::BASE_CONTENT_MUTED);
 
 	for (int i = 0; i < COUNT; i++) {
-		nav_item(r, fonts.body, LABELS[i], S(16), items_top() + i * item_pitch(), w - S(32), i == active_,
+		nav_item(r, fonts.body, LABELS[i], S(12), items_top() + i * item_pitch(), w - S(24), i == active_,
 				focused_ && i == index_, focus_[i], i);
 	}
 
-	// The signed-in profile, at the foot of the rail: avatar, name, account.
+	// The signed-in profile, at the foot of the rail: avatar, name, and the
+	// next action, in a glass card.
 	const auto &s = stremio();
 	const float py = profile_top();
 	const float pfocus = focus_[COUNT];
+	const float px = S(6), pw = w - S(12);
 	if (pfocus > 0.02f) {
-		r.rounded_rect(S(16), py, w - S(32), S(76), theme::radius_field(), theme::PRIMARY.with_alpha(0.92f * pfocus));
+		prism::glass(r, px, py, pw, S(86), theme::radius_field(), 0.60f, 0.40f * pfocus, theme::PRIMARY, 0.34f * pfocus);
+	} else {
+		r.rounded_rect(px, py, pw, S(86), theme::radius_field(), theme::BASE_200.with_alpha(0.45f));
 	}
-	const float av = S(38);
-	ui::avatar(r, fonts.body, s.profile_label(), S(24), py + (S(76) - av) / 2, av);
-	const float tx = S(24) + av + S(12);
-	const float room = w - tx - S(16);
-	r.text(fonts.small, fonts.small.ellipsize(s.profile_label(), room), tx, py + S(30),
-			pfocus > 0.5f ? theme::PRIMARY_CONTENT : theme::BASE_CONTENT);
-	r.text(fonts.small, fonts.small.ellipsize(pfocus > 0.5f ? "Switch profile" : "Watch profile", room), tx, py + S(54),
-			pfocus > 0.5f ? theme::PRIMARY_CONTENT : theme::BASE_CONTENT_MUTED);
+	const float av = S(34);
+	ui::avatar(r, fonts.card_title, s.profile_label(), px + S(10), py + (S(86) - av) / 2, av);
+	const float tx = px + S(10) + av + S(10);
+	const float room = pw - (tx - px) - S(10);
+	// The rail is narrow: the name uses the small face so a longer profile name
+	// ("Account owner", a real first name) is not cut to an ellipsis.
+	r.text(fonts.small, fonts.small.ellipsize(s.profile_label(), room), tx, py + S(36), theme::BASE_CONTENT);
+	r.text(fonts.small, fonts.small.ellipsize(pfocus > 0.5f ? "Switch profile" : "Watch profile", room), tx, py + S(62),
+			pfocus > 0.5f ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);
 
 	toast_.draw(r, fonts.body, W / 2, H - S(120));
 }

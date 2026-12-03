@@ -1007,7 +1007,10 @@ void Stremio::search(const std::string &query) {
 			const std::string url = addon.resource_url("catalog", cat.type, cat.id, { { "search", query } });
 			if (url.empty()) continue;
 			BoardRow row;
-			row.title = (cat.name.empty() ? addon.name : cat.name) + " - " + capitalize(cat.type);
+			// Search rows are grouped by the add-on that answered, not by that
+			// add-on's catalog name (which reads like a Home board row).
+			row.title = addon.name.empty() ? "Search results" : addon.name;
+			if (!cat.type.empty()) row.title += "  \xC2\xB7  " + capitalize(cat.type);
 			row.url = url;
 			search_.push_back(row);
 		}

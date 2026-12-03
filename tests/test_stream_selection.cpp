@@ -50,6 +50,40 @@ TEST(stream_selection_detected_media_can_correct_mislabeled_sources) {
 	CHECK(smart::assess_format(falsely_advertised, false, &missing_decoder).rating == Rating::Unsupported);
 }
 
+TEST(stream_selection_play_best_only_launches_credible_sources) {
+	using smart::Rating;
+	const std::vector<smart::Assessment> mixed = {
+		{ Rating::MayStutter, "4K HDR", 2160, 0 },
+		{ Rating::Compatible, "H.264 1080p", 1080, 0 },
+		{ Rating::Recommended, "H.264 + AAC 720p", 720, 0 },
+		{ Rating::Unsupported, "no url", 0, 0 },
+	};
+	// Recommended wins over Compatible, and an unsupported source is never picked.
+	CHECK(smart::best_candidate(mixed, 1080) == 2);
+	CHECK(smart::credible(mixed[1]));
+	CHECK(!smart::credible(mixed[0]));
+	// Without a credible source Play Best must not guess: the caller shows the list.
+	const std::vector<smart::Assessment> guesses = { { Rating::Unknown, "", 0, 0 }, { Rating::MayStutter, "", 2160, 0 } };
+	CHECK(smart::best_candidate(guesses, 1080) == -1);
+	CHECK(smart::best_candidate({}, 1080) == -1);
+	// A source this profile played successfully is credible again, even if its
+	// metadata is thin.
+	const std::vector<smart::Assessment> seen = { { Rating::Unknown, "", 1080, 3 }, { Rating::Unknown, "", 0, 0 } };
+	CHECK(smart::best_candidate(seen, 1080) == 0);
+	// The preferred resolution breaks ties between equally compatible sources.
+	const std::vector<smart::Assessment> sizes = { { Rating::Compatible, "", 2160, 0 }, { Rating::Compatible, "", 1080, 0 } };
+	CHECK(smart::best_candidate(sizes, 1080) == 1);
+	CHECK(smart::best_candidate(sizes, 2160) == 0);
+}
+
+TEST(stream_selection_labels_are_honest) {
+	CHECK(std::string(smart::label(smart::Rating::Recommended)) == "Best Match");
+	CHECK(std::string(smart::label(smart::Rating::Compatible)) == "Compatible");
+	CHECK(std::string(smart::label(smart::Rating::Unknown)) == "Unknown");
+	CHECK(std::string(smart::label(smart::Rating::MayStutter)) == "May Stutter");
+	CHECK(std::string(smart::label(smart::Rating::Unsupported)) == "Unsupported");
+}
+
 TEST(stream_selection_local_history_and_preferences) {
 	fake::reset();
 	const auto stream = source("Unknown resolution");

@@ -36,7 +36,7 @@ std::string type_label(const std::string &type) {
 namespace {
 // Artwork (or the title's initial) in a rounded w x h box.
 void draw_artwork(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h) {
-	r.rounded_rect(x, y, w, h, theme::radius_field(), theme::BASE_200);
+	r.rounded_rect(x, y, w, h, theme::radius_field(), theme::BASE_300);
 	const Texture &art = images::first(c.images);
 	if (art.valid()) {
 		r.image_cover(art, x, y, w, h);
@@ -51,15 +51,15 @@ void draw_artwork(Renderer &r, Fonts &fonts, const Card &c, float x, float y, fl
 
 // The artwork is square-cornered: cap its corners in the colour behind it
 // (the focus ring while it shows).
-void round_artwork(Renderer &r, const Card &c, float x, float y, float w, float h) {
+void round_artwork(Renderer &r, float x, float y, float w, float h, float focus) {
 	r.round_corners(x, y, w, h, theme::radius_field(),
-			c.focus > 0.02f ? mix(theme::BASE_100, theme::PRIMARY, c.focus) : theme::BASE_100);
+			focus > 0.02f ? mix(theme::BASE_100, theme::PRIMARY, focus) : theme::BASE_100);
 }
 
 void draw_badge(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w) {
 	if (c.badge.empty()) return;
 	const float bw = ui::badge_width(fonts.body, c.badge);
-	ui::badge(r, fonts.body, c.badge, x + w - S(16) - bw, y + S(16), theme::ACCENT, theme::ACCENT_CONTENT);
+	ui::badge(r, fonts.body, c.badge, x + w - S(14) - bw, y + S(14), mix(theme::ACCENT, theme::BASE_100, 0.08f), theme::ACCENT_CONTENT);
 }
 } // namespace
 
@@ -68,7 +68,7 @@ void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float
 	ui::begin_focus(r, x, y, w, h, R, c.focus);
 	draw_artwork(r, fonts, c, x, y, w, h);
 	r.vertical_fade(x, y + h * 0.35f, w, h * 0.65f, theme::BASE_100, 0.0f, 0.95f);
-	round_artwork(r, c, x, y, w, h);
+	round_artwork(r, x, y, w, h, c.focus);
 
 	const float pad = S(24);
 	float baseline = y + h - S(22);
@@ -88,38 +88,41 @@ void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float
 
 void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h, bool compact) {
 	const float R = theme::radius_field();
-	ui::begin_focus(r, x, y, w, h, R, c.focus);
+	ui::begin_focus(r, x, y, w, h, R, c.focus, 1.05f);
 	draw_artwork(r, fonts, c, x, y, w, h);
+	// A soft shade at the foot of every poster, so the progress bar and badge
+	// read on bright artwork and the caption feels attached to it.
+	r.vertical_fade(x, y + h * 0.62f, w, h * 0.38f, theme::BASE_100, 0.0f, 0.72f);
 	if (c.progress > 0) {
-		const float pad = S(14), bar_h = S(6);
-		r.vertical_fade(x, y + h * 0.75f, w, h * 0.25f, theme::BASE_100, 0.0f, 0.85f);
+		const float pad = S(14), bar_h = S(5);
 		ui::progress(r, x + pad, y + h - pad - bar_h, w - 2 * pad, bar_h, c.progress);
 	}
-	round_artwork(r, c, x, y, w, h);
+	round_artwork(r, x, y, w, h, c.focus);
 	draw_badge(r, fonts, c, x, y, w);
 	ui::end_focus(r, x, y, w, h, R, c.focus);
 
-	// Caption (not scaled; it brightens with the focus like the poster).
-	const float alpha = theme::ALPHA_UNFOCUSED + (1.0f - theme::ALPHA_UNFOCUSED) * c.focus;
+	// Caption below the artwork (posters have their title printed on them, so
+	// it stays outside the picture). It brightens with the focus.
 	if (compact) {
-		// Opaque caption colours mixed toward the backdrop: the PS4 text shader
-		// ignores the alpha of the fill colour.
-		const Color title = mix(theme::BASE_100, theme::BASE_CONTENT, 0.6f + 0.4f * c.focus);
-		const Color sub = mix(theme::BASE_100, theme::BASE_CONTENT_MUTED, 0.6f + 0.4f * c.focus);
-		r.text(fonts.card_title, fonts.card_title.ellipsize(c.title, w), x, y + h + S(34), title);
+		const Color title = mix(theme::BASE_100, theme::BASE_CONTENT, 0.72f + 0.28f * c.focus);
+		const Color sub = mix(theme::BASE_100, theme::BASE_CONTENT_MUTED, 0.62f + 0.26f * c.focus);
+		// The body face fits a whole title ("The Mosquito Bowl") in a seven-column
+		// row; the title face cut most of them to "The Mosquit…".
+		r.text(fonts.body, fonts.body.ellipsize(c.title, w), x, y + h + S(34), title);
 		if (!c.subtitle.empty()) {
-			r.text(fonts.small, fonts.small.ellipsize(c.subtitle, w), x, y + h + S(58), sub);
+			r.text(fonts.small, fonts.small.ellipsize(c.subtitle, w), x, y + h + S(64), sub);
 		}
 		return;
 	}
-	r.text(fonts.card_title, fonts.card_title.ellipsize(c.title, w), x, y + h + S(46), theme::BASE_CONTENT.with_alpha(alpha));
+	const float alpha = theme::ALPHA_UNFOCUSED + (1.0f - theme::ALPHA_UNFOCUSED) * c.focus;
+	r.text(fonts.body, fonts.body.ellipsize(c.title, w), x, y + h + S(46), theme::BASE_CONTENT.with_alpha(alpha));
 	if (!c.subtitle.empty()) {
-		r.text(fonts.body, fonts.body.ellipsize(c.subtitle, w), x, y + h + S(74),
+		r.text(fonts.body, fonts.body.ellipsize(c.subtitle, w), x, y + h + S(76),
 				theme::BASE_CONTENT_MUTED.with_alpha(alpha));
 	}
 }
 
-void open_details(const Card &c, Fonts &fonts, Navigator &nav) {
+void open_details(const Card &c, Fonts &fonts, Navigator &nav, bool play_best) {
 	DetailsScreen::Target t;
 	t.meta_id = c.meta_id;
 	t.type = c.type;
@@ -127,6 +130,7 @@ void open_details(const Card &c, Fonts &fonts, Navigator &nav) {
 	t.poster = c.poster;
 	t.release_info = c.release_info;
 	t.images = c.images;
+	t.play_best = play_best;
 	nav.push(std::unique_ptr<Screen>(new DetailsScreen(fonts, nav, t)));
 }
 

@@ -1,26 +1,38 @@
-# Catalog Stream - Unofficial
+# Prism - Unofficial Stremio client
 
-<img src="sce_sys/icon0.png" alt="Stremio PS4 icon" width="160">
+<img src="sce_sys/icon0.png" alt="Prism icon" width="160">
 
-Catalog Stream is an unofficial, native [Stremio](https://www.stremio.com) client for
+Prism is an unofficial, native [Stremio](https://www.stremio.com) client for
 jailbroken PlayStation 4 consoles. It's designed for the TV and the
 DualShock 4, and plays the streams from your Stremio add-ons on the console
 itself.
 
+It was called Catalog Stream until 1.4.0. The title ID, Content ID and data
+folder are unchanged, so Prism installs over it as an update and keeps your
+sign-in, profiles, catalogs, library and watch progress.
+
 ## Current preview
 
-[**PS4 1.3.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1) —
-`stremio-ps4-1.3.0.pkg` (39.4 MB), title ID `CSTV12642`, SHA256
-`5e2093c47d2993d725acf9f48a1c9a9b3eb09f5590b67fc7f9ecd76b5adec359` (the
-checksum is published next to the package). It installs alongside Stremio and
-keeps its data in `/data/catalog_stream_ps4/`.
+[**PS4 1.4.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.4.0-preview.1) —
+`prism-ps4-1.4.0.pkg` (39.4 MB), title ID `CSTV12642`, APP_VER `01.04`. The
+SHA256 is published next to the package and is re-verified against the public
+download after publishing. It installs as an update of Catalog Stream and keeps
+its data in `/data/catalog_stream_ps4/`.
 
-The package is built and validated by GitHub Actions on every release; it has
-**not** been tested on a console yet. [Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.2.0-preview.1)
-is the last package with explicit console results, so keep it for rollback.
-Screens rendered from this code: [Home](docs/screenshots/home-hero.png),
+The package is built and validated by GitHub Actions on every release. **1.4.0
+has not been tested on a console**: the console results below are from
+[1.3.0 Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
+which remains the tested rollback package.
+
+Screens rendered from this source (demo session, not a mockup):
+[Home](docs/screenshots/home-hero.png),
+[scrolled Home](docs/screenshots/home-collapsed.png),
+[details](docs/screenshots/details.png),
+[ranked sources](docs/screenshots/sources.png),
 [profile picker](docs/screenshots/profiles.png),
-[details](docs/screenshots/details.png).
+[search](docs/screenshots/search.png),
+[library](docs/screenshots/library.png),
+[settings](docs/screenshots/settings.png).
 
 ## Features
 
@@ -28,9 +40,20 @@ Screens rendered from this code: [Home](docs/screenshots/home-hero.png),
   profiles from your Stremio account. A locked profile asks for its four-digit
   PIN and is never skipped. *Remember last profile* (off by default) can sign
   you in on launch; a locked profile still asks for the PIN.
-- **Cinematic Home:** the focused card drives a backdrop hero with its IMDb
-  rating, year, runtime, genres, synopsis and watch progress, folding to a slim
-  title band as you browse deeper. Eight posters per row, per-row focus memory.
+- **Cinematic Home:** the focused title's own backdrop fills the whole screen
+  behind the rail, hero and rows, with cool scrims instead of a separate image
+  panel. The hero carries its IMDb rating, year, runtime, genres, two lines of
+  synopsis and watch progress, and folds to a glass title band as you browse
+  deeper. Seven posters per row, per-row focus memory.
+- **Play Best and ranked sources:** one action starts the best source this PS4
+  can actually play, chosen from codec/container/audio support, resolution,
+  transport, HDR and this profile's own playback history. Every source is
+  labelled **Best Match**, **Compatible**, **May Stutter**, **Unknown** or
+  **Unsupported** with a short reason; only confidently unsupported ones are
+  hidden, behind a visible count and a Show All toggle. If nothing is credible,
+  Play Best says why and leaves the ranked list in focus rather than guessing.
+- **Liquid-glass theme:** ink-navy canvas, translucent surfaces with lit edges,
+  and cyan/violet light over the artwork, with larger type for a 10-foot view.
 - **Left navigation rail:** Home, Discover, Search, Library and Settings, plus
   your profile, on the left instead of a bottom bar.
 - **Sign in with a QR code:** scan it with a phone that's logged in to

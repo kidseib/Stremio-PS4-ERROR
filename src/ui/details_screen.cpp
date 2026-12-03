@@ -4,8 +4,10 @@
 
 #include "../core/stremio.h"
 #include "../net/images.h"
+#include "card.h"
 #include "../platform/platform.h"
 #include "player_screen.h"
+#include "prism.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -16,12 +18,14 @@ namespace {
 using theme::S;
 
 const float W = 1920, H = 1080;
-const float MARGIN = 120;
-float row_h() { return S(84); }
+const float MARGIN = 110;
+float row_h() { return S(92); }
 float row_gap() { return S(10); }
-float lists_top() { return S(330); } // "Episodes" / "Streams" titles
-float list_y() { return lists_top() + S(30); }
-float list_h() { return H - S(90) - list_y(); }
+float actions_top() { return S(334); }
+float action_h() { return S(64); }
+float lists_top() { return S(470); } // "Episodes" / "Sources" titles
+float list_y() { return lists_top() + S(36); }
+float list_h() { return H - S(84) - list_y(); }
 // Add-on filter: a smaller version of the home tab bar, over the streams.
 float chip_h() { return S(46); }
 float chip_min_w() { return S(110); }
@@ -73,10 +77,22 @@ void seeders_badge(int seeders, std::string &text, Color &bg) {
 	bg = seeders >= 15 ? theme::ACCENT : seeders >= 5 ? theme::WARNING : theme::ERROR;
 }
 
+// A compatibility rating as a pill: text, not colour alone.
+void rating_colours(smart::Rating rating, Color &bg, Color &fg) {
+	switch (rating) {
+		case smart::Rating::Recommended: bg = theme::ACCENT; fg = theme::BASE_100; break;
+		case smart::Rating::Compatible: bg = theme::PRIMARY; fg = theme::PRIMARY_CONTENT; break;
+		case smart::Rating::MayStutter: bg = theme::WARNING; fg = theme::BASE_100; break;
+		case smart::Rating::Unsupported: bg = theme::ERROR; fg = theme::BASE_100; break;
+		default: bg = theme::BASE_300; fg = theme::BASE_CONTENT; break;
+	}
+}
+
 } // namespace
 
 DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 	: fonts_(fonts), nav_(nav), target_(target) {
+	play_best_pending_ = target_.play_best;
 	Stremio &s = stremio();
 	if (const LibraryItem *item = s.library_item(target_.meta_id)) {
 		video_id_ = item->resume_video_id();
@@ -137,6 +153,8 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 	filter_scroll_ = 0;
 	streams_list_ = ListState();
 	streams_loading_ = true;
+	streams_done_ = false;
+	play_best_note_.clear();
 	streams_status_ = "Finding streams\xE2\x80\xA6";
 	std::weak_ptr<int> alive = alive_;
 	const std::string requested = video_id;
@@ -160,8 +178,10 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 			[this, alive, requested]() {
 				if (alive.expired() || requested != video_id_) return;
 				streams_loading_ = false;
+				streams_done_ = true;
 				if (streams_.empty()) streams_status_ = provider_error_.empty() ? "No streams returned by your add-ons." : provider_error_;
 				else if (visible_.empty()) streams_status_ = "No compatible results in this view. Press Square to show all.";
+				maybe_autoplay();
 			});
 }
 
@@ -196,6 +216,51 @@ void DetailsScreen::refilter() {
 			"No compatible results in this view. Press Square to show all." : "";
 }
 
+int DetailsScreen::best_index() const {
+	std::vector<smart::Assessment> ordered;
+	ordered.reserve(visible_.size());
+	for (int i : visible_) ordered.push_back(assessments_[i]);
+	const int pick = smart::best_candidate(ordered, smart_settings_.preferred_height);
+	return pick < 0 ? -1 : visible_[pick];
+}
+
+void DetailsScreen::play_best() {
+	if (streams_loading_) {
+		toast_.show("Finding the best source\xE2\x80\xA6");
+		return;
+	}
+	if (streams_.empty()) {
+		toast_.show(streams_status_.empty() ? std::string("No sources for this selection") : clean(streams_status_), true);
+		return;
+	}
+	const int pick = best_index();
+	if (pick < 0) {
+		play_best_note_ = "No confidently compatible source. The list is ranked; choose one to try.";
+		toast_.show(play_best_note_, true);
+		actions_focused_ = false;
+		filter_focused_ = false;
+		column_ = 1;
+		return;
+	}
+	play(static_cast<size_t>(pick));
+}
+
+void DetailsScreen::maybe_autoplay() {
+	if (!play_best_pending_ || !streams_done_) return;
+	play_best_pending_ = false;
+	const int pick = best_index();
+	if (pick >= 0) {
+		play(static_cast<size_t>(pick));
+		return;
+	}
+	play_best_note_ = streams_.empty() ? "No sources were returned for this title."
+			: "No confidently compatible source. The list is ranked; choose one to try.";
+	toast_.show(play_best_note_, true);
+	actions_focused_ = false;
+	filter_focused_ = false;
+	column_ = 1;
+}
+
 std::vector<float> DetailsScreen::filter_widths() {
 	std::vector<float> w;
 	w.push_back(std::max(chip_min_w(), ui::chip_width(fonts_.body, "All")));
@@ -209,6 +274,7 @@ void DetailsScreen::play(size_t index) {
 		toast_.show(assessments_[index].reason, true);
 		return;
 	}
+	play_best_note_.clear();
 	PlayerScreen::Args args;
 	args.stream = stream;
 	if (smart_settings_.fallback) {
@@ -258,12 +324,17 @@ void DetailsScreen::toggle_library() {
 	toast_.show("Added to your library");
 }
 
+const char *DetailsScreen::action_label(int index) const {
+	if (index == 0) return streams_loading_ ? "Finding best\xE2\x80\xA6" : "Play Best";
+	return "All Sources";
+}
+
 void DetailsScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();
 		return;
 	}
-	if (pressed & platform::BUTTON_TRIANGLE) toggle_library();
+	if (pressed & platform::BUTTON_TRIANGLE) play_best();
 	if (pressed & platform::BUTTON_OPTIONS) {
 		if (!provider_error_.empty()) toast_.show(provider_error_, true);
 		else if (column_ == 1 && !visible_.empty()) {
@@ -279,16 +350,39 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 	// L1 / R1 switch the add-on filter from anywhere, like the tabs on home.
 	if (has_filter() && (pressed & (platform::BUTTON_L1 | platform::BUTTON_R1))) {
 		set_filter((filter_ + ((pressed & platform::BUTTON_R1) ? 1 : -1) + filters) % filters);
+		actions_focused_ = false;
+		filter_focused_ = true;
 	}
-	if (filter_focused_) {
+	if (actions_focused_) {
+		if (pressed & platform::BUTTON_LEFT) action_ = 0;
+		if (pressed & platform::BUTTON_RIGHT) action_ = 1;
+		if (pressed & (platform::BUTTON_DOWN)) {
+			actions_focused_ = false;
+			if (has_filter()) filter_focused_ = true;
+			else column_ = has_episodes && visible_.empty() ? 0 : 1;
+		}
+		if (pressed & platform::BUTTON_ACCEPT) {
+			if (action_ == 0) {
+				play_best();
+			} else {
+				actions_focused_ = false;
+				if (has_filter()) filter_focused_ = true;
+				else column_ = has_episodes && visible_.empty() ? 0 : 1;
+			}
+		}
+	} else if (filter_focused_) {
 		if (pressed & platform::BUTTON_LEFT) {
 			if (filter_ > 0) set_filter(filter_ - 1);
-			else if (has_episodes) {
-				column_ = 0;
+			else {
+				actions_focused_ = true;
 				filter_focused_ = false;
 			}
 		}
 		if ((pressed & platform::BUTTON_RIGHT) && filter_ < filters - 1) set_filter(filter_ + 1);
+		if (pressed & platform::BUTTON_UP) {
+			actions_focused_ = true;
+			filter_focused_ = false;
+		}
 		if ((pressed & (platform::BUTTON_DOWN | platform::BUTTON_ACCEPT)) && !visible_.empty()) filter_focused_ = false;
 	} else {
 		ListState &list = column_ == 0 ? episodes_list_ : streams_list_;
@@ -305,6 +399,7 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		const int count = column_ == 0 ? (int)meta_.videos.size() : (int)visible_.size();
 		if (pressed & platform::BUTTON_UP) {
 			if (column_ == 1 && list.selected == 0 && has_filter()) filter_focused_ = true;
+			else if (list.selected == 0) actions_focused_ = true;
 			list.selected = std::max(0, list.selected - 1);
 		}
 		if (pressed & platform::BUTTON_DOWN) list.selected = std::max(0, std::min(count - 1, list.selected + 1));
@@ -313,7 +408,10 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_ACCEPT) {
 			if (column_ == 0 && count > 0) {
 				const std::string id = meta_.videos[episodes_list_.selected].id;
-				if (id != video_id_) load_streams(id);
+				if (id != video_id_) {
+					play_best_pending_ = false; // an episode press is a choice, not a one-click
+					load_streams(id);
+				}
 				column_ = 1;
 			} else if (column_ == 1 && count > 0) {
 				stream_selection_moved_ = true;
@@ -325,11 +423,14 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 	for (int c = 0; c < 2; c++) {
 		ListState &l = c == 0 ? episodes_list_ : streams_list_;
 		for (size_t i = 0; i < l.focus.size(); i++) {
-			const bool focused = c == column_ && (int)i == l.selected && !(c == 1 && filter_focused_);
+			const bool focused = c == column_ && (int)i == l.selected && !actions_focused_ && !(c == 1 && filter_focused_);
 			l.focus[i] = ui::approach(l.focus[i], focused ? 1.0f : 0.0f, dt);
 		}
 		const float view = c == 1 && has_filter() ? list_h() - filter_space() : list_h();
 		l.scroll = ui::follow(l.scroll, l.selected * (row_h() + row_gap()), row_h(), view, dt);
+	}
+	for (int i = 0; i < 2; i++) {
+		action_focus_[i] = ui::approach(action_focus_[i], actions_focused_ && i == action_ ? 1.0f : 0.0f, dt);
 	}
 	filter_focus_.resize(filters, 0.0f);
 	for (int i = 0; i < filters; i++) {
@@ -339,7 +440,7 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		const std::vector<float> w = filter_widths();
 		float start = 0;
 		for (int i = 0; i < filter_; i++) start += w[i];
-		const float sx = has_episodes ? MARGIN + S(560) + S(48) : MARGIN;
+		const float sx = has_episodes ? MARGIN + S(520) + S(48) : MARGIN;
 		const float view = W - MARGIN - sx - caps_w() - 2 * box_pad();
 		filter_scroll_ = ui::follow(filter_scroll_, start, w[filter_], view, dt);
 	}
@@ -354,8 +455,8 @@ void DetailsScreen::draw_list(Renderer &r, ListState &list, const std::vector<Li
 		if (ry < y - S(6) || ry + row_h() > y + h + S(6)) continue; // only whole rows (the hint line is below)
 		const ListRow &row = rows[i];
 		const float f = i < list.focus.size() ? list.focus[i] : 0.0f;
-		ui::begin_focus(r, x, ry, w, row_h(), R, f, 1.03f);
-		r.rounded_rect(x, ry, w, row_h(), R, mix(theme::BASE_200, theme::PRIMARY, 0.35f * f));
+		ui::begin_focus(r, x, ry, w, row_h(), R, f, 1.02f);
+		prism::glass(r, x, ry, w, row_h(), R, 0.52f + 0.26f * f, 0.30f * f, theme::PRIMARY, 0.20f + 0.20f * f);
 		float tx = x + pad;
 		if ((int)i == active) { // e.g. the episode whose streams are listed
 			ui::status(r, tx + S(6), ry + row_h() / 2);
@@ -365,19 +466,28 @@ void DetailsScreen::draw_list(Renderer &r, ListState &list, const std::vector<Li
 		const Color title = row.muted ? theme::BASE_CONTENT_MUTED : theme::BASE_CONTENT;
 		if (!row.badge.empty()) { // right end of the first line
 			const float bw = ui::badge_width(fonts_.small, row.badge), bh = ui::badge_height(fonts_.small);
-			const float by = (row.line2.empty() ? ry + row_h() / 2 : ry + S(36) - fonts_.card_title.size() * 0.36f) - bh / 2;
+			const float by = (row.line2.empty() ? ry + row_h() / 2 : ry + S(38) - fonts_.card_title.size() * 0.36f) - bh / 2;
 			ui::badge(r, fonts_.small, row.badge, x + w - pad - bw, by, row.badge_bg, theme::BASE_100);
 			tw -= bw + S(16);
 		}
 		if (!row.note.empty()) {
-			const float nw = fonts_.body.measure(row.note);
-			r.text(fonts_.body, row.note, tx + tw - nw, row.line2.empty() ? ry + row_h() / 2 + S(8) : ry + S(36),
+			const float nw = fonts_.small.measure(row.note);
+			r.text(fonts_.small, row.note, tx + tw - nw, row.line2.empty() ? ry + row_h() / 2 + S(8) : ry + S(38),
 					theme::BASE_CONTENT_MUTED);
-			tw -= nw + S(20);
+			tw -= nw + S(16);
 		}
 		if (!row.line2.empty()) {
-			r.text(fonts_.card_title, fonts_.card_title.ellipsize(row.line1, tw), tx, ry + S(36), title);
-			r.text(fonts_.body, fonts_.body.ellipsize(row.line2, w - (tx - x) - pad), tx, ry + S(66), theme::BASE_CONTENT_MUTED);
+			r.text(fonts_.card_title, fonts_.card_title.ellipsize(row.line1, tw), tx, ry + S(38), title);
+			float lx = tx;
+			float lw = w - (tx - x) - pad;
+			if (!row.tag.empty()) {
+				const float bh = ui::badge_height(fonts_.small);
+				const float by = ry + S(66) - bh / 2;
+				const float bw = ui::badge(r, fonts_.small, row.tag, lx, by, row.tag_bg, row.tag_fg);
+				lx += bw + S(14);
+				lw -= bw + S(14);
+			}
+			r.text(fonts_.small, fonts_.small.ellipsize(row.line2, lw), lx, ry + S(74), theme::BASE_CONTENT_MUTED);
 		} else {
 			r.text(fonts_.card_title, fonts_.card_title.ellipsize(row.line1, tw), tx, ry + row_h() / 2 + S(9), title);
 		}
@@ -391,7 +501,7 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 	for (float cw : widths) total += cw;
 	const float box_w = std::min(total + 2 * box_pad(), w - caps_w());
 	const float scroll = total + 2 * box_pad() > box_w ? filter_scroll_ : 0;
-	r.rounded_rect(x, y, box_w, box_h(), theme::radius_selector(), theme::BASE_200);
+	r.rounded_rect(x, y, box_w, box_h(), theme::radius_selector(), theme::BASE_200.with_alpha(0.72f));
 	// The focused chip last, so its ring isn't covered by its neighbours.
 	for (int pass = 0; pass < 2; pass++) {
 		float cx = x + box_pad() - scroll;
@@ -411,46 +521,71 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 	ui::kbd(r, fonts_.small, "L1", kx, hy);
 }
 
-void DetailsScreen::draw(Renderer &r) {
-	// Backdrop, darkened (solid overlay: alpha on solids is proven on PS4).
-	const Texture &art = images::first(target_.images);
-	if (art.valid()) {
-		r.image_cover(art, 0, 0, W, H);
-		r.rect(0, 0, W, H, theme::BASE_100.with_alpha(0.78f));
+void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
+	const float h = action_h();
+	const float w0 = std::max(S(250), fonts_.card_title.measure("Finding best\xE2\x80\xA6") + S(86));
+	const float w1 = std::max(S(210), fonts_.card_title.measure("All Sources") + S(64));
+	const float gap = S(16);
+	for (int i = 0; i < 2; i++) {
+		const float bx = x + (i == 0 ? 0 : w0 + gap);
+		const float bw = i == 0 ? w0 : w1;
+		const float f = action_focus_[i];
+		const float R = theme::radius_selector();
+		ui::begin_focus(r, bx, y, bw, h, R, f, 1.03f);
+		if (i == 0) {
+			// Play Best is the one bright control on the page.
+			const Color fill = mix(theme::PRIMARY, theme::SECONDARY, 0.16f + 0.14f * f);
+			r.rounded_rect(bx, y, bw, h, R, fill.with_alpha(0.92f + 0.08f * f));
+			r.vertical_fade(bx + h / 2, y + 1, std::max(0.0f, bw - h), h * 0.5f, theme::HIGHLIGHT, 0.22f, 0.0f);
+			const float cy = y + h / 2;
+			r.triangle(bx + S(26), cy - S(9), bx + S(26), cy + S(9), bx + S(40), cy, theme::PRIMARY_CONTENT);
+			r.text(fonts_.card_title, action_label(0), bx + S(54), cy + fonts_.card_title.size() * 0.36f, theme::PRIMARY_CONTENT);
+		} else {
+			prism::glass(r, bx, y, bw, h, R, 0.55f + 0.20f * f, 0.22f * f, theme::SECONDARY, 0.22f + 0.20f * f);
+			r.text(fonts_.card_title, action_label(1), bx + (bw - fonts_.card_title.measure(action_label(1))) / 2,
+					y + h / 2 + fonts_.card_title.size() * 0.36f, theme::BASE_CONTENT);
+		}
+		ui::end_focus(r, bx, y, bw, h, R, f);
 	}
+}
 
-	float y = S(110);
+void DetailsScreen::draw(Renderer &r) {
+	// The title's own artwork, edge to edge, under the cinematic scrims.
+	prism::backdrop(r, target_.images, MARGIN, 1.0f);
+	r.rect(0, 0, W, H, theme::BASE_100.with_alpha(0.16f));
+
 	// Rating badge above the title, as on the Home hero.
 	if (has_meta_ && meta_.imdb_rating > 0) {
 		char rating[32];
 		snprintf(rating, sizeof rating, "IMDb %.1f", meta_.imdb_rating);
-		ui::badge(r, fonts_.small, rating, MARGIN, S(60), theme::ACCENT, theme::ACCENT_CONTENT);
+		ui::badge(r, fonts_.small, rating, MARGIN, S(62), theme::ACCENT, theme::ACCENT_CONTENT);
 	}
-	r.text(fonts_.page_header, fonts_.page_header.ellipsize(target_.name, W - 2 * MARGIN), MARGIN, y, theme::BASE_CONTENT);
-	y += S(44);
-	std::string info = target_.type.empty() ? "" : std::string(1, (char)toupper(target_.type[0])) + target_.type.substr(1);
+	r.text(fonts_.page_header, fonts_.page_header.ellipsize(target_.name, W - 2 * MARGIN), MARGIN, S(148), theme::BASE_CONTENT);
+	std::string info = target_.type.empty() ? "" : type_label(target_.type);
 	const std::string detail = has_meta_ ? meta_.info_line() : std::string();
 	const std::string line = detail.empty() ? target_.release_info : detail;
 	if (!line.empty()) info += "  \xC2\xB7  " + line;
-	const float info_w = r.text(fonts_.body, fonts_.body.ellipsize(info, S(1150)), MARGIN, y, theme::BASE_CONTENT_MUTED);
+	const float info_w = r.text(fonts_.body, fonts_.body.ellipsize(info, S(1100)), MARGIN, S(192), theme::BASE_CONTENT_MUTED);
 	if (stremio().in_library(target_.meta_id)) {
 		const float bx = MARGIN + info_w + (info.empty() ? 0 : S(20));
-		const float by = y - fonts_.body.size() * 0.36f - ui::badge_height(fonts_.small) / 2;
+		const float by = S(192) - fonts_.body.size() * 0.36f - ui::badge_height(fonts_.small) / 2;
 		ui::badge(r, fonts_.small, "In library", bx, by, theme::ACCENT, theme::ACCENT_CONTENT);
 	}
-	y += S(42);
 	if (!meta_error_.empty() && !has_meta_) {
-		r.text(fonts_.body, "Couldn't load details: " + meta_error_, MARGIN, y, theme::ERROR);
+		r.text(fonts_.body, "Couldn't load details: " + meta_error_, MARGIN, S(236), theme::ERROR);
 	}
-	for (const std::string &line : fonts_.body.wrap(description_, S(1150), 3)) {
-		r.text(fonts_.body, line, MARGIN, y, theme::BASE_CONTENT);
-		y += S(30);
+	float sy = S(232);
+	for (const std::string &line : fonts_.body.wrap(description_, S(980), 3)) {
+		r.text(fonts_.body, line, MARGIN, sy, theme::fade(theme::BASE_CONTENT, 0.94f));
+		sy += S(31);
 	}
+
+	draw_actions(r, MARGIN, actions_top());
 
 	const bool has_episodes = has_meta_ && meta_.videos.size() > 1;
 	float streams_x = MARGIN;
 	if (has_episodes) {
-		const float ew = S(560);
+		const float ew = S(520);
 		r.text(fonts_.section, "Episodes", MARGIN, lists_top(), theme::BASE_CONTENT);
 		std::vector<ListRow> rows;
 		int active = -1;
@@ -462,18 +597,34 @@ void DetailsScreen::draw(Renderer &r) {
 		streams_x = MARGIN + ew + S(48);
 	}
 
-	std::string title = "Streams";
-	if (has_meta_ && target_.type == "series") {
-		if (const Video *v = meta_.find_video(video_id_)) title += "  \xC2\xB7  " + clean(MetaItem::video_label(*v));
-	}
+	// Sources: a count, and whether filtering is hiding anything.
+	int hidden = 0;
+	for (const auto &a : assessments_) hidden += a.rating == smart::Rating::Unsupported;
+	const std::string sources_title = "Sources  \xC2\xB7  " + std::to_string(visible_.size()) +
+			(hidden > 0 && !show_unsupported_ ? " shown, " + std::to_string(hidden) + " unsupported hidden" : " sources");
 	const float sw = W - MARGIN - streams_x;
-	r.text(fonts_.section, fonts_.section.ellipsize(title, sw), streams_x, lists_top(), theme::BASE_CONTENT);
-	if (!streams_status_.empty() && !streams_.empty()) { // when nothing came back the panel below says it
-		r.text(fonts_.body, fonts_.body.ellipsize(streams_status_, sw), streams_x, lists_top() + S(60), theme::BASE_CONTENT_MUTED);
+	r.text(fonts_.section, fonts_.section.ellipsize(sources_title, sw), streams_x, lists_top(), theme::BASE_CONTENT);
+	const std::string ranked = "Ranked for this PS4";
+	r.text(fonts_.small, ranked, streams_x + sw - fonts_.small.measure(ranked), lists_top(),
+			theme::BASE_CONTENT_MUTED);
+	// Anything printed under the "Sources" title takes room from the list: the
+	// rows used to start at a fixed y and print over the episode line.
+	float header_extra = 0.0f;
+	if (has_meta_ && target_.type == "series") {
+		if (const Video *v = meta_.find_video(video_id_)) {
+			const std::string ep = clean(MetaItem::video_label(*v));
+			r.text(fonts_.small, fonts_.small.ellipsize(ep, sw), streams_x, lists_top() + S(34), theme::PRIMARY);
+			header_extra += S(30);
+		}
 	}
-	float streams_y = list_y(), streams_h = list_h();
+	if (!streams_status_.empty() && !streams_.empty()) { // when nothing came back the panel below says it
+		r.text(fonts_.body, fonts_.body.ellipsize(streams_status_, sw), streams_x, lists_top() + S(34) + header_extra,
+				theme::WARNING);
+		header_extra += S(30);
+	}
+	float streams_y = list_y() + header_extra, streams_h = list_h() - header_extra;
 	if (has_filter()) {
-		draw_filter(r, streams_x, list_y(), sw);
+		draw_filter(r, streams_x, streams_y, sw);
 		streams_y += filter_space();
 		streams_h -= filter_space();
 	}
@@ -485,9 +636,25 @@ void DetailsScreen::draw(Renderer &r) {
 		// Add-ons often start the name with their own name ("Torrentio\n1080p").
 		std::string name = s.name;
 		if (name.rfind(s.addon_name, 0) == 0) name.erase(0, s.addon_name.size());
-		ListRow row{ clean(s.addon_name + "  /  " + name),
-			clean(std::string(smart::label(assessment.rating)) + "  |  " + assessment.reason +
-					(s.details().empty() ? "" : "  |  " + s.details())), !playable };
+		// The add-on usually puts its own name on the first line and the stream
+		// label on the next; after removing it the remainder starts with a line
+		// break, which used to print as "/ · 1080p".
+		const std::string tail = clean(name);
+		const std::string addon = clean(s.addon_name);
+		ListRow row{ tail.empty() ? addon : addon + "  /  " + tail, clean(assessment.reason), !playable };
+		// Only the source Play Best would start is "Best Match"; the other
+		// compatible ones read "Compatible", so the ranked order is visible at a
+		// glance instead of every row claiming to be the best.
+		if (i == best_index()) {
+			row.tag = "Best Match";
+			rating_colours(smart::Rating::Recommended, row.tag_bg, row.tag_fg);
+		} else if (assessment.rating == smart::Rating::Recommended) {
+			row.tag = "Compatible";
+			rating_colours(smart::Rating::Compatible, row.tag_bg, row.tag_fg);
+		} else {
+			row.tag = smart::label(assessment.rating);
+			rating_colours(assessment.rating, row.tag_bg, row.tag_fg);
+		}
 		if (playable) {
 			seeders_badge(s.seeders, row.badge, row.badge_bg);
 			row.note = clean(s.size_label);
@@ -498,17 +665,17 @@ void DetailsScreen::draw(Renderer &r) {
 		// Empty state instead of a bare status line: say what happened, why it
 		// can happen, and what to try next.
 		const float ph = S(200);
-		r.rounded_rect(streams_x, streams_y, sw, ph, theme::radius_box(), theme::BASE_200.with_alpha(0.85f));
+		prism::glass(r, streams_x, streams_y, sw, ph, theme::radius_box(), 0.62f, 0.0f);
 		r.text(fonts_.section, "No playable sources",
 				streams_x + (sw - fonts_.section.measure("No playable sources")) / 2, streams_y + S(58), theme::BASE_CONTENT);
-		const std::string why = streams_status_.empty() ? "Your add-ons returned nothing for this selection."
-																			: clean(streams_status_);
-			r.text(fonts_.body, fonts_.body.ellipsize(why, sw - S(48)),
-					streams_x + (sw - fonts_.body.measure(fonts_.body.ellipsize(why, sw - S(48)))) / 2, streams_y + S(104),
-					theme::BASE_CONTENT_MUTED);
+		const std::string why = play_best_note_.empty() ? (streams_status_.empty() ? "Your add-ons returned nothing for this selection."
+				: clean(streams_status_)) : play_best_note_;
+		const std::string why_shown = fonts_.body.ellipsize(why, sw - S(48));
+		r.text(fonts_.body, why_shown, streams_x + (sw - fonts_.body.measure(why_shown)) / 2, streams_y + S(106),
+				theme::BASE_CONTENT_MUTED);
 		const std::string next = has_episodes ? "Pick another episode, or check Settings \xE2\x86\x92 Add-ons & Catalogs"
-													: "Check Settings \xE2\x86\x92 Add-ons & Catalogs";
-		r.text(fonts_.small, next, streams_x + (sw - fonts_.small.measure(next)) / 2, streams_y + S(148),
+				: "Check Settings \xE2\x86\x92 Add-ons & Catalogs";
+		r.text(fonts_.small, next, streams_x + (sw - fonts_.small.measure(next)) / 2, streams_y + S(150),
 				theme::BASE_CONTENT_MUTED);
 	} else {
 		draw_list(r, streams_list_, rows, -1, streams_x, streams_y, sw, streams_h);
@@ -516,9 +683,10 @@ void DetailsScreen::draw(Renderer &r) {
 
 	const bool saved = stremio().in_library(target_.meta_id);
 	ui::hints(r, fonts_.small,
-			{ { "\xC3\x97", filter_focused_ ? "Show streams" : column_ == 0 ? "Episode" : "Play" },
-					{ "\xE2\x96\xA1", show_unsupported_ ? "Hide unsupported" : "Show unsupported" },
-					{ "\xE2\x96\xB3", saved ? "Remove from library" : "Add to library" }, { "\xE2\x97\x8B", "Back" } },
-			MARGIN, H - S(40));
+			{ { "\xC3\x97", actions_focused_ ? action_label(0) : column_ == 0 ? "Episode" : "Play" },
+				{ "\xE2\x96\xA1", show_unsupported_ ? "Hide unsupported" : "Show all" },
+				{ "\xE2\x96\xA3", saved ? "Remove from library" : "Add to library" },
+				{ "\xE2\x97\x8B", "Back" } },
+			MARGIN, H - S(36));
 	toast_.draw(r, fonts_.body, W / 2, H - S(120));
 }

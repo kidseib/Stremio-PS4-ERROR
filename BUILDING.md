@@ -13,7 +13,7 @@ Requirements: Linux x86-64 with Docker or Podman, and an internet connection.
 ./build.sh ps4
 ```
 
-The result is `build_ps4/stremio-ps4-<version>.pkg`. The first run builds the
+The result is `build_ps4/prism-ps4-<version>.pkg`. The first run builds the
 build image and FFmpeg, which takes about 10 minutes. FFmpeg is cached in
 `ffmpeg_ps4/` and reused after that.
 
@@ -56,12 +56,32 @@ The version lives in `VERSION` (`major.minor.patch`). It's shown in
 Settings, and the PS4 package's version is derived from it (`01.00` for
 1.0.x).
 
+**Version policy (enforced).** `make -f Makefile.ps4 check-version` — run by
+`build.sh` and by the workflow — calls `tools/check_version.py`, which requires:
+
+- `VERSION` is `MAJOR.MINOR.PATCH` and the package is
+  `prism-ps4-<VERSION>.pkg`;
+- APP_VER is `MM.mm` from MAJOR.MINOR, so a new MAJOR.MINOR is what makes the
+  console accept a package as an update of `CSTV12642`;
+- the new version is not older than, and does not repeat, the last line of
+  `docs/releases/package-history.txt` — a patch-only bump (1.4.1) keeps APP_VER
+  `01.04` and the console would refuse it as a newer install, so it is a hard
+  error until the history says otherwise;
+- `docs/releases/<version>.md` exists, because the workflow appends it to the
+  release notes.
+
+Append one line to `docs/releases/package-history.txt` for every published
+package (`version  app_ver  filename  sha256`) and never edit a published line:
+it is the record of a shipped asset.
+
 GitHub Actions (`.github/workflows/build.yml`) is the release pipeline; it
 runs on pushes to `main`, `develop` and `freebuff/**`, on `v*` tags, on pull
 requests, and on manual dispatch. Every run builds the PS4 package inside the
 pinned Docker image, validates it with `PkgTool.Core pkg_validate`, checks that
 the title and content IDs are still `CSTV12642`, and uploads the package and
-`SHA256SUMS.txt` as the `stremio-ps4-<version>` artifact (kept 90 days). A
+`SHA256SUMS.txt` as the `prism-ps4-<version>` artifact (kept 90 days). It also
+rejects a package whose `eboot.bin` contains the demo-session fixture strings,
+so development data cannot ship. A
 second job builds the desktop app and runs the unit tests. FFmpeg and HarfBuzz
 are cached, so a warm run packages in a few minutes.
 

@@ -99,7 +99,7 @@ bool save_settings(const Settings &s) {
 
 const char *label(Rating rating) {
 	switch (rating) {
-	case Rating::Recommended: return "Recommended";
+	case Rating::Recommended: return "Best Match";
 	case Rating::Compatible: return "Compatible";
 	case Rating::MayStutter: return "May Stutter";
 	case Rating::Unsupported: return "Unsupported";
@@ -238,6 +238,19 @@ bool preferred(const Assessment &a, const Assessment &b, int height) {
 	if (height == 0 || a.height == b.height) return false;
 	if (a.height == 0 || b.height == 0) return a.height > b.height;
 	return std::abs(a.height - height) < std::abs(b.height - height);
+}
+
+bool credible(const Assessment &a) {
+	return a.rating == Rating::Recommended || a.rating == Rating::Compatible || a.history > 0;
+}
+
+int best_candidate(const std::vector<Assessment> &list, int height) {
+	int best = -1;
+	for (int i = 0; i < static_cast<int>(list.size()); i++) {
+		if (!credible(list[i])) continue;
+		if (best < 0 || preferred(list[i], list[best], height)) best = i;
+	}
+	return best;
 }
 
 } // namespace smart
