@@ -46,6 +46,8 @@ add_executable(stremio_ps4
     src/core/stremio.cpp
     src/core/stream_selection.cpp
     src/core/subtitles.cpp
+    src/providers/connection_store.cpp
+    src/providers/jellyfin.cpp
     src/net/http.cpp
     src/net/http_curl.cpp
     src/net/images.cpp
@@ -129,6 +131,8 @@ if(STREMIO_TESTS)
         src/core/stream_selection.cpp
         src/core/subtitles.cpp
         src/core/charset.cpp
+        src/providers/connection_store.cpp
+        src/providers/jellyfin.cpp
         src/render/bidi.cpp
     )
     target_link_libraries(stremio_ps4_tests PRIVATE PkgConfig::DEPS)

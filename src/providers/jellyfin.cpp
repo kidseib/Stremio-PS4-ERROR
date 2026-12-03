@@ -1,0 +1,402 @@
+#include "jellyfin.h"
+
+#include "../platform/platform.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdarg>
+#include <cstdio>
+
+namespace jellyfin {
+namespace {
+
+std::string format(const char *fmt, ...) {
+	char buffer[512];
+	va_list args;
+	va_start(args, fmt);
+	vsnprintf(buffer, sizeof(buffer), fmt, args);
+	va_end(args);
+	return buffer;
+}
+
+std::string ticks_to_mmss(int64_t ticks) {
+	const int64_t seconds = ticks / 10000000;
+	return format("%lld:%02lld", (long long)(seconds / 60), (long long)(seconds % 60));
+}
+
+// Reads one item from the API's JSON shape.
+Item item_from(const Json &j) {
+	Item item;
+	item.id = j["Id"].as_string();
+	item.name = j["Name"].as_string();
+	item.type = j["Type"].as_string();
+	item.overview = j["Overview"].as_string();
+	item.series_id = j["SeriesId"].as_string();
+	item.series_name = j["SeriesName"].as_string();
+	item.year = (int)j["ProductionYear"].as_int(0);
+	item.season = j["ParentIndexNumber"].is_number() ? (int)j["ParentIndexNumber"].as_int() : -1;
+	item.episode = j["IndexNumber"].is_number() ? (int)j["IndexNumber"].as_int() : -1;
+	item.runtime_ticks = j["RunTimeTicks"].as_int(0);
+	item.image_tag = j["ImageTags"]["Primary"].as_string();
+	if (j["BackdropImageTags"].is_array() && j["BackdropImageTags"].size() > 0) {
+		item.backdrop_tag = j["BackdropImageTags"][(size_t)0].as_string();
+	}
+	const Json &user = j["UserData"];
+	item.position_ticks = user["PlaybackPositionTicks"].as_int(0);
+	item.played = user["Played"].as_bool(false);
+	return item;
+}
+
+// The common request/response plumbing: one GET or POST, callback only with a
+// parsed answer or a readable error.
+void request(const Connection &c, const std::string &method, const std::string &path, const std::string &body,
+		std::function<void(bool, const http::Response &, const std::string &)> done) {
+	http::Request r;
+	r.method = method;
+	r.url = c.base_url + path;
+	r.headers = token_headers(c.token);
+	if (!body.empty()) {
+		r.body = body;
+		r.headers.push_back("Content-Type: application/json");
+	}
+	r.max_body = 16 * 1024 * 1024;
+	http::send(r, [done](http::Response &res) { done(res.ok(), res, res.ok() ? std::string() : error_for(res, "The server did not answer")); });
+}
+
+} // namespace
+
+// --- pure helpers -----------------------------------------------------------------
+
+std::string login_authorization(const std::string &device_id, const std::string &version) {
+	return "Authorization: MediaBrowser Client=\"Prism\", Device=\"PlayStation 4\", DeviceId=\"" + device_id +
+			"\", Version=\"" + version + "\"";
+}
+
+std::vector<std::string> token_headers(const std::string &token) {
+	std::vector<std::string> headers;
+	if (!token.empty()) headers.push_back("X-Emby-Token: " + token);
+	return headers;
+}
+
+bool parse_auth(const std::string &body, Auth &out, std::string &error) {
+	error.clear();
+	Json j = Json::parse(body);
+	if (j.is_null() || !j.is_object()) {
+		error = "The server's answer was not readable";
+		return false;
+	}
+	out.token = j["AccessToken"].as_string();
+	out.user_id = j["User"]["Id"].as_string();
+	out.user_name = j["User"]["Name"].as_string();
+	out.server_name = j["ServerName"].as_string();
+	out.server_version = j["ServerVersion"].as_string();
+	if (out.token.empty() || out.user_id.empty()) {
+		error = "The server did not return a session. Check the username and password.";
+		return false;
+	}
+	return true;
+}
+
+bool parse_views(const std::string &body, std::vector<Library> &out) {
+	Json j = Json::parse(body);
+	if (j.is_null() || !j["Items"].is_array()) return false;
+	out.clear();
+	for (const Json &v : j["Items"].elements()) {
+		Library lib;
+		lib.id = v["Id"].as_string();
+		lib.name = v["Name"].as_string();
+		lib.type = v["CollectionType"].as_string();
+		if (lib.id.empty() || lib.type == "playlists") continue; // folders of folders
+		out.push_back(std::move(lib));
+	}
+	return true;
+}
+
+bool parse_items(const std::string &body, std::vector<Item> &out) {
+	Json j = Json::parse(body);
+	if (j.is_null() || !j["Items"].is_array()) return false;
+	out.clear();
+	for (const Json &v : j["Items"].elements()) {
+		Item item = item_from(v);
+		if (!item.id.empty()) out.push_back(std::move(item));
+	}
+	return true;
+}
+
+bool parse_item(const std::string &body, Item &out) {
+	Json j = Json::parse(body);
+	if (j.is_null() || !j.is_object() || j["Id"].as_string().empty()) return false;
+	out = item_from(j);
+	return true;
+}
+
+bool parse_playback(const std::string &body, std::vector<MediaSource> &out) {
+	Json j = Json::parse(body);
+	if (j.is_null() || !j["MediaSources"].is_array()) return false;
+	out.clear();
+	for (const Json &s : j["MediaSources"].elements()) {
+		MediaSource m;
+		m.id = s["Id"].as_string();
+		m.name = s["Name"].as_string();
+		m.container = s["Container"].as_string();
+		m.direct_url = s["DirectStreamUrl"].as_string();
+		m.transcoding_url = s["TranscodingUrl"].as_string();
+		m.runtime_ticks = s["RunTimeTicks"].as_int(0);
+		m.supports_direct_play = s["SupportsDirectPlay"].as_bool(false);
+		m.play_method = m.supports_direct_play && !m.direct_url.empty() ? "DirectPlay" : "Transcode";
+		// A source is only usable when it says how to reach the bytes.
+		out.push_back(std::move(m));
+	}
+	return true;
+}
+
+std::string views_path(const std::string &user_id) { return "/Users/" + user_id + "/Views"; }
+
+std::string items_path(const std::string &user_id, const std::string &library_id, int start, int limit) {
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,"
+			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber&ImageTypeLimit=1&"
+			"EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=SortName&SortOrder=Ascending&StartIndex=" +
+			std::to_string(std::max(0, start)) + "&Limit=" + std::to_string(std::max(1, limit)) +
+			(library_id.empty() ? std::string() : "&ParentId=" + library_id);
+}
+
+std::string episodes_path(const std::string &user_id, const std::string &series_id) {
+	return "/Shows/" + series_id + "/Episodes?UserId=" + user_id +
+			"&Fields=ProductionYear,Overview,RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber&"
+			"EnableImageTypes=Primary&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Ascending";
+}
+
+std::string item_path(const std::string &user_id, const std::string &item_id) {
+	return "/Users/" + user_id + "/Items/" + item_id + "?Fields=ProductionYear,Overview,RunTimeTicks,SeriesId,"
+			"IndexNumber,ParentIndexNumber&EnableImageTypes=Primary";
+}
+
+std::string image_path(const std::string &item_id, const std::string &tag, int max_width, bool backdrop) {
+	std::string path = "/Items/" + item_id + "/Images/" + (backdrop ? "Backdrop/0" : "Primary") + "?maxWidth=" +
+			std::to_string(max_width) + "&quality=90";
+	if (!tag.empty()) path += "&tag=" + tag;
+	return path;
+}
+
+std::string progress_body(const std::string &item_id, const std::string &media_source_id, int64_t position_ticks,
+		bool paused, const std::string &play_method) {
+	Json j = Json::object();
+	j.set("ItemId", item_id);
+	if (!media_source_id.empty()) j.set("MediaSourceId", media_source_id);
+	j.set("PositionTicks", position_ticks);
+	j.set("IsPaused", paused);
+	j.set("IsMuted", false);
+	j.set("PlayMethod", play_method.empty() ? "DirectPlay" : play_method);
+	j.set("CanSeek", true);
+	return j.dump();
+}
+
+std::string error_for(const http::Response &response, const std::string &fallback) {
+	if (!response.error.empty()) {
+		const std::string e = response.error;
+		if (e.find("resolve") != std::string::npos || e.find("Could not resolve") != std::string::npos) {
+			return "Couldn't find that server. Check the address.";
+		}
+		if (e.find("timed out") != std::string::npos || e.find("timeout") != std::string::npos) {
+			return "The server took too long to answer. Check that it is on and reachable.";
+		}
+		if (e.find("SSL") != std::string::npos || e.find("certificate") != std::string::npos ||
+				e.find("TLS") != std::string::npos) {
+			return "The server's certificate could not be verified. Use a trusted HTTPS certificate.";
+		}
+		if (e.find("connect") != std::string::npos) {
+			return "Couldn't reach the server. Check the address and port.";
+		}
+		return fallback + " (" + e + ")";
+	}
+	switch (response.status) {
+		case 401: return "The server rejected this sign-in. Check the username and password.";
+		case 403: return "This account is not allowed to open that on this server.";
+		case 404: return "The server does not have that (check the address and base path).";
+		case 429: return "The server is asking us to slow down. Try again shortly.";
+		default:
+			if (response.status >= 500) return "The server had an internal error. Try again shortly.";
+			if (response.status >= 400) return "The server refused the request (" + std::to_string(response.status) + ").";
+			return fallback;
+	}
+}
+
+std::string server_label(const std::string &base_url) {
+	std::string s = base_url;
+	const size_t scheme = s.find("://");
+	if (scheme != std::string::npos) s.erase(0, scheme + 3);
+	const size_t slash = s.find('/');
+	if (slash != std::string::npos) s.erase(slash);
+	return s.empty() ? "Jellyfin" : s;
+}
+
+// --- Item helpers -----------------------------------------------------------------
+
+std::string Item::episode_label() const {
+	std::string label;
+	if (season >= 0 && episode > 0) label = "S" + std::to_string(season) + " \xC2\xB7 E" + std::to_string(episode);
+	else if (episode > 0) label = "E" + std::to_string(episode);
+	if (runtime_ticks > 0) {
+		label += label.empty() ? "" : "  \xC2\xB7  ";
+		label += ticks_to_mmss(runtime_ticks);
+	}
+	return label;
+}
+
+double Item::progress() const {
+	if (runtime_ticks <= 0 || position_ticks <= 0) return 0.0;
+	return std::min(1.0, (double)position_ticks / (double)runtime_ticks);
+}
+
+int Item::minutes_left() const {
+	if (runtime_ticks <= 0) return 0;
+	const int64_t left = std::max<int64_t>(0, runtime_ticks - position_ticks);
+	return (int)(left / 10000000 / 60);
+}
+
+// --- Async API --------------------------------------------------------------------
+
+void login(const Connection &connection, const std::string &username, const std::string &password, AuthDone done) {
+	Json body = Json::object();
+	body.set("Username", username);
+	body.set("Pw", password);
+	http::Request r;
+	r.method = "POST";
+	r.url = connection.base_url + "/Users/AuthenticateByName";
+	r.headers.push_back(login_authorization(connection.device_id, APP_VERSION));
+	r.headers.push_back("Content-Type: application/json");
+	r.body = body.dump();
+	r.max_body = 1024 * 1024;
+	http::send(r, [done](http::Response &res) {
+		if (!res.ok()) {
+			Auth none;
+			done(false, none, error_for(res, "Could not sign in"));
+			return;
+		}
+		Auth auth;
+		std::string error;
+		if (!parse_auth(res.body, auth, error)) {
+			done(false, auth, error);
+			return;
+		}
+		done(true, auth, std::string());
+	});
+}
+
+void fetch_views(const Connection &connection, ViewsDone done) {
+	request(connection, "GET", views_path(connection.user_id), std::string(),
+			[connection, done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Library> views;
+				if (!ok) {
+					done(false, views, error);
+					return;
+				}
+				if (!parse_views(res.body, views)) {
+					done(false, views, "The server's library list was not readable");
+					return;
+				}
+				done(true, views, std::string());
+			});
+}
+
+void fetch_items(const Connection &connection, const std::string &library_id, int start, int limit, ItemsDone done) {
+	request(connection, "GET", items_path(connection.user_id, library_id, start, limit), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's item list was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done) {
+	request(connection, "GET", episodes_path(connection.user_id, series_id), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's episode list was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done) {
+	request(connection, "GET", item_path(connection.user_id, item_id), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				Item item;
+				if (!ok) {
+					done(false, item, error);
+					return;
+				}
+				if (!parse_item(res.body, item)) {
+					done(false, item, "The server's item was not readable");
+					return;
+				}
+				done(true, item, std::string());
+			});
+}
+
+void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done) {
+	Json body = Json::object();
+	body.set("UserId", connection.user_id);
+	body.set("StartTimeTicks", 0);
+	body.set("IsPlayback", true);
+	body.set("AutoOpenLiveStream", true);
+	body.set("MaxStreamingBitrate", 120000000);
+	request(connection, "POST", "/Items/" + item_id + "/PlaybackInfo?UserId=" + connection.user_id, body.dump(),
+			[connection, done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<MediaSource> sources;
+				if (!ok) {
+					done(false, sources, error);
+					return;
+				}
+				if (!parse_playback(res.body, sources)) {
+					done(false, sources, "The server did not offer a playable source");
+					return;
+				}
+				// Direct play first; a source without a route is not a candidate.
+				std::stable_sort(sources.begin(), sources.end(), [](const MediaSource &a, const MediaSource &b) {
+					return a.has_direct_url() && !b.has_direct_url();
+				});
+				for (MediaSource &s : sources) {
+					if (!s.direct_url.empty() && s.direct_url.rfind("http", 0) != 0) s.direct_url = connection.base_url + s.direct_url;
+					if (!s.transcoding_url.empty() && s.transcoding_url.rfind("http", 0) != 0) {
+						s.transcoding_url = connection.base_url + s.transcoding_url;
+					}
+				}
+				done(true, sources, std::string());
+			});
+}
+
+void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
+		int64_t position_ms, bool paused, const char *event) {
+	if (item_id.empty()) return;
+	const std::string path = std::string(event) == "start" ? "/Sessions/Playing"
+			: std::string(event) == "stop"                 ? "/Sessions/Playing/Stopped"
+														   : "/Sessions/Playing/Progress";
+	const std::string body = progress_body(item_id, media_source_id, position_ms * 10000, paused,
+			std::string(event) == "stop" ? "DirectPlay" : "DirectPlay");
+	http::Request r;
+	r.method = "POST";
+	r.url = connection.base_url + path;
+	r.headers = token_headers(connection.token);
+	r.headers.push_back("Content-Type: application/json");
+	r.body = body;
+	r.max_body = 256 * 1024;
+	http::send(r, [](http::Response &res) {
+		if (!res.ok()) platform::log("jellyfin: progress report failed (%d)", res.status);
+	});
+}
+
+} // namespace jellyfin
