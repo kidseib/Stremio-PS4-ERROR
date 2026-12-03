@@ -10,3 +10,4 @@
 # Never edit a line after it is published: it is the record of a shipped asset.
 1.3.0  01.03  stremio-ps4-1.3.0.pkg  5e2093c47d2993d725acf9f48a1c9a9b3eb09f5590b67fc7f9ecd76b5adec359
 1.4.0  01.04  prism-ps4-1.4.0.pkg    70743fdaebfff798c0a1eb1c82888b2dbba07f9fb162f731998ef02a07770749
+1.5.0  01.05  prism-ps4-1.5.0.pkg    02153d66d52f3405af92c1adf67218b9a7056b0665cbc6aaa63bef9c2d6e6739
