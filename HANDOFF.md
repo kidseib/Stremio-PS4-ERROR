@@ -4,10 +4,25 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest shipped package: [ps4-1.4.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.4.0-preview.1)
-— `prism-ps4-1.4.0.pkg`, APP_VER `01.04` — built by the `Build` workflow from
-this branch and validated with `PkgTool.Core pkg_validate` before publishing.
-The tested rollback is [ps4-1.3.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
+Latest shipped package: [ps4-1.4.0-preview.2](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.4.0-preview.2)
+— `prism-ps4-1.4.0.pkg`, APP_VER `01.04`, 39,452,672 bytes, SHA256
+`70743fdaebfff798c0a1eb1c82888b2dbba07f9fb162f731998ef02a07770749` — built from
+`48407cacadff1e79d70ec72bccd2705dd1c1b317` by run
+[47079929452](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47079929452)
+(green: PS4 package validated, desktop build and unit tests passed, publish job
+verified the download). The tag resolves to that exact commit.
+
+[ps4-1.4.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.4.0-preview.1)
+(`d7b3611`, SHA256 `cd96bdeaabf2d7942fac5eb55d91919fc25ae89034233c745b4d4d1ad4abe268`,
+run [47078092035](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47078092035))
+is the same build published one commit earlier. Its package and checksum were
+also verified by hand, but the publishing job ended red: its post-publish check
+looked up the release tag in a clone made before that tag existed, so
+`git rev-list` came back empty and the comparison failed. `48407ca` fetches the
+tag first; Preview 2 is that fix proven end to end. **Use Preview 2.**
+
+The tested rollback is still
+[ps4-1.3.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
