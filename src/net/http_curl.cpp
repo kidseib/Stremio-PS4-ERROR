@@ -20,6 +20,35 @@ struct Body {
 	bool too_large;
 };
 
+// The redirect target from the response headers. Some libcurl builds return
+// NULL from CURLINFO_REDIRECT_URL unless following is enabled, so the header
+// itself is the reliable source.
+std::string header_value(const std::string &headers, const char *name) {
+	const std::string want = std::string(name) + ":";
+	size_t pos = 0;
+	while (pos < headers.size()) {
+		const size_t end = headers.find("\r\n", pos);
+		const std::string line = headers.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+		if (line.size() > want.size()) {
+			bool match = true;
+			for (size_t i = 0; i < want.size(); i++)
+				match = match && std::tolower((unsigned char)line[i]) == std::tolower((unsigned char)want[i]);
+			if (match) {
+				const size_t first = line.find_first_not_of(" \t", want.size());
+				return first == std::string::npos ? std::string() : line.substr(first);
+			}
+		}
+		if (end == std::string::npos) break;
+		pos = end + 2;
+	}
+	return std::string();
+}
+
+size_t write_header(char *data, size_t size, size_t n, void *user) {
+	static_cast<std::string *>(user)->append(data, size * n);
+	return size * n;
+}
+
 size_t write_body(char *data, size_t size, size_t n, void *user) {
 	Body &b = *static_cast<Body *>(user);
 	if (b.out->size() + size * n > b.max) {
@@ -64,6 +93,9 @@ Response perform(const Request &request) {
 		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_body);
 		Body body{ &res.body, request.max_body, false };
 		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+		std::string head;
+		curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, write_header);
+		curl_easy_setopt(curl, CURLOPT_HEADERDATA, &head);
 		curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)request.max_body);
 		if (!get) {
 			curl_easy_setopt(curl, CURLOPT_POST, 1L);
@@ -72,12 +104,11 @@ Response perform(const Request &request) {
 		}
 		const CURLcode rc = curl_easy_perform(curl);
 		long status = 0;
-		char *location = nullptr;
 		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-		curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &location);
 		std::string next;
-		if (get && status >= 300 && status < 400 && location) {
-			next = urls::resolve_http_redirect(url, location);
+		if (get && status >= 300 && status < 400) {
+			const std::string location = header_value(head, "location");
+			if (!location.empty()) next = urls::resolve_http_redirect(url, location);
 		}
 		if (body.too_large || rc == CURLE_FILESIZE_EXCEEDED) {
 			res.error = "Response too large";
@@ -140,10 +171,9 @@ public:
 		curl_easy_setopt(curl_, CURLOPT_XFERINFODATA, &t);
 		const CURLcode rc = curl_easy_perform(curl_);
 		long status = 0;
-		char *location = nullptr;
 		curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &status);
-		curl_easy_getinfo(curl_, CURLINFO_REDIRECT_URL, &location);
-		if (status >= 300 && status < 400 && location && redirects_ < 8) {
+		const std::string location = header_value(t.headers, "location");
+		if (status >= 300 && status < 400 && !location.empty() && redirects_ < 8) {
 			const std::string next = urls::resolve_http_redirect(url_, location);
 			if (!next.empty() && next != url_) {
 				set_headers(urls::redirect_headers(url_, next, header_list_));
