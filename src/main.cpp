@@ -103,7 +103,7 @@ int main() {
 		s.start_demo();
 	}
 #endif
-	platform::log("Stremio PS4 %s", APP_VERSION);
+	platform::log("Catalog Stream %s", APP_VERSION);
 	platform::log("ready");
 
 	// Screen stack: sign-in or Home at the bottom (switched whenever the session
@@ -144,7 +144,7 @@ int main() {
 		last = now;
 
 		http::poll();
-		images::update();
+		if (!s.playing()) images::update();
 		s.update(dt);
 		if (s.auth_rev != seen_auth_rev) {
 			seen_auth_rev = s.auth_rev;

@@ -1,8 +1,8 @@
-# Stremio PS4
+# Catalog Stream - Unofficial
 
 <img src="sce_sys/icon0.png" alt="Stremio PS4 icon" width="160">
 
-An unofficial, native [Stremio](https://www.stremio.com) client for
+Catalog Stream is an unofficial, native [Stremio](https://www.stremio.com) client for
 jailbroken PlayStation 4 consoles. It's designed for the TV and the
 DualShock 4, and plays the streams from your Stremio add-ons on the console
 itself.
@@ -43,6 +43,9 @@ itself.
 - **Adjustable UI scale** (80–130%) in Settings, applied as you change it.
 - **Synced with your account:** watch progress is saved to your Stremio
   library, so you can continue on any device.
+
+See [Preview 2 testing and diagnostics](docs/PREVIEW_2.md) for Board sync,
+profile selection, playback ratings and the separate PS4 installation.
 
 ## Requirements
 

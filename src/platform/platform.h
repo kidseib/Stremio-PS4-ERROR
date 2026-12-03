@@ -51,7 +51,7 @@ void viewport(int &x, int &y, int &w, int &h);
 void log(const char *fmt, ...);
 
 // Writable folder for the session and settings (ends with '/').
-// PS4: /data/stremio_ps4/   Desktop: $XDG_DATA_HOME/stremio_ps4/ (~/.local/share)
+// PS4: /data/catalog_stream_ps4/   Desktop: $XDG_DATA_HOME/catalog_stream_ps4/ (~/.local/share)
 std::string data_dir();
 
 // Wall-clock time, seconds since the Unix epoch.

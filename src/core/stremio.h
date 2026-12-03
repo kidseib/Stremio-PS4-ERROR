@@ -20,6 +20,27 @@ struct BoardRow {
 	bool loading = true;
 	std::string error;
 	int revision = 0;
+	size_t status_index = 0;
+};
+
+struct CatalogStatus {
+	std::string addon, name, title, type, id, mapping;
+	int weight = 0;
+	size_t order = 0; // one-based, zero for catalogs outside Board
+	bool visible = false, hidden = false, failed = false, unmatched = false;
+};
+
+struct BoardSyncStatus {
+	std::string source = "Waiting";
+	std::string message = "Waiting for account data";
+	size_t installed_addons = 0, invalid_weights = 0;
+	int64_t last_success = 0;
+	std::vector<CatalogStatus> catalogs;
+};
+
+struct AccountProfile {
+	std::string id, name;
+	bool pin = false, selected = false;
 };
 
 // Discover (stremio-core CatalogWithFilters): one add-on catalog at a time,
@@ -57,6 +78,11 @@ public:
 	bool logged_in() const { return !auth_key_.empty(); }
 	std::string user_email() const { return user_["email"].as_string(""); }
 	void logout();
+	std::string profile_label() const;
+	std::vector<AccountProfile> profiles() const;
+	void switch_profile(const std::string &id, const std::string &pin);
+	bool switching_profile() const { return switching_profile_; }
+	const std::string &profile_error() const { return profile_error_; }
 
 	// QR / link login (stremio-core models/link.rs).
 	void start_link_login();
@@ -65,6 +91,11 @@ public:
 
 	// Library + add-ons, then the board and notifications.
 	void refresh();
+	void refresh_catalogs();
+	bool catalog_syncing() const { return pending_board_syncs_ > 0; }
+	const BoardSyncStatus &board_status() const { return board_status_; }
+	bool clear_catalog_cache();
+	bool export_diagnostics() const;
 
 	// stremio-core ContinueWatchingPreview: in-progress items plus items with
 	// new episodes, newest first.
@@ -123,6 +154,7 @@ public:
 	void player_time_changed(int64_t time_ms, int64_t duration_ms); // ~1/s while playing
 	void player_seeked(int64_t time_ms, int64_t duration_ms);
 	void player_stop();
+	bool playing() const { return player_active_; }
 
 	// Main-thread tick (link polling).
 	void update(double dt);
@@ -134,10 +166,11 @@ private:
 	using ApiCallback = std::function<void(bool ok, const Json &result, const std::string &error)>;
 	void call_api(const std::string &method, const Json &body, ApiCallback cb);
 	void call_link_api(const std::string &method, const std::string &query, ApiCallback cb);
-	void fetch_json(const std::string &url, std::function<void(bool ok, const Json &json, const std::string &error)> cb);
+	void fetch_json(const std::string &url, std::function<void(bool ok, const Json &json, const std::string &error)> cb, bool stream_request = false);
 
 	void apply_auth(const Json &result);
 	void save_session();
+	void reset_account_data();
 	void sync_library();
 	void sync_addons();
 	void sync_user();
@@ -170,7 +203,12 @@ private:
 	bool demo_ = false;
 	std::string auth_key_;
 	Json user_;
-	Json saved_board_inventory_;
+	Json board_cache_;
+	BoardSyncStatus board_status_;
+	bool user_sync_ok_ = false, profile_mismatch_ = false, library_syncing_ = false;
+	std::string master_key_, master_id_, profile_error_;
+	Json profile_roster_;
+	bool switching_profile_ = false;
 	std::string board_error_;
 	int gen_ = 0; // bumped on logout: responses for the old session are dropped
 
@@ -180,7 +218,6 @@ private:
 	std::vector<Addon> addons_;
 	bool addons_loaded_ = false;
 	std::string addons_error_;
-	int pending_syncs_ = 0;
 	int pending_board_syncs_ = 0;
 
 	struct Notif {

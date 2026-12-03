@@ -1,0 +1,75 @@
+#include "../src/core/stream_selection.h"
+#include "fakes.h"
+#include "test.h"
+
+namespace {
+
+StreamItem source(const char *description) {
+	StreamItem s;
+	s.source = StreamItem::URL;
+	s.url = "https://media.example/watch?token=PRIVATE";
+	s.description = description;
+	return s;
+}
+
+} // namespace
+
+TEST(stream_selection_uses_hints_without_inventing_compatibility) {
+	using smart::Rating;
+	const auto good = smart::assess_format(source("1080p x264 AAC MP4 12 Mbps 30 fps"), false);
+	CHECK(good.rating == Rating::Recommended);
+	CHECK_EQ(good.height, 1080);
+
+	const auto hdr = source("2160p x265 HDR10 10bit MKV 24.5 Mbps 59.94fps");
+	const auto format = smart::advertised_format(hdr);
+	CHECK_EQ(format.kbps, 24500);
+	CHECK_EQ(format.fps, 59);
+	CHECK(format.hdr && format.ten_bit);
+	CHECK(smart::assess_format(hdr, false).rating == Rating::MayStutter);
+	CHECK(smart::assess_format(hdr, true).rating == Rating::MayStutter);
+
+	CHECK(smart::assess_format(source("Untitled HTTP stream"), false).rating == Rating::Unknown);
+	CHECK(smart::assess_format(source("Could be HLS"), false).rating == Rating::MayStutter);
+	CHECK(smart::assess_format(StreamItem(), false).rating == Rating::Unsupported);
+}
+
+TEST(stream_selection_detected_media_can_correct_mislabeled_sources) {
+	using smart::Rating;
+	const auto falsely_advertised = source("1080p H264 AAC MP4");
+	const smart::Format matroska{ "hevc", "eac3", "matroska", 2160, 60, 26000, true, true };
+	const auto native = smart::assess_format(falsely_advertised, true, &matroska);
+	CHECK(native.rating == Rating::Unsupported);
+	CHECK(smart::assess_format(falsely_advertised, false, &matroska).rating == Rating::MayStutter);
+	const smart::Format mp4{ "h264", "aac", "mp4", 720, 24, 5000, false, false };
+	const auto actually_compatible = smart::assess_format(source("AV1 4k Dolby Vision MKV"), false, &mp4);
+	CHECK(actually_compatible.rating == Rating::Recommended);
+	CHECK_EQ(actually_compatible.height, 720);
+	auto missing_decoder = mp4;
+	missing_decoder.video = "test-codec";
+	missing_decoder.video_decoder_missing = true;
+	CHECK(smart::assess_format(falsely_advertised, false, &missing_decoder).rating == Rating::Unsupported);
+}
+
+TEST(stream_selection_local_history_and_preferences) {
+	fake::reset();
+	const auto stream = source("Unknown resolution");
+	smart::History history;
+	const smart::Format mp4{ "h264", "aac", "mp4", 720, 24, 5000, false, false };
+	history.record(stream, false, true, mp4);
+	CHECK(fake::files.at("/fake/stream-history.json").find("PRIVATE") == std::string::npos);
+	CHECK_EQ(smart::History().assess(stream, false).history, 3);
+	CHECK(smart::History().assess(stream, true).rating == smart::Rating::Unknown);
+	history.record(stream, false, false);
+	CHECK_EQ(smart::History().assess(stream, false).history, -3);
+
+	smart::Settings settings;
+	settings.fallback = true;
+	settings.preferred_height = 720;
+	CHECK(smart::save_settings(settings));
+	CHECK(smart::load_settings().fallback);
+	CHECK_EQ(smart::load_settings().preferred_height, 720);
+	const auto good720 = smart::assess_format(source("720p x264 AAC MP4"), false);
+	const auto good1080 = smart::assess_format(source("1080p x264 AAC MP4"), false);
+	CHECK(smart::preferred(good720, good1080, 720));
+	CHECK(smart::preferred(good1080, good720, 1080));
+}

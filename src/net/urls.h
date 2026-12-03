@@ -19,6 +19,10 @@ bool is_credential_header(const std::string &header);
 std::vector<std::string> redirect_headers(const std::string &from, const std::string &to,
 		const std::vector<std::string> &headers);
 
+// Resolve an HTTP Location against the request URL. Returns empty for invalid
+// URLs, credential-bearing locations, or non-HTTP schemes.
+std::string resolve_http_redirect(const std::string &base, const std::string &location);
+
 // The URL as it may appear in the log: origin and last path segment only.
 // Debrid links and add-on URLs carry account keys in the path or the query.
 std::string for_log(const std::string &url);

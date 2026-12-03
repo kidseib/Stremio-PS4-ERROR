@@ -136,7 +136,7 @@ public:
 		if (curl_easy_getinfo(curl_, CURLINFO_EFFECTIVE_URL, &effective) == CURLE_OK && effective && url_ != effective) {
 			set_headers(urls::redirect_headers(url_, effective, header_list_));
 			url_ = effective;
-			platform::log("range: redirected to %s", urls::for_log(url_).c_str());
+			platform::log("range: followed redirect");
 		}
 		return (int)status;
 	}

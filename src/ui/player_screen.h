@@ -24,6 +24,7 @@ class PlayerScreen : public Screen {
 public:
 	struct Args {
 		StreamItem stream;
+		std::vector<StreamItem> fallback;
 		std::string meta_id, type, video_id, title, subtitle;
 		bool has_meta = false;
 		MetaItem meta;
@@ -52,6 +53,8 @@ private:
 		float scroll = 0;
 	};
 
+	void open_source(double resume);
+	bool try_fallback();
 	void queue_seek(double step);
 	void exit();
 	void show_overlay();
@@ -77,6 +80,11 @@ private:
 	float overlay_ = 1;          // overlay opacity
 	double overlay_timer_ = 0;
 	bool session_ = false;
+	double state_since_ = 0, resume_ = 0;
+	size_t next_fallback_ = 0;
+	bool outcome_recorded_ = false;
+	bool hardware_ = VideoPlayer::hardware_selected();
+	smart::History history_;
 	VideoPlayer::State last_state_ = VideoPlayer::IDLE;
 	ui::Toast toast_;
 	int aspect_ = 0; // index into the aspect ratio modes (player_screen.cpp)

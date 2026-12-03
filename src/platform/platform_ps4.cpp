@@ -37,7 +37,7 @@ bool g_system_service = false;
 
 namespace {
 
-const char *LOG_PATH = "/data/stremio_ps4.log";
+const char *LOG_PATH = "/data/catalog_stream_ps4.log";
 const double FRAME_SECONDS = 1.0 / 60.0;
 
 FILE *g_log = nullptr;
@@ -162,7 +162,7 @@ bool init(int width, int height) {
 	g_log = fopen(LOG_PATH, "w");
 	g_width = width;
 	g_height = height;
-	log("Stremio PS4 starting");
+	log("Catalog Stream starting");
 	// FreeType is a system module that must be loaded before FT_Init_FreeType.
 	log("FreeType module: 0x%08X", sceSysmoduleLoadModule(ORBIS_SYSMODULE_FREETYPE_OL));
 	const int ss = sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
@@ -280,7 +280,7 @@ void log(const char *fmt, ...) {
 	va_start(ap, fmt);
 	vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
-	printf("[stremio_ps4] %s\n", buf);
+	printf("[catalog_stream_ps4] %s\n", buf);
 	if (g_log) {
 		fprintf(g_log, "%s\n", buf);
 		fflush(g_log);
@@ -314,12 +314,8 @@ bool should_quit() {
 }
 
 std::string data_dir() {
-	// Versions named "Stremio TV" used /data/stremio_tv: move it, keeping the
-	// session and settings.
-	OrbisKernelStat st;
-	if (sceKernelStat("/data/stremio_ps4", &st) != 0) sceKernelRename("/data/stremio_tv", "/data/stremio_ps4");
-	sceKernelMkdir("/data/stremio_ps4", 0777); // fine if it exists
-	return "/data/stremio_ps4/";
+	sceKernelMkdir("/data/catalog_stream_ps4", 0777); // fine if it exists
+	return "/data/catalog_stream_ps4/";
 }
 
 int64_t unix_time() {

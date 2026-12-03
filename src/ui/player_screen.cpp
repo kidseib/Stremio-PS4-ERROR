@@ -1,5 +1,7 @@
 #include "player_screen.h"
 
+#include "../core/diagnostics.h"
+
 #include "../core/charset.h"
 #include "../core/languages.h"
 #include "../core/stremio.h"
@@ -118,8 +120,8 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 	: fonts_(fonts), nav_(nav), args_(args), player_(VideoPlayer::create()) {
 	const int64_t resume_ms = stremio().player_start(args_.meta_id, args_.video_id, args_.has_meta ? &args_.meta : nullptr);
 	session_ = true;
-	platform::log("player: open %s at %.1f s", urls::for_log(args_.stream.playable_url()).c_str(), resume_ms / 1000.0);
-	player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume_ms / 1000.0);
+	resume_ = resume_ms / 1000.0;
+	open_source(resume_);
 	overlay_timer_ = OVERLAY_HIDE;
 	pref_sub_lang_ = read_pref(PREF_SUB);
 	pref_audio_lang_ = read_pref(PREF_AUDIO);
@@ -128,6 +130,15 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 		if (aspect == ASPECTS[i].name) aspect_ = i;
 	}
 	rebuild_subtitle_options();
+}
+
+void PlayerScreen::open_source(double resume) {
+	state_since_ = platform::now();
+	last_state_ = VideoPlayer::IDLE;
+	outcome_recorded_ = false;
+	diagnostics::record(diagnostics::Event::PlaybackStart, static_cast<int>(args_.stream.source),
+			hardware_, static_cast<int>(args_.stream.request_headers.size()));
+	player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume);
 
 	// Subtitles from add-ons (OpenSubtitles etc.), matched to this file when
 	// the stream says which file it is.
@@ -141,7 +152,30 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 	});
 }
 
+bool PlayerScreen::try_fallback() {
+	if (next_fallback_ >= args_.fallback.size() || !player_->can_retry()) return false;
+	resume_ = std::max(resume_, player_->position());
+	args_.stream = args_.fallback[next_fallback_++];
+	// An in-flight subtitle reply for the old source must not update this one.
+	alive_ = std::make_shared<int>(0);
+	addon_subs_.clear();
+	audio_tracks_.clear();
+	sub_kind_ = SubtitleOption::OFF;
+	sub_id_ = -1;
+	audio_auto_done_ = false;
+	user_chose_audio_ = false;
+	pending_seek_ = -1;
+	player_.reset();
+	player_ = VideoPlayer::create();
+	rebuild_subtitle_options();
+	open_source(resume_);
+	toast_.show("Trying an alternate stream");
+	return true;
+}
+
+
 PlayerScreen::~PlayerScreen() {
+	diagnostics::record(diagnostics::Event::PlaybackEnd, static_cast<int>(last_state_));
 	if (session_) {
 		stremio().player_stop();
 	}
@@ -390,8 +424,20 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 	player_->update();
 	const VideoPlayer::State state = player_->state();
 	if (state != last_state_) {
-		platform::log("player: state %d%s%s", (int)state, state == VideoPlayer::FAILED ? " - " : "", player_->error().c_str());
+		const double now = platform::now();
+		diagnostics::record(diagnostics::Event::PlaybackState, static_cast<int>(state),
+				static_cast<int>(last_state_), static_cast<int>((now - state_since_) * 1000));
+		state_since_ = now;
+		platform::log("player: state %d", static_cast<int>(state));
 		last_state_ = state;
+		if (state == VideoPlayer::PLAYING && !outcome_recorded_) {
+			history_.record(args_.stream, hardware_, true, player_->detected_format());
+			outcome_recorded_ = true;
+		}
+		if (state == VideoPlayer::FAILED) {
+			history_.record(args_.stream, hardware_, false, player_->detected_format());
+			outcome_recorded_ = true;
+		}
 		if (state == VideoPlayer::PAUSED) show_overlay();
 		if (state == VideoPlayer::ENDED) {
 			const int64_t d = (int64_t)(player_->duration() * 1000);
@@ -400,6 +446,7 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			return;
 		}
 	}
+	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK) && try_fallback()) return;
 	// Embedded tracks appear once the stream is open.
 	if (state == VideoPlayer::PLAYING || state == VideoPlayer::PAUSED || state == VideoPlayer::BUFFERING) {
 		const std::vector<VideoPlayer::Track> audio = player_->audio_tracks();

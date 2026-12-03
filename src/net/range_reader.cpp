@@ -1,5 +1,7 @@
 #include "range_reader.h"
 
+#include "../core/diagnostics.h"
+
 #include "../platform/platform.h"
 #include "urls.h"
 
@@ -137,12 +139,15 @@ void RangeReader::download_loop(Worker &w) {
 		std::vector<uint8_t> probe;
 		uint64_t total = 0;
 		const int status = conn->fetch(0, 0, probe, &total, w.cancel, err);
+		diagnostics::record(diagnostics::Event::RangeProbe, status, total > 0, static_cast<int>(probe.size()));
 		if (status < 0) {
 			fail(err.empty() ? "Network error" : err);
 			return;
 		}
-		if (status >= 400) {
-			fail("The server answered HTTP " + std::to_string(status));
+		if (status != 200 && status != 206) {
+			if (status == 401 || status == 403) fail("Provider denied this stream (HTTP " + std::to_string(status) + "). Check the add-on account or choose another source.");
+			else if (status == 429) fail("Provider rate limit (HTTP 429). Try again later or choose another source.");
+			else fail("Stream provider returned HTTP " + std::to_string(status));
 			return;
 		}
 		if (total == 0) {
@@ -153,7 +158,7 @@ void RangeReader::download_loop(Worker &w) {
 		threads::Lock lock(mutex_);
 		headers_ = urls::redirect_headers(url_, conn->url(), headers_); // before the other workers start
 		url_ = conn->url(); // the other workers skip the redirects
-		platform::log("range: %s: %llu bytes (HTTP %d), %d connections", urls::for_log(url_).c_str(), (unsigned long long)total, status,
+		platform::log("range: %llu bytes (HTTP %d), %d connections", (unsigned long long)total, status,
 				WORKERS);
 		opened_ = true;
 		arrived_.notify_all();
@@ -188,6 +193,11 @@ void RangeReader::download_loop(Worker &w) {
 		for (int attempt = 0; attempt < RETRIES && !abort_ && !w.cancel; attempt++) {
 			got = conn->fetch(start, end, *data, nullptr, w.cancel, err);
 			if (got == 206 || (got == 200 && start == 0)) break;
+			if (got == 401 || got == 403 || got == 429) {
+				diagnostics::record(diagnostics::Event::RangeFailure, got);
+				fail("Stream provider rejected byte ranges (HTTP " + std::to_string(got) + "). Choose another source.");
+				break;
+			}
 			if (got == 200 && attempt == RETRIES - 1) { // range ignored every time: can't seek in this file
 				fail("This server doesn't support seeking in the video");
 				break;
@@ -204,6 +214,7 @@ void RangeReader::download_loop(Worker &w) {
 		if (abort_ || !error_.empty()) break;
 		if (w.cancel) continue; // the reader moved elsewhere
 		if (data->size() != end - start + 1) {
+			diagnostics::record(diagnostics::Event::RangeFailure, got, static_cast<int>(data->size()));
 			error_ = err.empty() ? "The video download stopped" : err;
 			platform::log("range: %s", error_.c_str());
 			arrived_.notify_all();

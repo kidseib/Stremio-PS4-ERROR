@@ -6,6 +6,7 @@
 #pragma once
 
 #include "../render/renderer.h"
+#include "../core/stream_selection.h"
 
 #include <memory>
 #include <string>
@@ -48,6 +49,9 @@ public:
 	virtual double position() const = 0; // seconds
 	virtual double duration() const = 0; // seconds, 0 if unknown
 	virtual std::string error() const = 0;
+	// Metadata discovered as part of normal asynchronous media opening.
+	virtual smart::Format detected_format() const { return {}; }
+	virtual bool can_retry() const { return true; }
 	virtual const Texture &frame() const = 0; // invalid until the first frame
 
 	// Tracks (known once playing). Selecting one refills the buffers at the

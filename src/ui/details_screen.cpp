@@ -125,6 +125,9 @@ void DetailsScreen::on_meta(const MetaItem &meta) {
 void DetailsScreen::load_streams(const std::string &video_id) {
 	video_id_ = video_id;
 	streams_.clear();
+	assessments_.clear();
+	provider_error_.clear();
+	stream_selection_moved_ = false;
 	addons_.clear();
 	visible_.clear();
 	filter_ = 0;
@@ -136,45 +139,59 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 	std::weak_ptr<int> alive = alive_;
 	const std::string requested = video_id;
 	stremio().request_streams(target_.type, video_id,
-			[this, alive, requested](const std::string &, std::vector<StreamItem> &streams, const std::string &) {
+			[this, alive, requested](const std::string &provider, std::vector<StreamItem> &streams, const std::string &error) {
 				if (alive.expired() || requested != video_id_) return;
 				if (!streams.empty() && std::find(addons_.begin(), addons_.end(), streams[0].addon_name) == addons_.end()) {
 					addons_.push_back(streams[0].addon_name);
 				}
-				// Playable streams first, keeping add-on order within each group.
-				std::stable_partition(streams.begin(), streams.end(), [](const StreamItem &s) { return !s.playable_url().empty(); });
-				const size_t playable_before = std::count_if(streams_.begin(), streams_.end(), [](const StreamItem &s) { return !s.playable_url().empty(); });
-				size_t insert_at = playable_before;
-				for (StreamItem &st : streams) {
-					if (!st.playable_url().empty()) streams_.insert(streams_.begin() + insert_at++, st);
-					else streams_.push_back(st);
+				if (!error.empty()) provider_error_ = clean(provider) + " failed: " + clean(error);
+				const bool hardware = VideoPlayer::hardware_selected();
+				for (StreamItem &stream : streams) {
+					assessments_.push_back(history_.assess(stream, hardware));
+					streams_.push_back(std::move(stream));
 				}
 				streams_list_.focus.clear();
 				refilter();
 				if (!streams_.empty()) streams_status_.clear();
+				else if (!provider_error_.empty()) streams_status_ = provider_error_;
 			},
 			[this, alive, requested]() {
 				if (alive.expired() || requested != video_id_) return;
 				streams_loading_ = false;
-				if (streams_.empty()) streams_status_ = "No streams found. Install a streaming add-on in Stremio to watch this.";
+				if (streams_.empty()) streams_status_ = provider_error_.empty() ? "No streams returned by your add-ons." : provider_error_;
+				else if (visible_.empty()) streams_status_ = "No compatible results in this view. Press Square to show all.";
 			});
 }
 
 void DetailsScreen::set_filter(int filter) {
 	if (filter == filter_) return;
 	filter_ = filter;
+	stream_selection_moved_ = false;
 	streams_list_ = ListState();
 	refilter();
 }
 
 void DetailsScreen::refilter() {
+	const int prior = stream_selection_moved_ && streams_list_.selected < static_cast<int>(visible_.size())
+			? visible_[streams_list_.selected] : -1;
 	visible_.clear();
 	const std::string *addon = filter_ > 0 && filter_ <= (int)addons_.size() ? &addons_[filter_ - 1] : nullptr;
 	for (size_t i = 0; i < streams_.size(); i++) {
-		if (!addon || streams_[i].addon_name == *addon) visible_.push_back((int)i);
+		if (addon && streams_[i].addon_name != *addon) continue;
+		if (smart_settings_.hide_unsupported && !show_unsupported_ &&
+				assessments_[i].rating == smart::Rating::Unsupported) continue;
+		visible_.push_back(static_cast<int>(i));
 	}
+	if (smart_settings_.sorting) {
+		std::stable_sort(visible_.begin(), visible_.end(), [&](int a, int b) {
+			return smart::preferred(assessments_[a], assessments_[b], smart_settings_.preferred_height);
+		});
+	}
+	const auto still_present = std::find(visible_.begin(), visible_.end(), prior);
+	streams_list_.selected = still_present == visible_.end() ? 0 : static_cast<int>(still_present - visible_.begin());
 	streams_list_.focus.resize(visible_.size(), 0.0f);
-	streams_list_.selected = std::max(0, std::min((int)visible_.size() - 1, streams_list_.selected));
+	if (!streams_loading_ && !streams_.empty()) streams_status_ = visible_.empty() ?
+			"No compatible results in this view. Press Square to show all." : "";
 }
 
 std::vector<float> DetailsScreen::filter_widths() {
@@ -184,13 +201,29 @@ std::vector<float> DetailsScreen::filter_widths() {
 	return w;
 }
 
-void DetailsScreen::play(const StreamItem &stream) {
-	if (stream.playable_url().empty()) {
-		toast_.show(stream.unsupported_reason(), true);
+void DetailsScreen::play(size_t index) {
+	const StreamItem &stream = streams_[index];
+	if (assessments_[index].rating == smart::Rating::Unsupported) {
+		toast_.show(assessments_[index].reason, true);
 		return;
 	}
 	PlayerScreen::Args args;
 	args.stream = stream;
+	if (smart_settings_.fallback) {
+		auto alternatives = visible_;
+		std::stable_sort(alternatives.begin(), alternatives.end(), [&](int a, int b) {
+			return smart::preferred(assessments_[a], assessments_[b], smart_settings_.preferred_height);
+		});
+		std::vector<std::string> seen{ stream.playable_url() };
+		for (int candidate : alternatives) {
+			if (assessments_[candidate].rating == smart::Rating::Unsupported) continue;
+			const auto url = streams_[candidate].playable_url();
+			if (url.empty() || std::find(seen.begin(), seen.end(), url) != seen.end()) continue;
+			args.fallback.push_back(streams_[candidate]);
+			seen.push_back(url);
+			if (args.fallback.size() == 2) break;
+		}
+	}
 	args.meta_id = target_.meta_id;
 	args.type = target_.type;
 	args.video_id = video_id_;
@@ -229,6 +262,14 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		return;
 	}
 	if (pressed & platform::BUTTON_TRIANGLE) toggle_library();
+	if (pressed & platform::BUTTON_OPTIONS) {
+		if (!provider_error_.empty()) toast_.show(provider_error_, true);
+		else if (column_ == 1 && !visible_.empty()) {
+			const auto &stream = streams_[visible_[streams_list_.selected]];
+			const auto details = clean(stream.details());
+			if (!details.empty()) toast_.show(details);
+		}
+	}
 	const bool has_episodes = has_meta_ && meta_.videos.size() > 1;
 	if (!has_episodes) column_ = 1;
 	const int filters = (int)addons_.size() + 1;
@@ -249,6 +290,16 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		if ((pressed & (platform::BUTTON_DOWN | platform::BUTTON_ACCEPT)) && !visible_.empty()) filter_focused_ = false;
 	} else {
 		ListState &list = column_ == 0 ? episodes_list_ : streams_list_;
+		if (column_ == 1 && (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN))) stream_selection_moved_ = true;
+		if (column_ == 1 && (pressed & platform::BUTTON_SQUARE)) {
+			if (smart_settings_.hide_unsupported) {
+				show_unsupported_ = !show_unsupported_;
+				refilter();
+				toast_.show(show_unsupported_ ? "Showing unsupported streams" : "Unsupported streams hidden");
+			} else if (!provider_error_.empty()) {
+				toast_.show(provider_error_, true);
+			}
+		}
 		const int count = column_ == 0 ? (int)meta_.videos.size() : (int)visible_.size();
 		if (pressed & platform::BUTTON_UP) {
 			if (column_ == 1 && list.selected == 0 && has_filter()) filter_focused_ = true;
@@ -263,7 +314,8 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 				if (id != video_id_) load_streams(id);
 				column_ = 1;
 			} else if (column_ == 1 && count > 0) {
-				play(streams_[visible_[streams_list_.selected]]);
+				stream_selection_moved_ = true;
+				play(static_cast<size_t>(visible_[streams_list_.selected]));
 			}
 		}
 	}
@@ -407,7 +459,7 @@ void DetailsScreen::draw(Renderer &r) {
 	const float sw = W - MARGIN - streams_x;
 	r.text(fonts_.section, fonts_.section.ellipsize(title, sw), streams_x, lists_top(), theme::BASE_CONTENT);
 	if (!streams_status_.empty()) {
-		r.text(fonts_.body, streams_status_, streams_x, lists_top() + S(60), theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.body, fonts_.body.ellipsize(streams_status_, sw), streams_x, lists_top() + S(60), theme::BASE_CONTENT_MUTED);
 	}
 	float streams_y = list_y(), streams_h = list_h();
 	if (has_filter()) {
@@ -418,11 +470,14 @@ void DetailsScreen::draw(Renderer &r) {
 	std::vector<ListRow> rows;
 	for (int i : visible_) {
 		const StreamItem &s = streams_[i];
-		const bool playable = !s.playable_url().empty();
+		const auto &assessment = assessments_[i];
+		const bool playable = assessment.rating != smart::Rating::Unsupported;
 		// Add-ons often start the name with their own name ("Torrentio\n1080p").
 		std::string name = s.name;
 		if (name.rfind(s.addon_name, 0) == 0) name.erase(0, s.addon_name.size());
-		ListRow row{ clean(s.addon_name + "\n" + name), clean(playable ? s.details() : s.unsupported_reason()), !playable };
+		ListRow row{ clean(s.addon_name + "  /  " + name),
+			clean(std::string(smart::label(assessment.rating)) + "  |  " + assessment.reason +
+					(s.details().empty() ? "" : "  |  " + s.details())), !playable };
 		if (playable) {
 			seeders_badge(s.seeders, row.badge, row.badge_bg);
 			row.note = clean(s.size_label);
@@ -434,6 +489,7 @@ void DetailsScreen::draw(Renderer &r) {
 	const bool saved = stremio().in_library(target_.meta_id);
 	ui::hints(r, fonts_.small,
 			{ { "\xC3\x97", filter_focused_ ? "Show streams" : column_ == 0 ? "Episode" : "Play" },
+					{ "\xE2\x96\xA1", show_unsupported_ ? "Hide unsupported" : "Show unsupported" },
 					{ "\xE2\x96\xB3", saved ? "Remove from library" : "Add to library" }, { "\xE2\x97\x8B", "Back" } },
 			MARGIN, H - S(40));
 	toast_.draw(r, fonts_.body, W / 2, H - S(120));

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../core/models.h"
+#include "../core/stream_selection.h"
 #include "components.h"
 #include "screen.h"
 
@@ -29,7 +30,7 @@ private:
 	};
 	void on_meta(const MetaItem &meta);
 	void load_streams(const std::string &video_id);
-	void play(const StreamItem &stream);
+	void play(size_t index);
 	void toggle_library();
 	// One row of a list: a title, an optional second line, greyed out if
 	// `muted`.
@@ -62,6 +63,11 @@ private:
 	std::string video_id_;
 
 	std::vector<StreamItem> streams_;
+	std::vector<smart::Assessment> assessments_;
+	smart::Settings smart_settings_ = smart::load_settings();
+	smart::History history_;
+	bool show_unsupported_ = false, stream_selection_moved_ = false;
+	std::string provider_error_;
 	std::vector<std::string> addons_;
 	int filter_ = 0;           // 0 = All, else addons_[filter_ - 1]
 	std::vector<int> visible_; // indices into streams_ that pass the filter

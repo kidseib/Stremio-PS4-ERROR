@@ -1,4 +1,5 @@
 #include "stremio.h"
+#include "diagnostics.h"
 
 #include "../net/http.h"
 #include "../net/urls.h"
@@ -25,6 +26,17 @@ const double LINK_CODE_TTL_SECONDS = 300.0;
 
 std::string session_path() {
 	return platform::data_dir() + "session.json";
+}
+
+std::string board_cache_path() {
+	return platform::data_dir() + "board-cache.json";
+}
+
+bool save_file(const std::string &destination, const std::string &data) {
+	const std::string temporary = destination + ".tmp";
+	if (platform::write_file(temporary, data) && platform::replace_file(temporary, destination)) return true;
+	platform::remove_file(temporary);
+	return false;
 }
 
 // Parses JSON on the worker thread (libraries can be several MB).
@@ -64,10 +76,12 @@ Stremio &stremio() {
 
 // --- plumbing -------------------------------------------------------------------
 
-void Stremio::fetch_json(const std::string &url, std::function<void(bool, const Json &, const std::string &)> cb) {
+void Stremio::fetch_json(const std::string &url, std::function<void(bool, const Json &, const std::string &)> cb, bool stream_request) {
 	http::get(
 			url,
-			[cb](http::Response &res) {
+			[cb, stream_request](http::Response &res) {
+				if (stream_request) diagnostics::record(diagnostics::Event::StreamHttp, res.status, !res.error.empty());
+				if (res.status && (res.status < 200 || res.status >= 300)) return cb(false, Json(), "HTTP " + std::to_string(res.status));
 				if (!res.error.empty()) return cb(false, Json(), res.error);
 				auto json = std::static_pointer_cast<Json>(res.payload);
 				if (!json) return cb(false, Json(), "HTTP " + std::to_string(res.status));
@@ -85,7 +99,7 @@ static void unwrap(http::Response &res, const std::function<void(bool, const Jso
 		const Json &e = (*json)["error"];
 		return cb(false, Json(), e.is_object() ? e["message"].as_string("unknown error") : e.dump());
 	}
-	if (json->has("result")) return cb(true, (*json)["result"], "");
+	if (res.ok() && json->has("result")) return cb(true, (*json)["result"], "");
 	cb(false, Json(), "malformed response");
 }
 
@@ -95,7 +109,14 @@ void Stremio::call_api(const std::string &method, const Json &body, ApiCallback 
 	req.url = std::string(API_URL) + method;
 	req.headers.push_back("Content-Type: application/json");
 	req.body = body.dump();
-	http::send(req, [cb](http::Response &res) { unwrap(res, cb); }, parse_on_worker);
+	http::send(req, [cb, method](http::Response &res) {
+		using diagnostics::Event;
+		const int code = res.payload ? static_cast<int>((*std::static_pointer_cast<Json>(res.payload))["error"]["code"].as_int()) : 0;
+		if (method == "getUser") diagnostics::record(Event::UserHttp, res.status, !res.error.empty(), code);
+		if (method == "addonCollectionGet") diagnostics::record(Event::AddonsHttp, res.status, !res.error.empty(), code);
+		if (method == "premiumPrefs/authenticateProfile") diagnostics::record(Event::ProfileHttp, res.status, !res.error.empty(), code);
+		unwrap(res, cb);
+	}, parse_on_worker);
 }
 
 void Stremio::call_link_api(const std::string &method, const std::string &query, ApiCallback cb) {
@@ -112,7 +133,16 @@ void Stremio::init() {
 		if (s["authKey"].is_string()) {
 			auth_key_ = s["authKey"].as_string();
 			user_ = s["user"];
-			saved_board_inventory_ = s["boardInventory"];
+			master_key_ = s["masterKey"].as_string();
+			master_id_ = s["masterId"].as_string();
+			profile_roster_ = s["profiles"];
+		}
+	}
+	if (logged_in() && platform::read_file(board_cache_path(), text)) {
+		Json cache = Json::parse(text);
+		if (!user_["_id"].as_string().empty() && cache["profile"].as_string() == user_["_id"].as_string()) {
+			board_cache_ = cache;
+			board_status_.last_success = cache["time"].as_int();
 		}
 	}
 	platform::log("session: %s", logged_in() ? "signed in" : "signed out");
@@ -133,35 +163,77 @@ void Stremio::start_demo() {
 void Stremio::save_session() {
 	if (demo_) return;
 	Json s = Json::object();
-	s.set("authKey", auth_key_).set("user", user_).set("boardInventory", saved_board_inventory_);
-	const std::string destination = session_path();
-	const std::string temporary = destination + ".tmp";
-	if (!platform::write_file(temporary, s.dump()) || !platform::replace_file(temporary, destination)) {
-		platform::remove_file(temporary);
-		platform::log("couldn't save session");
-	}
+	s.set("authKey", auth_key_).set("user", user_).set("masterKey", master_key_)
+			.set("masterId", master_id_).set("profiles", profile_roster_);
+	if (!save_file(session_path(), s.dump())) platform::log("couldn't save session");
 }
 
 void Stremio::apply_auth(const Json &result) {
+	reset_account_data();
 	auth_key_ = result["authKey"].as_string();
 	user_ = result["user"];
-	saved_board_inventory_ = Json();
+	if (user_["parent_id"].as_string().empty()) {
+		master_id_ = user_["_id"].as_string();
+		profile_roster_ = user_["premiumPrefs"]["userProfiles"];
+	}
 	save_session();
 	auth_rev++;
 }
 
-void Stremio::logout() {
-	stop_link_login();
-	if (logged_in() && !demo_) {
-		Json body = Json::object(); // best effort: invalidate the key server-side
-		body.set("type", "Logout").set("authKey", auth_key_);
-		call_api("logout", body, [](bool, const Json &, const std::string &) {});
+std::string Stremio::profile_label() const {
+	const auto &name = profile_roster_[user_["_id"].as_string()]["name"].as_string();
+	if (!name.empty()) return name;
+	return user_["parent_id"].as_string().empty() ? "Account owner" : "Member profile";
+}
+
+std::vector<AccountProfile> Stremio::profiles() const {
+	std::vector<AccountProfile> result;
+	const auto &current = user_["_id"].as_string();
+	for (const auto &entry : profile_roster_.items()) {
+		const Json &profile = entry.second;
+		result.push_back({ entry.first, profile["name"].as_string(entry.first == master_id_ ? "Account owner" : "Member profile"),
+			profile["hasPin"].as_bool() || profile["locked"].as_bool(), entry.first == current });
 	}
-	auth_key_.clear();
-	user_ = Json();
+	if (!master_id_.empty() && !profile_roster_.has(master_id_)) {
+		result.insert(result.begin(), { master_id_, "Account owner", false, current == master_id_ });
+	}
+	return result;
+}
+
+void Stremio::switch_profile(const std::string &id, const std::string &pin) {
+	if (!logged_in() || demo_ || switching_profile_ || id == user_["_id"].as_string()) return;
+	const auto choices = profiles();
+	if (std::none_of(choices.begin(), choices.end(), [&](const AccountProfile &p) { return p.id == id; })) return;
+	const std::string key = master_key_.empty() && user_["parent_id"].as_string().empty() ? auth_key_ : master_key_;
+	if (key.empty()) {
+		profile_error_ = "Sign in as the account owner to switch profiles";
+		return;
+	}
+	profile_error_.clear();
+	switching_profile_ = true;
+	const int gen = gen_;
+	Json body = Json::object();
+	body.set("type", "AuthenticateProfile").set("authKey", key).set("profileId", id).set("pin", pin);
+	call_api("premiumPrefs/authenticateProfile", body, [this, gen, id, key](bool ok, const Json &result, const std::string &) {
+		if (gen != gen_) return;
+		switching_profile_ = false;
+		if (!ok || result["authKey"].as_string().empty() || result["user"]["_id"].as_string() != id) {
+			profile_error_ = "Profile authentication failed. Check the PIN or reconnect.";
+			return;
+		}
+		master_key_ = id == master_id_ ? "" : key;
+		apply_auth(result);
+	});
+}
+
+void Stremio::reset_account_data() {
 	gen_++;
-	pending_syncs_ = 0;
+	library_syncing_ = false;
 	pending_board_syncs_ = 0;
+	user_sync_ok_ = false;
+	profile_mismatch_ = false;
+	switching_profile_ = false;
+	profile_error_.clear();
 	library_.clear();
 	library_loaded_ = false;
 	library_error_.clear();
@@ -173,7 +245,8 @@ void Stremio::logout() {
 	board_generation_++;
 	board_error_.clear();
 	next_board_row_ = 0;
-	saved_board_inventory_ = Json();
+	board_cache_ = Json();
+	board_status_ = BoardSyncStatus();
 	search_.clear();
 	search_query_.clear();
 	search_gen_++;
@@ -183,13 +256,33 @@ void Stremio::logout() {
 	discover_opened_ = false;
 	discover_sources_.clear();
 	if (!demo_) {
+		platform::remove_file(board_cache_path());
+		platform::remove_file(board_cache_path() + ".tmp");
+	}
+	diagnostics::clear();
+	library_rev++;
+	board_rev++;
+}
+
+void Stremio::logout() {
+	stop_link_login();
+	if (logged_in() && !demo_) {
+		Json body = Json::object(); // best effort: invalidate the key server-side
+		body.set("type", "Logout").set("authKey", auth_key_);
+		call_api("logout", body, [](bool, const Json &, const std::string &) {});
+	}
+	reset_account_data();
+	auth_key_.clear();
+	user_ = Json();
+	master_key_.clear();
+	master_id_.clear();
+	profile_roster_ = Json();
+	if (!demo_) {
 		platform::remove_file(session_path());
 		platform::remove_file(session_path() + ".tmp");
 	}
 	demo_ = false;
 	auth_rev++;
-	library_rev++;
-	board_rev++;
 }
 
 // --- link (QR) login ----------------------------------------------------------------
@@ -203,7 +296,7 @@ void Stremio::start_link_login() {
 	call_link_api("create", "type=Create", [this, gen](bool ok, const Json &result, const std::string &error) {
 		if (gen != link_gen_) return;
 		link_polling_ = false;
-		platform::log("link create: %s", ok ? result["code"].as_string("?").c_str() : error.c_str());
+		platform::log("link create: %s", ok ? "ok" : "failed");
 		if (!ok || !result["code"].is_string()) {
 			link_.status = ok ? "Unexpected link response" : error;
 			link_.error = true;
@@ -262,7 +355,7 @@ void Stremio::poll_link() {
 				return;
 			}
 			apply_auth(auth);
-			platform::log("signed in as %s", user_email().c_str());
+			platform::log("signed in");
 		});
 	});
 }
@@ -280,10 +373,10 @@ static const char *DEMO_LIBRARY = R"([
 #endif
 
 void Stremio::refresh() {
-	if (!logged_in() || pending_syncs_ > 0) return;
+	if (!logged_in()) return;
 #if defined(STREMIO_DEV)
 	if (demo_) {
-		pending_syncs_ = 1;
+		if (catalog_syncing()) return;
 		pending_board_syncs_ = 1;
 		library_.clear();
 		const Json demo = Json::parse(DEMO_LIBRARY); // keep alive for the loop
@@ -302,9 +395,21 @@ void Stremio::refresh() {
 		return;
 	}
 #endif
-	pending_syncs_ = 3;
+	if (!library_syncing_) {
+		library_syncing_ = true;
+		sync_library();
+	}
+	refresh_catalogs();
+}
+
+void Stremio::refresh_catalogs() {
+	if (!logged_in() || demo_ || catalog_syncing() || switching_profile_) return;
 	pending_board_syncs_ = 2;
-	sync_library();
+	user_sync_ok_ = false;
+	profile_mismatch_ = false;
+	board_error_.clear();
+	board_status_.message = "Refreshing account and add-on data";
+	board_rev++;
 	sync_addons();
 	sync_user();
 }
@@ -318,17 +423,24 @@ void Stremio::sync_user() {
 		const std::string &id = result["_id"].as_string();
 		if (ok && !id.empty()) {
 			if (!user_["_id"].as_string().empty() && id != user_["_id"].as_string()) {
-				logout();
+				profile_mismatch_ = true;
+				board_status_.message = "Profile identity changed. Sign out and sign in again.";
+				user_sync_ok_ = false;
+				board_error_ = board_status_.message;
+				after_sync(true);
 				return;
 			}
-			if (user_["premiumPrefs"].dump() != result["premiumPrefs"].dump() ||
-					user_["_id"].as_string() != id) {
-				saved_board_inventory_ = Json();
-			}
 			user_ = result;
+			if (user_["parent_id"].as_string().empty()) {
+				master_id_ = id;
+				profile_roster_ = user_["premiumPrefs"]["userProfiles"];
+			}
+			user_sync_ok_ = true;
 			board_error_.clear();
+			save_session();
 		} else {
-			board_error_ = ok ? "Unexpected user response" : error;
+			user_sync_ok_ = false;
+			board_error_ = ok ? "Unexpected user response" : "Account preferences request failed";
 		}
 		after_sync(true);
 	});
@@ -342,7 +454,7 @@ void Stremio::sync_library() {
 		if (gen != gen_) return;
 		if (!ok) {
 			library_error_ = error;
-			platform::log("library sync failed: %s", error.c_str());
+			platform::log("library sync failed");
 			// The API answers a revoked key with "Session does not exist".
 			std::string e = error;
 			for (char &c : e) c = (char)tolower((unsigned char)c);
@@ -375,11 +487,15 @@ void Stremio::sync_addons() {
 		if (gen != gen_) return;
 		if (!ok || !result["addons"].is_array()) {
 			addons_error_ = ok ? "Unexpected add-on collection" : error;
-			platform::log("add-ons sync failed: %s", addons_error_.c_str());
+			platform::log("add-ons sync failed");
 		} else {
 			addons_.clear();
+			std::set<std::string> seen_urls;
 			for (const Json &d : result["addons"].elements()) {
-				if (d.is_object()) addons_.push_back(Addon::from_json(d));
+				const auto &url = d["transportUrl"].as_string();
+				if (!url.empty() && d["manifest"].is_object() && seen_urls.insert(url).second) {
+					addons_.push_back(Addon::from_json(d));
+				}
 			}
 			addons_error_.clear();
 			platform::log("add-ons: %zu", addons_.size());
@@ -443,11 +559,13 @@ void Stremio::add_extra_addons(std::vector<std::string> urls, std::function<void
 #endif
 
 void Stremio::after_sync(bool board_dependency) {
-	if (board_dependency && --pending_board_syncs_ == 0) {
+	if (board_dependency) {
+		if (--pending_board_syncs_ != 0) return;
 		load_board();
-		if (board_error_.empty() && addons_error_.empty()) save_session();
+	} else {
+		library_syncing_ = false;
 	}
-	if (--pending_syncs_ == 0) pull_notifications();
+	if (addons_loaded_ && library_loaded_ && !library_syncing_ && !catalog_syncing()) pull_notifications();
 }
 
 // --- Continue watching ----------------------------------------------------------------
@@ -552,23 +670,20 @@ void Stremio::pull_notifications() {
 namespace {
 
 struct BoardCatalog {
-	const Addon *addon;
-	const Catalog *catalog;
+	size_t report;
+	std::string url;
 	size_t position;
-	bool hidden = false;
-	std::string title;
 };
 
-// stremio-core's Board weights address catalogs by one-based manifest order.
-// Older clients also counted catalogs with a required extra other than search.
-int64_t weight_id(const Json &weight) {
+int weight_id(const Json &weight) {
+	if (weight.is_array() && (weight.size() != 2 || !weight[1].is_string())) return 0;
 	const double id = (weight.is_array() ? weight[0] : weight).as_number();
 	if (!std::isfinite(id) || std::trunc(id) != id || id < -INT32_MAX || id > INT32_MAX) return 0;
-	return static_cast<int64_t>(id);
+	return static_cast<int>(id);
 }
 
 bool complete_weights(const Json &weights, size_t count) {
-	if (weights.size() != count) return false;
+	if (!weights.is_array() || weights.size() != count) return false;
 	std::vector<bool> seen(count);
 	for (const Json &weight : weights.elements()) {
 		const size_t id = static_cast<size_t>(std::abs(weight_id(weight)));
@@ -585,76 +700,191 @@ void Stremio::load_board() {
 	board_generation_++;
 	next_board_row_ = 0;
 	board_rev++;
-	if (!addons_error_.empty()) return;
+	board_status_.catalogs.clear();
+	board_status_.invalid_weights = 0;
+	board_status_.installed_addons = addons_.size();
 
 	std::vector<BoardCatalog> catalogs;
 	std::vector<size_t> legacy;
 	std::set<std::tuple<std::string, std::string, std::string>> seen;
 	Json inventory = Json::array();
 	const size_t missing = static_cast<size_t>(-1);
+	size_t duplicates = 0;
 	for (const Addon &addon : addons_) {
 		const auto &resources = addon.resources.elements();
-		if (std::none_of(resources.begin(), resources.end(), [](const Json &entry) {
-				const auto &name = (entry.is_string() ? entry : entry["name"]).as_string();
-				return name == "catalog" || name == "meta";
-			})) continue;
+		const bool has_resource = std::any_of(resources.begin(), resources.end(), [](const Json &entry) {
+			const auto &name = (entry.is_string() ? entry : entry["name"]).as_string();
+			return name == "catalog" || name == "meta";
+		});
 		for (const Catalog &cat : addon.catalogs) {
-			if (cat.extra_prop("lastVideosIds") || cat.extra_prop("calendarVideosIds")) continue;
+			CatalogStatus status;
+			status.addon = addon.name;
+			status.id = cat.id;
+			status.type = cat.type;
+			status.name = cat.name.empty() ? cat.id : cat.name;
+			status.title = status.name + " - " + capitalize(cat.type);
+			status.mapping = "Outside Board";
+			const size_t index = board_status_.catalogs.size();
+			board_status_.catalogs.push_back(std::move(status));
+			auto &report = board_status_.catalogs.back();
+			if (!seen.emplace(addon.transport_url, cat.type, cat.id).second) {
+				report.mapping = "Duplicate ignored (first manifest entry used)";
+				duplicates++;
+				continue;
+			}
+			if (!has_resource || cat.extra_prop("lastVideosIds") || cat.extra_prop("calendarVideosIds")) continue;
 			const auto *search = cat.extra_prop("search");
 			if (search && search->is_required) continue;
-			if (!seen.emplace(addon.transport_url, cat.type, cat.id).second) continue;
-			const bool eligible = cat.are_extra_names_supported({});
+			const bool eligible = !cat.has_required_extra;
 			legacy.push_back(eligible ? catalogs.size() : missing);
 			inventory.push(Json::Array{ addon.transport_url, cat.type, cat.id, eligible });
-			if (eligible) catalogs.push_back({ &addon, &cat, catalogs.size(), false, "" });
+			if (eligible) catalogs.push_back({ index, addon.resource_url("catalog", cat.type, cat.id), catalogs.size() });
 		}
 	}
 
-	// Only reuse the last successful user record with the same ordered inventory.
-	// Applying an old ordinal to a changed inventory could reveal a hidden row.
-	if (!board_error_.empty() && (!saved_board_inventory_.is_array() ||
-			inventory.dump() != saved_board_inventory_.dump())) return;
-	if (board_error_.empty()) saved_board_inventory_ = inventory;
+	const bool same_inventory = board_cache_["inventory"].is_array() &&
+			inventory.dump() == board_cache_["inventory"].dump();
+	const Json &live = user_["premiumPrefs"]["catalogWeights"]["board"];
+	const Json &saved = board_cache_["weights"];
+	const Json *weights = nullptr;
+	const bool session_matches = !user_["_id"].as_string().empty() &&
+			user_["_id"].as_string() == board_cache_["profile"].as_string();
+	const bool stale = user_sync_ok_ && session_matches && !same_inventory && live.is_array() &&
+			!live.elements().empty() && live.dump() == saved.dump();
+	const bool current_complete = complete_weights(live, catalogs.size());
+	const bool legacy_complete = legacy.size() != catalogs.size() && complete_weights(live, legacy.size());
+	bool malformed = !live.is_array() && !live.is_null();
+	if (user_sync_ok_ && live.is_array()) {
+		std::set<size_t> ids;
+		for (const auto &weight : live.elements()) {
+			const size_t id = static_cast<size_t>(std::abs(weight_id(weight)));
+			if (id == 0 || id > (legacy_complete ? legacy.size() : catalogs.size()) || !ids.insert(id).second) {
+				board_status_.invalid_weights++;
+			}
+		}
+		malformed |= board_status_.invalid_weights > 0;
+	}
+	if (malformed && board_status_.invalid_weights == 0) board_status_.invalid_weights = 1;
 
-	const bool has_catalog_weights = user_["features"]["catalog_weights"].as_bool() ||
-			parse_time(user_["premium_expire"]) > platform::unix_time();
-	const Json &weights = user_["premiumPrefs"]["catalogWeights"]["board"];
-	if ((has_catalog_weights || !board_error_.empty()) && weights.is_array()) {
-		const bool use_legacy = legacy.size() != catalogs.size() &&
-				complete_weights(weights, legacy.size());
-		std::vector<bool> configured(catalogs.size());
-		for (size_t position = 0; position < weights.size(); position++) {
-			const Json &weight = weights[position];
-			const int64_t signed_id = weight_id(weight);
+	board_status_.source = "Fallback";
+	std::string reason = board_error_;
+	const bool available = user_sync_ok_ && live.is_array() && !live.elements().empty() && !malformed;
+	const bool same_profile = !profile_mismatch_;
+	bool hold = !addons_error_.empty() || !same_profile || stale || malformed || (!user_sync_ok_ && !demo_);
+	if (!addons_error_.empty()) {
+		reason = "Installed add-ons request failed";
+	} else if (!same_profile) {
+		reason = "Account returned a different profile. Sign in again.";
+	} else if (stale) {
+		reason = "Add-on order changed but the server returned the previous Board weights";
+	} else if (malformed) {
+		reason = "Account returned incompatible Board weights";
+	} else if (available) {
+		weights = &live;
+		board_status_.source = "Live account";
+		reason = current_complete || legacy_complete ? "" : "Partial Board preferences. Unmatched rows use manifest order.";
+	} else if (user_sync_ok_ || demo_) {
+		reason = demo_ ? "Demo add-ons" : "No Board preferences returned for this profile. Showing add-on defaults.";
+	}
+	if (!weights && addons_error_.empty() && same_profile && session_matches && same_inventory &&
+			(complete_weights(saved, catalogs.size()) || complete_weights(saved, legacy.size()))) {
+		weights = &saved;
+		hold = false;
+		board_status_.source = "Cache";
+		reason = "Using last verified Board preferences. " + reason;
+	}
+
+	if (weights) {
+		const bool use_legacy = legacy.size() != catalogs.size() && complete_weights(*weights, legacy.size());
+		for (size_t position = 0; position < weights->size(); position++) {
+			const Json &weight = (*weights)[position];
+			const int signed_id = weight_id(weight);
 			const size_t id = static_cast<size_t>(std::abs(signed_id));
-			if (!id || id > (use_legacy ? legacy.size() : catalogs.size())) continue;
 			const size_t index = use_legacy ? legacy[id - 1] : id - 1;
-			if (index == missing || configured[index]) continue;
-			configured[index] = true;
+			if (index == missing) continue;
 			BoardCatalog &entry = catalogs[index];
+			auto &report = board_status_.catalogs[entry.report];
 			entry.position = position;
-			entry.hidden = signed_id < 0;
-			if (weight.is_array()) entry.title = weight[1].as_string();
+			report.weight = signed_id;
+			report.hidden = signed_id < 0;
+			report.mapping = use_legacy ? "Legacy ordinal" : "Manifest ordinal";
+			if (weight.is_array() && !weight[1].as_string().empty()) report.title = weight[1].as_string();
 		}
 		std::stable_sort(catalogs.begin(), catalogs.end(), [](const auto &a, const auto &b) {
 			return a.position < b.position;
 		});
 	}
 
-	for (const BoardCatalog &entry : catalogs) {
-		if (entry.hidden) continue;
-		const Catalog &cat = *entry.catalog;
+	for (size_t i = 0; i < catalogs.size(); i++) {
+		const BoardCatalog &entry = catalogs[i];
+		auto &report = board_status_.catalogs[entry.report];
+		report.order = i + 1;
+		report.unmatched = report.weight == 0;
+		if (report.unmatched) report.mapping = hold ? "Mapping withheld" : "Manifest default";
+		if (hold || report.hidden) continue;
+		report.visible = true;
+		if (entry.url.empty()) {
+			report.failed = true;
+			continue;
+		}
 		BoardRow row;
-		row.url = entry.addon->resource_url("catalog", cat.type, cat.id);
-		if (row.url.empty()) continue;
-		row.title = entry.title.empty() ? (cat.name.empty() ? cat.id : cat.name) + " - " + capitalize(cat.type) : entry.title;
+		row.url = entry.url;
+		row.title = report.title;
 		row.revision = board_rev;
+		row.status_index = entry.report;
 		board_.push_back(std::move(row));
 	}
-	fetch_board_rows();
+	if (weights == &live && (current_complete || legacy_complete)) {
+		const auto time = platform::unix_time();
+		Json cache = Json::object();
+		cache.set("profile", user_["_id"]).set("time", time).set("weights", live).set("inventory", inventory);
+		board_cache_ = cache;
+		board_status_.last_success = time;
+		if (!save_file(board_cache_path(), cache.dump())) reason = "Live preferences applied. Could not save catalog cache.";
+	}
+	board_status_.message = reason.empty() ? "Board preferences applied" : reason;
+	if (duplicates > 0) board_status_.message += " | Duplicate manifest rows ignored: " + std::to_string(duplicates);
+	board_error_ = demo_ ? "" : reason;
+	diagnostics::record(diagnostics::Event::Board, static_cast<int>(catalogs.size()),
+			static_cast<int>(board_.size()), static_cast<int>(board_status_.invalid_weights));
+	if (!hold) fetch_board_rows();
+}
+
+bool Stremio::clear_catalog_cache() {
+	std::string existing;
+	const std::string path = board_cache_path();
+	if (platform::read_file(path, existing) && !platform::remove_file(path)) return false;
+	platform::remove_file(path + ".tmp");
+	board_cache_ = Json();
+	board_.clear();
+	board_generation_++;
+	next_board_row_ = 0;
+	board_rev++;
+	board_status_ = BoardSyncStatus();
+	board_status_.source = "Fallback";
+	board_status_.message = board_error_ = "Catalog cache cleared. Refresh to load account preferences.";
+	return true;
+}
+
+bool Stremio::export_diagnostics() const {
+	std::string out = "Catalog Stream " APP_VERSION "\n";
+	out += "Board source: " + board_status_.source + "\nBoard result: " + board_status_.message + "\n";
+	out += "Last complete live sync (UTC epoch): " + std::to_string(board_status_.last_success) + "\n";
+	out += "Installed add-ons: " + std::to_string(board_status_.installed_addons) +
+			" | Invalid weights: " + std::to_string(board_status_.invalid_weights) + "\n";
+	out += "Rows: inventory index, signed weight, configured order, visible, hidden, unmatched, failed\n";
+	for (size_t i = 0; i < board_status_.catalogs.size(); ++i) {
+		const auto &entry = board_status_.catalogs[i];
+		out += std::to_string(i + 1) + " " + std::to_string(entry.weight) + " " +
+				std::to_string(entry.order) + " " + std::to_string(entry.visible) + " " +
+				std::to_string(entry.hidden) + " " + std::to_string(entry.unmatched) + " " + std::to_string(entry.failed) + "\n";
+	}
+	out += "Events (UTC epoch, event, three numeric fields)\n" + diagnostics::snapshot();
+	return save_file(platform::data_dir() + "diagnostics.txt", out);
 }
 
 void Stremio::fetch_board_rows() {
+	if (player_active_) return;
 	const int generation = board_generation_;
 	while (board_requests_ < BOARD_REQUESTS && next_board_row_ < board_.size()) {
 		const size_t index = next_board_row_++;
@@ -668,6 +898,7 @@ void Stremio::fetch_board_rows() {
 					row.items = std::move(*items);
 				} else {
 					row.error = res.error;
+					board_status_.catalogs[row.status_index].failed = true;
 				}
 				row.revision = ++board_rev;
 			}
@@ -1025,9 +1256,15 @@ void Stremio::request_streams(const std::string &type, const std::string &video_
 			} else if (ok) {
 				err = "unexpected streams response";
 			}
+			int direct = 0, with_headers = 0;
+			for (const auto &stream : streams) {
+				direct += stream.source == StreamItem::URL;
+				with_headers += !stream.request_headers.empty();
+			}
+			diagnostics::record(diagnostics::Event::StreamResult, static_cast<int>(streams.size()), direct, with_headers);
 			on_addon(name, streams, err);
 			if (--*remaining == 0) on_done();
-		});
+		}, true);
 	}
 }
 
@@ -1143,6 +1380,7 @@ void Stremio::player_stop() {
 	}
 	push_library_item(item);
 	player_active_ = false;
+	fetch_board_rows();
 }
 
 void Stremio::player_push_throttled() {

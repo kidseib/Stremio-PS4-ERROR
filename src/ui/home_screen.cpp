@@ -68,13 +68,13 @@ void HomeScreen::rebuild_rows() {
 	if (auto old = previous.find(cw.key); old != previous.end()) carry_over(cw, *old->second);
 	rows.push_back(std::move(cw));
 
-	if (!s.addons_error().empty() || !s.board_error().empty()) {
+	if (s.catalog_syncing() || !s.addons_error().empty() || !s.board_error().empty()) {
 		CardRow err;
 		err.key = "board-error";
 		err.title = "Catalog sync";
-		err.status = s.addons_error().empty() ? "Couldn't refresh your Board preferences." : "Couldn't refresh your add-ons.";
-		err.status += " Press Square to retry.";
-		err.status_is_error = true;
+		err.status = s.board_status().message;
+		if (!s.catalog_syncing()) err.status += " Press Square to retry.";
+		err.status_is_error = !s.catalog_syncing();
 		rows.push_back(std::move(err));
 	}
 	for (const BoardRow &b : s.board()) {
@@ -148,7 +148,7 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 	}
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 	if (focus_row_ < 0 && bar_.handle_focused(pressed, fonts_, navigator_)) return;
-	if (pressed & platform::BUTTON_SQUARE) s.refresh();
+	if (pressed & platform::BUTTON_SQUARE) s.refresh_catalogs();
 	if (focus_row_ >= 0 && (pressed & platform::BUTTON_LEFT)) move(-1, 0);
 	if (focus_row_ >= 0 && (pressed & platform::BUTTON_RIGHT)) move(1, 0);
 	if (pressed & platform::BUTTON_UP) move(0, -1);
@@ -198,7 +198,7 @@ void HomeScreen::draw(Renderer &r) {
 
 	// Header band: title, and the account (avatar + email) on the right.
 	r.rect(0, 0, W, rows_top() - 8, theme::BASE_100);
-	r.text(fonts_.page_header, "Stremio", MARGIN_X, S(96), theme::BASE_CONTENT);
+	r.text(fonts_.page_header, "Catalog Stream", MARGIN_X, S(96), theme::BASE_CONTENT);
 	const std::string email = stremio().user_email();
 	const float email_x = W - MARGIN_X - fonts_.body.measure(email);
 	r.text(fonts_.body, email, email_x, S(90), theme::BASE_CONTENT_MUTED);

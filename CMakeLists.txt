@@ -42,7 +42,9 @@ add_executable(stremio_ps4
     src/core/charset.cpp
     src/core/json.cpp
     src/core/models.cpp
+    src/core/diagnostics.cpp
     src/core/stremio.cpp
+    src/core/stream_selection.cpp
     src/core/subtitles.cpp
     src/net/http.cpp
     src/net/http_curl.cpp
@@ -107,6 +109,7 @@ if(STREMIO_TESTS)
         tests/test_models.cpp
         tests/test_nv12.cpp
         tests/test_stremio.cpp
+        tests/test_stream_selection.cpp
         tests/test_subtitles.cpp
         tests/test_torrent.cpp
         tests/test_urls.cpp
@@ -116,7 +119,9 @@ if(STREMIO_TESTS)
         src/torrent/sha1.cpp
         src/core/json.cpp
         src/core/models.cpp
+        src/core/diagnostics.cpp
         src/core/stremio.cpp
+        src/core/stream_selection.cpp
         src/core/subtitles.cpp
         src/core/charset.cpp
         src/render/bidi.cpp

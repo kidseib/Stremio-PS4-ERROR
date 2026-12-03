@@ -208,7 +208,7 @@ bool init(int width, int height) {
 	if (size) {
 		sscanf(size, "%dx%d", &ww, &wh);
 	}
-	g_window = SDL_CreateWindow("Stremio PS4 (desktop)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
+	g_window = SDL_CreateWindow("Catalog Stream (desktop)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
 			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 	if (!g_window) {
 		log("SDL_CreateWindow failed: %s", SDL_GetError());
@@ -321,7 +321,7 @@ void viewport(int &x, int &y, int &w, int &h) {
 void log(const char *fmt, ...) {
 	va_list ap;
 	va_start(ap, fmt);
-	fprintf(stderr, "[stremio_ps4] ");
+	fprintf(stderr, "[catalog_stream_ps4] ");
 	vfprintf(stderr, fmt, ap);
 	fprintf(stderr, "\n");
 	va_end(ap);
@@ -369,7 +369,7 @@ std::string data_dir() {
 	} else {
 		const char *x = getenv("XDG_DATA_HOME");
 		const std::string base = x ? x : std::string(getenv("HOME") ? getenv("HOME") : ".") + "/.local/share";
-		dir = base + "/stremio_ps4";
+		dir = base + "/catalog_stream_ps4";
 		struct stat st;
 		if (stat(dir.c_str(), &st) != 0) rename((base + "/stremio_tv").c_str(), dir.c_str()); // the app's earlier name
 		chmod(dir.c_str(), 0700); // earlier versions made it 0755

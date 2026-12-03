@@ -326,16 +326,19 @@ Addon Addon::from_json(const Json &d) {
 		if (c["extra"].is_array()) { // full form
 			for (const Json &e : c["extra"].elements()) {
 				if (!e["name"].is_string()) continue;
-				cat.extra.push_back({ e["name"].as_string(), e["isRequired"].as_bool(), (int)e["optionsLimit"].as_int(1),
+				cat.extra.push_back({ e["name"].as_string(), e["name"].as_string() != "skip" && e["isRequired"].as_bool(), (int)e["optionsLimit"].as_int(1),
 						strings(e["options"]) });
 			}
 		} else { // legacy short form
 			const std::vector<std::string> required = strings(c["extraRequired"]);
+			cat.has_required_extra = !required.empty();
 			// with the genres in their own field
 			for (const std::string &n : strings(c["extraSupported"])) {
 				cat.extra.push_back({ n, contains(required, n), 1, n == "genre" ? strings(c["genres"]) : std::vector<std::string>() });
 			}
 		}
+		cat.has_required_extra |= std::any_of(cat.extra.begin(), cat.extra.end(),
+				[](const ExtraProp &extra) { return extra.is_required; });
 		a.catalogs.push_back(cat);
 	}
 	return a;
@@ -459,7 +462,10 @@ StreamItem StreamItem::from_json(const Json &j, const std::string &addon) {
 		s.source = EXTERNAL;
 	}
 	for (const auto &kv : j["behaviorHints"]["proxyHeaders"]["request"].items()) {
-		if (kv.second.is_string()) s.request_headers.push_back(kv.first + ": " + kv.second.as_string());
+		if (kv.second.is_string() && !kv.first.empty() && kv.first.find_first_of(":\r\n") == std::string::npos &&
+				kv.second.as_string().find_first_of("\r\n") == std::string::npos) {
+			s.request_headers.push_back(kv.first + ": " + kv.second.as_string());
+		}
 	}
 	const Json &hints = j["behaviorHints"];
 	s.filename = str(hints["filename"]);

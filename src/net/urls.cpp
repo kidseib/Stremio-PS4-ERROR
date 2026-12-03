@@ -47,6 +47,53 @@ std::vector<std::string> redirect_headers(const std::string &from, const std::st
 	return kept;
 }
 
+std::string resolve_http_redirect(const std::string &base, const std::string &location) {
+	if (location.empty() || location.find_first_of("\r\n\t \\") != std::string::npos) return "";
+	std::string ref = location.substr(0, location.find('#'));
+	if (ref.empty()) return "";
+	const std::string base_origin = origin(base);
+	const size_t base_scheme_end = base.find(':');
+	if (base_scheme_end == std::string::npos) return "";
+	if (ref.compare(0, 2, "//") == 0) ref = base.substr(0, base_scheme_end + 1) + ref;
+
+	const size_t colon = ref.find(':');
+	if (colon < ref.find_first_of("/?")) {
+		if (ref.compare(0, 7, "http://") != 0 && ref.compare(0, 8, "https://") != 0) return "";
+		size_t from, to;
+		authority(ref, from, to);
+		if (from == to || ref.substr(from, to - from).find('@') != std::string::npos) return "";
+		return ref;
+	}
+	size_t from, to;
+	authority(base, from, to);
+	const std::string path = base.substr(to, base.find_first_of("?#", to) - to);
+	if (ref.front() == '?') return base_origin + (path.empty() ? "/" : path) + ref;
+	if (ref.front() != '/') ref = path.substr(0, path.rfind('/') + 1) + ref;
+
+	const size_t query = ref.find('?');
+	const std::string new_path = ref.substr(0, query);
+	std::vector<std::string> segments;
+	size_t start = new_path.front() == '/' ? 1 : 0;
+	while (start <= new_path.size()) {
+		const size_t slash = new_path.find('/', start);
+		auto segment = new_path.substr(start, slash - start);
+		if (segment == "..") {
+			if (!segments.empty()) segments.pop_back();
+		} else if (segment != ".") {
+			segments.push_back(std::move(segment));
+		}
+		if (slash == std::string::npos) break;
+		start = slash + 1;
+	}
+	std::string normalized = base_origin;
+	if (segments.empty()) normalized += "/";
+	for (const auto &segment : segments) normalized += "/" + segment;
+	if (new_path.size() >= 2 && (new_path.compare(new_path.size() - 2, 2, "/.") == 0 ||
+			(new_path.size() >= 3 && new_path.compare(new_path.size() - 3, 3, "/..") == 0)) &&
+			normalized.back() != '/') normalized += '/';
+	return normalized + (query == std::string::npos ? "" : ref.substr(query));
+}
+
 std::string for_log(const std::string &url) {
 	size_t from, to;
 	authority(url, from, to);

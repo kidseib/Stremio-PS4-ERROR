@@ -11,10 +11,9 @@
 # is "MM.mm" as the PS4 expects.
 APP_VERSION := $(shell cat VERSION)
 PKG_VERSION := $(shell awk -F. '{ printf "%02d.%02d", $$1, $$2 }' VERSION)
-TITLE       := Stremio PS4
-TITLE_ID    := STRM00010
-# Kept from the app's earlier name so new packages install over existing ones.
-CONTENT_ID  := IV0000-STRM00010_00-STREMIOTV0000000
+TITLE       := Catalog Stream - Unofficial
+TITLE_ID    := CSTV12642
+CONTENT_ID  := IV0000-CSTV12642_00-CATALOGSTREAMPS4
 
 TOOLCHAIN   := $(OO_PS4_TOOLCHAIN)
 BIN         := $(TOOLCHAIN)/bin/linux
@@ -22,7 +21,7 @@ OUT         := build_ps4
 STAGE       := $(OUT)/pkg
 
 SRCS        := src/main.cpp src/platform/platform_ps4.cpp src/render/renderer.cpp src/render/font.cpp src/render/bidi.cpp \
-               src/core/charset.cpp src/core/json.cpp src/core/models.cpp src/core/stremio.cpp src/core/subtitles.cpp \
+               src/core/charset.cpp src/core/diagnostics.cpp src/core/json.cpp src/core/models.cpp src/core/stremio.cpp src/core/stream_selection.cpp src/core/subtitles.cpp \
                src/net/http.cpp src/net/http_ps4.cpp src/net/images.cpp src/net/range_reader.cpp src/net/byte_source.cpp src/net/urls.cpp \
                src/torrent/bencode.cpp src/torrent/dht.cpp src/torrent/magnet.cpp src/torrent/net.cpp src/torrent/sha1.cpp \
                src/torrent/torrent_stream.cpp src/torrent/trackers.cpp \

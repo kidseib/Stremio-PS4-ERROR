@@ -91,6 +91,7 @@ struct ExtraProp {
 struct Catalog {
 	std::string type, id, name;
 	std::vector<ExtraProp> extra;
+	bool has_required_extra = false;
 	const ExtraProp *extra_prop(const std::string &name) const;
 	// ManifestCatalog::is_extra_supported for a list of extra names.
 	bool are_extra_names_supported(const std::vector<std::string> &names) const;

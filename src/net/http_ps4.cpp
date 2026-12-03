@@ -151,10 +151,14 @@ public:
 			std::string location;
 			const int rc = fetch_once(start, end, out, total, cancel, error, location);
 			if (location.empty()) return rc;
-			const std::string next = resolve(url_, location);
+			const std::string next = urls::resolve_http_redirect(url_, location);
+			if (next.empty() || next == url_) {
+				error = "Invalid stream redirect from provider";
+				return -1;
+			}
 			headers_ = urls::redirect_headers(url_, next, headers_);
 			url_ = next;
-			platform::log("range: redirected to %s", urls::for_log(url_).c_str());
+			platform::log("range: followed redirect");
 			if (conn_ >= 0) sceHttpDeleteConnection(conn_);
 			conn_ = sceHttpCreateConnectionWithURL(tpl_, url_.c_str(), 1);
 		}
@@ -165,17 +169,6 @@ public:
 	std::string url() const override { return url_; }
 
 private:
-	// Location relative to the current URL ("/path" or a full URL).
-	static std::string resolve(const std::string &base, const std::string &location) {
-		if (location.find("://") != std::string::npos) return location;
-		const size_t scheme = base.find("://");
-		const size_t host_end = base.find('/', scheme == std::string::npos ? 0 : scheme + 3);
-		const std::string origin = host_end == std::string::npos ? base : base.substr(0, host_end);
-		if (!location.empty() && location[0] == '/') return origin + location;
-		const size_t last = base.rfind('/');
-		return (last != std::string::npos && last > scheme + 2 ? base.substr(0, last + 1) : origin + "/") + location;
-	}
-
 	static std::string header_value(const char *headers, size_t len, const char *name) {
 		std::string h = "\n" + std::string(headers, len), lower = h; // "\n" so the first line matches too
 		for (char &c : lower) c = (char)tolower((unsigned char)c);

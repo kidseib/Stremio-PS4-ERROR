@@ -516,3 +516,173 @@ TEST(stremio_add_and_remove_from_library) {
 	s.remove_from_library("tt0000001");
 	CHECK_EQ(count_puts(), before);
 }
+
+TEST(stremio_board_mixed_manifest_order_and_absent_capability_flag) {
+	fake::reset();
+	board_session();
+	fake::handler = [](const http::Request &r) {
+		if (ends_with(r.url, "/getUser")) {
+			return fake::api_result(R"({"_id":"me","premiumPrefs":{"catalogWeights":{"board":[[3,"Weekend"],-2,1]}}})");
+		}
+		if (ends_with(r.url, "/addonCollectionGet")) {
+			return fake::api_result(R"({"addons":[
+				{"transportUrl":"https://meta.example/manifest.json","manifest":{"name":"First","resources":["catalog"],"catalogs":[
+					{"id":"top","type":"movie","name":"Popular"},
+					{"id":"needs-genre","type":"movie","extraRequired":["genre"]},
+					{"id":"hidden","type":"movie","name":"Popular"}]}},
+				{"transportUrl":"https://other.example/manifest.json?key=PRIVATE","manifest":{"name":"Second","resources":[{"name":"meta"}],"catalogs":[
+					{"id":"calendar","type":"series","extra":[{"name":"calendarVideosIds"}]},
+					{"id":"top","type":"series","name":"Popular"}]}}]})");
+		}
+		return answer(r);
+	};
+	Stremio s;
+	s.init();
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(s.board().size(), size_t(2));
+	CHECK_EQ(s.board().at(0).title, "Weekend");
+	CHECK_EQ(s.board().at(1).title, "Popular - Movie");
+	CHECK_EQ(s.board_status().source, "Live account");
+	CHECK_EQ(s.board_status().catalogs.size(), size_t(5));
+	CHECK(s.board_status().catalogs.at(2).hidden);
+	CHECK_EQ(s.board_status().catalogs.at(2).weight, -2);
+	CHECK_EQ(s.board_status().catalogs.at(4).order, size_t(1));
+	CHECK_EQ(board_requests(), size_t(1));
+	CHECK(s.export_diagnostics());
+	const auto &report = fake::files.at("/fake/diagnostics.txt");
+	CHECK(report.find("PRIVATE") == std::string::npos);
+	CHECK(report.find("meta.example") == std::string::npos);
+	CHECK(report.find("Weekend") == std::string::npos);
+	CHECK(s.clear_catalog_cache());
+	CHECK(!fake::files.count("/fake/board-cache.json"));
+	CHECK(fake::files.count("/fake/session.json"));
+	CHECK(s.logged_in());
+}
+
+TEST(stremio_board_rejects_invalid_weights_and_detects_stale_reorder) {
+	fake::reset();
+	board_session();
+	bool reordered = false;
+	bool invalid = true;
+	fake::handler = [&](const http::Request &r) {
+		if (ends_with(r.url, "/getUser")) {
+			return fake::api_result(board_user(invalid ? Json::Array{ -1, -9, Json::Array{ 2, false }, 2, 2 }
+					: Json::Array{ -1, 2 }));
+		}
+		if (ends_with(r.url, "/addonCollectionGet") && reordered) {
+			Json collection = Json::parse(ADDONS);
+			Json descriptor = collection["addons"][0];
+			Json manifest = descriptor["manifest"];
+			const Json catalogs = manifest["catalogs"];
+			manifest.set("catalogs", Json::Array{ catalogs[1], catalogs[0], catalogs[2] });
+			descriptor.set("manifest", manifest);
+			collection.set("addons", Json::Array{ descriptor });
+			return fake::api_result(collection.dump());
+		}
+		return answer(r);
+	};
+	Stremio s;
+	s.init();
+	s.refresh_catalogs();
+	fake::settle();
+	CHECK(s.board().empty());
+	CHECK_EQ(s.board_status().invalid_weights, size_t(3));
+	CHECK(!s.board_error().empty());
+	CHECK_EQ(s.board_status().last_success, int64_t(0));
+
+	invalid = false;
+	s.refresh_catalogs();
+	fake::settle();
+	CHECK_EQ(s.board_status().source, "Live account");
+	CHECK_EQ(s.board().size(), size_t(1));
+
+	reordered = true;
+	s.refresh_catalogs();
+	fake::settle();
+	CHECK_EQ(s.board_status().source, "Fallback");
+	CHECK(s.board_error().find("order changed") != std::string::npos);
+	CHECK(s.board().empty());
+}
+
+TEST(stremio_profile_switch_uses_child_auth_and_checks_pin_response) {
+	fake::reset();
+	board_session();
+	bool reject = true;
+	bool profile_requested = false;
+	bool child_library_requested = false;
+	fake::handler = [&](const http::Request &r) {
+		const Json body = Json::parse(r.body);
+		if (ends_with(r.url, "/authenticateProfile")) {
+			profile_requested = body["authKey"].as_string() == "key" && body["profileId"].as_string() == "child" &&
+					body["pin"].as_string() == "1234";
+			if (reject) return fake::json(R"({"error":{"code":21}})");
+			return fake::api_result(R"({"authKey":"child-key","user":{"_id":"child","parent_id":"me"}})");
+		}
+		const bool child = body["authKey"].as_string() == "child-key";
+		if (ends_with(r.url, "/getUser")) {
+			return fake::api_result(child ?
+					R"({"_id":"child","parent_id":"me","premiumPrefs":{"catalogWeights":{"board":[-1,2]}}})" :
+					R"({"_id":"me","premiumPrefs":{"userProfiles":{"child":{"name":"Child","hasPin":true}},"catalogWeights":{"board":[1,-2]}}})");
+		}
+		if (ends_with(r.url, "/datastoreGet") && child) {
+			child_library_requested = true;
+			return fake::api_result("[]");
+		}
+		return answer(r);
+	};
+	Stremio s;
+	s.init();
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(s.profiles().size(), size_t(2));
+	CHECK_EQ(s.board().at(0).title, "Popular - Movie");
+	s.switch_profile("child", "1234");
+	fake::settle();
+	CHECK(profile_requested);
+	CHECK(!s.profile_error().empty());
+	CHECK_EQ(s.board().at(0).title, "Popular - Movie");
+	reject = false;
+	s.switch_profile("child", "1234");
+	fake::settle();
+	CHECK(s.board().empty());
+	s.refresh();
+	fake::settle();
+	CHECK(child_library_requested);
+	CHECK_EQ(s.profile_label(), "Child");
+	CHECK_EQ(s.board().at(0).title, "Popular - Series");
+	CHECK(s.library("", Stremio::LibrarySort::LAST_WATCHED).empty());
+	CHECK(fake::files.at("/fake/session.json").find("1234") == std::string::npos);
+}
+
+TEST(stremio_board_duplicate_id_uses_first_manifest_declaration) {
+	fake::reset();
+	board_session();
+	fake::handler = [](const http::Request &r) {
+		if (ends_with(r.url, "/getUser")) return fake::api_result(board_user(Json::Array{ -1, 2 }));
+		if (ends_with(r.url, "/addonCollectionGet")) {
+			Json collection = Json::parse(ADDONS);
+			Json descriptor = collection["addons"][0];
+			Json manifest = descriptor["manifest"];
+			const Json catalogs = manifest["catalogs"];
+			Json duplicate = catalogs[0];
+			duplicate.set("name", "Alias");
+			manifest.set("catalogs", Json::Array{ catalogs[0], duplicate, catalogs[1] });
+			descriptor.set("manifest", manifest);
+			collection.set("addons", Json::Array{ descriptor, descriptor });
+			return fake::api_result(collection.dump());
+		}
+		return answer(r);
+	};
+	Stremio s;
+	s.init();
+	s.refresh_catalogs();
+	fake::settle();
+	CHECK_EQ(s.board_status().installed_addons, size_t(1));
+	CHECK_EQ(s.board_status().catalogs.size(), size_t(3));
+	CHECK(s.board_status().catalogs[0].hidden);
+	CHECK(s.board_status().catalogs[1].mapping.find("Duplicate ignored") != std::string::npos);
+	CHECK_EQ(s.board().size(), size_t(1));
+	CHECK_EQ(s.board().at(0).title, "Popular - Series");
+	CHECK_EQ(board_requests(), size_t(0));
+}

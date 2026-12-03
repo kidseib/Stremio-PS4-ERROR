@@ -39,3 +39,12 @@ TEST(urls_for_log) {
 	CHECK_EQ(urls::for_log("https://cdn.example"), "https://cdn.example");
 	CHECK_EQ(urls::for_log("http://127.0.0.1:11470/x/0"), "http://127.0.0.1:11470/…/0");
 }
+
+TEST(urls_stream_redirect_resolves_relative_and_preserves_origin_policy) {
+	CHECK_EQ(urls::resolve_http_redirect("https://a.example/token/play?old=/wrong", "../video.mkv?sign=1"),
+			"https://a.example/video.mkv?sign=1");
+	CHECK_EQ(urls::resolve_http_redirect("https://a.example/play?old=/wrong", "?key=new"), "https://a.example/play?key=new");
+	CHECK_EQ(urls::resolve_http_redirect("https://a.example/play", "//b.example/file"), "https://b.example/file");
+	CHECK(urls::resolve_http_redirect("https://a.example/play", "file:///etc/passwd").empty());
+	CHECK(urls::resolve_http_redirect("https://a.example/play", "https://account:pass@b.example/file").empty());
+}

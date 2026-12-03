@@ -7,6 +7,7 @@
 #include "theme.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace {
 using theme::S;
@@ -16,6 +17,220 @@ float item_h() { return S(84); }
 float item_gap() { return S(16); }
 float items_top() { return S(170); }
 const float SIGN_OUT_CONFIRM_SECONDS = 3.0f;
+class CatalogSettingsScreen final : public Screen {
+public:
+	CatalogSettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav) {}
+
+	void update(double, uint32_t pressed) override {
+		auto &s = stremio();
+		if (s.switching_profile()) return;
+		if (pressed & platform::BUTTON_BACK) {
+			if (mode_ == Menu) nav_.pop();
+			else mode_ = mode_ == Pin ? Profiles : Menu;
+			return;
+		}
+		const int step = (pressed & platform::BUTTON_DOWN ? 1 : 0) - (pressed & platform::BUTTON_UP ? 1 : 0);
+		if (mode_ == Catalogs) {
+			const auto size = static_cast<int>(s.board_status().catalogs.size());
+			const int page = (pressed & platform::BUTTON_RIGHT ? 1 : 0) - (pressed & platform::BUTTON_LEFT ? 1 : 0);
+			cursor_ = std::clamp(cursor_ + step + page * 7, 0, std::max(0, size - 1));
+		} else if (mode_ == Profiles) {
+			const auto profiles = s.profiles();
+			if (profiles.empty()) return;
+			cursor_ = std::clamp(cursor_ + step, 0, static_cast<int>(profiles.size()) - 1);
+			if ((pressed & platform::BUTTON_ACCEPT) && !profiles[cursor_].selected) {
+				profile_ = profiles[cursor_].id;
+				if (profiles[cursor_].pin) {
+					mode_ = Pin;
+					digits_ = "0000";
+					digit_ = 0;
+				} else {
+					s.switch_profile(profile_, "");
+				}
+			}
+		} else if (mode_ == Pin) {
+			if (pressed & platform::BUTTON_LEFT) digit_ = std::max(0, digit_ - 1);
+			if (pressed & platform::BUTTON_RIGHT) digit_ = std::min(3, digit_ + 1);
+			digits_[digit_] = static_cast<char>('0' + (digits_[digit_] - '0' - step + 10) % 10);
+			if (pressed & platform::BUTTON_ACCEPT) {
+				s.switch_profile(profile_, digits_);
+				digits_.assign(4, '0');
+			}
+		} else {
+			menu_ = std::clamp(menu_ + step, 0, 4);
+			if (!(pressed & platform::BUTTON_ACCEPT)) return;
+			status_.clear();
+			switch (menu_) {
+			case 0: s.refresh_catalogs(); break;
+			case 1: mode_ = Catalogs; cursor_ = 0; break;
+			case 2:
+				status_ = s.clear_catalog_cache() ? "Catalog cache cleared" : "Could not clear catalog cache";
+				break;
+			case 3:
+				status_ = s.export_diagnostics() ? "Saved to " + platform::data_dir() + "diagnostics.txt" : "Could not export diagnostics";
+				break;
+			case 4: mode_ = Profiles; cursor_ = 0; break;
+			}
+		}
+	}
+
+	void draw(Renderer &r) override {
+		auto &s = stremio();
+		const auto &b = s.board_status();
+		const char *title = mode_ == Profiles ? "Switch Stremio profile" : mode_ == Pin ? "Profile PIN" :
+				mode_ == Catalogs ? "Catalog Status" : "Add-ons & Catalogs";
+		r.text(fonts_.page_header, title, MARGIN_X, S(92), theme::BASE_CONTENT);
+		line(r, "Active profile  " + s.profile_label(), 143);
+		if (mode_ == Profiles || mode_ == Pin) {
+			draw_profiles(r);
+			return;
+		}
+		size_t visible = 0, hidden = 0, unmatched = 0, failed = 0;
+		for (const auto &catalog : b.catalogs) {
+			visible += catalog.visible;
+			hidden += catalog.hidden;
+			unmatched += catalog.unmatched;
+			failed += catalog.failed;
+		}
+		line(r, "Installed " + std::to_string(b.catalogs.size()) + " from " + std::to_string(b.installed_addons) +
+				" add-ons    Visible " + std::to_string(visible) + "    Hidden " + std::to_string(hidden) +
+				"    Unmatched " + std::to_string(unmatched) + "    Failed " + std::to_string(failed), 192);
+		line(r, b.source + "  |  " + b.message, 235, b.source != "Live account" || !s.board_error().empty());
+		line(r, "Last complete live sync  " + (b.last_success > 0 ? format_time(b.last_success) : "Never") +
+				"    Invalid weights " + std::to_string(b.invalid_weights), 278);
+		if (mode_ == Catalogs) {
+			draw_catalogs(r);
+		} else {
+			const char *labels[] = { "Refresh Add-ons & Catalogs", "Check Catalog Status", "Clear catalog cache",
+				"Export sanitized diagnostics", "Switch Stremio profile" };
+			for (int i = 0; i < 5; ++i) choice(r, labels[i], 322 + i * 64, i == menu_);
+			if (!status_.empty()) line(r, status_, 671);
+		}
+		line(r, mode_ == Catalogs ? "D-pad  Browse / Page     Circle  Back" : "Cross  Select     Circle  Back", 787);
+	}
+
+private:
+	void line(Renderer &r, const std::string &value, float y, bool warning = false) {
+		r.text(fonts_.small, fonts_.small.ellipsize(value, 1920 - 2 * MARGIN_X), MARGIN_X,
+				S(y), warning ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+	}
+
+	void choice(Renderer &r, const std::string &value, float y, bool selected) {
+		r.rounded_rect(MARGIN_X, S(y), 1920 - 2 * MARGIN_X, S(52), theme::radius_field(),
+				selected ? mix(theme::BASE_200, theme::PRIMARY, 0.28f) : theme::BASE_200);
+		r.text(fonts_.body, fonts_.body.ellipsize(value, 1920 - 2 * MARGIN_X - S(36)),
+				MARGIN_X + S(18), S(y + 34), theme::BASE_CONTENT);
+	}
+
+	void draw_profiles(Renderer &r) {
+		const auto &s = stremio();
+		if (mode_ == Pin) {
+			std::string display;
+			for (int i = 0; i < 4; ++i) {
+				display += i == digit_ ? "[" + digits_.substr(i, 1) + "]   " : "*   ";
+			}
+			choice(r, display, 240, true);
+			line(r, "Up / Down  Change digit     Left / Right  Move     Cross  Submit     Circle  Back", 325);
+		} else {
+			const auto profiles = s.profiles();
+			if (profiles.size() < 2) line(r, "The current sign-in has no other available profiles.", 211);
+			for (size_t i = 0; i < profiles.size() && i < 8; ++i) {
+				const auto &p = profiles[i];
+				choice(r, p.name + (p.selected ? "  (active)" : p.pin ? "  (PIN)" : ""), 250 + i * 55, static_cast<int>(i) == cursor_);
+			}
+		}
+		if (s.switching_profile()) line(r, "Authenticating profile...", 728);
+		else if (!s.profile_error().empty()) line(r, s.profile_error(), 728, true);
+		line(r, "Circle  Back", 787);
+	}
+
+	void draw_catalogs(Renderer &r) {
+		const auto &rows = stremio().board_status().catalogs;
+		if (rows.empty()) {
+			line(r, "No catalog data. Refresh Add-ons & Catalogs to try again.", 350);
+			return;
+		}
+		const int selected = std::min(cursor_, static_cast<int>(rows.size()) - 1);
+		const int first = (selected / 7) * 7;
+		for (int i = first; i < std::min(first + 7, static_cast<int>(rows.size())); ++i) {
+			const auto &row = rows[i];
+			const char *state = row.hidden ? "Hidden" : row.failed ? "Failed" : row.visible ? "Visible" : "Not shown";
+			std::string title = row.addon + "  /  " + row.title + "  |  " + state;
+			if (row.order) title += "  #" + std::to_string(row.order);
+			choice(r, title, 310 + (i - first) * 56, i == selected);
+		}
+		const auto &row = rows[selected];
+		line(r, std::to_string(selected + 1) + " / " + std::to_string(rows.size()) + "  |  " + row.name +
+				"  |  " + row.type + " / " + row.id, 724);
+		line(r, row.mapping + (row.weight ? "  |  signed weight " + std::to_string(row.weight) : ""), 755);
+	}
+
+	enum Mode { Menu, Catalogs, Profiles, Pin };
+	Fonts &fonts_;
+	Navigator &nav_;
+	Mode mode_ = Menu;
+	int menu_ = 0, cursor_ = 0, digit_ = 0;
+	std::string status_, profile_, digits_;
+};
+class PlaybackSettingsScreen final : public Screen {
+public:
+	PlaybackSettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav), settings_(smart::load_settings()) {}
+
+	void update(double, uint32_t pressed) override {
+		if (pressed & platform::BUTTON_BACK) {
+			if (editing_) editing_ = false;
+			else nav_.pop();
+			return;
+		}
+		if (!editing_) {
+			if (pressed & platform::BUTTON_ACCEPT) editing_ = true;
+			return;
+		}
+		if (pressed & platform::BUTTON_UP) selected_ = std::max(0, selected_ - 1);
+		if (pressed & platform::BUTTON_DOWN) selected_ = std::min(3, selected_ + 1);
+		if (!(pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_LEFT | platform::BUTTON_RIGHT))) return;
+		switch (selected_) {
+		case 0: settings_.sorting = !settings_.sorting; break;
+		case 1: {
+			const int choices[] = { 0, 480, 720, 1080, 2160 };
+			const int current = static_cast<int>(std::find(std::begin(choices), std::end(choices), settings_.preferred_height) - choices);
+			settings_.preferred_height = choices[(current + (pressed & platform::BUTTON_LEFT ? 4 : 1)) % 5];
+			break;
+		}
+		case 2: settings_.hide_unsupported = !settings_.hide_unsupported; break;
+		case 3: settings_.fallback = !settings_.fallback; break;
+		}
+		save_error_ = !smart::save_settings(settings_);
+	}
+
+	void draw(Renderer &r) override {
+		r.text(fonts_.page_header, editing_ ? "Smart Stream Selection" : "Playback", MARGIN_X, S(96), theme::BASE_CONTENT);
+		if (editing_) {
+			row(r, "Stream sorting", settings_.sorting ? "Compatibility first" : "Add-on order", 0);
+			row(r, "Preferred resolution", settings_.preferred_height ? std::to_string(settings_.preferred_height) + "p" : "Any", 1);
+			row(r, "Compatibility filtering", settings_.hide_unsupported ? "Hide known unsupported" : "Show all", 2);
+			row(r, "Automatic fallback", settings_.fallback ? "On" : "Off", 3);
+			if (save_error_) r.text(fonts_.small, "Could not save playback preferences", MARGIN_X, S(610), theme::ERROR);
+		} else {
+			row(r, "Smart Stream Selection", "", 0);
+		}
+		r.text(fonts_.small, "Cross  Select     Circle  Back", MARGIN_X, S(750), theme::BASE_CONTENT_MUTED);
+	}
+private:
+	void row(Renderer &r, const char *label, const std::string &value, int i) {
+		const float y = items_top() + i * (item_h() + item_gap());
+		const auto background = selected_ == i ? mix(theme::BASE_200, theme::PRIMARY, 0.28f) : theme::BASE_200;
+		r.rounded_rect(MARGIN_X, y, item_w(), item_h(), theme::radius_field(), background);
+		r.text(fonts_.card_title, label, MARGIN_X + S(28), y + S(52), theme::BASE_CONTENT);
+		r.text(fonts_.body, value, MARGIN_X + item_w() - S(28) - fonts_.body.measure(value), y + S(52), theme::BASE_CONTENT_MUTED);
+	}
+
+	Fonts &fonts_;
+	Navigator &nav_;
+	smart::Settings settings_;
+	bool editing_ = false, save_error_ = false;
+	int selected_ = 0;
+};
 } // namespace
 
 SettingsScreen::SettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
@@ -29,6 +244,8 @@ void SettingsScreen::refresh_items() {
 	items.push_back({ SIGN_OUT, armed ? "Press \xC3\x97 again to sign out" : "Sign out", stremio().user_email(), armed });
 	// "◀ 110% ▶", with an arrow only where there's further to go.
 	const int pct = theme::ui_scale_percent();
+	items.push_back({ CATALOG_SETTINGS, "Add-ons & Catalogs", "" });
+	items.push_back({ PLAYBACK_SETTINGS, "Playback", "" });
 	items.push_back({ UI_SCALE, "UI scale",
 		std::string(pct > theme::UI_SCALE_MIN ? "\xE2\x97\x80  " : "") + std::to_string(pct) + "%" +
 				(pct < theme::UI_SCALE_MAX ? "  \xE2\x96\xB6" : "") });
@@ -56,6 +273,10 @@ void SettingsScreen::activate() {
 			return;
 		}
 		sign_out_armed_ = SIGN_OUT_CONFIRM_SECONDS;
+	} else if (action == PLAYBACK_SETTINGS) {
+		navigator_.push(std::make_unique<PlaybackSettingsScreen>(fonts_, navigator_));
+	} else if (action == CATALOG_SETTINGS) {
+		navigator_.push(std::make_unique<CatalogSettingsScreen>(fonts_, navigator_));
 	} else if (action == UI_SCALE) {
 		step_scale((100 - theme::ui_scale_percent()) / theme::UI_SCALE_STEP); // Cross: back to 100%
 	} else if (action == VIDEO_PLAYER) {
@@ -109,6 +330,6 @@ void SettingsScreen::draw(Renderer &r) {
 		ui::end_focus(r, MARGIN_X, y, item_w(), item_h(), R, item.focus);
 	}
 	const float info_y = items_top() + items_.size() * (item_h() + item_gap()) + S(40);
-	r.text(fonts_.body, std::string("Stremio PS4 ") + APP_VERSION, MARGIN_X, info_y, theme::BASE_CONTENT_MUTED);
+	r.text(fonts_.body, std::string("Catalog Stream (Unofficial) ") + APP_VERSION, MARGIN_X, info_y, theme::BASE_CONTENT_MUTED);
 	bar_.draw(r, fonts_);
 }
