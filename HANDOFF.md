@@ -3,7 +3,8 @@
 Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch gives the exact
 current handoff commit. The latest shipped source checkpoint is
-`9dc338b20ed68d0fa14482f10c77ba58b63dd326` (Preview 3).
+`9dc338b20ed68d0fa14482f10c77ba58b63dd326` (Preview 3). The 1.3.0 UI work is
+tagged `v1.3.0` (`32306ff`); no PS4 package has been built for it yet.
 
 ## Rollback
 
@@ -76,6 +77,13 @@ except the WebP decode fix below. Nothing here has run on a PS4 yet.
   `baseline-home.png` for comparison. The picker screenshots use the `STREMIO_PS4_DEMO_PROFILES`
   dev-only roster, because the headless host has no Stremio account. That
   fixture is compiled only into `STREMIO_DEV` desktop builds.
+- **Release status.** Tag `v1.3.0` exists at `32306ff` and the prerelease
+  "PS4 1.3.0 Preview 1 — source checkpoint" is published without an asset:
+  this host has no OpenOrbis toolchain, and GitHub Actions reports no workflow
+  runs for the repository, so no PKG could be produced or verified here. Build
+  with `./build.sh ps4`, validate with `PkgTool.Core pkg_validate`, then attach
+  the package to that release (or publish `ps4-1.3.0-preview.1` per the notes
+  below) before asking the owner to test.
 - Host: app builds, 66 tests pass. Verified by screenshot: hero metadata and
   progress, panel collapse, rail focus, Discover/Library/Settings layout,
   picker layout and PIN sheet. Not yet verified anywhere: real account
