@@ -165,7 +165,9 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_RIGHT) move_results(1, 0);
 		if (pressed & platform::BUTTON_UP) move_results(0, -1);
 		if (pressed & platform::BUTTON_DOWN) move_results(0, 1);
-		if (pressed & platform::BUTTON_BACK) area_ = KEYBOARD;
+		// Back from the results focuses the rail (1.5.0 policy); the keyboard is
+		// a sibling pane, reachable with Left.
+		if (pressed & platform::BUTTON_BACK) area_ = BAR;
 		if ((pressed & platform::BUTTON_ACCEPT) && area_ == RESULTS) {
 			const CardRow &row = rows_[row_];
 			open_details(row.cards[row.selected], fonts_, navigator_);

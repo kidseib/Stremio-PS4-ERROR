@@ -19,7 +19,9 @@
 
 class ProviderScreen : public Screen {
 public:
-	ProviderScreen(Fonts &fonts, Navigator &nav, std::string connection_id);
+	// `standalone` is the no-Stremio path: the page is pushed from Connected
+	// Services, so Back pops to that list and no rail is drawn.
+	ProviderScreen(Fonts &fonts, Navigator &nav, std::string connection_id, bool standalone = false);
 	~ProviderScreen() override;
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
@@ -28,12 +30,14 @@ private:
 	void load_libraries();
 	void select_library(int index);
 	void load_items();
+	void load_more();
 	void rebuild_cards();
 	void open_selected();
 	void move(int dx, int dy);
 
 	Fonts &fonts_;
 	Navigator &nav_;
+	bool standalone_ = false;
 	std::string connection_id_;
 	providers::Connection connection_;
 	tabs::TabBar bar_;
@@ -45,6 +49,10 @@ private:
 	int selected_ = 0;
 	float scroll_ = 0;
 	bool loading_libraries_ = true, loading_items_ = false;
+	bool loading_more_ = false, no_more_ = false;
+	// Answers carry the request they belong to: switching library while a page
+	// is in flight must not let the old answer overwrite the new list.
+	int request_gen_ = 0;
 	bool focus_on_rail_ = false;
 	std::string status_, error_;
 	std::string pending_play_;

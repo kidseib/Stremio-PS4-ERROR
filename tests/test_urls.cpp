@@ -17,6 +17,10 @@ TEST(urls_credential_headers) {
 	CHECK(!urls::is_credential_header("Referer: https://example.com/"));
 	CHECK(!urls::is_credential_header("User-Agent: Authorization"));
 	CHECK(!urls::is_credential_header("Authorization"));
+	// Provider tokens are credentials: never forwarded across an origin.
+	CHECK(urls::is_credential_header("X-Emby-Token: abc"));
+	CHECK(urls::is_credential_header("x-mediabrowser-token: abc"));
+	CHECK(!urls::is_credential_header("X-Emby-Server: abc"));
 }
 
 TEST(urls_redirect_headers) {
@@ -26,6 +30,9 @@ TEST(urls_redirect_headers) {
 	CHECK_EQ(other.size(), (size_t)1);
 	CHECK_EQ(other[0], "Referer: https://site.example/");
 	CHECK_EQ(urls::redirect_headers("https://a.example/1", "http://a.example/1", h).size(), (size_t)1);
+	const std::vector<std::string> provider = { "X-Emby-Token: secret", "Accept: */*" };
+	CHECK_EQ(urls::redirect_headers("https://media.example/1", "https://cdn.example/2", provider).size(), (size_t)1);
+	CHECK_EQ(urls::redirect_headers("https://media.example/1", "https://media.example/2", provider).size(), (size_t)2);
 }
 
 TEST(urls_for_log) {

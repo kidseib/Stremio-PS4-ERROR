@@ -170,7 +170,7 @@ int main() {
 				}
 				s.refresh();
 			} else {
-				stack.screens.push_back(std::unique_ptr<Screen>(new LoginScreen(fonts)));
+				stack.screens.push_back(std::unique_ptr<Screen>(new LoginScreen(fonts, stack)));
 			}
 		}
 

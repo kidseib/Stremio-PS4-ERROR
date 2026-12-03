@@ -75,7 +75,7 @@ Connection connection_from_json(const Json &j) {
 	c.enabled = j["enabled"].as_bool(true);
 	c.in_rail = j["in_rail"].as_bool(true);
 	c.include_unified = j["include_unified"].as_bool(false);
-	c.order = (int)j["order"].as_int(0);
+	c.order = (int)j["order"].as_int(-1);
 	return c;
 }
 
@@ -172,29 +172,26 @@ std::string new_device_id(Kind kind) {
 }
 
 void Store::assign_missing() {
-	int order = next_order_;
+	// Orders are explicit, including 0: a saved first connection must not be
+	// mistaken for "no order" and moved behind the second one on reload.
+	int highest = -1;
 	for (Connection &c : list_) {
 		if (c.id.empty()) c.id = make_id();
 		if (c.device_id.empty()) c.device_id = new_device_id(c.kind);
 		if (c.label.empty()) c.label = c.username.empty() ? kind_name(c.kind) : c.username;
-		if (c.order == 0) c.order = order++;
+		if (c.order >= 0) highest = std::max(highest, c.order);
 	}
-	next_order_ = std::max(next_order_, order);
-	if (next_order_ == 0) next_order_ = 0;
+	next_order_ = std::max(next_order_, highest + 1);
+	for (Connection &c : list_) {
+		if (c.order < 0) c.order = next_order_++;
+	}
 }
 
 void Store::set(std::vector<Connection> list) {
 	list_ = std::move(list);
+	next_order_ = 0;
 	// Keep explicit orders; give the rest a slot after the highest one.
-	int highest = -1;
-	for (const Connection &c : list_) highest = std::max(highest, c.order);
-	next_order_ = highest + 1;
-	for (Connection &c : list_) {
-		if (c.id.empty()) c.id = make_id();
-		if (c.device_id.empty()) c.device_id = new_device_id(c.kind);
-		if (c.label.empty()) c.label = c.username.empty() ? kind_name(c.kind) : c.username;
-		if (c.order < 0) c.order = next_order_++;
-	}
+	assign_missing();
 }
 
 bool Store::load(const std::string &path) {
@@ -274,6 +271,8 @@ Connection Store::add(Connection connection) {
 	if (connection.id.empty()) connection.id = make_id();
 	if (connection.device_id.empty()) connection.device_id = new_device_id(connection.kind);
 	if (connection.label.empty()) connection.label = connection.username.empty() ? kind_name(connection.kind) : connection.username;
+	// A new connection goes last, never on a slot already in the file.
+	for (const Connection &c : list_) next_order_ = std::max(next_order_, c.order + 1);
 	connection.order = next_order_++;
 	list_.push_back(connection);
 	return connection;

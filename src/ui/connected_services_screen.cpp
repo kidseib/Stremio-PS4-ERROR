@@ -5,6 +5,7 @@
 #include "../providers/jellyfin.h"
 #include "components.h"
 #include "keyboard_screen.h"
+#include "provider_screen.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -147,7 +148,11 @@ void ConnectedServicesScreen::activate() {
 		begin_add();
 		return;
 	}
-	toggle_enabled();
+	// Open this server on its own page. Cross used to toggle "enabled", which
+	// left no way to browse a connection from setup; Left/Right still toggles it.
+	providers::Connection *c = providers::store().find(rows_[index_].id);
+	if (!c) return;
+	nav_.push(std::make_unique<ProviderScreen>(fonts_, nav_, c->id, true));
 }
 
 void ConnectedServicesScreen::toggle_enabled() {
@@ -240,7 +245,7 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 	r.text(fonts_.small, "The token is stored in the app's private data folder (not encrypted).", margin_x(), S(752),
 			theme::BASE_CONTENT_MUTED);
 
-	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Enable / disable" }, { "\xE2\x96\xA1", "Show in rail" },
-		{ "\xE2\x96\xB3", "Remove" }, { "\xE2\x97\x8B", "Back" } };
+	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x86\xBA \xE2\x86\xBB", "Enable" },
+		{ "\xE2\x96\xA1", "Show in rail" }, { "\xE2\x96\xB3", "Remove" }, { "\xE2\x97\x8B", "Back" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
 }

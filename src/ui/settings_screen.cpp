@@ -314,17 +314,16 @@ void SettingsScreen::update(double dt, uint32_t pressed) {
 		pressed &= ~platform::BUTTON_BACK;
 	}
 	if (on_bar_) {
+		// Right (or Cross on the current page) returns to the list, which kept
+		// its row. Back on the rail is inert by policy, so this is the way back.
+		if (pressed & platform::BUTTON_RIGHT) {
+			on_bar_ = false;
+			return;
+		}
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
-		if (pressed & platform::BUTTON_UP) on_bar_ = false;
 	} else {
 		if (pressed & platform::BUTTON_UP) index_ = std::max(0, index_ - 1);
-		if (pressed & platform::BUTTON_DOWN) {
-			if (index_ + 1 < (int)items_.size()) {
-				index_++;
-			} else {
-				on_bar_ = true;
-			}
-		}
+		if (pressed & platform::BUTTON_DOWN) index_ = std::min((int)items_.size() - 1, index_ + 1);
 		if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) sign_out_armed_ = 0;
 		if (items_[index_].action == UI_SCALE) {
 			if (pressed & platform::BUTTON_LEFT) step_scale(-1);
@@ -354,6 +353,11 @@ void SettingsScreen::draw(Renderer &r) {
 		r.text(fonts_.body, item.value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
 	}
+	const float hints_y = 1080 - S(46);
+	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x97\x8B", "Rail" } };
+	if (on_bar_) hints = { { "\xE2\x96\xB6", "Back to list" }, { "\xE2\x97\x8B", "Rail" } };
+	ui::hints(r, fonts_.small, hints, margin_x(), hints_y);
+
 	const float info_y = items_top() + items_.size() * (item_h() + item_gap()) + S(40);
 	r.text(fonts_.body, std::string("Prism ") + APP_VERSION + "  \xC2\xB7  Unofficial Stremio client", margin_x(), info_y,
 			theme::BASE_CONTENT_MUTED);

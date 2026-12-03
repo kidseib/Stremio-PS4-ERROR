@@ -158,6 +158,46 @@ TEST(provider_store_saves_atomically) {
 	CHECK_EQ(loaded.all().size(), size_t(1));
 }
 
+TEST(provider_store_keeps_rail_order_across_a_restart) {
+	// The file is the only record of order; loading it must not move the first
+	// connection (order 0) behind the second. Regression: order 0 used to mean
+	// "missing", so every restart reversed the rail.
+	fake::reset();
+	providers::Store saved;
+	providers::Connection a = jellyfin_connection();
+	providers::Connection b = jellyfin_connection();
+	a.id.clear();
+	b.id.clear();
+	a.label = "First";
+	b.label = "Second";
+	b.base_url = "http://192.168.1.9:8096";
+	const providers::Connection stored_a = saved.add(a);
+	const providers::Connection stored_b = saved.add(b);
+	CHECK(saved.save("/fake/connections.json"));
+
+	providers::Store loaded;
+	CHECK(loaded.load("/fake/connections.json"));
+	CHECK_EQ(loaded.all().size(), size_t(2));
+	const std::vector<const providers::Connection *> rail = loaded.rail_shortcuts();
+	CHECK_EQ(rail.size(), size_t(2));
+	if (rail.size() == 2) {
+		CHECK_EQ(rail[0]->id, stored_a.id);
+		CHECK_EQ(rail[1]->id, stored_b.id);
+	}
+	providers::Connection *found_a = loaded.find(stored_a.id);
+	CHECK(found_a != nullptr);
+	if (found_a) CHECK_EQ(found_a->order, 0);
+
+	// The next connection still goes last, not on top of a saved slot.
+	providers::Connection c = jellyfin_connection();
+	c.id.clear();
+	c.label = "Third";
+	c.base_url = "http://192.168.1.10:8096";
+	const providers::Connection stored_c = loaded.add(c);
+	CHECK_EQ(stored_c.order, 2);
+	CHECK_EQ(loaded.rail_shortcuts().back()->id, stored_c.id);
+}
+
 // --- Jellyfin parsing --------------------------------------------------------------
 
 TEST(jellyfin_parses_auth_and_requires_a_token) {

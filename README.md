@@ -26,10 +26,11 @@ installs as an update of Catalog Stream and keeps its data in
 is the same build from before the publishing job's own post-check was fixed;
 Preview 2 supersedes it.
 
-The package is built and validated by GitHub Actions on every release. **1.4.0
-has not been tested on a console**: the console results below are from
+The package is built and validated by GitHub Actions on every release. The
+owner reports **1.4.0 works on a real PS4 on GoldHEN 14.02**; the detailed
+console results below are from
 [1.3.0 Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
-which remains the tested rollback package.
+which remains the tested rollback package. 1.5.0 has not been on a console yet.
 
 Screens rendered from this source (demo session, not a mockup):
 [Home](docs/screenshots/home-hero.png),
@@ -75,6 +76,10 @@ Screens rendered from this source (demo session, not a mockup):
 - **Provider-independent:** a Jellyfin connection never changes your Stremio
   account, Board, library or progress, and nothing is merged or aggregated
   unless you ask for it (unification is not in this release).
+- **No Stremio account needed for Jellyfin:** the sign-in screen offers
+  *Connect a media server* — add a Jellyfin server, press Cross on it and
+  browse and play its libraries. Back returns to the connection list. A full
+  local-profile system with per-profile preferences is not in this release.
 - **Sign in with a QR code:** scan it with a phone that's logged in to
   Stremio. No typing on the TV.
 - **Home:**

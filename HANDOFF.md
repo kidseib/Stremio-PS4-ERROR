@@ -69,9 +69,15 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
 - Playback reports `start` / `progress` / `stop` to the Jellyfin connection that
   was played, never to Stremio; Stremio progress is untouched for provider
   streams.
+- **No Stremio account needed:** the sign-in screen has *Connect a media
+  server*; it opens Connected services, and Cross on a saved connection opens
+  the provider page full width with no rail (Back pops to the list). Verified
+  by render with no session (`docs/screenshots/jellyfin-only-login.png`,
+  `jellyfin-only-browse.png`). This is a server-only path, not the full local
+  profile system (that remains Milestone C).
 
 **Verified in this checkpoint**
-- `93 tests, 0 failed checks` (18 new provider/storage tests + 5 Back-policy).
+- `94 tests, 0 failed checks` (19 new provider/storage tests + 5 Back-policy).
 - `build/jellyfin_live` against two `tools/mock_jellyfin.py` instances: 34/34
   checks over real HTTP — sign-in, rejection, libraries, items, progress
   mapping, episodes, playback URL, unauthorised refusal, and two independent
@@ -82,6 +88,11 @@ and hero intact) and `back-settings-rail.png`. Console retest pending.
   (`docs/screenshots/jellyfin-library.png`, `jellyfin-rail.png`), connected
   services and the on-screen keyboard (`jellyfin-services.png`,
   `jellyfin-keyboard.png`).
+- After the first audit: returning from the rail lands on the row and card the
+  rail was entered from (Home) and Right returns to the Settings list, proven
+  by before/after renders; rail order survives a save/load cycle (new test);
+  a failed provider open no longer sends `Stopped` at position 0, so it cannot
+  erase a resume point.
 
 **Not done / not verified in 1.5.0 so far**
 - Nothing here has run on a PS4. The package builds and validates, but native
@@ -137,10 +148,13 @@ and recorded in `docs/releases/package-history.txt`.
   edge, every ranked source read "Best Match", and the details episode line sat
   under the first source row.
 
-**Not verified:** nothing in 1.4.0 has run on a PS4. The rail on a controller,
-L1/R1 tab switching, the collapsed-hero transition, Play Best on real streams
-and frame rate with seven posters per row all need a console pass. PIN and Kids
-behaviour remain untested on hardware.
+**Superseded by the owner's physical report (December 3, 2026).** 1.4.0 was
+installed and used on a PS4 with GoldHEN 14.02: "the prism 1.4.0 is nice
+working well". That is acceptance of general behaviour, not a new exhaustive
+per-feature matrix; PIN and Kids enforcement were still not explicitly
+retested, and the one defect named was Back not focusing the rail (fixed in
+1.5.0, console retest pending). The earlier paragraph above describes what the
+1.4.0 renders had not yet proven on hardware at the time it was written.
 
 ## Rollback
 

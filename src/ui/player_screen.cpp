@@ -224,6 +224,10 @@ void PlayerScreen::report_time(int64_t time_ms, int64_t duration_ms, bool paused
 
 void PlayerScreen::report_stop() {
 	if (args_.provider_id.empty()) return;
+	// A stream that never opened (or failed) has no position to report: sending
+	// Stopped at 0 would erase the resume point the server already had.
+	if (!player_ || player_->state() == VideoPlayer::FAILED || player_->state() == VideoPlayer::OPENING) return;
+	if (player_->position() <= 0.0) return;
 	if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
 		jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id,
 				(int64_t)(player_->position() * 1000), false, "stop");
@@ -686,7 +690,9 @@ void PlayerScreen::draw(Renderer &r) {
 		case VideoPlayer::BUFFERING: status = "Buffering\xE2\x80\xA6"; break;
 		case VideoPlayer::PAUSED: status = "Paused"; break;
 		case VideoPlayer::FAILED:
-			status = player_->error() + "  \xC2\xB7  Press \xE2\x97\x8B to choose another stream";
+			status = player_->error() +
+					(args_.provider_id.empty() ? "  \xC2\xB7  Press \xE2\x97\x8B to choose another stream"
+												  : "  \xC2\xB7  Press \xE2\x97\x8B to go back");
 			error = true;
 			break;
 		default: break;

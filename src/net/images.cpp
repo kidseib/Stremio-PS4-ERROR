@@ -182,7 +182,9 @@ const Texture &get(const std::string &url, const std::vector<std::string> &heade
 		if (state) *state = State::FAILED;
 		return INVALID;
 	}
-	if (!headers.empty()) g_headers.emplace(url, headers);
+	// Replace, don't ignore: a re-signed-in connection has a new token for the
+	// same artwork URL, and the cache must use the current one.
+	if (!headers.empty()) g_headers.insert_or_assign(url, headers);
 	auto it = g_entries.find(url);
 	if (it == g_entries.end()) {
 		if (g_loading < MAX_LOADING) start(url);

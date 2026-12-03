@@ -209,6 +209,10 @@ void HomeScreen::enter_rail() {
 		has_rail_card_ = true;
 	}
 	if (focus_row_ >= 0) rail_from_row_ = focus_row_;
+	// One focus, visibly: the card stops glowing while the rail has the keys.
+	for (CardRow &row : rows_) {
+		for (Card &card : row.cards) card.focus = 0.0f;
+	}
 	focus_row_ = -1;
 	user_moved_ = true;
 }
@@ -245,11 +249,17 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 		pressed &= ~platform::BUTTON_BACK;
 	}
 	if (focus_row_ < 0) {
-		if ((pressed & platform::BUTTON_RIGHT) && next_row_with_cards(rows_, -1, 1) >= 0) {
-			focus_row_ = next_row_with_cards(rows_, -1, 1);
-			user_moved_ = true;
-			rail_from_row_ = -2; // back in the content: the panel follows it again
-			return;
+		// Right returns to the row the rail was entered from, not the first one:
+		// the same catalog, card and scroll position are still there.
+		if (pressed & platform::BUTTON_RIGHT) {
+			int back = rail_from_row_ >= 0 && rail_from_row_ < (int)rows_.size() &&
+							   !rows_[rail_from_row_].cards.empty() ? rail_from_row_
+																		   : next_row_with_cards(rows_, -1, 1);
+			if (back >= 0) {
+				focus_row_ = back;
+				user_moved_ = true;
+				return;
+			}
 		}
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
 	} else {

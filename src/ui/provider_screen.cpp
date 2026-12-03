@@ -13,11 +13,12 @@
 namespace {
 
 using theme::S;
+const int PAGE_SIZE = 120;
 using namespace poster_grid;
 
 const float W = 1920;
-float margin_x() { return tabs::content_left(); }
-float view_w() { return tabs::content_right() - margin_x(); }
+float margin_x(bool standalone) { return standalone ? theme::S(96) : tabs::content_left(); }
+float view_w(bool standalone) { return standalone ? 1920 - theme::S(96) - theme::S(52) : tabs::content_right() - tabs::content_left(); }
 float title_y() { return S(72); }
 float count_y() { return S(104); }
 float grid_top() { return S(148); }
@@ -93,8 +94,10 @@ void play_item(Fonts &fonts, Navigator &nav, const providers::Connection &connec
 // The episode list of one show: a pushed screen, so Back pops to the grid.
 class EpisodesScreen final : public Screen {
 public:
-	EpisodesScreen(Fonts &fonts, Navigator &nav, providers::Connection connection, jellyfin::Item series)
-		: fonts_(fonts), nav_(nav), connection_(std::move(connection)), series_(std::move(series)) {
+	EpisodesScreen(Fonts &fonts, Navigator &nav, providers::Connection connection, jellyfin::Item series,
+			bool standalone)
+		: fonts_(fonts), nav_(nav), connection_(std::move(connection)), series_(std::move(series)),
+		  standalone_(standalone) {
 		status_ = "Loading episodes\xE2\x80\xA6";
 		std::weak_ptr<int> alive = alive_;
 		EpisodesScreen *self = this;
@@ -156,11 +159,11 @@ public:
 
 	void draw(Renderer &r) override {
 		r.vertical_fade(0, 0, W, 1080, theme::BASE_100, 0.0f, 0.42f);
-		r.text(fonts_.page_header, fonts_.page_header.ellipsize(series_.name, view_w()), margin_x(), S(82),
+		r.text(fonts_.page_header, fonts_.page_header.ellipsize(series_.name, view_w(standalone_)), margin_x(standalone_), S(82),
 				theme::BASE_CONTENT);
-		r.text(fonts_.small, completion(), margin_x(), S(122), theme::BASE_CONTENT_MUTED);
-		if (!error_.empty()) r.text(fonts_.body, fonts_.body.ellipsize(error_, view_w()), margin_x(), S(190), theme::ERROR);
-		else if (!status_.empty()) r.text(fonts_.body, status_, margin_x(), S(190), theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.small, completion(), margin_x(standalone_), S(122), theme::BASE_CONTENT_MUTED);
+		if (!error_.empty()) r.text(fonts_.body, fonts_.body.ellipsize(error_, view_w(standalone_)), margin_x(standalone_), S(190), theme::ERROR);
+		else if (!status_.empty()) r.text(fonts_.body, status_, margin_x(standalone_), S(190), theme::BASE_CONTENT_MUTED);
 
 		const float row_h = S(78), gap = S(10);
 		const float top = S(170);
@@ -170,21 +173,21 @@ public:
 			const jellyfin::Item &e = episodes_[i];
 			const float y = top + (i - first) * (row_h + gap);
 			const bool focused = i == selected_;
-			if (focused) ui::begin_focus(r, margin_x(), y, view_w(), row_h, theme::radius_field(), 1.0f, 1.0f);
-			r.rounded_rect(margin_x(), y, view_w(), row_h, theme::radius_field(),
+			if (focused) ui::begin_focus(r, margin_x(standalone_), y, view_w(standalone_), row_h, theme::radius_field(), 1.0f, 1.0f);
+			r.rounded_rect(margin_x(standalone_), y, view_w(standalone_), row_h, theme::radius_field(),
 					focused ? mix(theme::BASE_200, theme::PRIMARY, 0.30f) : theme::BASE_200);
 			const std::string number = e.episode > 0 ? std::to_string(e.episode) : std::to_string(i + 1);
-			r.text(fonts_.card_title, number, margin_x() + S(24), y + row_h / 2 + S(9), theme::BASE_CONTENT_MUTED);
-			r.text(fonts_.body, fonts_.body.ellipsize(e.name, view_w() - S(260)), margin_x() + S(90),
+			r.text(fonts_.card_title, number, margin_x(standalone_) + S(24), y + row_h / 2 + S(9), theme::BASE_CONTENT_MUTED);
+			r.text(fonts_.body, fonts_.body.ellipsize(e.name, view_w(standalone_) - S(260)), margin_x(standalone_) + S(90),
 					y + row_h / 2 + S(8), theme::BASE_CONTENT);
 			if (e.position_ticks > 0 && !e.played) {
-				ui::progress(r, margin_x() + view_w() - S(180), y + row_h - S(14), S(140), S(4), (float)e.progress());
+				ui::progress(r, margin_x(standalone_) + view_w(standalone_) - S(180), y + row_h - S(14), S(140), S(4), (float)e.progress());
 			}
-			if (focused) ui::end_focus(r, margin_x(), y, view_w(), row_h, theme::radius_field(), 1.0f);
+			if (focused) ui::end_focus(r, margin_x(standalone_), y, view_w(standalone_), row_h, theme::radius_field(), 1.0f);
 		}
 		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play" }, { "\xE2\x96\xB3", "Refresh" },
 			{ "\xE2\x97\x8B", "Back" } };
-		ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
+		ui::hints(r, fonts_.small, hints, margin_x(standalone_), 1080 - S(46));
 		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 	}
 
@@ -199,6 +202,7 @@ private:
 
 	Fonts &fonts_;
 	Navigator &nav_;
+	bool standalone_ = false;
 	providers::Connection connection_;
 	jellyfin::Item series_;
 	std::vector<jellyfin::Item> episodes_;
@@ -214,8 +218,9 @@ private:
 
 // --- Provider home ------------------------------------------------------------------
 
-ProviderScreen::ProviderScreen(Fonts &fonts, Navigator &nav, std::string connection_id)
-	: fonts_(fonts), nav_(nav), connection_id_(std::move(connection_id)), bar_(connection_id_) {
+ProviderScreen::ProviderScreen(Fonts &fonts, Navigator &nav, std::string connection_id, bool standalone)
+	: fonts_(fonts), nav_(nav), standalone_(standalone), connection_id_(std::move(connection_id)),
+	  bar_(connection_id_) {
 	const providers::Connection *found = providers::store().find(connection_id_);
 	if (!found) {
 		error_ = "This connection is no longer saved. Add it again in Settings.";
@@ -240,9 +245,15 @@ void ProviderScreen::load_libraries() {
 			error_ = error;
 			return;
 		}
-		libraries_ = views;
+		// Only libraries this client can actually browse. Showing a Music or
+		// Photos shortcut that opens an empty grid is worse than not showing it.
+		libraries_.clear();
+		for (const jellyfin::Library &library : views) {
+			if (library.type == "movies" || library.type == "tvshows") libraries_.push_back(library);
+		}
 		if (libraries_.empty()) {
-			status_ = "This account has no libraries on that server.";
+			status_ = views.empty() ? "This account has no libraries on that server."
+									: "This server has no movie or TV libraries Prism can browse yet.";
 			return;
 		}
 		// Movies first when present, else the first library the account can see.
@@ -268,13 +279,16 @@ void ProviderScreen::select_library(int index) {
 void ProviderScreen::load_items() {
 	if (libraries_.empty()) return;
 	const jellyfin::Library &lib = libraries_[library_];
+	const int gen = ++request_gen_;
 	loading_items_ = true;
+	loading_more_ = false;
+	no_more_ = false;
 	status_ = "Loading " + lib.name + "\xE2\x80\xA6";
 	std::weak_ptr<int> alive = alive_;
 	const std::string keep = selected_ < (int)items_.size() ? items_[selected_].id : "";
-	jellyfin::fetch_items(connection_, lib.id, 0, 120,
-			[this, alive, keep](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
-				if (alive.expired()) return;
+	jellyfin::fetch_items(connection_, lib.id, 0, PAGE_SIZE,
+			[this, alive, keep, gen](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
+				if (alive.expired() || gen != request_gen_) return; // a newer library won
 				loading_items_ = false;
 				status_.clear();
 				if (!ok) {
@@ -283,10 +297,33 @@ void ProviderScreen::load_items() {
 				}
 				error_.clear();
 				items_ = items;
+				no_more_ = items.size() < PAGE_SIZE;
 				selected_ = 0;
 				for (int i = 0; i < (int)items_.size(); i++) {
 					if (!keep.empty() && items_[i].id == keep) selected_ = i;
 				}
+				rebuild_cards();
+			});
+}
+
+// The next page is fetched as the selection nears the end, so a large library
+// keeps its size without holding every title up front.
+void ProviderScreen::load_more() {
+	if (libraries_.empty() || loading_items_ || loading_more_ || no_more_) return;
+	const int gen = request_gen_;
+	const std::string library_id = libraries_[library_].id;
+	loading_more_ = true;
+	std::weak_ptr<int> alive = alive_;
+	jellyfin::fetch_items(connection_, library_id, (int)items_.size(), PAGE_SIZE,
+			[this, alive, gen](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
+				if (alive.expired() || gen != request_gen_) return;
+				loading_more_ = false;
+				if (!ok || items.empty()) {
+					no_more_ = true;
+					return;
+				}
+				no_more_ = items.size() < PAGE_SIZE;
+				items_.insert(items_.end(), items.begin(), items.end());
 				rebuild_cards();
 			});
 }
@@ -319,7 +356,7 @@ void ProviderScreen::open_selected() {
 	if (selected_ < 0 || selected_ >= (int)items_.size()) return;
 	const jellyfin::Item item = items_[selected_];
 	if (item.is_series()) {
-		nav_.push(std::unique_ptr<Screen>(new EpisodesScreen(fonts_, nav_, connection_, item)));
+		nav_.push(std::unique_ptr<Screen>(new EpisodesScreen(fonts_, nav_, connection_, item, standalone_)));
 		return;
 	}
 	if (!pending_play_.empty()) return;
@@ -337,9 +374,17 @@ void ProviderScreen::open_selected() {
 
 void ProviderScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
-	const bool rail = cards_.empty() || focus_on_rail_;
+	if (standalone_) {
+		if (pressed & platform::BUTTON_BACK) {
+			nav_.pop();
+			return;
+		}
+	} else if (bar_.handle_shoulders(pressed, fonts_, nav_)) {
+		return;
+	}
+	const bool rail = focus_on_rail_;
 	// Back from the grid focuses this service's rail shortcut.
-	if ((pressed & platform::BUTTON_BACK) && nav::focuses_rail({ rail })) {
+	if (!standalone_ && (pressed & platform::BUTTON_BACK) && nav::focuses_rail({ rail || cards_.empty() })) {
 		focus_on_rail_ = true;
 		pressed &= ~platform::BUTTON_BACK;
 	}
@@ -352,7 +397,7 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 		if ((pressed & platform::BUTTON_UP) && !cards_.empty()) {
 			// keep the rail
 		}
-		bar_.update(dt, true);
+		if (!standalone_) bar_.update(dt, true);
 		return;
 	}
 	if (!rail && !libraries_.empty() && (pressed & (platform::BUTTON_L1 | platform::BUTTON_R1))) {
@@ -363,6 +408,7 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 	if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT | platform::BUTTON_UP | platform::BUTTON_DOWN)) {
 		move((pressed & platform::BUTTON_LEFT) ? -1 : (pressed & platform::BUTTON_RIGHT) ? 1 : 0,
 				(pressed & platform::BUTTON_UP) ? -1 : (pressed & platform::BUTTON_DOWN) ? 1 : 0);
+		if (!no_more_ && selected_ + 8 >= (int)items_.size()) load_more();
 	}
 	if (pressed & platform::BUTTON_ACCEPT) open_selected();
 	if (pressed & platform::BUTTON_TRIANGLE) load_items();
@@ -372,33 +418,33 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 	if (!cards_.empty()) {
 		scroll_ = ui::follow(scroll_, (selected_ / columns()) * pitch(), cell_h(), view_h(), dt);
 	}
-	bar_.update(dt, false);
+	if (!standalone_) bar_.update(dt, false);
 }
 
 void ProviderScreen::draw(Renderer &r) {
 	prism::empty_backdrop(r);
 	// Header: the service, the library, and how much of it is here.
 	const std::string label = libraries_.empty() ? "Jellyfin" : libraries_[library_].name;
-	r.text(fonts_.page_header, "Jellyfin", margin_x(), title_y(), theme::BASE_CONTENT);
+	r.text(fonts_.page_header, "Jellyfin", margin_x(standalone_), title_y(), theme::BASE_CONTENT);
 	const float w = fonts_.page_header.measure("Jellyfin");
-	r.text(fonts_.page_header, fonts_.page_header.ellipsize(connection_.label, S(620)), margin_x() + w + S(22), title_y(),
+	r.text(fonts_.page_header, fonts_.page_header.ellipsize(connection_.label, S(620)), margin_x(standalone_) + w + S(22), title_y(),
 			theme::PRIMARY);
 	r.text(fonts_.small, label + "  \xC2\xB7  " + std::to_string(items_.size()) +
-					(items_.size() == 1 ? " title" : " titles"), margin_x(), count_y(),
+					(items_.size() == 1 ? " title" : " titles"), margin_x(standalone_), count_y(),
 			theme::BASE_CONTENT_MUTED);
 
 	if (!error_.empty()) {
-		r.text(fonts_.body, fonts_.body.ellipsize(error_, view_w()), margin_x(), grid_top() + S(60), theme::ERROR);
+		r.text(fonts_.body, fonts_.body.ellipsize(error_, view_w(standalone_)), margin_x(standalone_), grid_top() + S(60), theme::ERROR);
 	} else if (!status_.empty()) {
-		r.text(fonts_.body, status_, margin_x(), grid_top() + S(60), theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.body, status_, margin_x(standalone_), grid_top() + S(60), theme::BASE_CONTENT_MUTED);
 	} else if (cards_.empty()) {
-		r.text(fonts_.body, "This library is empty.", margin_x(), grid_top() + S(60), theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.body, "This library is empty.", margin_x(standalone_), grid_top() + S(60), theme::BASE_CONTENT_MUTED);
 	}
 
 	for (int pass = 0; pass < 2; pass++) {
 		for (int i = 0; i < (int)cards_.size(); i++) {
 			if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
-			const float x = margin_x() + (i % columns()) * (card_w() + gap());
+			const float x = margin_x(standalone_) + (i % columns()) * (card_w() + gap());
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
 			if (y > tabs::content_bottom() || y + cell_h() < 0) continue;
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
@@ -407,8 +453,8 @@ void ProviderScreen::draw(Renderer &r) {
 
 	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x96\xB3", "Refresh" } };
 	if (libraries_.size() > 1) hints.push_back({ "\xE2\x86\xBA\xE2\x86\xBB", "Library" });
-	hints.push_back({ "\xE2\x97\x8B", "Rail" });
-	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
+	hints.push_back(standalone_ ? ui::Hint{ "\xE2\x97\x8B", "Back" } : ui::Hint{ "\xE2\x97\x8B", "Rail" });
+	ui::hints(r, fonts_.small, hints, margin_x(standalone_), 1080 - S(46));
 	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
-	bar_.draw(r, fonts_);
+	if (!standalone_) bar_.draw(r, fonts_);
 }

@@ -34,7 +34,10 @@ bool is_credential_header(const std::string &header) {
 	if (colon == std::string::npos) return false;
 	std::string name = lower(header.substr(0, colon));
 	while (!name.empty() && name.back() == ' ') name.pop_back();
-	return name == "authorization" || name == "cookie" || name == "proxy-authorization";
+	// Provider tokens are credentials too: a redirect to another origin must not
+	// carry the Jellyfin session with it.
+	return name == "authorization" || name == "cookie" || name == "proxy-authorization" ||
+			name == "x-emby-token" || name == "x-mediabrowser-token" || name == "x-plex-token";
 }
 
 std::vector<std::string> redirect_headers(const std::string &from, const std::string &to,
