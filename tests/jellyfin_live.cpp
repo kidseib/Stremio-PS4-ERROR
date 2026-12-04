@@ -95,7 +95,12 @@ int main(int argc, char **argv) {
 		if (ok) views = list;
 	});
 	check(wait_for([&] { return views_done; }), "library list answers");
-	check(views.size() == 2, "two libraries");
+	check(views.size() == 3, "three libraries, including the mixed one");
+	bool mixed_browsable = false;
+	for (const jellyfin::Library &library : views) {
+		if (library.name == "Movies & Shows") mixed_browsable = library.browsable() && library.is_mixed();
+	}
+	check(mixed_browsable, "a mixed CollectionType library stays browsable");
 
 	// Movies.
 	bool items_done = false;
@@ -105,13 +110,27 @@ int main(int argc, char **argv) {
 		if (ok) items = list;
 	});
 	check(wait_for([&] { return items_done; }), "movie page answers");
-	check(items.size() == 3, "three titles");
-	bool has_progress = false;
-	for (const jellyfin::Item &i : items) has_progress = has_progress || i.progress() > 0;
+	check(items.size() == 2, "the Movies library holds exactly its two films");
+	bool has_progress = false, movie_has_series = false;
+	for (const jellyfin::Item &i : items) {
+		has_progress = has_progress || i.progress() > 0;
+		movie_has_series = movie_has_series || i.is_series();
+	}
 	check(has_progress, "resume position is mapped");
-	bool has_series = false;
-	for (const jellyfin::Item &i : items) has_series = has_series || i.is_series();
-	check(has_series, "series and movies are told apart");
+	check(!movie_has_series, "a typed library does not leak other item types");
+
+	// The mixed library keeps both films and series, which is the report this
+	// release fixes: it used to be fetched and then dropped.
+	bool mixed_done = false;
+	std::vector<jellyfin::Item> mixed;
+	jellyfin::fetch_items(c, "lib-mixed", 0, 60, [&](bool ok, std::vector<jellyfin::Item> &list, const std::string &) {
+		mixed_done = true;
+		if (ok) mixed = list;
+	});
+	check(wait_for([&] { return mixed_done; }), "mixed library page answers");
+	bool mixed_has_series = false;
+	for (const jellyfin::Item &i : mixed) mixed_has_series = mixed_has_series || i.is_series();
+	check(mixed.size() == 3 && mixed_has_series, "mixed library lists films and series");
 
 	// One title's details: what the details screen shows.
 	bool detail_done = false;
@@ -259,7 +278,7 @@ int main(int argc, char **argv) {
 			if (ok) views2 = list;
 		});
 		check(wait_for([&] { return views2_done; }), "second library list answers");
-		check(views2.size() == 2, "second server lists its own libraries");
+		check(views2.size() == 3, "second server lists its own libraries");
 
 		// A cross-origin redirect must not forward the token header, while an
 		// ordinary header may follow it. The echo route reports what arrived.
