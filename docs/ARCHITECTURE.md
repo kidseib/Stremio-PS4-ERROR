@@ -1,6 +1,6 @@
 # Architecture
 
-Stremio PS4 is a native C++17 app. A single codebase builds for:
+Prism is a native C++17 app. A single codebase builds for:
 
 - **PS4:** OpenOrbis homebrew, using Piglet (OpenGL ES 2.0) and the PS4's
   system libraries.
@@ -26,6 +26,20 @@ SSE2, because there is no YUV shader.
 | `src/torrent/` | The torrent engine (below): BSD sockets with `SO_NBIO`, DNS through `sceNetResolver` | BSD sockets, `getaddrinfo` |
 | `src/ui/` | Screens: sign-in, Home, Search, Library, Settings, details, player; theme tokens and shared components (docs/DESIGN.md) | same |
 | `src/video/` | FFmpeg player (default) and AvPlayer hardware player | FFmpeg player |
+
+## Identity and storage
+
+- **Package identity:** title `PRSM00001`, content
+  `IV0000-PRSM00001_00-PRISMPS4CLIENT01`, APP_VER from MAJOR.MINOR. CI fails a
+  package that carries Catalog Stream's `CSTV12642`.
+- **PS4 paths:** data `/data/prism_ps4/` (mode `0700`), log
+  `/data/prism_ps4.log`. The one-time migration reads
+  `/data/catalog_stream_ps4/` and never modifies it.
+- **Desktop paths:** `$XDG_DATA_HOME/prism_ps4/` (default
+  `~/.local/share/prism_ps4/`), created `0700` because it holds the session.
+  `STREMIO_PS4_DATA` overrides it for development.
+
+## Stremio facade
 
 The `Stremio` facade ports the parts of
 [stremio-core](https://github.com/Stremio/stremio-core) the app needs:

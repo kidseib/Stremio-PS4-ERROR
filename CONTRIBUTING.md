@@ -1,4 +1,4 @@
-# Contributing to Stremio PS4
+# Contributing to Prism
 
 Thanks for helping. Bug reports, testing on other consoles and firmwares, and
 pull requests are all welcome.
@@ -16,8 +16,8 @@ Open an issue with:
   - container and codecs (e.g. MKV, HEVC 10-bit, E-AC3);
   - resolution;
   - which add-on it came from.
-- **The app log:** `/data/stremio_ps4.log`, fetched with GoldHEN's FTP
-  server. For a crash, also add the kernel log (`nc <ps4-ip> 3232`).
+- **The app log:** `/data/prism_ps4.log`, fetched with GoldHEN's FTP server.
+  For a crash, also add the kernel log (`nc <ps4-ip> 3232`).
 
 **Check the log before posting it.** The app shortens stream and add-on URLs
 in the log to hide the account keys they carry. Logs from versions before
@@ -110,7 +110,7 @@ change affects features, controls, building or design.
 
 ## Licence
 
-Stremio PS4 is licensed under the [GNU GPL v3.0](LICENSE). Contributions are
+Prism is licensed under the [GNU GPL v3.0](LICENSE). Contributions are
 accepted under the same licence. Only submit code that you wrote yourself or
 that is under a GPL-compatible licence, and keep the original copyright
 notice on code that comes from elsewhere.

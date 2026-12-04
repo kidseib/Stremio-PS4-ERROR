@@ -1,5 +1,10 @@
 # Board synchronization
 
+> **Historical.** This records the Catalog Stream 1.2.0 baseline and the Board
+> behaviour it introduced. Board sync now lives in Prism's Stremio facade (see
+> `ARCHITECTURE.md`), and the 1.2.0 package installed under Catalog Stream's
+> title `CSTV12642`; it is not a Prism build.
+
 The package is based on Navinas3460's v1.1.0 tag at `7dc904c`. The
 tag was used even though its checked-in VERSION still read 1.0.6. The
 preview reports 1.2.0 and uses the existing PS4 title ID so it can be

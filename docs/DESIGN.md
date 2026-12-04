@@ -12,7 +12,7 @@ verified shaders as before, so the identity costs no new renderer work and no
 textures. Text over artwork never relies on fill alpha (the PS4 backend ignores
 it): colours are mixed toward the canvas instead.
 
-Catalog Stream is designed for a 1920&#215;1080 canvas viewed from across the room.
+Prism is designed for a 1920&#215;1080 canvas viewed from across the room.
 The values below live in `src/ui/theme.h`. Every size there is the base value
 below × 1.15 (`BASE_SCALE`), which reads better on a TV, times the UI scale
 chosen in Settings (80–130%). Video subtitles keep their size at any UI

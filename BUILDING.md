@@ -1,4 +1,4 @@
-# Building Stremio PS4
+# Building Prism
 
 This repository builds two things:
 
@@ -63,10 +63,10 @@ Settings, and the PS4 package's version is derived from it (`01.00` for
   `prism-ps4-<VERSION>.pkg`;
 - APP_VER is `MM.mm` from MAJOR.MINOR, so a new MAJOR.MINOR is what makes the
   console accept a package as an update of `PRSM00001`;
-- the new version is not older than, and does not repeat, the last line of
-  `docs/releases/package-history.txt` — a patch-only bump (1.4.1) keeps APP_VER
-  `01.04` and the console would refuse it as a newer install, so it is a hard
-  error until the history says otherwise;
+- the new version is not older than the last line of
+  `docs/releases/package-history.txt`; rebuilding the exact published version is
+  allowed for a re-run, and a patch bump over it keeps the APP_VER and is
+  reinstalled over the same title;
 - `docs/releases/<version>.md` exists, because the workflow appends it to the
   release notes.
 
@@ -112,19 +112,21 @@ Xvfb with Mesa's software renderer, drives the tabs with `STREMIO_PS4_SCRIPT`
 and uploads the PNGs as the `screenshots` artifact. It is manual only (Actions
 → Screenshots → Run workflow, or `gh workflow run screenshots.yml --ref develop`).
 GitHub only offers a workflow for manual dispatch once its file exists on the
-default branch, and that is the only reason this file is also on `main`; the
-run renders whichever ref it is dispatched with.
+default branch (`develop`); the run renders whichever ref it is dispatched
+with. An older copy also exists on `main`, which is otherwise a stale mirror.
 
 To release a stable version:
 
-1. Update `VERSION` and add `docs/releases/<version>.md`, then commit.
-2. Tag the commit you want to release (usually the latest on `main`) and
-   push the tag:
+1. Update `VERSION`, add `docs/releases/<version>.md`, append the new line to
+   `docs/releases/package-history.txt` after the package is published, then
+   commit on `develop`.
+2. Tag the commit you want to release (the latest on `develop`) and push the
+   tag:
 
    ```sh
-   git checkout main && git pull
-   git tag v1.0.4
-   git push origin v1.0.4
+   git checkout develop && git pull
+   git tag v1.8.18
+   git push origin v1.8.18
    ```
 
 ## Desktop build
@@ -199,15 +201,17 @@ readahead behaves as during playback.
 
 ## Debugging on the console
 
-- **App log:** `/data/stremio_ps4.log`. Every line is flushed immediately,
-  so it survives crashes.
+- **App log:** `/data/prism_ps4.log`. Every line is flushed immediately, so it
+  survives crashes.
 - **Kernel log:** `nc <ps4-ip> 3232`, served by GoldHEN. Crash reports
   there show the exception, the thread name and the loaded system modules.
 - **System libraries:** `curl -Q DECRYPT ftp://<ps4-ip>:2121/system/common/lib/X.sprx`
   downloads a system library decrypted, so you can read its imports.
-- **Data folder:** `/data/stremio_ps4/` holds the session, the remembered
-  subtitle and audio languages, and the video player choice from Settings
-  (`player.cfg`).
+- **Data folder:** `/data/prism_ps4/` holds the session, profiles, Jellyfin
+  connections, the remembered subtitle and audio languages, and the video
+  player choice from Settings (`player.cfg`). 1.6.1 and later keep it at mode
+  `0700`; the legacy `/data/catalog_stream_ps4/` is only read once, during the
+  first-launch copy.
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app is built
 and the PS4 pitfalls it works around.
@@ -216,7 +220,8 @@ and the PS4 pitfalls it works around.
 
 | Path | Contents |
 |---|---|
-| `src/core` | Stremio logic: API, library, add-ons, player rules, JSON, subtitles |
+| `src/core` | Stremio logic: API, library, add-ons, player rules, access policy, JSON, subtitles |
+| `src/providers` | Native Jellyfin client and the versioned connection store |
 | `src/net` | HTTP (curl / libSceHttp), images, the byte sources video is read from (parallel range reader for HTTP) |
 | `src/torrent` | Torrent engine: trackers, DHT, peer wire, piece picking, memory cache |
 | `src/render` | OpenGL ES 2 renderer, FreeType fonts with fallbacks, HarfBuzz shaping, bidi |
@@ -230,7 +235,7 @@ and the PS4 pitfalls it works around.
 | `third_party/fonttools` | fontTools licence (`tools/otf2ttf.py` is adapted from it) |
 | `tests` | Unit tests, fake platform / HTTP layers |
 | `tools` | FFmpeg and HarfBuzz build scripts, CJK font converter, Docker build image, `torrent_fetch` |
-| `docs` | Architecture and design notes |
+| `docs` | Architecture, design, roadmap, release notes and their history |
 
 ## Licences of bundled components
 
@@ -264,7 +269,7 @@ Stremio PS4 itself is licensed under the GNU GPL v3.0 ([LICENSE](LICENSE)).
   (`third_party/stremio-core/LICENSE.md`).
 
 
-## Native provider tests (1.5.0)
+## Native provider tests
 
 The Jellyfin client is covered twice:
 
