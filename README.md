@@ -18,8 +18,8 @@ untouched.
 ## Current preview
 
 [**PS4 1.8.10 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.10-preview.1) —
-`prism-ps4-1.8.10.pkg`, title ID `PRSM00001`, APP_VER `01.08`; its SHA256 is
-recorded with the published release. This continues the PS4 black-picture
+`prism-ps4-1.8.10.pkg`, title ID `PRSM00001`, APP_VER `01.08`, SHA256
+`be01d4f946d083ea8bd94c2c293d4816487fb1ab37cd926494124235af52b565`. This continues the PS4 black-picture
 recovery: the unified Home's poster cache is byte-bounded, the player releases
 artwork and suspends uploads while it owns the GPU, stale artwork callbacks
 are dropped, and texture allocations and uploads log GL errors. It adds an
