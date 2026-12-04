@@ -27,4 +27,14 @@ std::string resolve_http_redirect(const std::string &base, const std::string &lo
 // Debrid links and add-on URLs carry account keys in the path or the query.
 std::string for_log(const std::string &url);
 
+// Percent-encode a URI component like JavaScript's encodeURIComponent:
+// letters, digits and - _ . ! ~ * ' ( ) stay, everything else becomes %XX.
+// This is stremio-core's URI_COMPONENT_ENCODE_SET (see models::uri_encode).
+std::string encode_component(const std::string &text);
+
+// Percent-encode every byte except the RFC 3986 unreserved characters
+// (letters, digits and - _ . ~). Used for the query values Prism builds
+// itself: magnet tracker fields and Jellyfin search terms.
+std::string encode_unreserved(const std::string &text);
+
 } // namespace urls

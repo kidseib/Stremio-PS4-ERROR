@@ -465,7 +465,7 @@ void ProviderScreen::load_items(bool keep_window) {
 										 return !access_policy::rating_allowed(rules, item.official_rating);
 									 }),
 						items_.end());
-				no_more_ = items.size() < limit;
+				no_more_ = items.size() < static_cast<size_t>(limit);
 				selected_ = 0;
 				for (int i = 0; i < (int)items_.size(); i++) {
 					if (!keep.empty() && items_[i].id == keep) selected_ = i;

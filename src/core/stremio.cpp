@@ -924,7 +924,7 @@ bool Stremio::clear_catalog_cache() {
 }
 
 bool Stremio::export_diagnostics() const {
-	std::string out = "Catalog Stream " APP_VERSION "\n";
+	std::string out = "Prism " APP_VERSION "\n";
 	out += "Board source: " + board_status_.source + "\nBoard result: " + board_status_.message + "\n";
 	out += "Last complete live sync (UTC epoch): " + std::to_string(board_status_.last_success) + "\n";
 	out += "Installed add-ons: " + std::to_string(board_status_.installed_addons) +

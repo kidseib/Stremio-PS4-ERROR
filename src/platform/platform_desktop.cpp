@@ -210,7 +210,7 @@ bool init(int width, int height) {
 	if (size) {
 		sscanf(size, "%dx%d", &ww, &wh);
 	}
-	g_window = SDL_CreateWindow("Catalog Stream (desktop)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
+	g_window = SDL_CreateWindow("Prism (desktop)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
 			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 	if (!g_window) {
 		log("SDL_CreateWindow failed: %s", SDL_GetError());
@@ -326,7 +326,7 @@ void viewport(int &x, int &y, int &w, int &h) {
 void log(const char *fmt, ...) {
 	va_list ap;
 	va_start(ap, fmt);
-	fprintf(stderr, "[catalog_stream_ps4] ");
+	fprintf(stderr, "[prism] ");
 	vfprintf(stderr, fmt, ap);
 	fprintf(stderr, "\n");
 	va_end(ap);

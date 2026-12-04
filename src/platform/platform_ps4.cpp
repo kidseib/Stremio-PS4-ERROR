@@ -165,7 +165,7 @@ bool init(int width, int height) {
 	g_log = fopen(LOG_PATH, "w");
 	g_width = width;
 	g_height = height;
-	log("Catalog Stream starting");
+	log("Prism starting");
 	// FreeType is a system module that must be loaded before FT_Init_FreeType.
 	log("FreeType module: 0x%08X", sceSysmoduleLoadModule(ORBIS_SYSMODULE_FREETYPE_OL));
 	const int ss = sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
@@ -283,7 +283,7 @@ void log(const char *fmt, ...) {
 	va_start(ap, fmt);
 	vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
-	printf("[catalog_stream_ps4] %s\n", buf);
+	printf("[prism] %s\n", buf);
 	if (g_log) {
 		fprintf(g_log, "%s\n", buf);
 		fflush(g_log);

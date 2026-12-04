@@ -1,5 +1,6 @@
 #include "jellyfin.h"
 
+#include "../net/urls.h"
 #include "../platform/platform.h"
 
 #include <algorithm>
@@ -42,23 +43,6 @@ std::string quoted(const std::string &value) {
 }
 
 // The request path without its query string, for one safe log line.
-// Percent-encoding for the few query values Prism builds itself (a search term
-// and a provider id). Unreserved characters stay as they are.
-std::string percent_encode(const std::string &text) {
-	static const char *hex = "0123456789ABCDEF";
-	std::string out;
-	for (unsigned char c : text) {
-		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-				c == '-' || c == '_' || c == '.' || c == '~') {
-			out += (char)c;
-		} else {
-			out += '%';
-			out += hex[c >> 4];
-			out += hex[c & 15];
-		}
-	}
-	return out;
-}
 
 std::string path_for_log(const std::string &path) {
 	const size_t query = path.find('?');
@@ -285,7 +269,7 @@ std::string search_page_path(const std::string &user_id, const std::string &term
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
 			"Overview,OfficialRating,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
 			"SeriesProviderIds&ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&"
-			"SortBy=SortName&SortOrder=Ascending&SearchTerm=" + percent_encode(term) +
+			"SortBy=SortName&SortOrder=Ascending&SearchTerm=" + urls::encode_unreserved(term) +
 			"&StartIndex=" + std::to_string(std::max(0, start)) +
 			"&Limit=" + std::to_string(std::min(std::max(1, limit), 200));
 }
@@ -294,7 +278,7 @@ std::string provider_lookup_path(const std::string &user_id, const std::string &
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
 			"Overview,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
 			"SeriesProviderIds&ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&"
-			"AnyProviderIdEquals=" + percent_encode(provider + "." + id) +
+			"AnyProviderIdEquals=" + urls::encode_unreserved(provider + "." + id) +
 			"&Limit=" + std::to_string(std::min(std::max(1, limit), 20));
 }
 

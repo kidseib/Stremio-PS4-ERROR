@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # One render per ref: a second manual run waits instead of repeating the same
+  # 45-minute Xvfb/Mesa work in parallel.
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   screenshots:
     name: Render screens

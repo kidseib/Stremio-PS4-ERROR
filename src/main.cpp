@@ -1,4 +1,4 @@
-// Stremio PS4: native PS4 client (OpenOrbis homebrew), also buildable on
+// Prism (formerly Stremio PS4): native PS4 client (OpenOrbis homebrew), also buildable on
 // desktop with SDL2 for development. See README.md.
 
 #include "core/data_migration.h"
@@ -212,7 +212,6 @@ int main() {
 			saver_reload = 2.0;
 		}
 		PlayerScreen *player = dynamic_cast<PlayerScreen *>(&top);
-		const bool in_player = player != nullptr;
 		if (!saver_active && screensaver::take_preview()) {
 			saver_active = true;
 			saver_since = now;

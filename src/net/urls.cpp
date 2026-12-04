@@ -1,9 +1,27 @@
 #include "urls.h"
 
 #include <cctype>
+#include <cstring>
 
 namespace urls {
 namespace {
+
+// Shared by encode_component and encode_unreserved: `keep` lists the
+// characters that are copied through instead of percent-encoded.
+std::string percent_encode(const std::string &text, const char *keep) {
+	static const char *hex = "0123456789ABCDEF";
+	std::string out;
+	for (unsigned char c : text) {
+		if (isalnum(c) || (c != 0 && strchr(keep, c))) {
+			out += (char)c;
+		} else {
+			out += '%';
+			out += hex[c >> 4];
+			out += hex[c & 15];
+		}
+	}
+	return out;
+}
 
 std::string lower(std::string s) {
 	for (char &c : s) c = (char)tolower((unsigned char)c);
@@ -108,5 +126,9 @@ std::string for_log(const std::string &url) {
 	if (last == std::string::npos || last + 1 == path.size()) return out + (path.size() > 1 ? "/…/" : path);
 	return out + (last == 0 ? "/" : "/…/") + path.substr(last + 1);
 }
+
+std::string encode_component(const std::string &text) { return percent_encode(text, "-_.!~*'()"); }
+
+std::string encode_unreserved(const std::string &text) { return percent_encode(text, "-_.~"); }
 
 } // namespace urls

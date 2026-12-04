@@ -11,7 +11,6 @@ namespace {
 using theme::S;
 
 const char *labels[] = { "Mode", "Timeout", "Brightness", "Animation speed", "Clock", "While paused" };
-const char *hints_text = "Up/Down choose  \xC2\xB7  Left/Right change  \xC2\xB7  Circle back";
 
 float row_h() { return S(72); }
 float row_gap() { return S(10); }

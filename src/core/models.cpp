@@ -1,5 +1,6 @@
 #include "models.h"
 
+#include "../net/urls.h"
 #include "../torrent/magnet.h"
 
 #include <algorithm>
@@ -126,20 +127,7 @@ std::string format_time(int64_t t) {
 	return buf;
 }
 
-std::string uri_encode(const std::string &s) {
-	static const char *keep = "-_.!~*'()";
-	std::string out;
-	char buf[4];
-	for (unsigned char c : s) {
-		if (isalnum(c) || strchr(keep, c)) {
-			out += (char)c;
-		} else {
-			snprintf(buf, sizeof(buf), "%%%02X", c);
-			out += buf;
-		}
-	}
-	return out;
-}
+std::string uri_encode(const std::string &s) { return urls::encode_component(s); }
 
 std::vector<std::string> wide_artwork(const std::string &id, const std::string &background, const std::string &poster) {
 	std::vector<std::string> urls;
