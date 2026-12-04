@@ -18,48 +18,17 @@ untouched.
 ## Current preview
 
 [**PS4 1.8.4 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.4-preview.1) —
-`prism-ps4-1.8.2.pkg` (40,042,496 bytes), title ID `PRSM00001`, APP_VER `01.08`,
-SHA256 `e95f0927c1928ad57d6a44a63f5565dbb3fb8d837ea13fb5470cf7f9aeb3d776` (built from `4f14c84` by run [47275916783](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47275916783),
-which validated the package, ran 138 unit and the live Jellyfin checks, and
-re-checked the public download against that checksum). 1.8.2 is one media
-ecosystem: a single provider-neutral resolver answers "where can this play?"
-for Home, Search, Library, Details and Play Best, so Stremio and every connected
-Jellyfin server are equally eligible. Search gains a **Best matches** row and
-Library a **Continue** chip that keep every source behind the source picker;
-legacy Stremio entries with custom ids can be recovered from a native server by
-strict title/type/year matching (resume position transferred, confirmation when
-uncertain); diagnostics record sanitized per-attempt failures; and Settings
-gains **About & Credits**. The 1.8 PIN, failure labels and DirectStream handling
-are unchanged.
-
-[Unified Home](docs/screenshots/unified-home.png) ·
-[Unified Home off](docs/screenshots/unified-off.png) ·
-[Provider home](docs/screenshots/provider-home.png) ·
-[Profile controls](docs/screenshots/profile-controls.png)
-
-**1.8.2 has not run on a PS4 or a real Jellyfin server.** The desktop build
-renders these screens against two mock servers and plays a mock clip; the
-console checklist in the release notes is the honest next step. The owner
-reports **1.4.0 works on a real PS4 on GoldHEN 14.02**, and 1.3.0 Preview 1
-remains the detailed tested rollback package.
-
-The package is built and validated by GitHub Actions on every release. The
-owner reports **1.4.0 works on a real PS4 on GoldHEN 14.02**; the detailed
-console results below are from
-[1.3.0 Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
-which remains the tested rollback package. The 1.6.0 Jellyfin failure was
-reported from the owner's console, but 1.6.3 itself and the 1.6.0 home-screen
-entry have not been checked on one.
-
-Screens rendered from this source (demo session, not a mockup):
-[Home](docs/screenshots/home-hero.png),
-[scrolled Home](docs/screenshots/home-collapsed.png),
-[details](docs/screenshots/details.png),
-[ranked sources](docs/screenshots/sources.png),
-[profile picker](docs/screenshots/profiles.png),
-[search](docs/screenshots/search.png),
-[library](docs/screenshots/library.png),
-[settings](docs/screenshots/settings.png).
+`prism-ps4-1.8.4.pkg` (40,108,032 bytes), title ID `PRSM00001`, APP_VER `01.08`,
+SHA256 `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` (built from `2970c8a` by run [47283375653](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47283375653);
+the download was re-checked against the published `SHA256SUMS.txt`). 1.8.4 makes
+the ecosystem actually play: the provider play entry point keeps its lifetime
+until PlaybackInfo answers, so a source picked from Search, Library or a details
+page reaches the player (decoded in the desktop harness); a server title offers
+**Stremio sources** in the other direction; ambiguous title/year matches are
+asked for and remembered per profile; **Watch later** and **Favorites** are
+per-profile collections for any provider; and an add-on named NoTorrent is no
+longer treated as proof of a missing torrent. Unified Discover, provider-native
+collection sync, season selection and content-level restrictions remain open.
 
 ## Features
 
