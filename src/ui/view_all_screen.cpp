@@ -10,6 +10,7 @@
 #include "../providers/provider.h"
 #include "components.h"
 #include "nav_policy.h"
+#include "provider_details_screen.h"
 #include "provider_play.h"
 #include "source_picker.h"
 #include "theme.h"
@@ -72,6 +73,9 @@ unified::Item stremio_entry(const LibraryItem &item) {
 	}
 	const std::vector<std::string> images = item.poster_images();
 	if (!images.empty()) entry.image_url = images.front();
+	const std::vector<std::string> wide = item.landscape_images();
+	if (!wide.empty()) entry.backdrop_url = wide.front();
+	entry.added_at = item.mtime;
 	return entry;
 }
 
@@ -97,6 +101,12 @@ unified::Item jellyfin_entry(const providers::Connection &connection, const jell
 		entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false,
 				connection.id);
 	}
+	if (!item.backdrop_tag.empty()) {
+		entry.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true,
+				connection.id);
+	}
+	entry.overview = item.overview;
+	entry.added_at = item.date_created;
 	return entry;
 }
 
@@ -360,6 +370,8 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 			card.image_headers = jellyfin::auth_headers(*c);
 		}
 	}
+	if (!group.primary.backdrop_url.empty()) card.backdrop.push_back(group.primary.backdrop_url);
+	card.overview = group.primary.overview;
 	card.type = group.primary.type;
 	card.meta_id = group.primary.meta_id;
 	card.poster = group.primary.image_url;
@@ -379,6 +391,15 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 }
 
 void ViewAllScreen::rebuild_cards(bool keep_selection) {
+	if (mode_ == Mode::Recent) {
+		// The same real addition dates as Home, newest first; unknown dates are
+		// left at the end rather than stamped with an invented time.
+		std::stable_sort(items_.begin(), items_.end(), [](const unified::Item &a, const unified::Item &b) {
+			if ((a.added_at > 0) != (b.added_at > 0)) return a.added_at > 0;
+			if (a.added_at != b.added_at) return a.added_at > b.added_at;
+			return a.title < b.title;
+		});
+	}
 	groups_ = unified::group(items_, items_.size());
 	std::string kept;
 	if (keep_selection && selected_ >= 0 && selected_ < (int)cards_.size())
@@ -425,26 +446,32 @@ void ViewAllScreen::move(int dx, int dy) {
 void ViewAllScreen::activate() {
 	if (selected_ < 0 || selected_ >= (int)cards_.size()) return;
 	Card card = cards_[selected_];
-	if (card.sources.size() > 1) {
-		nav_.push(std::unique_ptr<Screen>(new SourcePickerScreen(fonts_, nav_, card.title, card, card.sources)));
-		return;
-	}
-	if (card.sources.size() == 1 && !card.sources[0].provider_id.empty()) {
-		std::weak_ptr<int> weak = alive_;
-		provider_play::open(fonts_, nav_, card, card.sources[0],
-				[this, weak](const std::string &error) {
-					if (weak.expired()) return;
-					status_ = error;
-					status_is_error_ = true;
-				},
-				alive_);
-		return;
-	}
-	Card copy = card;
-	if (stremio().library_item(copy.meta_id)) {
+	if (!card.meta_id.empty()) {
+		// A Stremio-identified title opens the shared details page, where its
+		// native copies appear on the same All sources list.
+		Card copy = card;
 		if (const LibraryItem *item = stremio().library_item(copy.meta_id)) copy.images = item->landscape_images();
+		open_details(copy, fonts_, nav_);
+		return;
 	}
-	open_details(copy, fonts_, nav_);
+	if (!card.sources.empty() && !card.sources[0].provider_id.empty()) {
+		const providers::Connection *connection = providers::store().find(card.sources[0].provider_id);
+		if (!connection) {
+			status_ = "That service is no longer connected.";
+			status_is_error_ = true;
+			return;
+		}
+		const CardSource &source = card.sources[0];
+		jellyfin::Item item;
+		item.id = source.item_id;
+		item.name = card.title;
+		item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
+		item.position_ticks = source.resume_ticks;
+		item.official_rating = card.age_rating;
+		nav_.push(std::unique_ptr<Screen>(new ProviderDetailsScreen(fonts_, nav_, *connection, item, true)));
+		return;
+	}
+	open_details(card, fonts_, nav_);
 }
 
 void ViewAllScreen::update(double dt, uint32_t pressed) {

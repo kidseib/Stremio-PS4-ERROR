@@ -90,6 +90,16 @@ void seeders_badge(int seeders, std::string &text, Color &bg) {
 	bg = seeders >= 15 ? theme::ACCENT : seeders >= 5 ? theme::WARNING : theme::ERROR;
 }
 
+const char *const RESOLUTION_LABELS[] = { "All", "4K", "1080p", "720p", "480p", "Other" };
+// 0 = All, 1 = 4K, 2 = 1080p, 3 = 720p, 4 = 480p, 5 = Other/unknown.
+int resolution_bucket(int height) {
+	if (height >= 1440) return 1;
+	if (height >= 1080) return 2;
+	if (height >= 720) return 3;
+	if (height >= 480) return 4;
+	return 5;
+}
+
 // A compatibility rating as a pill: text, not colour alone.
 void rating_colours(smart::Rating rating, Color &bg, Color &fg) {
 	switch (rating) {
@@ -188,6 +198,7 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 	addons_.clear();
 	visible_.clear();
 	filter_ = 0;
+	addon_filter_ = 0;
 	filter_focused_ = false;
 	filter_scroll_ = 0;
 	streams_list_ = ListState();
@@ -254,9 +265,11 @@ void DetailsScreen::refilter() {
 	const int prior = stream_selection_moved_ && streams_list_.selected < static_cast<int>(visible_.size())
 			? visible_[streams_list_.selected] : -1;
 	visible_.clear();
-	const std::string *addon = filter_ > 0 && filter_ <= (int)addons_.size() ? &addons_[filter_ - 1] : nullptr;
+	const std::string *addon = addon_filter_ > 0 && addon_filter_ <= (int)addons_.size()
+			? &addons_[addon_filter_ - 1] : nullptr;
 	for (size_t i = 0; i < streams_.size(); i++) {
 		if (addon && streams_[i].addon_name != *addon) continue;
+		if (filter_ != 0 && resolution_bucket(assessments_[i].height) != filter_) continue;
 		if (smart_settings_.hide_unsupported && !show_unsupported_ &&
 				assessments_[i].rating == smart::Rating::Unsupported) continue;
 		visible_.push_back(static_cast<int>(i));
@@ -481,8 +494,8 @@ void DetailsScreen::maybe_autoplay() {
 
 std::vector<float> DetailsScreen::filter_widths() {
 	std::vector<float> w;
-	w.push_back(std::max(chip_min_w(), ui::chip_width(fonts_.body, "All")));
-	for (const std::string &a : addons_) w.push_back(std::max(chip_min_w(), ui::chip_width(fonts_.body, clean(a))));
+	for (const char *label : RESOLUTION_LABELS)
+		w.push_back(std::max(chip_min_w(), ui::chip_width(fonts_.body, label)));
 	return w;
 }
 
@@ -590,13 +603,16 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 	}
 	const bool has_episodes = has_meta_ && meta_.videos.size() > 1;
 	if (!has_episodes) column_ = 1;
-	const int filters = (int)addons_.size() + 1;
-	if (!has_filter()) filter_focused_ = false;
-	// L1 / R1 switch the add-on filter from anywhere, like the tabs on home.
-	if (has_filter() && (pressed & (platform::BUTTON_L1 | platform::BUTTON_R1))) {
-		set_filter((filter_ + ((pressed & platform::BUTTON_R1) ? 1 : -1) + filters) % filters);
-		actions_focused_ = false;
-		filter_focused_ = true;
+	const int filters = 6;
+	// L1 / R1 switch the secondary add-on/provider filter from anywhere; the
+	// D-pad owns the resolution row.
+	if ((pressed & (platform::BUTTON_L1 | platform::BUTTON_R1)) && addons_.size() > 1) {
+		const int count = (int)addons_.size() + 1;
+		addon_filter_ = (addon_filter_ + ((pressed & platform::BUTTON_R1) ? 1 : -1) + count) % count;
+		stream_selection_moved_ = false;
+		refilter();
+		toast_.show(addon_filter_ == 0 ? "Sources: all add-ons"
+											 : "Sources: " + clean(addons_[addon_filter_ - 1]));
 	}
 	if (actions_focused_) {
 		action_ = std::clamp(action_, 0, action_count() - 1);
@@ -768,8 +784,8 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 			const float f = i < filter_focus_.size() ? filter_focus_[i] : 0.0f;
 			const bool inside = cx >= x + box_pad() - 1 && cx + widths[i] <= x + box_w - box_pad() + 1; // only whole chips
 			if (inside && (pass == 0) != (f > 0.5f)) {
-				const std::string label = i == 0 ? "All" : clean(addons_[i - 1]);
-				ui::chip(r, fonts_.body, label, cx, y + box_pad(), widths[i], chip_h(), (int)i == filter_, f, theme::BASE_200);
+				ui::chip(r, fonts_.body, RESOLUTION_LABELS[i], cx, y + box_pad(), widths[i], chip_h(),
+						(int)i == filter_, f, theme::BASE_200);
 			}
 			cx += widths[i];
 		}
@@ -778,6 +794,12 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 	const float kx = x + box_w + S(18);
 	ui::kbd(r, fonts_.small, "R1", kx + ui::kbd_width(fonts_.small, "L1") + S(8), hy);
 	ui::kbd(r, fonts_.small, "L1", kx, hy);
+	if (addons_.size() > 1) {
+		const std::string addon = "Add-on: " + (addon_filter_ == 0 ? std::string("All")
+																			: clean(addons_[addon_filter_ - 1]));
+		r.text(fonts_.small, fonts_.small.ellipsize(addon, S(360)), x + box_w + caps_w() + S(30), hy,
+				theme::BASE_CONTENT_MUTED);
+	}
 }
 
 void DetailsScreen::draw_actions(Renderer &r, float x, float y) {

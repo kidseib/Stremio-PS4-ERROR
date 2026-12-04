@@ -59,6 +59,16 @@ private:
 	double next_repeat_[32] = {};
 };
 
+// 1.9.0: Prism does not require a Stremio account. Any enabled native
+// connection is a complete way in; without either, sign-in remains the first
+// screen because there is nothing to browse yet.
+bool has_enabled_service() {
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (connection.enabled) return true;
+	}
+	return false;
+}
+
 bool load_fonts(Fonts &f) {
 	auto font = [](const char *file) { return platform::asset_path(std::string("fonts/") + file); };
 	// Scripts Inter lacks (subtitles and titles), tried in this order; the
@@ -128,8 +138,9 @@ int main() {
 	platform::log("Prism %s (unofficial Stremio client)", APP_VERSION);
 	platform::log("ready");
 
-	// Screen stack: sign-in or Home at the bottom (switched whenever the session
-	// changes), with Details and Player pushed on top.
+	// Screen stack: Home at the bottom when there is a Stremio session or any
+	// enabled native service, otherwise sign-in; Details and Player are pushed
+	// on top. The stack is rebuilt whenever the session changes.
 	struct Stack : Navigator {
 		std::vector<std::unique_ptr<Screen>> screens;
 		std::vector<std::unique_ptr<Screen>> to_push;
@@ -197,6 +208,11 @@ int main() {
 					stack.screens.push_back(std::unique_ptr<Screen>(new HomeScreen(fonts, stack)));
 				}
 				s.refresh();
+			} else if (has_enabled_service()) {
+				// Signed out of Stremio, or never signed in: the native services are
+				// still a complete library, so Prism opens Home instead of blocking
+				// on an account it does not need.
+				stack.screens.push_back(std::unique_ptr<Screen>(new HomeScreen(fonts, stack)));
 			} else {
 				stack.screens.push_back(std::unique_ptr<Screen>(new LoginScreen(fonts, stack)));
 			}

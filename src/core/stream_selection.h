@@ -24,6 +24,10 @@ struct Assessment {
 	std::string reason;
 	int height = 0;
 	int history = 0;
+	// 1.9.0 known availability: 1 healthy/direct, 0 unknown, -1 one seeder,
+	// -2 no seeders. Unknown is neutral, never zero: a source with no swarm
+	// information must not be treated as dead.
+	int availability = 0;
 };
 
 class History {

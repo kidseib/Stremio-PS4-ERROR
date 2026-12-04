@@ -3,6 +3,7 @@
 #include "about_screen.h"
 #include "display_settings_screen.h"
 
+#include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../providers/connection_store.h"
 #include "../platform/platform.h"
@@ -239,6 +240,62 @@ private:
 	bool editing_ = false, save_error_ = false;
 	int selected_ = 0;
 };
+
+// 1.9.0: the four built-in Home rows can each be turned off. This is a
+// presentation choice, not a restriction: browsing, search, Library, Discover
+// and every add-on catalog remain available.
+class HomeRowsScreen final : public Screen {
+public:
+	HomeRowsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav), settings_(profile_controls::current()) {}
+
+	void update(double, uint32_t pressed) override {
+		if (pressed & platform::BUTTON_BACK) {
+			nav_.pop();
+			return;
+		}
+		if (pressed & platform::BUTTON_UP) index_ = std::max(0, index_ - 1);
+		if (pressed & platform::BUTTON_DOWN) index_ = std::min(ROWS - 1, index_ + 1);
+		if (pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_LEFT | platform::BUTTON_RIGHT)) {
+			const bool was_enabled = settings_.home_row_enabled(keys()[index_]);
+			settings_.home_rows[keys()[index_]] = was_enabled;
+			save_error_ = !profile_controls::save(settings_);
+		}
+	}
+
+	void draw(Renderer &r) override {
+		r.text(fonts_.page_header, "Home rows", margin_x(), S(96), theme::BASE_CONTENT);
+		r.text(fonts_.small, "The four built-in rows, in their fixed order. Turning one off only hides that shelf; everything stays reachable in Discover, Search and Library.",
+				margin_x(), S(150), theme::BASE_CONTENT_MUTED);
+		for (int i = 0; i < ROWS; i++) {
+			const float y = items_top() + i * (item_h() + item_gap());
+			const bool enabled = settings_.home_row_enabled(keys()[i]);
+			const auto background = index_ == i ? mix(theme::BASE_200, theme::PRIMARY, 0.28f) : theme::BASE_200;
+			r.rounded_rect(margin_x(), y, item_w(), item_h(), theme::radius_field(), background);
+			r.text(fonts_.card_title, labels()[i], margin_x() + S(28), y + S(52), theme::BASE_CONTENT);
+			const std::string value = enabled ? "Shown" : "Hidden";
+			r.text(fonts_.body, value, margin_x() + item_w() - S(28) - fonts_.body.measure(value), y + S(52),
+					enabled ? theme::ACCENT : theme::BASE_CONTENT_MUTED);
+		}
+		if (save_error_) r.text(fonts_.small, "Could not save this profile's Home rows", margin_x(), S(640), theme::ERROR);
+		r.text(fonts_.small, "Cross  Show / hide     Circle  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
+	}
+
+private:
+	static const char *const *keys() {
+		static const char *const values[] = { "continue-watching", "watch-later", "favorites", "recently-added" };
+		return values;
+	}
+	static const char *const *labels() {
+		static const char *const values[] = { "Continue Watching", "Watch Later", "Favorites", "Recently Added" };
+		return values;
+	}
+	static const int ROWS = 4;
+	Fonts &fonts_;
+	Navigator &nav_;
+	profile_controls::Settings settings_;
+	int index_ = 0;
+	bool save_error_ = false;
+};
 } // namespace
 
 SettingsScreen::SettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
@@ -258,7 +315,16 @@ void SettingsScreen::refresh_items() {
 	items.push_back({ PLAYBACK_SETTINGS, "Playback", "" });
 	const size_t servers = providers::store().all().size();
 	items.push_back({ CONNECTED_SERVICES, "Connected services",
-		servers == 0 ? "None" : std::to_string(servers) + (servers == 1 ? " server" : " servers") });
+		(stremio().logged_in() ? std::string("Stremio") : std::string("No Stremio")) +
+			(servers == 0 ? "  \xC2\xB7  No servers" : "  \xC2\xB7  " + std::to_string(servers) +
+														(servers == 1 ? " server" : " servers")) });
+	{
+		const profile_controls::Settings &home = profile_controls::current();
+		int shown = 0;
+		for (const char *key : { "continue-watching", "watch-later", "favorites", "recently-added" })
+			if (home.home_row_enabled(key)) shown++;
+		items.push_back({ HOME_ROWS, "Home rows", std::to_string(shown) + " of 4 shown" });
+	}
 	items.push_back({ UI_SCALE, "UI scale",
 		std::string(pct > theme::UI_SCALE_MIN ? "\xE2\x97\x80  " : "") + std::to_string(pct) + "%" +
 				(pct < theme::UI_SCALE_MAX ? "  \xE2\x96\xB6" : "") });
@@ -311,6 +377,8 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<PlaybackSettingsScreen>(fonts_, navigator_));
 	} else if (action == CONNECTED_SERVICES) {
 		navigator_.push(std::make_unique<ConnectedServicesScreen>(fonts_, navigator_));
+	} else if (action == HOME_ROWS) {
+		navigator_.push(std::make_unique<HomeRowsScreen>(fonts_, navigator_));
 	} else if (action == PROFILE_CONTROLS) {
 		navigator_.push(std::make_unique<ProfileControlsScreen>(fonts_, navigator_));
 	} else if (action == DISPLAY) {

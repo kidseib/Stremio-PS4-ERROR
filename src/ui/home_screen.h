@@ -48,6 +48,10 @@ private:
 	Card prism_card(const unified::Group &group) const;
 	void play_provider_card(const Card &c);
 	void play_source(const Card &card, const CardSource &source);
+	// A card that exists only on native services has no Stremio meta to open,
+	// so its details page is the provider's own; that page offers the shared
+	// All sources action, keeping the entry point independent of the source.
+	void open_native_details(const Card &c);
 	void rebuild_unified_grouping();
 
 	Fonts &fonts_;

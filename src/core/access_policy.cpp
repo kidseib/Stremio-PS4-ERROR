@@ -88,6 +88,8 @@ std::string fingerprint(const profile_controls::Settings &settings) {
 	for (const auto &entry : settings.services) out += entry.first + ":" + std::to_string((int)entry.second) + ";";
 	out += "|l";
 	for (const auto &entry : settings.libraries) out += entry.first + ":" + (entry.second ? "1" : "0") + ";";
+	out += "|h";
+	for (const auto &entry : settings.home_rows) out += entry.first + ":" + (entry.second ? "1" : "0") + ";";
 	return out;
 }
 

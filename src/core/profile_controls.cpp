@@ -68,6 +68,11 @@ Json settings_json(const Settings &settings) {
 	}
 	j.set("unified_services", unified_services);
 	j.set("unified_stremio", settings.unified_stremio);
+	Json home_rows = Json::object();
+	for (const auto &entry : settings.home_rows) {
+		if (entry.second) home_rows.set(entry.first, true);
+	}
+	j.set("home_rows", home_rows);
 	if (settings.pin_failures > 0) j.set("pin_failures", settings.pin_failures);
 	if (settings.pin_lock_until > 0) j.set("pin_lock_until", settings.pin_lock_until);
 	return j;
@@ -103,6 +108,12 @@ void read_settings(const Json &j, Settings &settings) {
 	}
 	settings.unified_home = j["unified_home"].as_bool(false);
 	settings.unified_stremio = j["unified_stremio"].as_bool(false);
+	settings.home_rows.clear();
+	if (j["home_rows"].is_object()) {
+		for (const auto &entry : j["home_rows"].items()) {
+			if (entry.second.as_bool(false)) settings.home_rows[entry.first] = true;
+		}
+	}
 	settings.unified_services.clear();
 	if (j["unified_services"].is_object()) {
 		for (const auto &entry : j["unified_services"].items()) {
@@ -336,6 +347,11 @@ Settings load(const std::string &profile_id) {
 	return settings;
 }
 
+std::string active_profile_id() {
+	const std::string id = stremio().profile_id();
+	return id.empty() ? "local" : id;
+}
+
 namespace {
 unsigned g_saved = 0; // bumped by save(), so current() reloads exactly once
 
@@ -344,7 +360,7 @@ const Settings &cached_current() {
 	static std::string profile;
 	static unsigned seen = 0;
 	static bool loaded = false;
-	const std::string active = stremio().profile_id();
+	const std::string active = active_profile_id();
 	if (!loaded || profile != active || seen != g_saved) {
 		cached = load(active);
 		profile = active;

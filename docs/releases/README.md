@@ -16,7 +16,8 @@ Per-release verification status is in each note and summarised in
 
 | Version | Package | Status | Summary |
 |---|---|---|---|
-| 1.8.17 | `ps4-1.8.17-preview.1` | **Current** | Search/library policy closure: server search enforces library ids before merging, `OfficialRating`, HIDDEN Stremio stays searchable, native Home rows under an allowlist |
+| 1.9.0 | `ps4-1.9.0-preview.1` | **Current** | Independent media center: Stremio optional, four-row Home, resolution-first sources, availability-aware Play Best, native cinematic hero |
+| 1.8.17 | `ps4-1.8.17-preview.1` | **Rollback (newest)** | Search/library policy closure: server search enforces library ids before merging, `OfficialRating`, HIDDEN Stremio stays searchable, native Home rows under an allowlist |
 | 1.8.16 | `ps4-1.8.16-preview.1` | Superseded by 1.8.17 | Cached-row enforcement for Home collections and Library |
 | 1.8.15 | `ps4-1.8.15-preview.1` | Superseded by 1.8.17 | Cached screens rebuild on policy changes; hub visibility and age filter |
 | 1.8.14 | `ps4-1.8.14-preview.1` | Superseded by 1.8.17 | Stremio hub, provider-neutral Discover tiles, shared All sources, paged Jellyfin search |

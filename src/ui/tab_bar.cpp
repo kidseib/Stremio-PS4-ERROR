@@ -259,14 +259,14 @@ std::vector<TabBar::Item> TabBar::items() const {
 	for (int i = 0; i < 4; i++) {
 		if (destination_open(profile_controls::destination_key(i))) out.push_back({ ITEM_TAB, i, "", LABELS[i], i });
 	}
-	// A dedicated Stremio page only makes sense beside at least one independent
-	// service page; with no other service, Home already is the Stremio hub.
-	if (stremio().logged_in() && access_policy::stremio_visible(profile_controls::current()) &&
-			!provider_shortcuts().empty())
+	// 1.9.0: the main rail is exactly Home, Discover, Search and Library.
+	// Stremio and server setup live in Settings -> Connected services; a
+	// dedicated Stremio hub is still reachable from its row there and keeps
+	// its identity on this rail while it is open.
+	if (stremio_root_ && stremio().logged_in() && access_policy::stremio_visible(profile_controls::current()))
 		out.push_back({ ITEM_STREMIO, HOME, "stremio", "Stremio", ICON_STREMIO });
 	for (const ProviderShortcut &s : provider_shortcuts())
 		out.push_back({ ITEM_SERVICE, HOME, s.id, s.label, ICON_SERVER });
-	out.push_back({ ITEM_ADD, HOME, "", "Add service", ICON_ADD });
 	if (destination_open("settings")) out.push_back({ ITEM_SETTINGS, SETTINGS, "", "Settings", ICON_SETTINGS });
 	return out;
 }
@@ -307,7 +307,7 @@ float TabBar::row_y(int index) const {
 	// Include the row itself: the first service is the row the break belongs
 	// to, not the one after it.
 	for (int i = 0; i <= index && i < (int)list.size(); i++) {
-		if (list[i].kind == ITEM_SERVICE || list[i].kind == ITEM_ADD) gap = true;
+		if (list[i].kind == ITEM_SERVICE) gap = true;
 	}
 	return items_top() + (index - offset_) * item_pitch() + (gap ? S(52) : 0);
 }

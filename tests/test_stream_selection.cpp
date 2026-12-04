@@ -107,3 +107,30 @@ TEST(stream_selection_local_history_and_preferences) {
 	CHECK(smart::preferred(good720, good1080, 720));
 	CHECK(smart::preferred(good1080, good720, 1080));
 }
+
+TEST(stream_selection_prefers_known_healthy_sources) {
+	using smart::Rating;
+	// A one-seeder torrent may advertise a better format, but Play Best must
+	// take the healthy alternative instead of gambling on it.
+	const std::vector<smart::Assessment> weak = {
+		{ Rating::Recommended, "one seeder", 2160, 0, -1 },
+		{ Rating::Compatible, "healthy swarm", 1080, 0, 1 },
+	};
+	CHECK(smart::best_candidate(weak, 2160) == 1);
+	// Unknown availability is neutral, not dead: a source with no swarm data
+	// still plays when its format is credible.
+	const std::vector<smart::Assessment> unknown = {
+		{ Rating::Unknown, "no swarm data", 1080, 3, 0 },
+	};
+	CHECK(smart::best_candidate(unknown, 1080) == 0);
+	// A source that explicitly reports zero seeders is not launched by itself.
+	const std::vector<smart::Assessment> dead = {
+		{ Rating::Recommended, "no seeders", 1080, 0, -2 },
+	};
+	CHECK(smart::best_candidate(dead, 1080) == -1);
+	// A one-seeder source is still a manual fallback when nothing healthy exists.
+	const std::vector<smart::Assessment> only = {
+		{ Rating::Compatible, "one seeder", 720, 0, -1 },
+	};
+	CHECK(smart::best_candidate(only, 720) == 0);
+}

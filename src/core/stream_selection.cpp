@@ -59,6 +59,21 @@ std::string source_key(const StreamItem &s) {
 	return torrent::to_hex(digest, sizeof(digest));
 }
 
+// Known swarm health, kept separate from compatibility. A direct URL is a
+// known playable copy; a torrent with no reported swarm is unknown (0), not
+// dead. Only a source that explicitly reports zero seeders is treated as dead.
+int availability_of(const StreamItem &s) {
+	const bool p2p = s.source == StreamItem::TORRENT || !s.info_hash.empty();
+	if (p2p) {
+		if (s.seeders < 0) return 0;
+		if (s.seeders == 0) return -2;
+		if (s.seeders == 1) return -1;
+		if (s.seeders >= 5) return 1;
+		return 0;
+	}
+	return s.playable_url().empty() ? 0 : 1;
+}
+
 std::string format_key(const Format &f) {
 	if (f.height == 0 || f.video.empty() || f.container.empty()) return "";
 	return f.video + "|" + f.container + "|" + f.audio + "|" + std::to_string(f.height) +
@@ -202,6 +217,9 @@ Assessment History::assess(const StreamItem &stream, bool hardware) const {
 	const Format advertised = advertised_format(stream);
 	const std::string family = format_key(advertised);
 	Assessment result = assess_format(stream, hardware);
+	result.availability = availability_of(stream);
+	if (result.availability == -1) result.reason += " | only one seeder";
+	else if (result.availability == -2) result.reason += " | no seeders reported";
 	bool checked = false;
 	for (const Json &item : recent_) {
 		if (item["hardware"].as_bool() != hardware) continue;
@@ -234,6 +252,9 @@ void History::record(const StreamItem &stream, bool hardware, bool success, cons
 
 bool preferred(const Assessment &a, const Assessment &b, int height) {
 	if (a.rating != b.rating) return a.rating < b.rating;
+	// Between equally compatible sources, a known healthy copy is safer than a
+	// one-seeder swarm. Unknown availability sits between them, not at zero.
+	if (a.availability != b.availability) return a.availability > b.availability;
 	if (a.history != b.history) return a.history > b.history;
 	if (height == 0 || a.height == b.height) return false;
 	if (a.height == 0 || b.height == 0) return a.height > b.height;
@@ -241,6 +262,7 @@ bool preferred(const Assessment &a, const Assessment &b, int height) {
 }
 
 bool credible(const Assessment &a) {
+	if (a.availability == -2) return false; // explicitly dead swarm
 	return a.rating == Rating::Recommended || a.rating == Rating::Compatible || a.history > 0;
 }
 
@@ -249,6 +271,18 @@ int best_candidate(const std::vector<Assessment> &list, int height) {
 	for (int i = 0; i < static_cast<int>(list.size()); i++) {
 		if (!credible(list[i])) continue;
 		if (best < 0 || preferred(list[i], list[best], height)) best = i;
+	}
+	// Play Best must not pick a one-seeder torrent while a healthy alternative
+	// exists, even when the weak torrent advertises a better format. The weak
+	// source stays selectable by hand and remains the fallback when it is the
+	// only credible candidate.
+	if (best >= 0 && list[best].availability < 0) {
+		int healthy = -1;
+		for (int i = 0; i < static_cast<int>(list.size()); i++) {
+			if (!credible(list[i]) || list[i].availability < 0) continue;
+			if (healthy < 0 || preferred(list[i], list[healthy], height)) healthy = i;
+		}
+		if (healthy >= 0) best = healthy;
 	}
 	return best;
 }

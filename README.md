@@ -1,11 +1,13 @@
-# Prism — unofficial Stremio client for PS4
+# Prism — independent media center for PS4
 
 <img src="sce_sys/icon0.png" alt="Prism icon" width="160">
 
-Prism is an unofficial, native [Stremio](https://www.stremio.com) client for
-jailbroken PlayStation 4 consoles. It is built for a TV and a DualShock 4, and
-plays the streams from your Stremio add-ons — plus direct streams from your own
-Jellyfin server — on the console itself, with no companion PC.
+Prism is an unofficial, native media center for jailbroken PlayStation 4
+consoles. It is built for a TV and a DualShock 4, and plays streams from your
+[Stremio](https://www.stremio.com) add-ons and direct streams from your own
+Jellyfin servers on the console itself, with no companion PC. From 1.9.0
+Stremio is one connected service among others: a Jellyfin-only console, several
+servers, or no services at all are supported without a Stremio account.
 
 Prism grew out of Catalog Stream (upstream
 [Navinas3460/Stremio-PS4](https://github.com/Navinas3460/Stremio-PS4), GPLv3).
@@ -16,26 +18,25 @@ leaving the old folder untouched.
 
 ## Current preview
 
-[**PS4 1.8.17 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.17-preview.1)
-— `prism-ps4-1.8.17.pkg`, title ID `PRSM00001`, APP_VER `01.08`,
-40,304,640 bytes, SHA256
-`44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318`.
+[**PS4 1.9.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.9.0-preview.1)
+— `prism-ps4-1.9.0.pkg`, title ID `PRSM00001`, APP_VER `01.09`. The release page
+publishes the package, its size and its SHA256; the same checksum is written to
+`SHA256SUMS.txt`.
 
-This is the 1.8.13 player-recovery baseline plus the 1.8.14–1.8.17 integration
-and policy work: a dedicated Stremio hub beside connected services,
-provider-neutral Discover entry tiles, one shared **All sources** action,
-progressive Jellyfin search, cached screens that react to profile-policy
-changes, and server search that enforces profile library, service and age
-rules. 1.8.15 and 1.8.16 are superseded by 1.8.17.
+1.9.0 makes Stremio optional: Home opens with only a Jellyfin connection, and
+Settings → Connected services lists Stremio beside every server. Home now has
+exactly four built-in rows (Continue Watching, Watch Later, Favorites, Recently
+Added) with real addition dates and individual switches; source lists gained
+resolution-first filters and availability-aware ranking; and native cards carry
+their own backdrop and synopsis into the cinematic hero. 1.8.17 is superseded.
 
-**Not confirmed on PS4 hardware.** Discover is still a Stremio catalog grid with
-provider-neutral tiles rather than an aggregate native-library grid; the open
-items are in [ROADMAP.md](docs/ROADMAP.md), and the playback situation is in
-[HANDOFF.md](HANDOFF.md).
+**Not confirmed on PS4 hardware.** Discover is still a Stremio catalog grid
+with provider-neutral tiles rather than an aggregate native-library grid; the
+open items are in [ROADMAP.md](docs/ROADMAP.md), and the playback situation is
+in [HANDOFF.md](HANDOFF.md).
 
-`develop` carries post-1.8.17 repository maintenance (documentation, build
-hygiene, dead-code and brand-string cleanup). No newer package has been
-published; download the release above, not a branch build.
+`develop` is the authoritative branch. Download a published release, not a
+branch build.
 
 ## Screenshots
 
@@ -55,11 +56,12 @@ verified.
 
 ## Features
 
-- **Profile-first startup.** The app opens on “Who's watching?” with the
-  profiles from your Stremio account. A locked profile asks for its four-digit
-  PIN and is never skipped. *Remember last profile* (off by default) signs you
-  in on launch; a locked profile still asks for the PIN. Per-profile access
-  policy can block services, libraries, age ratings and unrated titles.
+- **Works with or without Stremio.** With a Stremio session, the app opens on
+  “Who's watching?” and uses the account's profiles; a locked profile asks for
+  its four-digit PIN and is never skipped. Without Stremio, a Jellyfin-only
+  install opens Home under Prism's local profile. *Remember last profile* (off
+  by default) signs you in on launch. Per-profile access policy can block
+  services, libraries, age ratings and unrated titles.
 - **Cinematic Home.** The focused title's own backdrop fills the screen behind
   the rail, hero and rows, with cool scrims instead of a separate image panel.
   The hero carries its IMDb rating, year, runtime, genres, synopsis and watch
@@ -77,18 +79,25 @@ verified.
   **CONNECTED** section with one shortcut per connected service, then your
   profile. Circle/B focuses and expands the rail without losing the selected
   card, the scroll position or the artwork behind it.
-- **Native Jellyfin, no add-on or companion PC.** Settings → Connected services
-  signs in to a Jellyfin server you own and lists its libraries, movies, series,
-  artwork and episodes with resume positions. Playback uses a direct source
-  negotiated with that server, in Prism's player, and reports progress to the
-  server that was played. Multiple independent servers are supported, each with
-  its own label, rail shortcut and credentials.
-- **Provider-independent.** A Jellyfin connection never changes your Stremio
-  account, Board, library or progress, and nothing is merged unless you ask.
+- **Connected services.** Settings → Connected services lists Stremio and every
+  Jellyfin server in one place, even when Stremio is the only connection.
+  Signing out of one never removes another service, and server setup no longer
+  requires a Stremio account.
+- **Native Jellyfin, no add-on or companion PC.** Sign in to a Jellyfin server
+  you own and browse its libraries, movies, series, artwork and episodes with
+  resume positions. Playback uses a direct source negotiated with that server,
+  in Prism's player, and reports progress to the server that was played.
+  Multiple independent servers are supported, each with its own label, rail
+  shortcut and credentials.
+- **Provider-independent storage.** Home merges what the permitted services
+  offer, while each service keeps its own page. A Jellyfin connection never
+  changes your Stremio account, Board, library or progress.
 - **Sign in with a QR code.** Scan it with a phone that is logged in to Stremio.
-- **Home rows** from your add-on catalogues, following the active account's
-  Board visibility, order and custom names, plus Continue watching with
-  progress and new-episode badges.
+- **Four Home rows**, always in this order: **Continue Watching**, **Watch
+  Later**, **Favorites**, **Recently Added**. Empty rows are hidden, each can be
+  disabled in Settings → Home rows, and your add-on catalogs follow afterwards
+  with the account's Board visibility, order and custom names. Recently Added
+  uses each source's real addition date, newest first and deduplicated.
 - **Discover** browses any add-on catalogue as a poster grid, loading more as
   you scroll; □ opens type, catalogue and genre (or year) filters.
 - **Search** across all your add-ons with an on-screen keyboard and a results
@@ -96,8 +105,10 @@ verified.
 - **Library** shows everything you saved, filtered by type and sorted by
   recently watched, name or most watched; △ adds or removes a title.
 - **Details** with description, seasons and episodes, and every stream your
-  add-ons offer, filterable to one add-on at a time. Torrentio streams show
-  size and seeders, coloured by how quickly they are likely to start.
+  add-ons offer. Sources are filtered by resolution first (All, 4K, 1080p,
+  720p, 480p, Other); L1/R1 narrows them to one add-on. Torrentio streams show
+  size and seeders, and Play Best avoids a one-seeder source when a healthy
+  alternative exists.
 - **Torrents play on the console itself**, with no streaming server or PC. A
   built-in engine downloads pieces in playback order into memory and shows
   peers and speed while loading. It never uploads or seeds.
@@ -116,8 +127,9 @@ verified.
   Originally developed and tested on a PS4 Slim with FW 11.02; the 1.8.x line
   still needs console re-verification (see [HANDOFF.md](HANDOFF.md)).
 - A Stremio account with add-ons that provide **torrent streams** (e.g.
-  Torrentio) or **direct (HTTP/HTTPS) streams** (e.g. a debrid service), or a
-  Jellyfin server you can reach from the console.
+  Torrentio) or **direct (HTTP/HTTPS) streams** (e.g. a debrid service), and/or
+  one or more Jellyfin servers reachable from the console. Either is enough;
+  neither is required to install or open Prism.
 
 ## Installing
 

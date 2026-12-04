@@ -122,3 +122,19 @@ TEST(profile_controls_parent_pin_is_hashed_and_salted) {
 	CHECK(!settings.has_parent_pin());
 	CHECK(profile_controls::pin_matches(settings, "anything")); // no lock: nothing to ask
 }
+
+TEST(profile_controls_home_rows_are_per_profile_and_default_shown) {
+	profile_controls::Settings settings;
+	settings.profile_id = "p1";
+	CHECK(settings.home_row_enabled("continue-watching"));
+	CHECK(settings.home_row_enabled("favorites"));
+	settings.home_rows["favorites"] = true; // only disabled rows are stored
+	const std::string json = profile_controls::to_json(settings);
+	CHECK(json.find("\"favorites\":true") != std::string::npos);
+	CHECK(json.find("continue-watching") == std::string::npos);
+	profile_controls::Settings back;
+	back.profile_id = "p1";
+	CHECK(profile_controls::from_json(json, back));
+	CHECK(!back.home_row_enabled("favorites"));
+	CHECK(back.home_row_enabled("watch-later"));
+}

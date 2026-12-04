@@ -12,9 +12,14 @@ public:
 	void draw(Renderer &r) override;
 
 private:
+	// True once at least one enabled native connection exists: Prism can then be
+	// entered without Stremio, and adding a server must not trap the user here.
+	bool can_continue() const;
+
 	Fonts &fonts_;
 	Navigator &nav_;
 	// 0: the Stremio QR flow (passive). 1: connect a media server instead, which
-	// is the way in for someone who has no Stremio account at all.
+	// is the way in for someone who has no Stremio account at all. 2 (when a
+	// server exists): continue into Home without Stremio.
 	int choice_ = 0;
 };

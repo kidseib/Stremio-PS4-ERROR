@@ -1,12 +1,31 @@
 # Roadmap
 
-One authoritative status list for Prism, as of the 1.8.17 checkpoint
+One authoritative status list for Prism, as of the 1.9.0 checkpoint
 (4 December 2026). Nothing here is promised. Dated release notes live in
 [`releases/`](releases/README.md); the long-form development log is
 [`HISTORY.md`](HISTORY.md).
 
 ## Completed
 
+- **Independent services (1.9.0):** Stremio is optional. Home opens with only a
+  Jellyfin connection; Settings → Connected services lists Stremio beside every
+  server; signing out of one service never removes another. Prism's settings,
+  access rules and collections use a local profile key when there is no Stremio
+  session and keep existing Stremio-profile data unchanged when there is.
+- **Four-row Home (1.9.0):** exactly Continue Watching, Watch Later, Favorites
+  and Recently Added, in that order; empty rows and their View all cards are
+  hidden; each row can be disabled per profile; add-on catalogs follow with
+  their existing order and visibility. Recently Added uses real source dates,
+  newest first and deduplicated. Native-only titles open their service's
+  details page, which reaches the shared All sources resolver.
+- **Resolution-first sources (1.9.0):** All / 4K / 1080p / 720p / 480p / Other
+  is the primary source filter, with the add-on filter on L1/R1. Ranking adds
+  known availability: unknown swarm data is neutral, a dead swarm is never
+  auto-launched, and a healthy alternative is preferred over a one-seeder
+  torrent.
+- **Cinematic native Home (1.9.0):** server cards carry their own wide
+  backdrop, synopsis and resume state into the hero instead of issuing an empty
+  Stremio metadata request.
 - **Client and account (1.0–1.2):** Stremio sign-in with a QR code, account
   session, library, add-on catalogs, Board order/hide/rename, search across
   add-ons, Continue watching and watch-progress sync.
@@ -66,9 +85,14 @@ One authoritative status list for Prism, as of the 1.8.17 checkpoint
 - **Black-screen recovery.** Candidate fixes are in the code (see
   `../HANDOFF.md`); no console run has confirmed them.
 - **Collections and seasons.** Per-profile Watch later/Favorites carry ratings
-  and provenance and obey the policy; there is no native collection sync, no
-  season picker above the episode list, and no “next episode in 10 s” card
-  (the model already finds the next video).
+  and provenance and obey the policy; they are Prism-owned and survive provider
+  sign-out, but there is no native collection sync, no season picker above the
+  episode list, and no “next episode in 10 s” card (the model already finds the
+  next video).
+- **Profiles without Stremio.** The no-Stremio case uses one local Prism
+  profile. Creating, renaming or PIN-locking additional local profiles is not
+  yet exposed; when signed in, the picker still shows the Stremio account's
+  roster.
 - **Torrent engine.** Download-only, memory-bounded and console-safe, but TCP
   only: no µTP, protocol encryption, IPv6 or remembered peers.
 - **Native Jellyfin playback.** Direct play only; a server that offers only a
@@ -102,7 +126,7 @@ In rough priority order:
 
 ## Hardware verification still required
 
-Nothing below has been observed on a PS4 for the 1.8.x line:
+Nothing below has been observed on a PS4 for the 1.9.x line:
 
 - install, launch and update over `PRSM00001`; the first-launch copy from
   `/data/catalog_stream_ps4/`;

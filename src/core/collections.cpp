@@ -32,8 +32,9 @@ std::string store_path() {
 
 std::string profile_id() {
 	if (!test_profile.empty()) return test_profile;
-	const std::string id = profile_controls::current().profile_id;
-	return id.empty() ? "default" : id;
+	// 1.9.0: collections follow the same Prism profile key as the settings, so
+	// a Jellyfin-only install keeps them and a Stremio profile keeps its data.
+	return profile_controls::active_profile_id();
 }
 
 const char *key(Kind kind) { return kind == Kind::WatchLater ? "watch_later" : "favorites"; }
@@ -97,7 +98,10 @@ void load() {
 	if (!root.is_object()) return;
 	const Json &profiles = root["profiles"];
 	if (!profiles.is_object()) return;
-	const Json &mine = profiles[profile];
+	Json mine = profiles[profile];
+	// 1.8.x used "default" for the no-Stremio case; the local profile keeps
+	// those saved titles rather than starting empty.
+	if (!mine.is_object() && profile == "local") mine = profiles["default"];
 	if (!mine.is_object()) return;
 	for (const char *k : { "watch_later", "favorites" }) {
 		const Json &list = mine[k];

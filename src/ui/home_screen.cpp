@@ -11,6 +11,7 @@
 #include "components.h"
 #include "nav_policy.h"
 #include "prism.h"
+#include "provider_details_screen.h"
 #include "provider_play.h"
 #include "source_picker.h"
 #include "theme.h"
@@ -29,6 +30,15 @@ const float W = 1920;
 const float HERO_EXPANDED = 460; // base px, scaled with S()
 const float HERO_COLLAPSED = 96;
 const float HERO_DELAY = 0.22f; // seconds before fetching the focused title's meta
+
+// A stable hero-cache key. Native cards have no Stremio meta id, so using the
+// empty string would make every server title share one panel (and one failed
+// metadata request).
+std::string hero_key(const Card &c) {
+	if (!c.meta_id.empty()) return c.meta_id;
+	if (!c.sources.empty()) return c.sources[0].provider_id + ":" + c.sources[0].item_id;
+	return c.title + "|" + c.type;
+}
 
 float left() { return tabs::content_left(); }
 float footer_top() { return 1080 - S(56); }
@@ -97,15 +107,18 @@ void HomeScreen::rebuild_rows() {
 	struct Category {
 		std::string key, title, empty;
 	};
+	// 1.9.0: exactly four built-in rows, in this order. Movies and Shows were
+	// artificial splits of the same library and are gone; the user-configured
+	// add-on catalogs below keep their own order and visibility.
 	const Category categories[] = {
-		{ "continue-watching", "Continue watching", "Nothing is in progress on your sources." },
-		{ "watch-later", "Watch later", "Save a title with Watch later from its details page." },
+		{ "continue-watching", "Continue Watching", "Nothing is in progress on your sources." },
+		{ "watch-later", "Watch Later", "Save a title with Watch Later from its details page." },
 		{ "favorites", "Favorites", "Save a title with Favorite from its details page." },
-		{ "recently-added", "Recently added", "Nothing has arrived on your sources yet." },
-		{ "movies", "Movies", "No films on your sources yet." },
-		{ "shows", "Shows", "No shows on your sources yet." },
+		{ "recently-added", "Recently Added", "Nothing has arrived on your sources yet." },
 	};
+	const profile_controls::Settings home_rules = profile_controls::current();
 	for (const Category &category : categories) {
+		if (!home_rules.home_row_enabled(category.key)) continue;
 		CardRow row;
 		row.key = category.key;
 		row.title = category.title;
@@ -123,13 +136,9 @@ void HomeScreen::rebuild_rows() {
 			all.meta_id = std::string("view-all:") + category.key;
 			row.cards.push_back(std::move(all));
 		}
-		if (row.cards.empty()) {
-			row.status = unified_status_.empty() ? category.empty : unified_status_;
-			if (!provider_error_.empty()) {
-				row.status = provider_error_;
-				row.status_is_error = true;
-			}
-		}
+		// 1.9.0: an empty built-in row is not drawn. Its View all card is absent
+		// for the same reason, so a profile never sees a shelf with no titles.
+		if (row.cards.empty()) continue;
 		if (auto old = previous.find(row.key); old != previous.end()) carry_over(row, *old->second);
 		rows.push_back(std::move(row));
 	}
@@ -317,6 +326,11 @@ unified::Item stremio_entry(const LibraryItem &item) {
 	}
 	const std::vector<std::string> images = item.poster_images();
 	if (!images.empty()) entry.image_url = images.front();
+	const std::vector<std::string> wide = item.landscape_images();
+	if (!wide.empty()) entry.backdrop_url = wide.front();
+	// Stremio's library modification time is a real timestamp for the entry;
+	// it is what the account's own "recently added" ordering uses.
+	entry.added_at = item.mtime;
 	return entry;
 }
 
@@ -341,15 +355,17 @@ unified::Item jellyfin_entry(const providers::Connection &connection, const jell
 	if (!item.image_tag.empty()) {
 		entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id);
 	}
+	if (!item.backdrop_tag.empty()) {
+		entry.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true, connection.id);
+	}
+	entry.overview = item.overview;
+	entry.added_at = item.date_created;
 	return entry;
 }
 
 } // namespace
 
 namespace {
-
-bool is_movie(const unified::Item &i) { return i.type == "movie"; }
-bool is_show(const unified::Item &i) { return i.type == "series"; }
 
 // Sources are interleaved before matching, so a title appears where its first
 // source would have appeared rather than after one provider's whole list.
@@ -363,14 +379,6 @@ std::vector<unified::Item> interleave(const std::map<std::string, std::vector<un
 		}
 	}
 	return all;
-}
-
-std::vector<unified::Item> filtered(std::vector<unified::Item> items, bool (*keep)(const unified::Item &)) {
-	std::vector<unified::Item> out;
-	for (unified::Item &item : items) {
-		if (keep(item)) out.push_back(std::move(item));
-	}
-	return out;
 }
 
 unified::Item saved_entry(const collections::Entry &e) {
@@ -415,6 +423,13 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 			card.image_headers = jellyfin::auth_headers(*c);
 		}
 	}
+	if (!group.primary.backdrop_url.empty()) {
+		card.backdrop.push_back(group.primary.backdrop_url);
+		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
+			card.image_headers = jellyfin::auth_headers(*c);
+		}
+	}
+	card.overview = group.primary.overview;
 	card.type = group.primary.type;
 	card.meta_id = group.primary.meta_id;
 	card.age_rating = group.primary.age_rating;
@@ -462,9 +477,18 @@ void HomeScreen::rebuild_prism_grouping() {
 	const std::vector<unified::Item> watching = eligible(interleave(cw_by_source_));
 	const std::vector<unified::Item> pool = eligible(interleave(pool_by_source_));
 	category_groups_["continue-watching"] = unified::group(watching, watching.size());
-	category_groups_["recently-added"] = unified::group(pool, pool.size());
-	category_groups_["movies"] = unified::group(filtered(pool, is_movie), pool.size());
-	category_groups_["shows"] = unified::group(filtered(pool, is_show), pool.size());
+	// Recently Added is ordered by the source's real addition time, newest
+	// first. Entries whose source did not report one are left out rather than
+	// stamped with the current time or dropped into an arbitrary order.
+	std::vector<unified::Item> recent;
+	for (const unified::Item &item : pool) {
+		if (item.added_at > 0) recent.push_back(item);
+	}
+	std::stable_sort(recent.begin(), recent.end(), [](const unified::Item &a, const unified::Item &b) {
+		if (a.added_at != b.added_at) return a.added_at > b.added_at;
+		return a.title < b.title;
+	});
+	category_groups_["recently-added"] = unified::group(recent, recent.size());
 	for (auto &entry : collections_by_kind_) {
 		category_groups_[entry.first] = unified::group(eligible(entry.second), entry.second.size());
 	}
@@ -630,6 +654,23 @@ void HomeScreen::play_provider_card(const Card &c) {
 	play_source(c, c.sources[0]);
 }
 
+void HomeScreen::open_native_details(const Card &c) {
+	if (c.sources.empty() || c.sources[0].provider_id.empty()) return;
+	const providers::Connection *connection = providers::store().find(c.sources[0].provider_id);
+	if (!connection) {
+		provider_error_ = "That service is no longer connected.";
+		return;
+	}
+	const CardSource &source = c.sources[0];
+	jellyfin::Item item;
+	item.id = source.item_id;
+	item.name = c.title;
+	item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
+	item.position_ticks = source.resume_ticks;
+	item.official_rating = c.age_rating;
+	navigator_.push(std::make_unique<ProviderDetailsScreen>(fonts_, navigator_, *connection, item, true));
+}
+
 // --- layout -----------------------------------------------------------------------
 
 float HomeScreen::row_top(int index) const {
@@ -655,7 +696,7 @@ const Card *HomeScreen::focused_card() const {
 // --- featured panel metadata ------------------------------------------------------
 
 const HomeScreen::Hero &HomeScreen::hero_for(const Card &c) {
-	auto it = hero_cache_.find(c.meta_id);
+	auto it = hero_cache_.find(hero_key(c));
 	if (it != hero_cache_.end()) return it->second;
 	Hero empty;
 	empty.meta.id = c.meta_id;
@@ -663,23 +704,32 @@ const HomeScreen::Hero &HomeScreen::hero_for(const Card &c) {
 	empty.meta.name = c.title;
 	empty.meta.release_info = c.release_info;
 	empty.meta.poster = c.poster;
-	return hero_cache_.emplace(c.meta_id, empty).first->second;
+	empty.meta.description = c.overview;
+	return hero_cache_.emplace(hero_key(c), empty).first->second;
 }
 
 void HomeScreen::request_hero_meta(const Card &c) {
 	// draw() pre-fills the entry with what the card already knows, so the
 	// check is on the fetch state, not on the entry existing.
-	Hero &h = hero_cache_[c.meta_id];
+	Hero &h = hero_cache_[hero_key(c)];
 	if (h.loaded || h.pending) return;
-	h.pending = true;
 	h.meta.id = c.meta_id;
 	h.meta.type = c.type;
 	h.meta.name = c.title;
 	h.meta.release_info = c.release_info;
 	h.meta.poster = c.poster;
+	h.meta.description = c.overview;
+	// A native card carries its own synopsis and wide artwork; there is no
+	// Stremio meta to ask for, and asking with an empty id only wasted a
+	// request and left the hero blank.
+	if (c.meta_id.empty()) {
+		h.loaded = true;
+		return;
+	}
+	h.pending = true;
 	const int gen = ++hero_gen_;
 	std::weak_ptr<int> alive = alive_;
-	const std::string id = c.meta_id;
+	const std::string id = hero_key(c);
 	stremio().request_meta(c.type, c.meta_id,
 			[this, alive, gen, id](bool ok, const MetaItem &meta, const std::string &) {
 				if (alive.expired()) return;
@@ -803,10 +853,14 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 				const std::string key = c.meta_id.substr(c.meta_id.find(':') + 1);
 				navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_, c.subtitle,
 						ViewAllScreen::mode_from_key(key))));
-			} else if (!c.sources.empty()) {
-				play_provider_card(c);
-			} else {
+			} else if (!c.meta_id.empty()) {
+				// A title with a Stremio id uses the shared details page, keeping
+				// its native sources on the same All sources list.
 				if (!c.backdrop.empty()) c.images = c.backdrop; // details wants wide artwork
+				open_details(c, fonts_, navigator_);
+			} else if (!c.sources.empty()) {
+				open_native_details(c);
+			} else {
 				open_details(c, fonts_, navigator_);
 			}
 		}
@@ -833,10 +887,10 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 	// The featured panel follows the selected card; its details are fetched
 	// once the selection has settled, so browsing quickly doesn't spam add-ons.
 	if (const Card *c = focused_card()) {
-		// A service card's id is local to its server: asking a Stremio add-on for
-		// it would either miss or return an unrelated title, so the panel uses
-		// only what the card itself already carries.
-		if (c->sources.empty()) {
+		// Only a Stremio-identified card is worth asking an add-on about. A
+		// service card's id is local to its server, so its panel uses the
+		// backdrop, synopsis and resume state that came with the card.
+		if (!c->meta_id.empty()) {
 			if (c->meta_id != pending_hero_id_) {
 				pending_hero_id_ = c->meta_id;
 				pending_hero_time_ = HERO_DELAY;
@@ -849,7 +903,7 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 			// A request made before the add-ons arrived (or one that failed) is
 			// retried, a little less often each time, so the panel fills in.
 			hero_retry_ += (float)dt;
-			auto cached = hero_cache_.find(c->meta_id);
+							auto cached = hero_cache_.find(hero_key(*c));
 			if (pending_hero_time_ <= 0 && cached != hero_cache_.end() && !cached->second.loaded &&
 					!cached->second.pending && s.addons_loaded() && hero_retry_ > 2.0f) {
 				hero_retry_ = 0;
@@ -939,8 +993,10 @@ void HomeScreen::draw(Renderer &r) {
 			bottom = label_y - S(36);
 		}
 		std::string description = m.description;
-		// A resume card's subtitle is "service · episode" (or a position), not a
-		// synopsis: printing it here would duplicate the progress label above.
+		// A native card's synopsis comes with the card; a resume card's subtitle
+		// is "service · episode" (or a position), not a synopsis, so it is only a
+		// last resort when nothing better exists.
+		if (description.empty()) description = card->overview;
 		if (description.empty() && card->progress <= 0) description = card->subtitle;
 		const std::vector<std::string> lines = description.empty() ? std::vector<std::string>()
 			: fonts_.body.wrap(description, S(880), 2);

@@ -1,10 +1,15 @@
 #include "connected_services_screen.h"
 
+#include "../core/access_policy.h"
+#include "../core/profile_controls.h"
+#include "../core/stremio.h"
 #include "../platform/platform.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "components.h"
+#include "home_screen.h"
 #include "keyboard_screen.h"
+#include "login_screen.h"
 #include "provider_screen.h"
 #include "theme.h"
 
@@ -32,13 +37,40 @@ ConnectedServicesScreen::ConnectedServicesScreen(Fonts &fonts, Navigator &nav) :
 
 void ConnectedServicesScreen::rebuild() {
 	std::vector<Row> rows;
+	const std::string keep = index_ < (int)rows_.size() ? rows_[index_].key : "";
+
+	// 1.9.0: Stremio is one service among the others. It is always listed (even
+	// when it is the only connection) unless this profile chose to hide it; a
+	// blocked profile still sees a row explaining why, not a silent absence.
+	const profile_controls::Settings rules = profile_controls::current();
+	if (access_policy::stremio_visible(rules) || !access_policy::stremio_allowed(rules)) {
+		Row stremio_row;
+		stremio_row.kind = Kind::STREMIO;
+		stremio_row.key = "stremio";
+		stremio_row.label = "Stremio";
+		stremio_row.enabled = stremio().logged_in();
+		if (!access_policy::stremio_allowed(rules)) {
+			stremio_row.detail = "Blocked for this profile";
+		} else if (stremio_row.enabled) {
+			stremio_row.detail = "Signed in as " + stremio().user_email() +
+					(stremio().profile_label().empty() ? "" : "  \xC2\xB7  " + stremio().profile_label()) +
+					"  \xC2\xB7  Catalogs, library and progress";
+		} else {
+			stremio_row.detail = "Not connected  \xC2\xB7  Sign in with a QR code; the native servers keep working";
+		}
+		rows.push_back(std::move(stremio_row));
+	}
+
 	Row add;
-	add.add = true;
+	add.kind = Kind::ADD;
+	add.key = "add";
 	add.label = "Add Jellyfin server";
 	add.detail = "Sign in to a Jellyfin server you already own";
 	rows.push_back(add);
 	for (const providers::Connection &c : providers::store().all()) {
 		Row row;
+		row.kind = Kind::SERVER;
+		row.key = "server:" + c.id;
 		row.id = c.id;
 		row.enabled = c.enabled;
 		row.in_rail = c.in_rail;
@@ -47,12 +79,21 @@ void ConnectedServicesScreen::rebuild() {
 				(c.enabled ? "Enabled" : "Disabled") + (c.in_rail ? "  \xC2\xB7  In rail" : "  \xC2\xB7  Hidden");
 		rows.push_back(row);
 	}
-	const std::string keep = index_ < (int)rows_.size() ? rows_[index_].id : "";
-	for (size_t i = 0; i < rows.size() && i < rows_.size(); i++) {
-		if (!keep.empty() && rows[i].id == keep) index_ = (int)i;
+	int restored = -1;
+	for (size_t i = 0; i < rows.size(); i++) {
+		if (!keep.empty() && rows[i].key == keep) {
+			restored = (int)i;
+			break;
+		}
 	}
+	if (restored >= 0) index_ = restored;
 	rows_.swap(rows);
 	index_ = std::clamp(index_, 0, (int)rows_.size() - 1);
+}
+
+const ConnectedServicesScreen::Row *ConnectedServicesScreen::selected_row() const {
+	if (index_ < 0 || index_ >= (int)rows_.size()) return nullptr;
+	return &rows_[index_];
 }
 
 void ConnectedServicesScreen::begin_add() {
@@ -143,21 +184,50 @@ void ConnectedServicesScreen::sign_in(std::shared_ptr<Draft> draft) {
 }
 
 void ConnectedServicesScreen::activate() {
-	if (rows_.empty()) return;
-	if (rows_[index_].add) {
+	const Row *row = selected_row();
+	if (!row) return;
+	if (row->kind == Kind::ADD) {
 		begin_add();
+		return;
+	}
+	if (row->kind == Kind::STREMIO) {
+		if (!access_policy::stremio_allowed(profile_controls::current())) {
+			status_ = "Stremio is blocked for this profile. Change This profile to allow it.";
+			status_is_error_ = true;
+			return;
+		}
+		open_stremio();
 		return;
 	}
 	// Open this server on its own page. Cross used to toggle "enabled", which
 	// left no way to browse a connection from setup; Left/Right still toggles it.
-	providers::Connection *c = providers::store().find(rows_[index_].id);
+	providers::Connection *c = providers::store().find(row->id);
 	if (!c) return;
 	nav_.push(std::make_unique<ProviderScreen>(fonts_, nav_, c->id, true));
 }
 
+// The dedicated Stremio hub keeps its own page, exactly like a server page.
+// When signed out, the row is the way back into the QR sign-in without making
+// Stremio look required for the rest of Prism.
+void ConnectedServicesScreen::open_stremio() {
+	if (stremio().logged_in()) {
+		nav_.push(std::make_unique<HomeScreen>(fonts_, nav_, true));
+		return;
+	}
+	nav_.push(std::make_unique<LoginScreen>(fonts_, nav_));
+}
+
 void ConnectedServicesScreen::toggle_enabled() {
-	if (rows_.empty() || rows_[index_].add) return;
-	providers::Connection *c = providers::store().find(rows_[index_].id);
+	const Row *row = selected_row();
+	if (!row) return;
+	if (row->kind == Kind::STREMIO) {
+		status_ = stremio().logged_in() ? "Stremio is signed in. Options signs it out."
+									 : "Stremio is not connected. Cross opens sign-in.";
+		status_is_error_ = false;
+		return;
+	}
+	if (row->kind != Kind::SERVER) return;
+	providers::Connection *c = providers::store().find(row->id);
 	if (!c) return;
 	c->enabled = !c->enabled;
 	const bool saved = providers::save_store();
@@ -168,8 +238,14 @@ void ConnectedServicesScreen::toggle_enabled() {
 }
 
 void ConnectedServicesScreen::toggle_rail() {
-	if (rows_.empty() || rows_[index_].add) return;
-	providers::Connection *c = providers::store().find(rows_[index_].id);
+	const Row *row = selected_row();
+	if (!row) return;
+	if (row->kind != Kind::SERVER) {
+		status_ = "Only server pages have a rail shortcut.";
+		status_is_error_ = false;
+		return;
+	}
+	providers::Connection *c = providers::store().find(row->id);
 	if (!c) return;
 	c->in_rail = !c->in_rail;
 	const bool saved = providers::save_store();
@@ -180,15 +256,22 @@ void ConnectedServicesScreen::toggle_rail() {
 }
 
 void ConnectedServicesScreen::remove_selected() {
-	if (rows_.empty() || rows_[index_].add) return;
-	if (remove_armed_ <= 0) {
-		remove_armed_ = REMOVE_CONFIRM_SECONDS;
-		status_ = "Press Triangle again to remove " + rows_[index_].label;
+	const Row *row = selected_row();
+	if (!row) return;
+	if (row->kind != Kind::SERVER) {
+		status_ = row->kind == Kind::STREMIO ? "Sign out of Stremio with Options; its account is not removed here."
+											 : "There is nothing to remove on this row.";
 		status_is_error_ = false;
 		return;
 	}
-	const std::string label = rows_[index_].label;
-	providers::store().remove(rows_[index_].id);
+	if (remove_armed_ <= 0) {
+		remove_armed_ = REMOVE_CONFIRM_SECONDS;
+		status_ = "Press Triangle again to remove " + row->label;
+		status_is_error_ = false;
+		return;
+	}
+	const std::string label = row->label;
+	providers::store().remove(row->id);
 	remove_armed_ = 0;
 	const bool saved = providers::save_store();
 	status_ = saved ? "Removed " + label : "Removed " + label + ", but the list could not be saved";
@@ -199,6 +282,7 @@ void ConnectedServicesScreen::remove_selected() {
 
 void ConnectedServicesScreen::update(double dt, uint32_t pressed) {
 	if (remove_armed_ > 0) remove_armed_ -= (float)dt;
+	if (sign_out_armed_ > 0) sign_out_armed_ -= (float)dt;
 	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();
 		return;
@@ -217,12 +301,18 @@ void ConnectedServicesScreen::update(double dt, uint32_t pressed) {
 // server, legacy-only auth on a newer Jellyfin): the row still exists, and
 // opening it offers "Sign in again".
 void ConnectedServicesScreen::test_selected() {
-	if (rows_.empty() || rows_[index_].add) {
+	const Row *row = selected_row();
+	if (!row) return;
+	if (row->kind == Kind::ADD) {
 		status_ = "Add a Jellyfin server first; Options then checks its session.";
 		status_is_error_ = false;
 		return;
 	}
-	const providers::Connection *found = providers::store().find(rows_[index_].id);
+	if (row->kind == Kind::STREMIO) {
+		sign_out_stremio();
+		return;
+	}
+	const providers::Connection *found = providers::store().find(row->id);
 	if (!found) return;
 	const providers::Connection probe = *found; // the store may move under us later
 	status_ = "Checking " + probe.label + "\xE2\x80\xA6";
@@ -235,10 +325,32 @@ void ConnectedServicesScreen::test_selected() {
 	});
 }
 
+// Stremio sign-out is a local session change only: Jellyfin connections,
+// Prism collections and profile rules are untouched, and Home keeps working
+// from the remaining services (main.cpp chooses the root screen).
+void ConnectedServicesScreen::sign_out_stremio() {
+	if (!stremio().logged_in()) {
+		status_ = "Stremio is not connected. Cross opens sign-in.";
+		status_is_error_ = false;
+		return;
+	}
+	if (sign_out_armed_ <= 0) {
+		sign_out_armed_ = REMOVE_CONFIRM_SECONDS;
+		status_ = "Press OPTIONS again to sign out of Stremio. Saved Prism titles and servers stay.";
+		status_is_error_ = false;
+		return;
+	}
+	sign_out_armed_ = 0;
+	stremio().logout();
+	status_ = "Signed out of Stremio. The native services are still available.";
+	status_is_error_ = false;
+	rebuild();
+}
+
 void ConnectedServicesScreen::draw(Renderer &r) {
 	r.vertical_fade(0, 0, 1920, 1080, theme::BASE_100, 0.0f, 0.45f);
 	r.text(fonts_.page_header, "Connected services", margin_x(), S(96), theme::BASE_CONTENT);
-	r.text(fonts_.small, "Native connections that live inside Prism. Independent of your Stremio account and usable without it.",
+	r.text(fonts_.small, "Stremio and every Jellyfin server, side by side. Each is independent; any one of them is enough to use Prism.",
 			margin_x(), S(150), theme::BASE_CONTENT_MUTED);
 
 	for (int i = 0; i < (int)rows_.size(); i++) {
@@ -247,11 +359,16 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 		const bool focused = i == index_;
 		const float R = theme::radius_field();
 		if (focused) ui::begin_focus(r, margin_x(), y, item_w(), item_h(), R, 1.0f, 1.01f);
-		r.rounded_rect(margin_x(), y, item_w(), item_h(), R, row.add ? mix(theme::BASE_200, theme::PRIMARY, 0.16f) : theme::BASE_200);
+		const bool add = row.kind == Kind::ADD;
+		const bool stremio_row = row.kind == Kind::STREMIO;
+		r.rounded_rect(margin_x(), y, item_w(), item_h(), R,
+				add ? mix(theme::BASE_200, theme::PRIMARY, 0.16f) : theme::BASE_200);
 		r.text(fonts_.card_title, row.label, margin_x() + S(26), y + S(38), theme::BASE_CONTENT);
+		const bool blocked = stremio_row && !access_policy::stremio_allowed(profile_controls::current());
 		r.text(fonts_.small, fonts_.small.ellipsize(row.detail, item_w() - S(52)), margin_x() + S(26), y + S(68),
-				row.enabled ? theme::BASE_CONTENT_MUTED : theme::WARNING);
-		if (!row.add) ui::status(r, margin_x() + item_w() - S(30), y + item_h() / 2, row.enabled ? theme::ACCENT : theme::BASE_300);
+				blocked || !row.enabled ? theme::WARNING : theme::BASE_CONTENT_MUTED);
+		if (!add) ui::status(r, margin_x() + item_w() - S(30), y + item_h() / 2,
+				row.enabled ? theme::ACCENT : theme::BASE_300);
 		if (focused) ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, 1.0f);
 	}
 
@@ -259,11 +376,11 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 		r.text(fonts_.small, fonts_.small.ellipsize(status_, 1400), margin_x(), S(720),
 				status_is_error_ ? theme::ERROR : theme::PRIMARY);
 	}
-	r.text(fonts_.small, "The token is stored in the app's private data folder (not encrypted).", margin_x(), S(752),
-			theme::BASE_CONTENT_MUTED);
+	r.text(fonts_.small, "Server tokens are stored in the app's private data folder (not encrypted). Stremio keeps its own session.",
+			margin_x(), S(752), theme::BASE_CONTENT_MUTED);
 
 	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x86\xBA \xE2\x86\xBB", "Enable" },
-		{ "\xE2\x96\xA1", "Show in rail" }, { "OPTIONS", "Test connection" }, { "\xE2\x96\xB3", "Remove" },
+		{ "\xE2\x96\xA1", "Show in rail" }, { "OPTIONS", "Test / sign out" }, { "\xE2\x96\xB3", "Remove server" },
 		{ "\xE2\x97\x8B", "Back" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
 }

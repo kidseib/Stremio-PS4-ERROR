@@ -50,9 +50,17 @@ struct Item {
 	int year = 0;
 	int season = -1, episode = -1;
 	std::string image_url;
+	// 1.9.0: wide artwork and synopsis travel with the entry so a native card
+	// has a cinematic hero without asking Stremio's metadata service. Empty
+	// when the source did not report one; never invented.
+	std::string backdrop_url;
+	std::string overview;
 	std::string age_rating; // certification when the source reported one
 	float progress = 0;
 	int64_t position_ticks = 0;
+	// The source's real addition time (epoch seconds), 0 when unknown. Home's
+	// Recently Added sorts on this and never substitutes the current time.
+	int64_t added_at = 0;
 };
 
 // A merged title and every source that confidently belongs to it. `primary`

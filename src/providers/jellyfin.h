@@ -58,6 +58,8 @@ struct Item {
 	std::string imdb_id, tmdb_id, series_imdb_id, series_tmdb_id;
 	std::string image_tag, backdrop_tag;
 	int year = 0;
+	// DateCreated, epoch seconds; 0 when the server did not report one.
+	int64_t date_created = 0;
 	int season = -1, episode = -1;
 	int64_t runtime_ticks = 0;       // 10,000 per millisecond
 	int64_t position_ticks = 0;      // resume position
@@ -83,6 +85,11 @@ struct MediaSource {
 };
 
 // --- pure helpers (unit tested) ---------------------------------------------------
+
+// A server's DateCreated ("2024-05-01T12:34:56.0000000Z") as epoch seconds.
+// Returns 0 for a missing or malformed value: an unknown date is never replaced
+// with "now", because Home's Recently Added must not invent a timestamp.
+int64_t parse_created(const std::string &iso);
 
 // Authorization header used to sign in: Jellyfin's MediaBrowser scheme with
 // the client and device identity, and no token yet.

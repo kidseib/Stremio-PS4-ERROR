@@ -7,6 +7,7 @@
 #include "theme.h"
 
 #include <algorithm>
+#include <cstdio>
 
 namespace {
 
@@ -21,6 +22,18 @@ float items_top() { return S(232); }
 std::string type_label(const CardSource &source) {
 	if (source.provider_id.empty()) return "Stremio \xC2\xB7 your library";
 	return source.type == "episode" ? "Episode" : "Movie or show";
+}
+
+// The resume marker belongs to this exact source: merging titles must not make
+// one server's position look like another's.
+std::string resume_label(const CardSource &source) {
+	if (source.resume_ticks <= 0) return "";
+	const int64_t seconds = source.resume_ticks / 10000000;
+	const int64_t h = seconds / 3600, m = seconds / 60 % 60;
+	char text[48];
+	if (h > 0) snprintf(text, sizeof text, "Resume %lld:%02lld:%02lld", (long long)h, (long long)m, (long long)(seconds % 60));
+	else snprintf(text, sizeof text, "Resume %lld:%02lld", (long long)m, (long long)(seconds % 60));
+	return text;
 }
 
 } // namespace
@@ -71,7 +84,9 @@ void SourcePickerScreen::draw(Renderer &r) {
 		ui::begin_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i], 1.02f, theme::PRIMARY);
 		r.rounded_rect(margin_x(), y, item_w(), item_h(), theme::radius_field(), theme::BASE_200);
 		r.text(fonts_.card_title, source.label, margin_x() + S(26), y + item_h() / 2 + S(8), theme::BASE_CONTENT);
-		const std::string right = type_label(source);
+		std::string right = type_label(source);
+		const std::string resume = resume_label(source);
+		if (!resume.empty()) right += "  \xC2\xB7  " + resume;
 		r.text(fonts_.small, right, margin_x() + item_w() - S(26) - fonts_.small.measure(right),
 				y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i]);

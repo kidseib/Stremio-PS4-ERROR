@@ -36,6 +36,7 @@ struct Card {
 	// ordinary Stremio catalog card, which opens its details page instead.
 	std::vector<CardSource> sources;
 	std::string poster, release_info;
+	std::string overview; // synopsis from the source, when it reported one
 	std::string age_rating; // the source's certification, when it reported one
 	std::string library_id; // native library provenance, when the source reported one
 	float focus = 0;                 // animated 0..1

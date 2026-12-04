@@ -72,11 +72,13 @@ private:
 	};
 	void draw_list(Renderer &r, ListState &list, const std::vector<ListRow> &rows, int active, float x, float y, float w,
 			float h);
-	// Add-on filter above the streams (a small tab bar): All, then each add-on
-	// in the order they answered. Shown once two or more have streams.
-	bool has_filter() const { return addons_.size() > 1; }
+	// 1.9.0 source filters: resolution is the primary row (All, 4K, 1080p,
+	// 720p, 480p, Other), always present. The add-on/provider filter is
+	// secondary: L1/R1 cycles it, and the current choice is named beside the
+	// chips, so it never competes with resolution for the D-pad.
+	bool has_filter() const { return true; }
 	void set_filter(int filter);
-	void refilter(); // rebuilds visible_ from streams_ and filter_
+	void refilter(); // rebuilds visible_ from streams_, filter_ and addon_filter_
 	void draw_filter(Renderer &r, float x, float y, float w);
 	std::vector<float> filter_widths(); // per chip
 	void draw_actions(Renderer &r, float x, float y);
@@ -100,8 +102,9 @@ private:
 	bool show_unsupported_ = false, stream_selection_moved_ = false;
 	std::string provider_error_;
 	std::vector<std::string> addons_;
-	int filter_ = 0;           // 0 = All, else addons_[filter_ - 1]
-	std::vector<int> visible_; // indices into streams_ that pass the filter
+	int filter_ = 0;           // resolution bucket: 0 All, 1 4K, 2 1080p, 3 720p, 4 480p, 5 Other
+	int addon_filter_ = 0;     // 0 = all add-ons, else addons_[addon_filter_ - 1]
+	std::vector<int> visible_; // indices into streams_ that pass both filters
 	bool filter_focused_ = false;
 	std::vector<float> filter_focus_;
 	float filter_scroll_ = 0;

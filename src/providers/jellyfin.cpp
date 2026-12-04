@@ -25,6 +25,16 @@ std::string format(const char *fmt, ...) {
 	return buffer;
 }
 
+// Days since 1970-01-01 for a civil date (Howard Hinnant's algorithm).
+int64_t days_from_civil(int64_t y, unsigned m, unsigned d) {
+	y -= m <= 2;
+	const int64_t era = (y >= 0 ? y : y - 399) / 400;
+	const unsigned yoe = (unsigned)(y - era * 400);
+	const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+	const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	return era * 146097 + (int64_t)doe - 719468;
+}
+
 std::string ticks_to_mmss(int64_t ticks) {
 	const int64_t seconds = ticks / 10000000;
 	return format("%lld:%02lld", (long long)(seconds / 60), (long long)(seconds % 60));
@@ -65,6 +75,7 @@ Item item_from(const Json &j) {
 	item.series_imdb_id = j["SeriesProviderIds"]["Imdb"].as_string();
 	item.series_tmdb_id = j["SeriesProviderIds"]["Tmdb"].as_string();
 	item.year = (int)j["ProductionYear"].as_int(0);
+	item.date_created = parse_created(j["DateCreated"].as_string());
 	item.season = j["ParentIndexNumber"].is_number() ? (int)j["ParentIndexNumber"].as_int() : -1;
 	item.episode = j["IndexNumber"].is_number() ? (int)j["IndexNumber"].as_int() : -1;
 	item.runtime_ticks = j["RunTimeTicks"].as_int(0);
@@ -106,6 +117,15 @@ void request(const Connection &c, const std::string &method, const std::string &
 } // namespace
 
 // --- pure helpers -----------------------------------------------------------------
+
+int64_t parse_created(const std::string &iso) {
+	int y = 0, m = 0, d = 0, h = 0, mi = 0, s = 0;
+	if (sscanf(iso.c_str(), "%d-%d-%dT%d:%d:%d", &y, &m, &d, &h, &mi, &s) < 3) return 0;
+	if (y < 1900 || m < 1 || m > 12 || d < 1 || d > 31 || h < 0 || h > 23 || mi < 0 || mi > 59 ||
+			s < 0 || s > 60)
+		return 0;
+	return days_from_civil(y, (unsigned)m, (unsigned)d) * 86400 + h * 3600 + mi * 60 + s;
+}
 
 std::string login_authorization(const std::string &device_id, const std::string &version) {
 	return authorization_header(device_id, version, std::string());

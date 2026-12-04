@@ -9,7 +9,7 @@ build (SDL2) used only for development and regression testing.
   `main` is an old mirror, about 90 commits behind; do not start work there.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.8.17 Preview 1 — see below.
+- **Current package:** 1.9.0 Preview 1 — see below.
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
   [docs/releases/package-history.txt](docs/releases/package-history.txt).
@@ -18,22 +18,51 @@ build (SDL2) used only for development and regression testing.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current | `ps4-1.8.17-preview.1` | `prism-ps4-1.8.17.pkg` | 40,304,640 | `44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318` |
-| Rollback, newest | `ps4-1.8.7-preview.1` | `prism-ps4-1.8.7.pkg` | 40,239,104 | `3e05f854668ac1c004e86023f77807839c14e01dd775ead87ac8c6965232ade7` |
+| Current | `ps4-1.9.0-preview.1` | `prism-ps4-1.9.0.pkg` | see release page | see release page / `SHA256SUMS.txt` |
+| Rollback, newest | `ps4-1.8.17-preview.1` | `prism-ps4-1.8.17.pkg` | 40,304,640 | `44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
-1.8.17 was built from `b89ee73` by run
+1.9.0 is the independent-media-center release: Stremio is optional, Home has
+four built-in rows, and sources are resolution-first. Its package is built by
+the release workflow; this table is completed with the published size and
+checksum after that run. 1.8.17 was built from `b89ee73` by run
 [47335392085](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47335392085).
 1.8.14, 1.8.15 and 1.8.16 are intermediate integration builds, still available
 and explicitly superseded by 1.8.17. Published tags, packages, release bodies
 and the checksums in `package-history.txt` are immutable records: never edit or
 replace a published line.
 
-## State after the maintenance pass (4 December 2026)
+## State after 1.9.0 (4 December 2026)
 
-This pass changed no feature, UI layout, network, policy or playback logic and
-published **no** package; `VERSION` is still 1.8.17. CI built a test package
-from the pushed tree (see below), but nothing was released.
+**Provider independence.** `main.cpp` opens Home when there is a Stremio
+session **or** any enabled Jellyfin connection; sign-in is only the root when
+there is nothing to browse. The sign-in screen offers **Continue to Prism**
+after a server is added. Settings → Connected services lists Stremio beside
+every server, with its own sign-out; signing out leaves servers, collections
+and profile rules intact. Settings and collections use
+`profile_controls::active_profile_id()`: the established Stremio profile id
+when signed in (no data migration), otherwise the local `local` key. Older
+no-account collections stored under `default` are still read.
+
+**Home.** Exactly four built-in rows in order — Continue Watching, Watch Later,
+Favorites, Recently Added. Empty rows are hidden; Settings → Home rows toggles
+each one per profile through `profile_controls::Settings::home_rows`. Add-on
+catalogs keep their Board order and visibility after the four rows. Recently
+Added sorts on `unified::Item::added_at`, populated from Stremio `_mtime` and
+Jellyfin `DateCreated`; entries without a date are omitted. Native-only cards
+open the service's details page, which offers the shared All sources action.
+
+**Sources and hero.** Resolution chips are the primary source filter
+(All/4K/1080p/720p/480p/Other); L1/R1 cycles the add-on filter. `smart::Assessment`
+carries known `availability`; unknown swarm data is neutral, zero-seeder
+sources are not auto-launched, and Play Best prefers healthy alternatives.
+Native cards carry `backdrop_url`, `overview` and per-source resume state, so
+the hero no longer asks Stremio for an empty native id.
+
+## Previous state after the maintenance pass (4 December 2026)
+
+That pass changed no feature, UI layout, network, policy or playback logic and
+published **no** package. It remains recorded in [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
 
 - **Repository hygiene.** Removed a tracked Python bytecode cache and fifteen
   screenshots that no document, workflow or note referenced. `.gitignore` now
@@ -111,8 +140,10 @@ parts a maintainer must not break:
   `/data/prism_ps4/`, log `/data/prism_ps4.log`. Never reintroduce Catalog
   Stream's `CSTV12642`; CI fails the package if it appears.
 - **Provider neutrality:** a Jellyfin connection never changes the Stremio
-  account, Board, library or progress; nothing is merged unless the user asks.
-  Playback reports progress only to the connection that was played.
+  account, Board, library or progress. Home merges permitted services, while
+  each service keeps its own page; playback reports progress only to the
+  connection that was played. Signing out of one service leaves the others and
+  Prism's collections untouched.
 - **Fail-closed policy:** cached, async, collection, alternate and screensaver
   paths re-check the active profile's access policy after a policy edit. A
   blocked service, library, age rating or unrated item must not survive in a

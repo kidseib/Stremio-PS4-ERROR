@@ -601,3 +601,9 @@ TEST(jellyfin_parses_provider_ids_for_matching) {
 	CHECK_EQ(items.size(), size_t(1));
 	if (items.size() == 1) CHECK_EQ(items[0].series_imdb_id, std::string("tt14452776"));
 }
+
+TEST(jellyfin_created_dates_are_real_or_zero) {
+	CHECK_EQ(jellyfin::parse_created("2024-05-01T12:34:56.0000000Z"), int64_t(1714566896));
+	CHECK_EQ(jellyfin::parse_created(""), int64_t(0));
+	CHECK_EQ(jellyfin::parse_created("not a date"), int64_t(0));
+}

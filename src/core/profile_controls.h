@@ -61,6 +61,14 @@ struct Settings {
 	std::map<std::string, bool> unified_services;
 	// Stremio is a source too, but it is not a connection: its own opt-in.
 	bool unified_stremio = false;
+	// 1.9.0 Home rows. Only disabled rows are stored, so a missing key means
+	// the row is shown; the four built-in rows can each be turned off without
+	// touching browsing or the provider catalogs below them.
+	std::map<std::string, bool> home_rows;
+	bool home_row_enabled(const std::string &key) const {
+		const auto it = home_rows.find(key);
+		return it == home_rows.end() || !it->second;
+	}
 	bool unified_service(const std::string &connection_id) const {
 		const auto it = unified_services.find(connection_id);
 		return it != unified_services.end() && it->second;
@@ -82,6 +90,12 @@ bool save(const Settings &settings);
 // The active Stremio profile's rules, cached until a save or a profile switch.
 // Navigation calls this every frame, so it must not touch the disk each time.
 const Settings &current();
+
+// 1.9.0: the profile key Prism uses for its own settings and collections. A
+// Stremio session keeps its established id, so existing household rules and
+// saved titles are not migrated or lost. Without Stremio the key is the local
+// profile, which is why a Jellyfin-only install still has persistent settings.
+std::string active_profile_id();
 
 void set_destination(Settings &settings, const std::string &key, Access access);
 void set_service(Settings &settings, const std::string &connection_id, Access access);
