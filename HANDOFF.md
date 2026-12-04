@@ -13,10 +13,12 @@ Jellyfin checks passed, publish job verified the public download; the download w
 also verified by hand with `sha256sum` against the published `SHA256SUMS.txt`).
 **It has not run on a PS4 or a real Jellyfin server**, so its own hardware
 results are unknown; the console checklist is in `docs/releases/1.8.9.md`.
-Rollback remains [ps4-1.8.8-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.8-preview.1)
-(`prism-ps4-1.8.8.pkg`, 40,239,104 bytes, SHA256 `4633042c…c82d64`, run 47308851841);
-1.8.7 is `3e05f854…32ade7` (run 47302118899), and 1.8.6 is `7ba50ff5…34aa55cc`
-(40,108,032 bytes, run 47289709139).
+Rollback remains [ps4-1.8.7-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.7-preview.1)
+(`prism-ps4-1.8.7.pkg`, 40,239,104 bytes, SHA256 `3e05f854…32ade7`, run 47302118899);
+1.8.6 is `7ba50ff5…34aa55cc` (40,108,032 bytes, run 47289709139). The
+superseded 1.8.8 (`4633042c…c82d64`, run 47308851841) is available but is not
+the recommended rollback because it has the stale-callback race fixed in 1.8.9;
+1.8.4 is the last package the owner reported working for playback.
 Superseded: 1.8.1 (`70fcc9c0…b405`, run 47272023621), 1.8.0 (`c1f40745…3aec`,
 run 47269439524), 1.7.0 (`c7596247…325e`, run 47262174016), the 1.6.3
 credential-hygiene patch (`6dd1161e…be2f`, run 47187396903), 1.6.2 and 1.6.1.
