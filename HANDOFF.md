@@ -4,7 +4,7 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.8.2-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.2-preview.1)
+Latest preview: [ps4-1.8.4-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.4-preview.1)
 — `prism-ps4-1.8.2.pkg`, APP_VER `01.08`, 40,042,496 bytes, SHA256
 `e95f0927c1928ad57d6a44a63f5565dbb3fb8d837ea13fb5470cf7f9aeb3d776` — built from `4f14c84` by run
 [47275916783](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47275916783) (green:

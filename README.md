@@ -17,7 +17,7 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.8.2 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.2-preview.1) —
+[**PS4 1.8.4 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.4-preview.1) —
 `prism-ps4-1.8.2.pkg` (40,042,496 bytes), title ID `PRSM00001`, APP_VER `01.08`,
 SHA256 `e95f0927c1928ad57d6a44a63f5565dbb3fb8d837ea13fb5470cf7f9aeb3d776` (built from `4f14c84` by run [47275916783](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47275916783),
 which validated the package, ran 138 unit and the live Jellyfin checks, and
