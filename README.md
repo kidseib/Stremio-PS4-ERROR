@@ -18,8 +18,9 @@ untouched.
 ## Current preview
 
 [**PS4 1.8.9 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.9-preview.1) —
-`prism-ps4-1.8.9.pkg`, title ID `PRSM00001`, APP_VER `01.08`; its SHA256 is
-published with the release. This hotfix addresses the 1.8.5 PS4 regression
+`prism-ps4-1.8.9.pkg`, title ID `PRSM00001`, APP_VER `01.08`, SHA256
+`11e7ddaafad9f6f1e2f1a453c9a51336e87cb767dd66a86511ce42e033590cd5`. This
+hotfix addresses the 1.8.5 PS4 regression
 where video played audio with a black picture: the unified Home's poster cache
 is now byte-bounded, the player releases all artwork and suspends artwork
 uploads while it owns the GPU, and texture allocations and uploads check and
