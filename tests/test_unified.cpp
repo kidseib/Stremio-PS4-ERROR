@@ -71,15 +71,15 @@ profile_controls::Settings switched_on() {
 
 } // namespace
 
-TEST(unified_off_makes_no_selection) {
+TEST(unified_includes_eligible_services_by_default) {
 	providers::Store store = store_with_two();
 	profile_controls::Settings settings;
 	settings.profile_id = "p1";
-	settings.unified_services["alpha"] = true;
-	settings.unified_services["beta"] = true;
-	CHECK(unified::selected(store, settings).empty()); // master switch still off
-	settings.unified_home = true;
+	// 1.8.5: Home and Library are Prism's, so an enabled, permitted service is
+	// included without a second opt-in; there is no master switch to forget.
 	CHECK(unified::selected(store, settings).size() == 2);
+	profile_controls::set_service(settings, "beta", profile_controls::Access::BLOCKED);
+	CHECK(unified::selected(store, settings).size() == 1);
 }
 
 TEST(unified_is_per_profile_and_respects_access) {
@@ -92,16 +92,21 @@ TEST(unified_is_per_profile_and_respects_access) {
 
 	profile_controls::Settings other;
 	other.profile_id = "p2";
-	other.unified_home = true;
+	profile_controls::set_service(other, "alpha", profile_controls::Access::BLOCKED);
+	profile_controls::set_service(other, "beta", profile_controls::Access::BLOCKED);
+	// Another profile's policy is evaluated separately; both blocked means none.
 	CHECK(unified::selected(store, other).empty());
 
-	// The connection store's 1.7 flag is not consent.
+	// The connection store's 1.7 flag is not consent, but eligibility is now the
+	// access policy, so a permitted enabled service is included on its own.
 	providers::Connection flagged = connection("gamma", true, 2);
 	flagged.include_unified = true;
 	providers::Store one;
 	std::vector<providers::Connection> list{ flagged };
 	one.set(std::move(list));
-	CHECK(unified::selected(one, other).empty());
+	profile_controls::Settings open;
+	open.profile_id = "p3";
+	CHECK(unified::selected(one, open).size() == 1);
 }
 
 TEST(unified_skips_disabled_connections) {

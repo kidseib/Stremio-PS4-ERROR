@@ -40,6 +40,11 @@ private:
 	// rows and merge them. Nothing here runs while the master switch is off.
 	void refresh_unified();
 	void check_unified_selection();
+	// 1.8.5: Prism's own Home categories, built from every included source.
+	void fetch_source_pool(const providers::Connection &connection, int gen);
+	void rebuild_prism_grouping();
+	void rebuild_prism_rows();
+	Card prism_card(const unified::Group &group) const;
 	void play_provider_card(const Card &c);
 	void play_source(const Card &card, const CardSource &source);
 	void rebuild_unified_grouping();
@@ -77,7 +82,14 @@ private:
 	};
 	std::vector<UnifiedSource> unified_sources_;
 	std::map<std::string, std::vector<unified::Item>> unified_by_source_;
-	std::vector<unified::Group> unified_groups_;
+	std::vector<unified::Group> unified_groups_; // still used for nothing; removed below
+	// Category inputs: in-progress entries, everything a source has, and the
+	// profile's saved collections. Each is grouped into Prism rows on rebuild.
+	std::map<std::string, std::vector<unified::Item>> cw_by_source_;
+	std::map<std::string, std::vector<unified::Item>> pool_by_source_;
+	std::map<std::string, std::vector<unified::Item>> collections_by_kind_;
+	int pool_gen_ = 0;
+	std::map<std::string, std::vector<unified::Group>> category_groups_;
 	std::string unified_signature_, unified_status_, provider_error_;
 	int unified_gen_ = 0;
 	float unified_check_ = 0;

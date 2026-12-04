@@ -33,8 +33,10 @@ std::string series_key(const Item &item) {
 } // namespace
 
 bool included(const providers::Connection &connection, const profile_controls::Settings &settings) {
-	if (!settings.unified_home) return false;
-	if (!connection.enabled || !settings.unified_service(connection.id)) return false;
+	// 1.8.5: Prism's Home and Library include every eligible service; inclusion
+	// is not a second opt-in. The profile's access policy is still the gate:
+	// a blocked service is never asked, and disabled services are ignored.
+	if (!connection.enabled) return false;
 	if (!settings.can_open_service(connection.id)) return false;
 	return providers::supports(connection, providers::CAP_UNIFIED);
 }
@@ -42,7 +44,6 @@ bool included(const providers::Connection &connection, const profile_controls::S
 std::vector<const providers::Connection *> selected(const providers::Store &store,
 		const profile_controls::Settings &settings) {
 	std::vector<const providers::Connection *> out;
-	if (!settings.unified_home) return out;
 	for (const providers::Connection &connection : store.all()) {
 		if (included(connection, settings)) out.push_back(&connection);
 	}

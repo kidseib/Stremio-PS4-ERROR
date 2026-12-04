@@ -57,6 +57,24 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.5 — Home belongs to Prism
+
+Baseline: `ps4-1.8.4-preview.1` (`6fefd41`). Removed the additive "From your
+services" shelf and the Stremio-only Continue row. Home is now six Prism
+categories (Continue watching, Watch later, Favorites, Recently added, Movies,
+Shows) built by interleaving every eligible source and grouping confident
+matches; provider catalog rows keep their place afterwards. Inclusion is the
+profile access policy, not a second opt-in: enabled+permitted services are asked,
+blocked ones never are. Fetching is bounded (resume + one views + one 24-item page
+per connection, generation-guarded). Category cards keep their sources and use
+the shared details/picker and 1.8.4 playback routing. Focused tiles lift 6 px and
+scale 1.055. **Verified:** 143 unit tests, and desktop Home with Stremio + two
+mocks showing merged "2 sources" cards across categories at 60 fps.
+**Open:** dedicated Stremio hub beside service shortcuts, unified Discover and
+server pagination, provider-native collection sync, library allowlists/age
+ratings/unrated handling/PIN-protected policy changes, and hardware/real-server
+verification. NoTorrent playback is still unresolved.
+
 ## 1.8.4 — playback routing, bidirectional resolution, collections
 
 Baseline: `ps4-1.8.3-preview.1` (`43b5346`). **P0 fixed:** `provider_play::open`

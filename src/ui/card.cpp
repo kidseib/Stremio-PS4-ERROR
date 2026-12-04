@@ -88,18 +88,23 @@ void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float
 
 void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h, bool compact) {
 	const float R = theme::radius_field();
-	ui::begin_focus(r, x, y, w, h, R, c.focus, 1.05f);
-	draw_artwork(r, fonts, c, x, y, w, h);
+	// A focused tile lifts a few pixels and grows slightly; the animation is one
+	// multiply per card, so the whole grid stays cheap (the 1.8.5 harness holds
+	// 60 fps with two servers merged into Home).
+	const float lift = S(6) * c.focus;
+	const float ty = y - lift;
+	ui::begin_focus(r, x, ty, w, h, R, c.focus, 1.055f);
+	draw_artwork(r, fonts, c, x, ty, w, h);
 	// A soft shade at the foot of every poster, so the progress bar and badge
 	// read on bright artwork and the caption feels attached to it.
-	r.vertical_fade(x, y + h * 0.62f, w, h * 0.38f, theme::BASE_100, 0.0f, 0.72f);
+	r.vertical_fade(x, ty + h * 0.62f, w, h * 0.38f, theme::BASE_100, 0.0f, 0.72f);
 	if (c.progress > 0) {
 		const float pad = S(14), bar_h = S(5);
-		ui::progress(r, x + pad, y + h - pad - bar_h, w - 2 * pad, bar_h, c.progress);
+		ui::progress(r, x + pad, ty + h - pad - bar_h, w - 2 * pad, bar_h, c.progress);
 	}
-	round_artwork(r, x, y, w, h, c.focus);
-	draw_badge(r, fonts, c, x, y, w);
-	ui::end_focus(r, x, y, w, h, R, c.focus);
+	round_artwork(r, x, ty, w, h, c.focus);
+	draw_badge(r, fonts, c, x, ty, w);
+	ui::end_focus(r, x, ty, w, h, R, c.focus);
 
 	// Caption below the artwork (posters have their title printed on them, so
 	// it stays outside the picture). It brightens with the focus.
@@ -108,16 +113,16 @@ void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, flo
 		const Color sub = mix(theme::BASE_100, theme::BASE_CONTENT_MUTED, 0.62f + 0.26f * c.focus);
 		// The body face fits a whole title ("The Mosquito Bowl") in a seven-column
 		// row; the title face cut most of them to "The Mosquit…".
-		r.text(fonts.body, fonts.body.ellipsize(c.title, w), x, y + h + S(34), title);
+		r.text(fonts.body, fonts.body.ellipsize(c.title, w), x, ty + h + S(34), title);
 		if (!c.subtitle.empty()) {
-			r.text(fonts.small, fonts.small.ellipsize(c.subtitle, w), x, y + h + S(64), sub);
+			r.text(fonts.small, fonts.small.ellipsize(c.subtitle, w), x, ty + h + S(64), sub);
 		}
 		return;
 	}
 	const float alpha = theme::ALPHA_UNFOCUSED + (1.0f - theme::ALPHA_UNFOCUSED) * c.focus;
-	r.text(fonts.body, fonts.body.ellipsize(c.title, w), x, y + h + S(46), theme::BASE_CONTENT.with_alpha(alpha));
+	r.text(fonts.body, fonts.body.ellipsize(c.title, w), x, ty + h + S(46), theme::BASE_CONTENT.with_alpha(alpha));
 	if (!c.subtitle.empty()) {
-		r.text(fonts.body, fonts.body.ellipsize(c.subtitle, w), x, y + h + S(76),
+		r.text(fonts.body, fonts.body.ellipsize(c.subtitle, w), x, ty + h + S(76),
 				theme::BASE_CONTENT_MUTED.with_alpha(alpha));
 	}
 }

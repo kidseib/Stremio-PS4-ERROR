@@ -16,6 +16,9 @@ Nothing here is promised.
 - **1.8.4 (preview):** native playback routing fixed and demonstrated; resolution
   both ways with persisted confirmed mappings; per-profile Watch later/Favorites
   for every provider; NoTorrent name misclassification fixed.
+- **1.8.5 (preview):** Home rebuilt into Prism categories across providers,
+  matching and merging confident duplicates; access policy is the only
+  inclusion gate; focused-tile motion.
 - **Next in 1.8:** unified Discover and Watch Later/Favourites collections, a
   season picker, content-level profile restrictions (libraries/ratings) rather
   than only destination blocks, and completing the still-unstarted connectivity

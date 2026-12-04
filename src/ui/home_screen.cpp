@@ -1,5 +1,6 @@
 #include "home_screen.h"
 
+#include "../core/collections.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../net/images.h"
@@ -69,92 +70,38 @@ void HomeScreen::rebuild_rows() {
 	std::vector<CardRow> rows;
 	rows.reserve(s.board().size() + 3);
 
-	// The opt-in unified shelf goes first: the profile's own selection of
-	// Stremio and/or connected services. It is absent entirely (no row, no
-	// requests) while the master switch is off. A merged card keeps every
-	// confident source, labelled with the server that owns it.
-	const profile_controls::Settings settings = profile_controls::current();
-	const bool unified_on = settings.unified_home &&
-			(settings.unified_stremio || !unified::selected(providers::store(), settings).empty());
-	if (unified_on) {
-		CardRow unified_row;
-		unified_row.key = "unified";
-		unified_row.title = "From your services";
-		for (const unified::Group &group : unified_groups_) {
-			Card card;
-			card.title = group.primary.title;
-			card.subtitle = group.primary.subtitle;
-			for (const unified::Item &source : group.sources) {
-				if (source.progress > card.progress) card.progress = source.progress;
-			}
-			if (group.sources.size() == 1) {
-				card.subtitle = group.primary.connection_label +
-						(group.primary.subtitle.empty() ? "" : "  \xC2\xB7  " + group.primary.subtitle);
-			} else {
-				card.badge = std::to_string(group.sources.size()) + " sources";
-			}
-			if (!group.primary.image_url.empty()) {
-				card.images.push_back(group.primary.image_url);
-				if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
-					card.image_headers = jellyfin::auth_headers(*c);
-				}
-			}
-			card.type = group.primary.type;
-			for (const unified::Item &source : group.sources) {
-				CardSource entry;
-				entry.provider_id = source.connection_id;
-				entry.item_id = source.item_id;
-				entry.label = source.connection_label;
-				entry.meta_id = source.meta_id;
-				entry.video_id = source.video_id;
-				entry.type = source.kind == unified::Kind::STREMIO
-						? (source.type.empty() ? "series" : source.type)
-						: (source.type == "episode" ? "episode" : source.type);
-				entry.resume_ticks = source.position_ticks;
-				card.sources.push_back(std::move(entry));
-			}
-			unified_row.cards.push_back(std::move(card));
+	// Prism's Home: categories belong to the app, not to one provider. The rows
+	// below interleave every included source and merge confident duplicates.
+	rebuild_prism_grouping();
+	struct Category {
+		std::string key, title, empty;
+	};
+	const Category categories[] = {
+		{ "continue-watching", "Continue watching", "Nothing is in progress on your sources." },
+		{ "watch-later", "Watch later", "Save a title with Watch later from its details page." },
+		{ "favorites", "Favorites", "Save a title with Favorite from its details page." },
+		{ "recently-added", "Recently added", "Nothing has arrived on your sources yet." },
+		{ "movies", "Movies", "No films on your sources yet." },
+		{ "shows", "Shows", "No shows on your sources yet." },
+	};
+	for (const Category &category : categories) {
+		CardRow row;
+		row.key = category.key;
+		row.title = category.title;
+		auto groups = category_groups_.find(category.key);
+		if (groups != category_groups_.end()) {
+			for (const unified::Group &group : groups->second) row.cards.push_back(prism_card(group));
 		}
-		if (!provider_error_.empty()) {
-			unified_row.status = provider_error_;
-			unified_row.status_is_error = true;
-		} else if (unified_row.cards.empty()) {
-			unified_row.status = unified_status_;
+		if (row.cards.empty()) {
+			row.status = unified_status_.empty() ? category.empty : unified_status_;
+			if (!provider_error_.empty()) {
+				row.status = provider_error_;
+				row.status_is_error = true;
+			}
 		}
-		if (auto old = previous.find(unified_row.key); old != previous.end()) carry_over(unified_row, *old->second);
-		rows.push_back(std::move(unified_row));
+		if (auto old = previous.find(row.key); old != previous.end()) carry_over(row, *old->second);
+		rows.push_back(std::move(row));
 	}
-	CardRow cw;
-	cw.key = "continue-watching";
-	cw.title = "Continue watching";
-	if (!s.library_loaded()) {
-		cw.status = "Loading your library\xE2\x80\xA6";
-	} else if (!s.library_error().empty()) {
-		cw.status = "Couldn't load your library: " + s.library_error();
-		cw.status_is_error = true;
-	} else {
-		for (const LibraryItem *item : s.continue_watching()) {
-			Card c;
-			c.title = item->name;
-			c.subtitle = item->episode_label();
-			const int left_minutes = item->minutes_left();
-			if (left_minutes > 0 && item->progress() > 0) {
-				c.subtitle += (c.subtitle.empty() ? "" : "  \xC2\xB7  ") + std::to_string(left_minutes) + " min left";
-			}
-			c.progress = item->progress();
-			const int n = s.notification_count(item->id);
-			if (n > 0) c.badge = n == 1 ? "1 new" : std::to_string(n) + " new";
-			c.images = item->poster_images();
-			c.backdrop = item->landscape_images();
-			c.meta_id = item->id;
-			c.type = item->type;
-			c.poster = item->poster;
-			cw.cards.push_back(c);
-		}
-		if (cw.cards.empty()) cw.status = "Nothing to continue yet. Start something in Stremio and it will show up here.";
-	}
-	if (auto old = previous.find(cw.key); old != previous.end()) carry_over(cw, *old->second);
-	rows.push_back(std::move(cw));
 
 	if (s.catalog_syncing() || !s.addons_error().empty() || !s.board_error().empty()) {
 		CardRow err;
@@ -200,7 +147,7 @@ void HomeScreen::rebuild_rows() {
 void HomeScreen::check_unified_selection() {
 	const profile_controls::Settings settings = profile_controls::current();
 	std::vector<const providers::Connection *> chosen = unified::selected(providers::store(), settings);
-	const bool stremio_on = settings.unified_home && settings.unified_stremio && stremio().logged_in();
+	const bool stremio_on = stremio().logged_in();
 	const std::string wanted = unified::signature(chosen, stremio_on);
 	if (!unified_checked_ || wanted != unified_signature_) {
 		unified_checked_ = true;
@@ -277,6 +224,148 @@ unified::Item jellyfin_entry(const providers::Connection &connection, const jell
 
 } // namespace
 
+namespace {
+
+bool is_movie(const unified::Item &i) { return i.type == "movie"; }
+bool is_show(const unified::Item &i) { return i.type == "series"; }
+
+// Sources are interleaved before matching, so a title appears where its first
+// source would have appeared rather than after one provider's whole list.
+std::vector<unified::Item> interleave(const std::map<std::string, std::vector<unified::Item>> &by_source) {
+	size_t longest = 0;
+	for (const auto &entry : by_source) longest = std::max(longest, entry.second.size());
+	std::vector<unified::Item> all;
+	for (size_t i = 0; i < longest; i++) {
+		for (const auto &entry : by_source) {
+			if (i < entry.second.size()) all.push_back(entry.second[i]);
+		}
+	}
+	return all;
+}
+
+std::vector<unified::Item> filtered(std::vector<unified::Item> items, bool (*keep)(const unified::Item &)) {
+	std::vector<unified::Item> out;
+	for (unified::Item &item : items) {
+		if (keep(item)) out.push_back(std::move(item));
+	}
+	return out;
+}
+
+unified::Item saved_entry(const collections::Entry &e) {
+	unified::Item item;
+	if (e.provider_id.empty()) {
+		item.kind = unified::Kind::STREMIO;
+		item.connection_label = "Stremio";
+		item.meta_id = e.meta_id;
+		item.item_id = e.meta_id;
+	} else {
+		item.kind = unified::Kind::CONNECTION;
+		item.connection_id = e.provider_id;
+		item.connection_label = "Server";
+		item.item_id = e.item_id;
+	}
+	item.title = e.title;
+	item.type = e.type;
+	item.year = e.year;
+	item.image_url = e.poster;
+	return item;
+}
+
+} // namespace
+
+Card HomeScreen::prism_card(const unified::Group &group) const {
+	Card card;
+	card.title = group.primary.title;
+	card.subtitle = group.primary.subtitle;
+	for (const unified::Item &source : group.sources) {
+		if (source.progress > card.progress) card.progress = source.progress;
+	}
+	if (group.sources.size() == 1) {
+		card.subtitle = group.primary.connection_label +
+				(group.primary.subtitle.empty() ? "" : "  \xC2\xB7  " + group.primary.subtitle);
+	} else {
+		card.badge = std::to_string(group.sources.size()) + " sources";
+	}
+	if (!group.primary.image_url.empty()) {
+		card.images.push_back(group.primary.image_url);
+		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
+			card.image_headers = jellyfin::auth_headers(*c);
+		}
+	}
+	card.type = group.primary.type;
+	card.meta_id = group.primary.meta_id;
+	for (const unified::Item &source : group.sources) {
+		CardSource entry;
+		entry.provider_id = source.connection_id;
+		entry.item_id = source.item_id;
+		entry.label = source.connection_label;
+		entry.meta_id = source.meta_id;
+		entry.video_id = source.video_id;
+		entry.type = source.kind == unified::Kind::STREMIO
+				? (source.type.empty() ? "series" : source.type)
+				: (source.type == "episode" ? "episode" : source.type);
+		entry.resume_ticks = source.position_ticks;
+		card.sources.push_back(std::move(entry));
+	}
+	return card;
+}
+
+void HomeScreen::rebuild_prism_grouping() {
+	category_groups_.clear();
+	collections_by_kind_.clear();
+	for (const collections::Entry &e : collections::list(collections::Kind::WatchLater))
+		collections_by_kind_["watch-later"].push_back(saved_entry(e));
+	for (const collections::Entry &e : collections::list(collections::Kind::Favorites))
+		collections_by_kind_["favorites"].push_back(saved_entry(e));
+
+	const std::vector<unified::Item> watching = interleave(cw_by_source_);
+	const std::vector<unified::Item> pool = interleave(pool_by_source_);
+	category_groups_["continue-watching"] = unified::group(watching, 30);
+	category_groups_["recently-added"] = unified::group(pool, 30);
+	category_groups_["movies"] = unified::group(filtered(pool, is_movie), 30);
+	category_groups_["shows"] = unified::group(filtered(pool, is_show), 30);
+	for (auto &entry : collections_by_kind_) {
+		category_groups_[entry.first] = unified::group(entry.second, 30);
+	}
+}
+
+void HomeScreen::rebuild_prism_rows() {
+	rebuild_prism_grouping();
+	rebuild_rows();
+}
+
+void HomeScreen::fetch_source_pool(const providers::Connection &connection, int gen) {
+	std::weak_ptr<int> alive = alive_;
+	// Bounded: resume row, one views request, then the first view's first page.
+	jellyfin::fetch_views(connection,
+			[this, alive, gen, connection](bool ok, std::vector<jellyfin::Library> &views, const std::string &) {
+				if (alive.expired() || gen != unified_gen_) return;
+				if (!ok || views.empty()) {
+					pool_by_source_[connection.id] = cw_by_source_[connection.id];
+					rebuild_prism_rows();
+					return;
+				}
+				const std::string view_id = views.front().id;
+				std::weak_ptr<int> alive2 = alive;
+				jellyfin::fetch_items(connection, view_id, 0, 24,
+						[this, alive2, gen, connection](bool ok2, std::vector<jellyfin::Item> &items, const std::string &) {
+							if (alive2.expired() || gen != unified_gen_) return;
+							std::vector<unified::Item> &pool = pool_by_source_[connection.id];
+							const std::vector<unified::Item> resume = cw_by_source_[connection.id];
+							pool = resume;
+							if (ok2) {
+								for (const jellyfin::Item &item : items) {
+									if (item.is_episode()) continue;
+									bool seen = false;
+									for (const unified::Item &existing : pool) seen = seen || existing.item_id == item.id;
+									if (!seen) pool.push_back(jellyfin_entry(connection, item));
+								}
+							}
+							rebuild_prism_rows();
+						});
+			});
+}
+
 void HomeScreen::rebuild_unified_grouping() {
 	// Sources are interleaved before matching, so a merged title appears where
 	// the first of its sources would have appeared rather than after one server's
@@ -299,10 +388,12 @@ void HomeScreen::rebuild_unified_grouping() {
 void HomeScreen::refresh_unified() {
 	const profile_controls::Settings settings = profile_controls::current();
 	std::vector<const providers::Connection *> chosen = unified::selected(providers::store(), settings);
-	const bool stremio_on = settings.unified_home && settings.unified_stremio && stremio().logged_in();
+	const bool stremio_on = stremio().logged_in();
 	unified_signature_ = unified::signature(chosen, stremio_on);
 	unified_groups_.clear();
 	unified_by_source_.clear();
+	cw_by_source_.clear();
+	pool_by_source_.clear();
 	unified_sources_.clear();
 	unified_status_.clear();
 	provider_error_.clear();
@@ -314,15 +405,19 @@ void HomeScreen::refresh_unified() {
 		return;
 	}
 	if (stremio_on) {
-		std::vector<unified::Item> items;
-		for (const LibraryItem *item : stremio().continue_watching()) items.push_back(stremio_entry(*item));
-		unified_by_source_["stremio"] = std::move(items);
+		std::vector<unified::Item> watching, all;
+		for (const LibraryItem *item : stremio().continue_watching()) watching.push_back(stremio_entry(*item));
+		for (const LibraryItem *item : stremio().library("", Stremio::LibrarySort::LAST_WATCHED)) {
+			if (item->is_in_continue_watching()) continue;
+			all.push_back(stremio_entry(*item));
+		}
+		cw_by_source_["stremio"] = std::move(watching);
+		pool_by_source_["stremio"] = std::move(all);
 	}
 	unified_status_ = "Asking " + std::to_string(chosen.size()) +
 			(chosen.size() == 1 ? " service\xE2\x80\xA6" : " services\xE2\x80\xA6");
 	if (chosen.empty()) unified_status_ = "Loading Stremio\xE2\x80\xA6";
-	rebuild_unified_grouping();
-	rebuild_rows();
+	rebuild_prism_rows();
 	for (const providers::Connection *c : chosen) {
 		const providers::Connection connection = *c;
 		std::weak_ptr<int> alive = alive_;
@@ -339,14 +434,15 @@ void HomeScreen::refresh_unified() {
 					if (ok) {
 						for (const jellyfin::Item &item : items) entries.push_back(jellyfin_entry(connection, item));
 					}
-					unified_by_source_[connection.id] = std::move(entries);
+					cw_by_source_[connection.id] = entries;
+					pool_by_source_[connection.id] = std::move(entries);
 					bool loading = false, any_ok = false;
 					for (const UnifiedSource &source : unified_sources_) {
 						loading = loading || source.loading;
 						any_ok = any_ok || !source.error;
 					}
-					rebuild_unified_grouping();
-					if (unified_groups_.empty() && !loading) {
+					rebuild_prism_rows();
+					if (category_groups_["continue-watching"].empty() && !loading) {
 						unified_status_ = any_ok ? "Nothing is in progress on the included sources."
 												 : "None of the included services answered.";
 					} else {
@@ -354,6 +450,7 @@ void HomeScreen::refresh_unified() {
 					}
 					rebuild_rows();
 				});
+		fetch_source_pool(connection, gen);
 	}
 }
 
