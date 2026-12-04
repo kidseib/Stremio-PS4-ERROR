@@ -362,7 +362,7 @@ void HomeScreen::play_source(const Card &card, const CardSource &source) {
 	provider_play::open(fonts_, navigator_, card, source, [this](const std::string &error) {
 		provider_error_ = error;
 		rebuild_rows();
-	});
+	}, alive_);
 }
 
 void HomeScreen::play_provider_card(const Card &c) {

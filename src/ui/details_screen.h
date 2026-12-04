@@ -44,11 +44,13 @@ private:
 	void resolve_native();
 	void open_native_sources();
 	bool try_native(); // true when it played one, or told the owner to choose
+	void remember_native(const CardSource &source); // explicit confirmation, persisted
 	// Provider-neutral Play Best: a confident native source resumes the owner's
 	// position unless the add-on offers a Recommended stream.
 	int native_best() const;
 	bool prefer_native(int stream_index) const;
-	int action_count() const { return native_sources_.empty() ? 2 : 3; }
+	int action_count() const { return 5; } // play best, all sources, servers, watch later, favorite
+	void toggle_collection(bool favorite);
 	int best_index() const;
 	void toggle_library();
 	// One row of a list: a title, an optional second line, greyed out if
@@ -103,8 +105,9 @@ private:
 	// Actions row (Play Best / All Sources) above the lists.
 	int action_ = 0;
 	bool actions_focused_ = true;
-	float action_focus_[3] = {};
+	float action_focus_[5] = {};
 	bool play_best_pending_ = false; // a triangle press asked for one-click play
+	bool saved_watch_later_ = false, saved_favorite_ = false;
 	std::string play_best_note_;     // why Play Best did not start anything
 
 	// Native sources for the same title, from the permitted servers only.

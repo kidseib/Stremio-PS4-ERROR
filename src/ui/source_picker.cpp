@@ -26,8 +26,9 @@ std::string type_label(const CardSource &source) {
 } // namespace
 
 SourcePickerScreen::SourcePickerScreen(Fonts &fonts, Navigator &nav, std::string title, Card card,
-		std::vector<CardSource> sources)
-	: fonts_(fonts), nav_(nav), title_(std::move(title)), card_(std::move(card)), sources_(std::move(sources)) {
+		std::vector<CardSource> sources, std::function<void(const CardSource &)> chosen)
+	: fonts_(fonts), nav_(nav), title_(std::move(title)), card_(std::move(card)), sources_(std::move(sources)),
+	  chosen_(std::move(chosen)) {
 	focus_.assign(sources_.size(), 0.0f);
 }
 
@@ -40,12 +41,17 @@ void SourcePickerScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_UP) selected_ = std::max(0, selected_ - 1);
 	if (pressed & platform::BUTTON_DOWN) selected_ = std::min((int)sources_.size() - 1, selected_ + 1);
 	if (pressed & platform::BUTTON_ACCEPT) {
+		if (playing_) return; // a request is already out
+		playing_ = true;
 		const CardSource source = sources_[selected_];
+		// An explicit choice is the owner's decision: remember it before playing.
+		if (chosen_ && !source.provider_id.empty()) chosen_(source);
 		status_.clear();
 		provider_play::open(fonts_, nav_, card_, source, [this](const std::string &error) {
+			playing_ = false;
 			status_ = error;
 			status_error_ = true;
-		});
+		}, alive_);
 	}
 	for (size_t i = 0; i < focus_.size(); i++) {
 		focus_[i] = ui::approach(focus_[i], i == (size_t)selected_ ? 1.0f : 0.0f, dt);

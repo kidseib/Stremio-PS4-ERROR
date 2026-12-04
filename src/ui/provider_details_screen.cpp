@@ -2,6 +2,8 @@
 
 #include "../net/images.h"
 #include "../platform/platform.h"
+#include "../core/collections.h"
+#include "card.h"
 #include "components.h"
 #include "prism.h"
 #include "provider_screen.h"
@@ -113,6 +115,50 @@ void ProviderDetailsScreen::activate() {
 	});
 }
 
+std::string ProviderDetailsScreen::stremio_id() const {
+	return item_.imdb_id.empty() ? item_.series_imdb_id : item_.imdb_id;
+}
+
+void ProviderDetailsScreen::open_stremio() {
+	const std::string id = stremio_id();
+	if (id.empty()) {
+		status_ = "This server has no IMDb id for that title, so Stremio sources cannot be matched.";
+		status_is_error_ = true;
+		return;
+	}
+	// A provider-originated title asks the add-on providers the same question the
+	// other direction asks: the shared details page resolves both sides.
+	Card card;
+	card.meta_id = id;
+	card.type = item_.is_series() || item_.is_episode() ? "series" : "movie";
+	card.title = item_.is_episode() && !item_.series_name.empty() ? item_.series_name : item_.name;
+	if (item_.year > 0) card.subtitle = std::to_string(item_.year);
+	open_details(card, fonts_, nav_);
+}
+
+void ProviderDetailsScreen::toggle_collection(bool favorite) {
+	collections::Entry entry;
+	entry.provider_id = connection_.id;
+	entry.item_id = item_.id;
+	entry.type = item_.is_series() ? "series" : item_.is_episode() ? "episode" : "movie";
+	entry.title = item_.name;
+	entry.year = item_.year;
+	if (!item_.image_tag.empty())
+		entry.poster = jellyfin::artwork_url(connection_.base_url, item_.id, item_.image_tag, 600, false, connection_.id);
+	entry.poster_headers = jellyfin::auth_headers(connection_);
+	bool &flag = favorite ? saved_favorite_ : saved_watch_later_;
+	const collections::Kind kind = favorite ? collections::Kind::Favorites : collections::Kind::WatchLater;
+	if (collections::contains(kind, entry)) {
+		collections::remove(kind, entry);
+		flag = false;
+		status_ = favorite ? "Removed from Favorites" : "Removed from Watch later";
+	} else if (collections::add(kind, entry)) {
+		flag = true;
+		status_ = favorite ? "Saved to Favorites" : "Saved to Watch later";
+	}
+	status_is_error_ = false;
+}
+
 void ProviderDetailsScreen::on_show() {
 	// Coming back from the player: the resume point moved on the server.
 	if (!loading_) refresh_in_ = 0.01f;
@@ -132,6 +178,9 @@ void ProviderDetailsScreen::update(double dt, uint32_t pressed) {
 		return;
 	}
 	if (pressed & platform::BUTTON_ACCEPT) activate();
+	if (pressed & platform::BUTTON_TRIANGLE) open_stremio();
+	if (pressed & platform::BUTTON_L1) toggle_collection(false);
+	if (pressed & platform::BUTTON_R1) toggle_collection(true);
 }
 
 void ProviderDetailsScreen::draw(Renderer &r) {
@@ -192,13 +241,30 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 			theme::BASE_100);
 	ui::end_focus(r, x, y, pill_w, pill_h, theme::radius_field(), 1.0f);
 
+	// Bidirectional resolution: a server title can look for add-on sources too.
+	const bool has_stremio = !stremio_id().empty();
+	float status_y = y + pill_h + S(34);
+	if (has_stremio) {
+		const float sx = x + pill_w + S(20);
+		const std::string label = "Stremio sources";
+		const float sw = fonts_.body.measure(label) + S(64);
+		ui::begin_focus(r, sx, y, sw, pill_h, theme::radius_field(), 1.0f, 1.0f);
+		r.rounded_rect(sx, y, sw, pill_h, theme::radius_field(), theme::BASE_300);
+		r.text(fonts_.body, label, sx + S(32), y + pill_h / 2 + S(8), theme::BASE_CONTENT);
+		ui::end_focus(r, sx, y, sw, pill_h, theme::radius_field(), 1.0f);
+	}
+
 	if (!status_.empty()) {
-		r.text(fonts_.small, fonts_.small.ellipsize(status_, w), x, y + pill_h + S(34),
+		r.text(fonts_.small, fonts_.small.ellipsize(status_, w), x, status_y,
 				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	}
 
-	std::vector<ui::Hint> hints = { { "\xC3\x97", item_.is_series() ? "Episodes" : (resumable ? "Resume" : "Play") },
-		{ "\xE2\x96\xB3", "Refresh" }, { "\xE2\x97\x8B", "Back" } };
+	std::vector<ui::Hint> hints = { { "\xC3\x97", item_.is_series() ? "Episodes" : (resumable ? "Resume" : "Play") } };
+	if (has_stremio) hints.push_back({ "\xE2\x96\xB3", "Stremio sources" });
+	hints.push_back({ "L1", "Watch later" });
+	hints.push_back({ "R1", "Favorite" });
+	hints.push_back({ "\xE2\x96\xB3", "Refresh" });
+	hints.push_back({ "\xE2\x97\x8B", "Back" });
 	ui::hints(r, fonts_.small, hints, x, H - S(46));
 
 	if (!standalone_) bar_.draw(r, fonts_);

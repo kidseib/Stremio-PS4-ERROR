@@ -1,5 +1,7 @@
 #include "library_screen.h"
 
+#include "../core/collections.h"
+
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../core/unified.h"
@@ -49,19 +51,23 @@ LibraryScreen::LibraryScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navi
 
 void LibraryScreen::rebuild(bool keep_selection) {
 	Stremio &s = stremio();
+	seen_collections_rev_ = collections::revision();
 	seen_library_rev_ = s.library_rev;
 	seen_notifications_rev_ = s.notifications_rev;
 
 	// Chips: "All", one per type in the library, then the sort orders.
 	const std::vector<std::string> types = s.library_types();
-	if (g_type == "@continue") {
-		// The unified row is a chip of its own, not a Stremio library type.
+	const bool collection = g_type == "@watchlater" || g_type == "@favorites";
+	if (g_type == "@continue" || collection) {
+		// These chips are Prism's own, not Stremio library types.
 	} else if (std::find(types.begin(), types.end(), g_type) == types.end()) {
 		g_type.clear();
 	}
 	std::vector<Chip> chips;
 	chips.push_back({ "All", "" });
 	chips.push_back({ "Continue", "@continue" });
+	chips.push_back({ "Watch later", "@watchlater" });
+	chips.push_back({ "Favorites", "@favorites" });
 	for (const std::string &t : types) chips.push_back({ type_label(t), t });
 	for (int i = 0; i < 3; i++) {
 		Chip c;
@@ -108,6 +114,32 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			status_ = continue_note_.empty() ? "Nothing is in progress on your sources." : continue_note_;
 		} else {
 			cards_ = continue_cards_;
+		}
+	} else if (collection) {
+		const collections::Kind kind = g_type == "@favorites" ? collections::Kind::Favorites : collections::Kind::WatchLater;
+		for (const collections::Entry &e : collections::list(kind)) {
+			Card c;
+			c.title = e.title;
+			c.type = e.type;
+			c.meta_id = e.meta_id;
+			c.subtitle = e.year > 0 ? std::to_string(e.year) : "";
+			if (!e.poster.empty()) c.images.push_back(e.poster);
+			for (const std::string &header : e.poster_headers) c.image_headers.push_back(header);
+			if (!e.provider_id.empty()) {
+				CardSource source;
+				source.provider_id = e.provider_id;
+				source.item_id = e.item_id;
+				source.type = e.type;
+				source.label = "Server";
+				c.sources.push_back(source);
+			}
+			auto f = focus.find(c.meta_id);
+			if (f != focus.end()) c.focus = f->second;
+			cards_.push_back(c);
+		}
+		if (cards_.empty()) {
+			status_ = g_type == "@favorites" ? "No favorites yet. Open a title and choose Favorite."
+											  : "Watch later is empty. Open a title and choose Watch later.";
 		}
 	} else if (!s.library_loaded()) {
 		status_ = "Loading your library\xE2\x80\xA6";
@@ -290,7 +322,7 @@ void LibraryScreen::open_card(const Card &card) {
 	}
 	if (!card.sources.empty()) {
 		provider_play::open(fonts_, navigator_, card, card.sources[0],
-				[this](const std::string &error) { status_ = error; status_is_error_ = true; });
+				[this](const std::string &error) { status_ = error; status_is_error_ = true; }, alive_);
 		return;
 	}
 	Card copy = card;

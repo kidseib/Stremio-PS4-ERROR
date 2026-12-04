@@ -1,5 +1,8 @@
 #include "details_screen.h"
 
+#include "../core/collections.h"
+#include "../core/confirmed_matches.h"
+
 #include "../core/diagnostics.h"
 #include "../core/media_resolver.h"
 #include "../core/profile_controls.h"
@@ -310,6 +313,13 @@ void DetailsScreen::play_best() {
 
 void DetailsScreen::resolve_native() {
 	const int gen = ++native_gen_;
+	// Saved state is read once per title, from the profile's own collections.
+	collections::Entry saved;
+	saved.meta_id = target_.meta_id;
+	saved.type = target_.type;
+	saved.title = target_.name;
+	saved_watch_later_ = collections::contains(collections::Kind::WatchLater, saved);
+	saved_favorite_ = collections::contains(collections::Kind::Favorites, saved);
 	native_sources_.clear();
 	native_card_ = Card();
 	native_loading_ = false;
@@ -348,7 +358,7 @@ void DetailsScreen::resolve_native() {
 			converted.meta_id = source.item_id;
 			converted.resume_ticks = source.resume_ticks;
 			native_sources_.push_back(std::move(converted));
-			if (source.confidence == media_resolver::Confidence::TITLE_ONLY) native_title_only_++;
+			if (source.confidence != media_resolver::Confidence::IDENTIFIED) native_title_only_++;
 		}
 		if (native_sources_.empty()) return;
 		native_card_ = Card();
@@ -370,14 +380,31 @@ void DetailsScreen::resolve_native() {
 	});
 }
 
+void DetailsScreen::remember_native(const CardSource &source) {
+	confirmed_matches::Match match;
+	match.connection_id = source.provider_id;
+	match.item_id = source.item_id;
+	match.type = source.type;
+	match.title = target_.name;
+	match.year = media_resolver::year_from_text(meta_.release_info);
+	if (match.year == 0) match.year = media_resolver::year_from_text(meta_.released);
+	if (match.type == "episode" || match.type == "Episode") {
+		match.season = id_part(video_id_, 1);
+		match.episode = id_part(video_id_, 2);
+	}
+	confirmed_matches::remember(target_.meta_id, match);
+}
+
 void DetailsScreen::open_native_sources() {
 	if (native_sources_.empty()) return;
 	if (native_sources_.size() == 1) {
+		remember_native(native_sources_[0]);
 		provider_play::open(fonts_, nav_, native_card_, native_sources_[0],
-				[this](const std::string &error) { toast_.show(error, true); });
+				[this](const std::string &error) { toast_.show(error, true); }, alive_);
 		return;
 	}
-	nav_.push(std::make_unique<SourcePickerScreen>(fonts_, nav_, native_card_.title, native_card_, native_sources_));
+	nav_.push(std::make_unique<SourcePickerScreen>(fonts_, nav_, native_card_.title, native_card_, native_sources_,
+			[this](const CardSource &source) { remember_native(source); }));
 }
 
 bool DetailsScreen::try_native() {
@@ -393,8 +420,9 @@ bool DetailsScreen::try_native() {
 		action_ = 2;
 		return true;
 	}
+	remember_native(native_sources_[0]);
 	provider_play::open(fonts_, nav_, native_card_, native_sources_[0],
-			[this](const std::string &error) { toast_.show(error, true); });
+			[this](const std::string &error) { toast_.show(error, true); }, alive_);
 	return true;
 }
 
@@ -482,7 +510,28 @@ void DetailsScreen::toggle_library() {
 const char *DetailsScreen::action_label(int index) const {
 	if (index == 0) return streams_loading_ ? "Finding best\xE2\x80\xA6" : "Play Best";
 	if (index == 2) return "Servers";
+	if (index == 3) return saved_watch_later_ ? "In Watch later" : "Watch later";
+	if (index == 4) return saved_favorite_ ? "In Favorites" : "Favorite";
 	return "All Sources";
+}
+
+void DetailsScreen::toggle_collection(bool favorite) {
+	collections::Entry entry;
+	entry.meta_id = target_.meta_id;
+	entry.type = target_.type;
+	entry.title = target_.name.empty() ? meta_.name : target_.name;
+	entry.year = media_resolver::year_from_text(meta_.release_info);
+	entry.poster = target_.poster.empty() ? meta_.poster : target_.poster;
+	bool &flag = favorite ? saved_favorite_ : saved_watch_later_;
+	const collections::Kind kind = favorite ? collections::Kind::Favorites : collections::Kind::WatchLater;
+	if (collections::contains(kind, entry)) {
+		collections::remove(kind, entry);
+		flag = false;
+		toast_.show(favorite ? "Removed from Favorites" : "Removed from Watch later");
+	} else if (collections::add(kind, entry)) {
+		flag = true;
+		toast_.show(favorite ? "Saved to Favorites" : "Saved to Watch later");
+	}
 }
 
 void DetailsScreen::update(double dt, uint32_t pressed) {
@@ -523,6 +572,10 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 				play_best();
 			} else if (action_ == 2) {
 				open_native_sources();
+			} else if (action_ == 3) {
+				toggle_collection(false);
+			} else if (action_ == 4) {
+				toggle_collection(true);
 			} else {
 				actions_focused_ = false;
 				if (has_filter()) filter_focused_ = true;
@@ -683,10 +736,13 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 	const float h = action_h();
 	const float gap = S(16);
-	const float widths[3] = {
+	const std::string labels[5] = { action_label(0), action_label(1), action_label(2), action_label(3), action_label(4) };
+	const float widths[5] = {
 		std::max(S(250), fonts_.card_title.measure("Finding best\xE2\x80\xA6") + S(86)),
 		std::max(S(210), fonts_.card_title.measure("All Sources") + S(64)),
 		std::max(S(170), fonts_.card_title.measure("Servers") + S(64)),
+		std::max(S(196), fonts_.card_title.measure(labels[3]) + S(56)),
+		std::max(S(180), fonts_.card_title.measure(labels[4]) + S(56)),
 	};
 	float bx = x;
 	for (int i = 0; i < action_count(); i++) {

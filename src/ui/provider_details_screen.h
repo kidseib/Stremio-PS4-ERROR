@@ -27,6 +27,9 @@ public:
 private:
 	void load();
 	void activate();
+	void open_stremio(); // the same title through the add-on providers
+	void toggle_collection(bool favorite);
+	std::string stremio_id() const;
 
 	Fonts &fonts_;
 	Navigator &nav_;
@@ -39,6 +42,7 @@ private:
 	std::string status_;
 	bool status_is_error_ = false;
 	std::shared_ptr<int> alive_;
+	bool saved_watch_later_ = false, saved_favorite_ = false;
 	tabs::TabBar bar_;
 };
 

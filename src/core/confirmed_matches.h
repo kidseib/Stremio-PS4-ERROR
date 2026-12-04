@@ -1,0 +1,43 @@
+// Confirmed cross-provider matches (1.8.4).
+//
+// When the owner explicitly picks a server copy for a title whose id the
+// service cannot be asked about (a removed Stremio add-on's custom id, or a
+// title-year search that returned candidates), that decision is remembered.
+// The next resolve() for the same meta id asks the remembered server for that
+// exact item instead of guessing again, and the match is IDENTIFIED rather than
+// a candidate.
+//
+// The store is device-level metadata, not viewing history: it holds provider
+// ids and a display title only, never a token or a playback position.
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace confirmed_matches {
+
+struct Match {
+	std::string connection_id;
+	std::string item_id;
+	std::string type; // movie / series / episode
+	int season = -1;
+	int episode = -1;
+	std::string title; // for the diagnostics and the owner's own confidence
+	int year = 0;
+};
+
+// Records (or replaces) the match for one meta id on one connection.
+bool remember(const std::string &meta_id, const Match &match);
+// The remembered match for that title on that connection, or nullptr.
+const Match *find(const std::string &meta_id, const std::string &connection_id);
+// Every remembered match for one title (bounded by what was confirmed).
+std::vector<Match> all(const std::string &meta_id);
+// Forgets one title on one connection; the rest of the store is untouched.
+bool forget(const std::string &meta_id, const std::string &connection_id);
+// Number of titles with at least one confirmed match.
+size_t size();
+
+// Tests point the store at a scratch file; "" restores the data directory.
+void set_store_path_for_tests(const std::string &path);
+
+} // namespace confirmed_matches

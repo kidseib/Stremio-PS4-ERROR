@@ -4,7 +4,11 @@
 #include "test.h"
 
 TEST(failure_only_names_a_torrent_when_the_message_does) {
-	CHECK(failure::classify("NoTorrent 404") == failure::Stage::TorrentMissing);
+	// An add-on named NoTorrent is a name, not a torrent verdict: the 404 that
+	// follows it is evidence about one request only.
+	CHECK(failure::classify("NoTorrent 404") == failure::Stage::ResourceMissing);
+	CHECK(failure::classify("NoTorrent: HTTP 404 for stream URL") == failure::Stage::ResourceMissing);
+	CHECK(failure::classify("NoTorrent: torrent not found") == failure::Stage::TorrentMissing);
 	CHECK(failure::classify("404 torrent file not found") == failure::Stage::TorrentMissing);
 	CHECK(failure::classify("the torrent is gone") == failure::Stage::TorrentMissing);
 	// 1.8: a 404 or a console code alone is not proof of a torrent cause.

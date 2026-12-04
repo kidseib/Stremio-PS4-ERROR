@@ -17,6 +17,20 @@ std::string lower(const std::string &text) {
 
 bool has(const std::string &text, const char *needle) { return text.find(needle) != std::string::npos; }
 
+// Whole-word check: an add-on called "NoTorrent" in a message prefix is a name,
+// not a claim that the torrent is missing, so only the standalone word counts.
+bool has_word(const std::string &text, const char *word) {
+	const std::string w = word;
+	size_t at = text.find(w);
+	while (at != std::string::npos) {
+		const bool left = at == 0 || !std::isalnum((unsigned char)text[at - 1]);
+		const bool right = at + w.size() >= text.size() || !std::isalnum((unsigned char)text[at + w.size()]);
+		if (left && right) return true;
+		at = text.find(w, at + 1);
+	}
+	return false;
+}
+
 } // namespace
 
 const char *stage_name(Stage stage) {
@@ -69,9 +83,9 @@ Stage classify(const std::string &message) {
 	// TorrentMissing requires the message to name a missing torrent. 404 and
 	// 0x80951D78 are evidence about one request, not proof of a torrent cause,
 	// so neither is sufficient alone.
-	const bool torrent_word = has(text, "torrent");
-	if (has(text, "notorrent") || has(text, "no torrent") || has(text, "torrent not found") ||
-			has(text, "torrent missing") || has(text, "torrent is gone")) {
+	const bool torrent_word = has_word(text, "torrent") || has_word(text, "torrents");
+	if (has(text, "no torrent") || has(text, "torrent not found") || has(text, "torrent missing") ||
+			has(text, "torrent is gone") || has(text, "torrent is missing")) {
 		return Stage::TorrentMissing;
 	}
 	if (torrent_word && (has(text, "not found") || has(text, "missing") || has(text, "gone"))) {

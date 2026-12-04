@@ -25,8 +25,9 @@
 namespace media_resolver {
 
 enum class Confidence {
-	IDENTIFIED, // matched by a shared provider id (and type/episode identity)
-	TITLE_ONLY, // matched by exact title + type + year: ask before playing
+	IDENTIFIED, // matched by a shared provider id, a confirmed mapping, or series id
+	TITLE_ONLY, // exact title + type + equal known year: ask before playing
+	CANDIDATE,  // exact title + type but a year is unknown: ask, then remember
 };
 
 struct Target {
@@ -64,8 +65,11 @@ bool title_only_match(const Target &target, const std::string &name, const std::
 // The first four-digit year in text such as "2024  ·  2h 14m": 0 when absent.
 int year_from_text(const std::string &text);
 
-// Asks the eligible providers. `alive` cancels silently when the caller goes
-// away; `done` runs once, on the thread that polled the last answer.
+// Asks the eligible providers. A previously confirmed mapping (see
+// confirmed_matches) is fetched by its own id and counts as IDENTIFIED; the
+// rest fall back to an id lookup, or one bounded title search. `alive` cancels
+// silently when the caller goes away; `done` runs once, on the thread that
+// polled the last answer.
 void resolve(const Target &target, std::weak_ptr<int> alive, Done done);
 
 // Deterministic, provider-neutral order: identified before title-only, then a

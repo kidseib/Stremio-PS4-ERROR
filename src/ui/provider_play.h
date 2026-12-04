@@ -24,7 +24,12 @@ void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection,
 // Provider-neutral entry point for a card source: a Jellyfin source plays on
 // its own connection; a Stremio source opens the normal details/streams flow.
 // `failed` is called for an unavailable or no-longer-allowed source.
+//
+// 1.8.4: `guard` is the calling screen's lifetime. The request keeps its own
+// reference alive until the answer arrives (the 1.8.2 entry point owned it only
+// for the duration of the call, so the callback always saw it expired and
+// played nothing), while the guard still cancels after the screen is gone.
 void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &source,
-		std::function<void(const std::string &error)> failed);
+		std::function<void(const std::string &error)> failed, std::weak_ptr<int> guard = {});
 
 } // namespace provider_play

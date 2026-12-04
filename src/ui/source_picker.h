@@ -7,13 +7,17 @@
 #include "card.h"
 #include "screen.h"
 
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 class SourcePickerScreen final : public Screen {
 public:
-	SourcePickerScreen(Fonts &fonts, Navigator &nav, std::string title, Card card, std::vector<CardSource> sources);
+	SourcePickerScreen(Fonts &fonts, Navigator &nav, std::string title, Card card, std::vector<CardSource> sources,
+			std::function<void(const CardSource &)> chosen = {});
 	void update(double dt, uint32_t pressed) override;
+	void on_show() override { playing_ = false; }
 	void draw(Renderer &r) override;
 
 private:
@@ -22,7 +26,10 @@ private:
 	std::string title_;
 	Card card_;
 	std::vector<CardSource> sources_;
+	std::function<void(const CardSource &)> chosen_;
 	int selected_ = 0;
+	bool playing_ = false; // one negotiation at a time
+	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 	std::string status_;
 	bool status_error_ = false;
 	std::vector<float> focus_;

@@ -57,6 +57,28 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.4 — playback routing, bidirectional resolution, collections
+
+Baseline: `ps4-1.8.3-preview.1` (`43b5346`). **P0 fixed:** `provider_play::open`
+owned its lifetime guard only for the duration of the call, so every async
+PlaybackInfo answer saw an expired guard and pushed nothing; the entry point now
+keeps a reference until the answer, still cancels with the caller's guard,
+re-checks connection + profile permission after the answer, prefers DirectPlay,
+and the picker allows one request at a time. **Decoded native playback was
+demonstrated** through Search → Best matches → picker → server → player (H.264
+480×270 fixture, screenshot `docs/screenshots/native-playback-184.png`).
+**Resolution is bidirectional:** a provider details page can open the same title
+through Stremio sources when it has an IMDb id. **Candidates** (exact title/kind,
+unknown year) are asked for, never merged, and **confirmed mappings** persist per
+profile in `confirmed_matches.json` so a removed add-on's custom id still finds
+its server copy. **Collections:** per-profile Watch later/Favorites for any
+provider, saved from Details (5th/6th action) or a provider page (L1/R1), shown
+in Library. **NoTorrent:** an add-on name no longer counts as a torrent verdict.
+143 unit tests pass. **Not verified:** PS4, real Jellyfin, real add-ons, the
+owner's real legacy id, and unified Discover (not built). Remaining P3: unified
+Discover and provider-native collection sync; P5: season selection and
+content-level restrictions.
+
 ## 1.8.3 — provider-neutral Play Best
 
 Baseline: `ps4-1.8.2-preview.1` (`4f14c84`). Play Best no longer starts with

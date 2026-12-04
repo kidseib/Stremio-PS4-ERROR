@@ -1,5 +1,7 @@
 #include "media_resolver.h"
 
+#include "confirmed_matches.h"
+
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
@@ -98,6 +100,17 @@ bool title_only_match(const Target &target, const std::string &name, const std::
 	return same_kind && fold(target.title) == fold(name);
 }
 
+// A candidate is the same title and kind with at least one unknown year. It is
+// never merged or resumed automatically; the UI asks the owner, and a confirmed
+// answer is stored by confirmed_matches so the next visit is IDENTIFIED.
+bool candidate_match(const Target &target, const std::string &name, const std::string &type, int year) {
+	if (target.title.empty() || name.empty()) return false;
+	if (target.year > 0 && year > 0) return false; // both known: title_only_match decides
+	const bool same_kind = (is_movie_type(target.type) && !is_series_type(type) && !is_episode_type(type)) ||
+			(is_series_type(target.type) && is_series_type(type));
+	return same_kind && fold(target.title) == fold(name);
+}
+
 void rank(Outcome &outcome) {
 	std::stable_sort(outcome.sources.begin(), outcome.sources.end(), [](const Source &a, const Source &b) {
 		if (a.confidence != b.confidence) return a.confidence == Confidence::IDENTIFIED;
@@ -109,11 +122,15 @@ void rank(Outcome &outcome) {
 
 std::string describe(const Outcome &outcome) {
 	if (outcome.sources.empty()) return outcome.note.empty() ? "No other source" : outcome.note;
-	size_t title_only = 0;
-	for (const Source &source : outcome.sources) title_only += source.confidence == Confidence::TITLE_ONLY;
+	size_t title_only = 0, candidates = 0;
+	for (const Source &source : outcome.sources) {
+		title_only += source.confidence == Confidence::TITLE_ONLY;
+		candidates += source.confidence == Confidence::CANDIDATE;
+	}
 	std::string text = std::to_string(outcome.sources.size()) +
 			(outcome.sources.size() == 1 ? " source" : " sources");
 	if (title_only > 0) text += " · " + std::to_string(title_only) + " matched by title";
+	if (candidates > 0) text += " · " + std::to_string(candidates) + " to confirm";
 	return text;
 }
 
@@ -164,7 +181,7 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 				? (item.season == target.season && item.episode == target.episode)
 				: true;
 		add_source(connection, item, matched_by, confidence,
-				matched_by && std::string(matched_by) == "title" ? 0 : (same_episode ? target.resume_ticks : 0),
+				confidence == Confidence::IDENTIFIED && same_episode ? target.resume_ticks : 0,
 				pending->outcome);
 		finish();
 	};
@@ -209,6 +226,23 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 			}
 			accept(connection, *item, "imdb", Confidence::IDENTIFIED);
 		};
+		const confirmed_matches::Match *confirmed = confirmed_matches::find(target.meta_id, connection.id);
+		if (confirmed) {
+			// The owner already chose this copy: ask for that exact item.
+			const confirmed_matches::Match mapping = *confirmed;
+			jellyfin::fetch_item(connection, mapping.item_id,
+					[pending, target, alive, finish, connection, accept](bool ok, jellyfin::Item &item,
+							const std::string &error) {
+						if (alive.expired()) return;
+						if (!ok) {
+							if (pending->outcome.note.empty()) pending->outcome.note = error;
+							finish();
+							return;
+						}
+						accept(connection, item, "confirmed", Confidence::IDENTIFIED);
+					});
+			continue;
+		}
 		if (has_imdb) {
 			jellyfin::find_by_imdb(connection, imdb, handled);
 		} else if (!target.title.empty()) {

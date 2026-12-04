@@ -10,59 +10,43 @@
 
 namespace provider_play {
 
-void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &source,
-		std::function<void(const std::string &error)> failed) {
-	if (source.provider_id.empty()) {
-		if (source.meta_id.empty()) {
-			failed("This Stremio entry has no id to open.");
-			return;
-		}
-		Card target = card;
-		target.meta_id = source.meta_id;
-		target.type = source.type.empty() ? card.type : source.type;
-		open_details(target, fonts, nav);
-		return;
-	}
-	const providers::Connection *connection = providers::store().find(source.provider_id);
-	if (!connection) {
-		failed("That service is no longer connected.");
-		return;
-	}
-	jellyfin::Item item;
-	item.id = source.item_id;
-	item.name = card.title;
-	item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
-	item.position_ticks = source.resume_ticks;
-	// The shared_ptr keeps the guard alive until the server answers.
-	std::shared_ptr<int> alive = std::make_shared<int>(0);
-	play(fonts, nav, *connection, item, alive, [] {}, failed);
+namespace {
+
+// An empty weak_ptr has no control block; an expired one still does. Distinguishes
+// "no caller guard" from "the caller went away".
+bool has_target(const std::weak_ptr<int> &guard) {
+	return guard.owner_before(std::weak_ptr<int>{}) || std::weak_ptr<int>{}.owner_before(guard);
 }
 
-void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
-		std::weak_ptr<int> alive, std::function<void()> opened, std::function<void(const std::string &error)> failed) {
-	// A blocked service must not play even if a card from an older shelf is
-	// still on screen: access is re-checked at the entry point, not only when
-	// the page was built.
+void negotiate(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
+		std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
+		std::function<void()> opened, std::function<void(const std::string &error)> failed) {
+	// The request itself holds `lifetime` until it answers, so an entry point that
+	// creates its own guard cannot expire it prematurely; `guard` (when given) is
+	// the calling screen, and cancels the work if it was popped.
 	if (!connection.enabled || !profile_controls::current().can_open_service(connection.id)) {
 		failed("This profile is not allowed to open that service.");
 		return;
 	}
 	jellyfin::fetch_playback(connection, item.id,
-			[&fonts, &nav, connection, item, alive, opened, failed](bool ok, std::vector<jellyfin::MediaSource> &sources,
-					const std::string &error) {
-				if (alive.expired()) return; // the screen that asked is gone
+			[lifetime, guard, &fonts, &nav, connection, item, opened, failed](bool ok,
+					std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
+				if (has_target(guard) && guard.expired()) return; // the screen that asked is gone
 				if (!ok) {
 					diagnostics::record_attempt(connection.label, (int)failure::classify(error),
 							failure::http_status(error), 0);
 					failed(error);
 					return;
 				}
+				// Permissions are re-checked after the answer, not only at the entry.
+				const providers::Connection *current = providers::store().find(connection.id);
+				if (!current || !current->enabled || !profile_controls::current().can_open_service(connection.id)) {
+					failed("This profile is no longer allowed to open that service.");
+					return;
+				}
 				const jellyfin::MediaSource *best = nullptr;
 				for (const jellyfin::MediaSource &s : sources) {
 					if (!s.has_direct_url()) continue;
-					// Direct play first, then a server remux (DirectStream). A
-					// transcode URL is HLS, which this byte reader cannot open,
-					// so it is never chosen silently.
 					if (s.play_method == "DirectPlay" || !best) best = &s;
 					if (s.play_method == "DirectPlay") break;
 				}
@@ -90,6 +74,41 @@ void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection,
 				nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
 				opened();
 			});
+}
+
+} // namespace
+
+void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &source,
+		std::function<void(const std::string &error)> failed, std::weak_ptr<int> guard) {
+	if (source.provider_id.empty()) {
+		if (source.meta_id.empty()) {
+			failed("This Stremio entry has no id to open.");
+			return;
+		}
+		Card target = card;
+		target.meta_id = source.meta_id;
+		target.type = source.type.empty() ? card.type : source.type;
+		open_details(target, fonts, nav);
+		return;
+	}
+	const providers::Connection *connection = providers::store().find(source.provider_id);
+	if (!connection) {
+		failed("That service is no longer connected.");
+		return;
+	}
+	jellyfin::Item item;
+	item.id = source.item_id;
+	item.name = card.title;
+	item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
+	item.position_ticks = source.resume_ticks;
+	auto lifetime = std::make_shared<int>(0); // owned by the request until it answers
+	negotiate(fonts, nav, *connection, item, lifetime, guard, [] {}, failed);
+}
+
+void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
+		std::weak_ptr<int> alive, std::function<void()> opened, std::function<void(const std::string &error)> failed) {
+	// A caller that owns its guard (a screen member) keeps the old semantics.
+	negotiate(fonts, nav, connection, item, nullptr, alive, std::move(opened), std::move(failed));
 }
 
 } // namespace provider_play

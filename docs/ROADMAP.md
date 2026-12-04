@@ -13,6 +13,9 @@ Nothing here is promised.
 - **1.8.3 (preview):** provider-neutral Play Best (a saved native position
   outranks a non-Recommended add-on stream; Recommended still wins; ambiguous
   matches still ask).
+- **1.8.4 (preview):** native playback routing fixed and demonstrated; resolution
+  both ways with persisted confirmed mappings; per-profile Watch later/Favorites
+  for every provider; NoTorrent name misclassification fixed.
 - **Next in 1.8:** unified Discover and Watch Later/Favourites collections, a
   season picker, content-level profile restrictions (libraries/ratings) rather
   than only destination blocks, and completing the still-unstarted connectivity

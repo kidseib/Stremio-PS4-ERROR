@@ -362,7 +362,7 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 						toast_.show("That service is not allowed for this profile", true);
 					} else {
 						provider_play::open(fonts_, navigator_, copy, source,
-								[this](const std::string &error) { toast_.show(error, true); });
+								[this](const std::string &error) { toast_.show(error, true); }, alive_);
 					}
 				} else {
 					open_details(card, fonts_, navigator_);
