@@ -17,18 +17,17 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.8.5 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.5-preview.1) —
-`prism-ps4-1.8.5.pkg` (40,108,032 bytes), title ID `PRSM00001`, APP_VER `01.08`,
-SHA256 `bd9aa8b62d51afbf2d3425d40808bdf38fbcd075870889507ef4f03728585146` (built
-from `5f0f379` by run [47286726132](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47286726132);
-the download was re-checked against the published `SHA256SUMS.txt`). Home is
-Prism's own now: Continue watching, Watch later, Favorites, Recently added,
-Movies and Shows interleave every eligible provider and merge confident
-duplicates ("2 sources"), while provider catalogs keep their own rows. Inclusion
-follows the profile access policy instead of a second opt-in, fetching stays
-bounded per connection, and focused tiles lift and scale slightly. Discover is
-still Stremio-only; a dedicated Stremio hub, unified Discover, provider
-collection sync and the full library/age-rating policy remain open.
+[**PS4 1.8.6 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.6-preview.1) —
+`prism-ps4-1.8.6.pkg` (40,108,032 bytes), title ID `PRSM00001`, APP_VER `01.08`,
+SHA256 `7ba50ff53bae6ab648037f6c5ec4b4b8fd414bcfe95d0797dfb2fedd34aa55cc` (built
+from `6d3b6ca` by run [47289709139](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47289709139);
+the download was re-checked against the published `SHA256SUMS.txt`). Every Details
+action now shows focus, Home walks every permitted server library in bounded pages,
+and Settings → Display & Screensaver adds Poster Drift, Cinema, Minimal, Shuffle,
+dimming, black and disabled modes with persisted timeout, brightness, speed, clock
+and paused activation; waking consumes the press and restores the exact focus.
+A dedicated Stremio hub, one universal source list, full library/age-rating policy
+and NoTorrent playback remain open.
 
 ## Features
 
