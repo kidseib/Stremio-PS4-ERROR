@@ -45,6 +45,7 @@ Card card_for(const providers::Connection &connection, const jellyfin::Item &ite
 	card.type = item.is_series() ? "series" : "movie";
 	card.meta_id = item.id;
 	card.imdb_id = item.imdb_id;
+	card.age_rating = item.official_rating;
 	if (!item.image_tag.empty()) {
 		card.images.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id));
 		card.image_headers = jellyfin::auth_headers(connection);
@@ -310,12 +311,14 @@ void SearchScreen::rebuild_rows() {
 	// Unified search (filter "All sources"): one row of confidently matched
 	// titles that both Stremio and a server returned, keeping every source.
 	if (filter_ == 0 && !rows.empty()) {
+		const profile_controls::Settings &rules = profile_controls::current();
 		std::vector<unified::Item> items;
 		std::vector<const Card *> by_item;
 		for (const CardRow &row : rows) {
 			if (row.key.rfind("service:", 0) != 0) {
 				for (const Card &card : row.cards) {
 					if (card.type == "load-more") continue;
+					if (!access_policy::rating_allowed(rules, card.age_rating)) continue;
 					unified::Item entry;
 					entry.kind = unified::Kind::STREMIO;
 					entry.item_id = card.meta_id;
@@ -334,6 +337,7 @@ void SearchScreen::rebuild_rows() {
 				// not a title and never enters the merge.
 				for (const Card &card : row.cards) {
 					if (card.type == "load-more") continue;
+					if (!access_policy::rating_allowed(rules, card.age_rating)) continue;
 					unified::Item entry;
 					entry.kind = unified::Kind::CONNECTION;
 					entry.connection_id = card.sources.empty() ? "" : card.sources[0].provider_id;
@@ -370,6 +374,7 @@ void SearchScreen::rebuild_rows() {
 				const Card &source_card = *by_item[i];
 				if (card.images.empty()) card.images = source_card.images;
 				if (card.image_headers.empty()) card.image_headers = source_card.image_headers;
+				if (card.age_rating.empty() && !source_card.age_rating.empty()) card.age_rating = source_card.age_rating;
 				if (source_card.sources.empty()) {
 					CardSource stremio;
 					stremio.meta_id = source_card.meta_id;
@@ -433,7 +438,9 @@ void SearchScreen::move_results(int dx, int dy) {
 }
 
 void SearchScreen::update(double dt, uint32_t pressed) {
+	const std::string filters_before = filter_signature_;
 	refresh_filters();
+	if (filter_signature_ != filters_before) rebuild_rows();
 	const std::string policy = access_policy::fingerprint(profile_controls::current());
 	if (policy != policy_signature_) rebuild_rows();
 	if (stremio().search_rev != seen_search_rev_) rebuild_rows();

@@ -147,7 +147,11 @@ void HomeScreen::rebuild_rows() {
 		if (!stremio_on) break;
 		const auto old = previous.find(b.url);
 		if (old != previous.end() && old->second->revision == b.revision) {
-			rows.push_back(std::move(*old->second));
+			// Filter a copy, not the cache: a later policy change can relax the
+			// limit, and the original row must still have its cards then.
+			CardRow row = *old->second;
+			filter_row_age(row, profile_controls::current());
+			rows.push_back(std::move(row));
 			continue;
 		}
 		CardRow row;
@@ -228,7 +232,11 @@ void HomeScreen::rebuild_stremio_rows() {
 		if (!stremio_on) break;
 		const auto old = previous.find(b.url);
 		if (old != previous.end() && old->second->revision == b.revision) {
-			rows.push_back(std::move(*old->second));
+			// Filter a copy, not the cache: a later policy change can relax the
+			// limit, and the original row must still have its cards then.
+			CardRow row = *old->second;
+			filter_row_age(row, profile_controls::current());
+			rows.push_back(std::move(row));
 			continue;
 		}
 		CardRow row;
@@ -380,6 +388,7 @@ unified::Item saved_entry(const collections::Entry &e) {
 	item.title = e.title;
 	item.type = e.type;
 	item.year = e.year;
+	item.age_rating = e.rating;
 	item.image_url = e.poster;
 	return item;
 }
@@ -436,7 +445,15 @@ void HomeScreen::rebuild_prism_grouping() {
 	auto eligible = [&policy](const std::vector<unified::Item> &items) {
 		std::vector<unified::Item> out;
 		for (const unified::Item &item : items) {
-			if (access_policy::rating_allowed(policy, item.age_rating)) out.push_back(item);
+			if (!access_policy::rating_allowed(policy, item.age_rating)) continue;
+			if (item.kind == unified::Kind::STREMIO && !access_policy::stremio_allowed(policy)) continue;
+			if (item.kind == unified::Kind::CONNECTION) {
+				if (!policy.can_open_service(item.connection_id)) continue;
+				// A saved server entry has no trustworthy library id, so it cannot
+				// prove provenance while a library allowlist is active.
+				if (access_policy::any_library_restricted(policy)) continue;
+			}
+			out.push_back(item);
 		}
 		return out;
 	};

@@ -130,18 +130,11 @@ void LibraryScreen::rebuild(bool keep_selection) {
 	} else if (collection) {
 		const collections::Kind kind = g_type == "@favorites" ? collections::Kind::Favorites : collections::Kind::WatchLater;
 		const profile_controls::Settings &rules = profile_controls::current();
-		bool hidden = false;
 		for (const collections::Entry &e : collections::list(kind)) {
-			if (!access_policy::rating_allowed(rules, e.rating)) {
-				hidden = true;
-				continue;
-			}
+			if (!access_policy::rating_allowed(rules, e.rating)) continue;
 			// A provider entry does not carry a trustworthy library id; with an
 			// allowlist in force, leave it out rather than guess.
-			if (access_policy::any_library_restricted(rules) && !e.provider_id.empty()) {
-				hidden = true;
-				continue;
-			}
+			if (access_policy::any_library_restricted(rules) && !e.provider_id.empty()) continue;
 			Card c;
 			c.title = e.title;
 			c.type = e.type;
@@ -278,6 +271,7 @@ void LibraryScreen::load_continue() {
 							entry.season = item.season;
 							entry.episode = item.episode;
 							entry.year = item.year;
+							entry.age_rating = item.official_rating;
 							entry.progress = (float)item.progress();
 							entry.position_ticks = item.position_ticks;
 							if (!item.image_tag.empty()) {
@@ -318,9 +312,11 @@ void LibraryScreen::build_continue() {
 		card.type = group.primary.type;
 		card.meta_id = group.primary.kind == unified::Kind::STREMIO ? group.primary.item_id : group.primary.meta_id;
 		card.imdb_id = group.primary.imdb_id;
+		card.age_rating = group.primary.age_rating;
 		card.progress = group.primary.progress;
 		if (!group.primary.image_url.empty()) card.images.push_back(group.primary.image_url);
 		for (const unified::Item &member : group.sources) {
+			if (card.age_rating.empty() && !member.age_rating.empty()) card.age_rating = member.age_rating;
 			CardSource source;
 			source.provider_id = member.connection_id;
 			source.item_id = member.kind == unified::Kind::STREMIO ? member.video_id : member.item_id;
@@ -417,7 +413,18 @@ void LibraryScreen::move(int dx, int dy) {
 
 void LibraryScreen::update(double dt, uint32_t pressed) {
 	Stremio &s = stremio();
-	if (access_policy::fingerprint(profile_controls::current()) != policy_signature_) rebuild(true);
+	if (access_policy::fingerprint(profile_controls::current()) != policy_signature_) {
+		// Continue rows carry per-server ratings and permissions, so the cached
+		// answer cannot be reused after a policy edit. Bumping the generation
+		// also rejects in-flight server replies from the old policy.
+		continue_gen_++;
+		continue_loading_ = false;
+		continue_loaded_ = false;
+		continue_cards_.clear();
+		continue_by_source_.clear();
+		continue_local_.clear();
+		rebuild(true);
+	}
 	if (s.library_rev != seen_library_rev_ || s.notifications_rev != seen_notifications_rev_) rebuild(true);
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 	// Back from the library content focuses the rail; the filter, card and

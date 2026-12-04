@@ -169,6 +169,9 @@ void ViewAllScreen::seed_local() {
 		const collections::Kind kind = mode_ == Mode::WatchLater ? collections::Kind::WatchLater
 																  : collections::Kind::Favorites;
 		for (const collections::Entry &e : collections::list(kind)) {
+			// A saved server entry cannot prove its library provenance, so it is
+			// left out while a library allowlist is active.
+			if (!e.provider_id.empty() && access_policy::any_library_restricted(profile_controls::current())) continue;
 			unified::Item item;
 			item.kind = e.provider_id.empty() ? unified::Kind::STREMIO : unified::Kind::CONNECTION;
 			item.connection_id = e.provider_id;
@@ -178,6 +181,7 @@ void ViewAllScreen::seed_local() {
 			item.title = e.title;
 			item.type = e.type;
 			item.year = e.year;
+			item.age_rating = e.rating;
 			item.image_url = e.poster;
 			if (!accepts(item)) continue;
 			items_.push_back(std::move(item));
