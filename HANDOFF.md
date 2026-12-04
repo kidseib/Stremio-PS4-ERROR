@@ -4,18 +4,18 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.8.1-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.1-preview.1)
-— `prism-ps4-1.8.1.pkg`, APP_VER `01.08`, 39,976,960 bytes, SHA256
-`70fcc9c01d171380a198a1e993e35e86262e5cdbaf7915f5ba0e93eb597eb405` — built from `075c725` by run
-[47272023621](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47272023621) (green:
-PS4 package built and validated, desktop build with 133 unit and the live
+Latest preview: [ps4-1.8.2-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.2-preview.1)
+— `prism-ps4-1.8.2.pkg`, APP_VER `01.08`, 40,042,496 bytes, SHA256
+`e95f0927c1928ad57d6a44a63f5565dbb3fb8d837ea13fb5470cf7f9aeb3d776` — built from `4f14c84` by run
+[47275916783](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47275916783) (green:
+PS4 package built and validated, desktop build with 138 unit and the live
 Jellyfin checks passed, publish job verified the public download; the download was
 also verified by hand with `sha256sum -c` against the published `SHA256SUMS.txt`).
 **It has not run on a PS4 or a real Jellyfin server**, so its own hardware
-results are unknown; the console checklist is in `docs/releases/1.8.1.md`.
-Superseded: 1.8.0 (`c1f40745…3aec`, run 47269439524), 1.7.0 (`c7596247…325e`,
-run 47262174016), the 1.6.3 credential-hygiene patch (`6dd1161e…be2f`, run
-47187396903), 1.6.2 and 1.6.1.
+results are unknown; the console checklist is in `docs/releases/1.8.2.md`.
+Superseded: 1.8.1 (`70fcc9c0…b405`, run 47272023621), 1.8.0 (`c1f40745…3aec`,
+run 47269439524), 1.7.0 (`c7596247…325e`, run 47262174016), the 1.6.3
+credential-hygiene patch (`6dd1161e…be2f`, run 47187396903), 1.6.2 and 1.6.1.
 
 [ps4-1.6.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
 (`70836752…56bb7`, 39,714,816 bytes, run 47125890456) has the Jellyfin bug: its
@@ -102,7 +102,10 @@ picker, merged Library **Continue** across Stremio and both servers, and
 rendered About & Credits. Playback negotiation reached PlaybackInfo
 successfully, but the decoded player frame was not confirmed (the headless run
 returned to the picker). **Not verified:** PS4, real Jellyfin server, real
-custom-ID legacy recovery, real-catalog matching quality.
+custom-ID legacy recovery, real-catalog matching quality. Published as
+`prism-ps4-1.8.2.pkg` (40,042,496 bytes, SHA256
+`e95f0927c1928ad57d6a44a63f5565dbb3fb8d837ea13fb5470cf7f9aeb3d776`) from
+`4f14c84`; the downloaded asset was checked against `SHA256SUMS.txt`.
 
 ## 1.8.1 — universal search, complete unification, Watch Later recovery
 
