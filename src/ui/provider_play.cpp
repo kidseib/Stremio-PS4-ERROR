@@ -8,6 +8,34 @@
 
 namespace provider_play {
 
+void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &source,
+		std::function<void(const std::string &error)> failed) {
+	if (source.provider_id.empty()) {
+		if (source.meta_id.empty()) {
+			failed("This Stremio entry has no id to open.");
+			return;
+		}
+		Card target = card;
+		target.meta_id = source.meta_id;
+		target.type = source.type.empty() ? card.type : source.type;
+		open_details(target, fonts, nav);
+		return;
+	}
+	const providers::Connection *connection = providers::store().find(source.provider_id);
+	if (!connection) {
+		failed("That service is no longer connected.");
+		return;
+	}
+	jellyfin::Item item;
+	item.id = source.item_id;
+	item.name = card.title;
+	item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
+	item.position_ticks = source.resume_ticks;
+	// The shared_ptr keeps the guard alive until the server answers.
+	std::shared_ptr<int> alive = std::make_shared<int>(0);
+	play(fonts, nav, *connection, item, alive, [] {}, failed);
+}
+
 void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
 		std::weak_ptr<int> alive, std::function<void()> opened, std::function<void(const std::string &error)> failed) {
 	// A blocked service must not play even if a card from an older shelf is

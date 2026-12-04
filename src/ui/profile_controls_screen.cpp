@@ -63,6 +63,13 @@ void ProfileControlsScreen::rebuild() {
 		include.value = settings_.unified_service(connection.id) ? "On" : "Off";
 		rows_.push_back(include);
 	}
+	if (stremio().logged_in()) {
+		Row stremio_row;
+		stremio_row.kind = INCLUDE_STREMIO;
+		stremio_row.label = "  \xE2\x86\xB3  Include Stremio in Unified Home";
+		stremio_row.value = settings_.unified_stremio ? "On" : "Off";
+		rows_.push_back(stremio_row);
+	}
 	Row pin;
 	pin.kind = PIN;
 	pin.label = "Parent PIN";
@@ -89,6 +96,14 @@ void ProfileControlsScreen::save() {
 void ProfileControlsScreen::cycle(int direction) {
 	if (locked_ || rows_.empty()) return;
 	Row &row = rows_[index_];
+	if (row.kind == INCLUDE_STREMIO) {
+		settings_.unified_stremio = !settings_.unified_stremio;
+		row.value = settings_.unified_stremio ? "On" : "Off";
+		save();
+		status_ = settings_.unified_stremio ? "Stremio may join Unified Home" : "Stremio stays its own Home";
+		status_error_ = false;
+		return;
+	}
 	if (row.kind == INCLUDE) {
 		const bool now_on = !settings_.unified_service(row.key);
 		settings_.unified_services[row.key] = now_on;

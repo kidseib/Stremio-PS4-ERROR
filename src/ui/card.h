@@ -13,6 +13,17 @@
 
 struct BoardRow;
 
+// Where one card can be played. A merged title keeps every confident source:
+// Stremio (empty provider_id, routed through its details/meta ids) and each
+// Jellyfin connection that has the item (routed to that server only).
+struct CardSource {
+	std::string provider_id; // "" = Stremio
+	std::string item_id;     // provider item id
+	std::string label;       // server name, or "Stremio"
+	std::string meta_id, video_id, type; // Stremio routing
+	int64_t resume_ticks = 0;
+};
+
 struct Card {
 	std::string title, subtitle, badge;
 	float progress = 0;              // 0..1, 0 = no bar
@@ -20,11 +31,9 @@ struct Card {
 	std::vector<std::string> image_headers; // sent with artwork requests (provider tokens)
 	std::vector<std::string> backdrop; // wide artwork for the Home panel
 	std::string meta_id, type;       // what the card opens
-	// A card from a connected service (the unified Home shelf). When
-	// provider_id is set the card plays on that connection, not through
-	// Stremio, and its id is local to that server.
-	std::string provider_id, provider_item_id;
-	int64_t resume_ticks = 0;
+	// Sources that can play this card (the unified shelf). Empty for an
+	// ordinary Stremio catalog card, which opens its details page instead.
+	std::vector<CardSource> sources;
 	std::string poster, release_info;
 	float focus = 0;                 // animated 0..1
 

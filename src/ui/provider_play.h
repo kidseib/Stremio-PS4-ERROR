@@ -6,6 +6,7 @@
 
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
+#include "card.h"
 #include "screen.h"
 
 #include <functional>
@@ -19,5 +20,11 @@ namespace provider_play {
 // may have been popped while the request was in flight.
 void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
 		std::weak_ptr<int> alive, std::function<void()> opened, std::function<void(const std::string &error)> failed);
+
+// Provider-neutral entry point for a card source: a Jellyfin source plays on
+// its own connection; a Stremio source opens the normal details/streams flow.
+// `failed` is called for an unavailable or no-longer-allowed source.
+void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &source,
+		std::function<void(const std::string &error)> failed);
 
 } // namespace provider_play

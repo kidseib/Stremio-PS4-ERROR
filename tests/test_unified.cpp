@@ -1,5 +1,6 @@
 // Selective unification: off means nothing is queried, a profile opts in per
-// connection, and a blocked or disabled service can never join the shelf.
+// source, and matching merges only confident identities while keeping every
+// playback source.
 #include "../src/core/unified.h"
 #include "../src/providers/provider.h"
 #include "test.h"
@@ -29,12 +30,43 @@ providers::Store store_with_two() {
 	return store;
 }
 
-unified::Entry entry(const std::string &connection_id, const std::string &item_id) {
-	unified::Entry e;
-	e.connection_id = connection_id;
-	e.item_id = item_id;
-	e.title = "Title " + item_id;
-	return e;
+unified::Item movie(const std::string &connection_id, const std::string &item_id, const std::string &imdb,
+		const std::string &title = "Dune", int year = 2021) {
+	unified::Item item;
+	item.kind = unified::Kind::CONNECTION;
+	item.connection_id = connection_id;
+	item.connection_label = connection_id;
+	item.item_id = item_id;
+	item.title = title;
+	item.type = "movie";
+	item.imdb_id = imdb;
+	item.year = year;
+	item.progress = 0.4f;
+	return item;
+}
+
+unified::Item episode(const std::string &connection_id, const std::string &item_id, const std::string &series_imdb,
+		int season, int number) {
+	unified::Item item;
+	item.kind = unified::Kind::CONNECTION;
+	item.connection_id = connection_id;
+	item.connection_label = connection_id;
+	item.item_id = item_id;
+	item.title = "The Bear";
+	item.type = "episode";
+	item.series_imdb_id = series_imdb;
+	item.season = season;
+	item.episode = number;
+	return item;
+}
+
+profile_controls::Settings switched_on() {
+	profile_controls::Settings settings;
+	settings.profile_id = "p1";
+	settings.unified_home = true;
+	settings.unified_services["alpha"] = true;
+	settings.unified_services["beta"] = true;
+	return settings;
 }
 
 } // namespace
@@ -52,18 +84,12 @@ TEST(unified_off_makes_no_selection) {
 
 TEST(unified_is_per_profile_and_respects_access) {
 	providers::Store store = store_with_two();
-	profile_controls::Settings settings;
-	settings.profile_id = "p1";
-	settings.unified_home = true;
-	settings.unified_services["alpha"] = true;
-	settings.unified_services["beta"] = true;
-	// Blocking a service removes it even though it was opted in.
+	profile_controls::Settings settings = switched_on();
 	profile_controls::set_service(settings, "beta", profile_controls::Access::BLOCKED);
 	std::vector<const providers::Connection *> selected = unified::selected(store, settings);
 	CHECK(selected.size() == 1);
 	CHECK(selected[0]->id == "alpha");
 
-	// Another profile has not opted in at all.
 	profile_controls::Settings other;
 	other.profile_id = "p2";
 	other.unified_home = true;
@@ -84,48 +110,85 @@ TEST(unified_skips_disabled_connections) {
 	list.push_back(connection("alpha", true, 0));
 	list.push_back(connection("beta", false, 1));
 	store.set(std::move(list));
-	profile_controls::Settings settings;
-	settings.profile_id = "p1";
-	settings.unified_home = true;
-	settings.unified_services["alpha"] = true;
-	settings.unified_services["beta"] = true;
+	profile_controls::Settings settings = switched_on();
 	const auto selected = unified::selected(store, settings);
 	CHECK(selected.size() == 1);
 	CHECK(selected[0]->id == "alpha");
 }
 
-TEST(unified_merge_interleaves_and_keeps_identity) {
-	std::vector<std::vector<unified::Entry>> sources;
-	sources.push_back({ entry("alpha", "1"), entry("alpha", "2"), entry("alpha", "3") });
-	sources.push_back({ entry("beta", "1"), entry("beta", "2") });
-	const std::vector<unified::Entry> merged = unified::merge(sources, 10);
-	CHECK(merged.size() == 5);
-	CHECK(merged[0].connection_id == "alpha");
-	CHECK(merged[1].connection_id == "beta");
-	CHECK(merged[2].connection_id == "alpha");
-	// The same item id on two servers is two different items.
-	CHECK(merged[0].item_id == merged[1].item_id);
-	// A duplicate within one source is dropped, not doubled.
-	const std::vector<unified::Entry> twice = unified::merge({ { entry("alpha", "1"), entry("alpha", "1") } }, 10);
-	CHECK(twice.size() == 1);
-	CHECK(unified::merge(sources, 2).size() == 2);
-	CHECK(unified::merge({}, 10).empty());
-	CHECK(unified::merge({ {} }, 10).empty());
+TEST(unified_signature_changes_with_selection_and_stremio) {
+	providers::Store store = store_with_two();
+	const auto all = unified::selected(store, switched_on());
+	CHECK(all.size() == 2);
+	CHECK(!unified::signature(all, false).empty());
+	CHECK(unified::signature(all, false) == unified::signature(all, false));
+	CHECK(unified::signature(all, false) != unified::signature(all, true));
+	CHECK(unified::signature(all, false) != unified::signature({ all[0] }, false));
 }
 
-TEST(unified_signature_changes_with_selection) {
-	providers::Store store = store_with_two();
-	const auto all = unified::selected(store, [] {
-		profile_controls::Settings s;
-		s.profile_id = "p1";
-		s.unified_home = true;
-		s.unified_services["alpha"] = true;
-		s.unified_services["beta"] = true;
-		return s;
-	}());
-	CHECK(all.size() == 2);
-	const std::string a = unified::signature(all);
-	CHECK(!a.empty());
-	CHECK(a == unified::signature(all));
-	CHECK(a != unified::signature({ all[0] }));
+TEST(unified_merges_the_same_imdb_title_across_sources) {
+	std::vector<unified::Item> items{
+		movie("alpha", "m1", "tt1160419"),
+		movie("beta", "m9", "tt1160419"),
+	};
+	const std::vector<unified::Group> groups = unified::group(items, 10);
+	CHECK(groups.size() == 1);
+	if (groups.size() == 1) {
+		CHECK(groups[0].sources.size() == 2);
+		CHECK(groups[0].sources[0].connection_id == "alpha");
+		CHECK(groups[0].sources[1].connection_id == "beta");
+	}
+}
+
+TEST(unified_keeps_conflicting_or_missing_identities_apart) {
+	// Different IMDb ids never merge, even with the same title and year.
+	std::vector<unified::Group> groups = unified::group(
+			{ movie("alpha", "m1", "tt111"), movie("beta", "m2", "tt222") }, 10);
+	CHECK(groups.size() == 2);
+	// One identified, one not: not confident enough.
+	groups = unified::group({ movie("alpha", "m1", "tt111"), movie("beta", "m2", "") }, 10);
+	CHECK(groups.size() == 2);
+	// Two unidentified entries only merge on exact title, type and year.
+	groups = unified::group({ movie("alpha", "m1", "", "Dune", 2021), movie("beta", "m2", "", "dune", 2021) }, 10);
+	CHECK(groups.size() == 1);
+	// A different year stays separate: a remake is not the same title.
+	groups = unified::group({ movie("alpha", "m1", "", "Dune", 1984), movie("beta", "m2", "", "Dune", 2021) }, 10);
+	CHECK(groups.size() == 2);
+	// A series and a film with the same title are not the same thing.
+	unified::Item series = movie("alpha", "s1", "", "Dune", 2021);
+	series.type = "series";
+	groups = unified::group({ movie("beta", "m2", "", "Dune", 2021), series }, 10);
+	CHECK(groups.size() == 2);
+}
+
+TEST(unified_episode_identity_needs_series_and_numbers) {
+	std::vector<unified::Group> groups = unified::group(
+			{ episode("alpha", "e1", "tt14452776", 2, 5), episode("beta", "e9", "tt14452776", 2, 5) }, 10);
+	CHECK(groups.size() == 1);
+	// Same series, different episode.
+	groups = unified::group(
+			{ episode("alpha", "e1", "tt14452776", 2, 5), episode("beta", "e9", "tt14452776", 2, 6) }, 10);
+	CHECK(groups.size() == 2);
+	// Without a series id the episode ids are server-local and never match.
+	groups = unified::group(
+			{ episode("alpha", "e1", "", 2, 5), episode("beta", "e9", "", 2, 5) }, 10);
+	CHECK(groups.size() == 2);
+}
+
+TEST(unified_groups_keep_order_dedupe_and_limit) {
+	std::vector<unified::Item> items{
+		movie("alpha", "a1", "tt1", "One", 2000),
+		movie("beta", "b1", "tt2", "Two", 2001),
+		movie("alpha", "a1", "tt1", "One", 2000), // repeated source answer
+		movie("beta", "b2", "tt1", "One", 2000),  // matches alpha's first title
+	};
+	const std::vector<unified::Group> groups = unified::group(items, 10);
+	CHECK(groups.size() == 2);
+	if (groups.size() == 2) {
+		CHECK(groups[0].primary.title == "One");
+		CHECK(groups[0].sources.size() == 2);
+		CHECK(groups[1].primary.title == "Two");
+	}
+	CHECK(unified::group(items, 1).size() == 1);
+	CHECK(unified::group({}, 10).empty());
 }

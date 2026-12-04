@@ -6,6 +6,7 @@
 
 #include "../core/models.h"
 #include "../core/stream_selection.h"
+#include "card.h"
 #include "components.h"
 #include "screen.h"
 
@@ -37,6 +38,13 @@ private:
 	// with the reason when nothing is credible.
 	void play_best();
 	void maybe_autoplay();
+	// 1.8.1 Watch Later recovery: when this title is identified by IMDb, ask the
+	// permitted servers whether they already hold it, and offer those sources
+	// without changing the Stremio library entry.
+	void resolve_native();
+	void open_native_sources();
+	bool try_native(); // true when it played one, or told the owner to choose
+	int action_count() const { return native_sources_.empty() ? 2 : 3; }
 	int best_index() const;
 	void toggle_library();
 	// One row of a list: a title, an optional second line, greyed out if
@@ -91,9 +99,15 @@ private:
 	// Actions row (Play Best / All Sources) above the lists.
 	int action_ = 0;
 	bool actions_focused_ = true;
-	float action_focus_[2] = {};
+	float action_focus_[3] = {};
 	bool play_best_pending_ = false; // a triangle press asked for one-click play
 	std::string play_best_note_;     // why Play Best did not start anything
+
+	// Native sources for the same title, from the permitted servers only.
+	std::vector<CardSource> native_sources_;
+	Card native_card_;
+	int native_gen_ = 0;
+	bool native_loading_ = false;
 
 	ListState episodes_list_, streams_list_;
 	int column_ = 1; // 0 = episodes, 1 = streams

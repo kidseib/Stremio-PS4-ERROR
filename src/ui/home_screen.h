@@ -41,6 +41,8 @@ private:
 	void refresh_unified();
 	void check_unified_selection();
 	void play_provider_card(const Card &c);
+	void play_source(const Card &card, const CardSource &source);
+	void rebuild_unified_grouping();
 
 	Fonts &fonts_;
 	Navigator &navigator_;
@@ -74,8 +76,8 @@ private:
 		std::string message;
 	};
 	std::vector<UnifiedSource> unified_sources_;
-	std::map<std::string, std::vector<unified::Entry>> unified_by_source_;
-	std::vector<unified::Entry> unified_entries_;
+	std::map<std::string, std::vector<unified::Item>> unified_by_source_;
+	std::vector<unified::Group> unified_groups_;
 	std::string unified_signature_, unified_status_, provider_error_;
 	int unified_gen_ = 0;
 	float unified_check_ = 0;

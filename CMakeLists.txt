@@ -75,6 +75,7 @@ add_executable(stremio_ps4
     src/ui/provider_screen.cpp
   src/ui/provider_details_screen.cpp
   src/ui/provider_play.cpp
+  src/ui/source_picker.cpp
     src/ui/login_screen.cpp
     src/ui/profile_screen.cpp
     src/ui/profile_controls_screen.cpp

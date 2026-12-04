@@ -1,9 +1,16 @@
-// Search tab: a query field that opens the shared controller keyboard, and one
-// row of results per add-on catalog that supports searching. Searches after a
-// short pause once the keyboard is done, like Stremio's TV app.
+// Search tab: a query field that opens the shared controller keyboard, a
+// source filter (All sources, Stremio, or one connected service), and results:
+// one row per searching Stremio catalog plus one row per Jellyfin server asked.
+//
+// 1.8.1: connected Jellyfin servers are searched natively (server-side
+// SearchTerm). Requests are bounded, cancellable and generation-checked, so an
+// old query can never overwrite a newer one, and a blocked or disabled service
+// is never asked and never shown. Independent of Unified Home.
 #pragma once
 
+#include "../providers/jellyfin.h"
 #include "card.h"
+#include "components.h"
 #include "screen.h"
 #include "tab_bar.h"
 
@@ -19,10 +26,19 @@ public:
 
 private:
 	enum Area { FIELD, RESULTS, BAR };
+	struct Service {
+		std::string id, label;
+	};
+
 	void open_editor();
 	void move_results(int dx, int dy);
 	void rebuild_rows();
 	void draw_empty(Renderer &r, bool searching);
+	void refresh_filters();
+	void run_search();
+	void cycle_filter(int step);
+	bool service_allowed(const std::string &id) const;
+	CardRow row_for_service(const Service &service) const;
 
 	Fonts &fonts_;
 	Navigator &navigator_;
@@ -30,12 +46,18 @@ private:
 	Area area_ = FIELD;
 	std::string query_;
 	float search_delay_ = -1; // seconds until the typed query is searched
-	std::vector<CardRow> rows_;
+	std::vector<CardRow> rows_;      // assembled view (Stremio + services)
+	std::vector<CardRow> service_rows_; // one row per asked server
+	std::vector<Service> services_;  // permitted, enabled connections
+	int filter_ = 0;                 // 0 = All sources, 1 = Stremio, 2+ = services_[filter_-2]
+	std::string filter_signature_;
+	int service_gen_ = 0;            // stale-answer guard for server requests
+	int service_loading_ = 0;        // requests still out
+	std::string searched_query_;     // the query the current answers belong to
 	int row_ = 0;
 	float content_scroll_ = 0;
 	int seen_search_rev_ = -1;
 	float cursor_time_ = 0;
-	// The keyboard's Done callback must not touch a destroyed screen (an auth
-	// change clears the stack).
+	ui::Toast toast_;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };

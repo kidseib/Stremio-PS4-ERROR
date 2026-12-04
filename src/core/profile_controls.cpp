@@ -56,6 +56,7 @@ Json settings_json(const Settings &settings) {
 		if (entry.second) unified_services.set(entry.first, true);
 	}
 	j.set("unified_services", unified_services);
+	j.set("unified_stremio", settings.unified_stremio);
 	if (settings.pin_failures > 0) j.set("pin_failures", settings.pin_failures);
 	if (settings.pin_lock_until > 0) j.set("pin_lock_until", settings.pin_lock_until);
 	return j;
@@ -79,6 +80,7 @@ void read_settings(const Json &j, Settings &settings) {
 	// while nothing consumed it, and opt-in aggregation must never be inferred
 	// from it.
 	settings.unified_home = j["unified_home"].as_bool(false);
+	settings.unified_stremio = j["unified_stremio"].as_bool(false);
 	settings.unified_services.clear();
 	if (j["unified_services"].is_object()) {
 		for (const auto &entry : j["unified_services"].items()) {

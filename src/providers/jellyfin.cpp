@@ -42,6 +42,24 @@ std::string quoted(const std::string &value) {
 }
 
 // The request path without its query string, for one safe log line.
+// Percent-encoding for the few query values Prism builds itself (a search term
+// and a provider id). Unreserved characters stay as they are.
+std::string percent_encode(const std::string &text) {
+	static const char *hex = "0123456789ABCDEF";
+	std::string out;
+	for (unsigned char c : text) {
+		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+				c == '-' || c == '_' || c == '.' || c == '~') {
+			out += (char)c;
+		} else {
+			out += '%';
+			out += hex[c >> 4];
+			out += hex[c & 15];
+		}
+	}
+	return out;
+}
+
 std::string path_for_log(const std::string &path) {
 	const size_t query = path.find('?');
 	return query == std::string::npos ? path : path.substr(0, query);
@@ -56,6 +74,10 @@ Item item_from(const Json &j) {
 	item.overview = j["Overview"].as_string();
 	item.series_id = j["SeriesId"].as_string();
 	item.series_name = j["SeriesName"].as_string();
+	item.imdb_id = j["ProviderIds"]["Imdb"].as_string();
+	item.tmdb_id = j["ProviderIds"]["Tmdb"].as_string();
+	item.series_imdb_id = j["SeriesProviderIds"]["Imdb"].as_string();
+	item.series_tmdb_id = j["SeriesProviderIds"]["Tmdb"].as_string();
 	item.year = (int)j["ProductionYear"].as_int(0);
 	item.season = j["ParentIndexNumber"].is_number() ? (int)j["ParentIndexNumber"].as_int() : -1;
 	item.episode = j["IndexNumber"].is_number() ? (int)j["IndexNumber"].as_int() : -1;
@@ -210,35 +232,53 @@ std::string views_path(const std::string &user_id) { return "/Users/" + user_id 
 
 std::string items_path(const std::string &user_id, const std::string &library_id, int start, int limit) {
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,"
-			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber&ImageTypeLimit=1&"
-			"EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=SortName&SortOrder=Ascending&StartIndex=" +
+			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
+			"ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=SortName&SortOrder=Ascending&StartIndex=" +
 			std::to_string(std::max(0, start)) + "&Limit=" + std::to_string(std::max(1, limit)) +
 			(library_id.empty() ? std::string() : "&ParentId=" + library_id);
 }
 
 std::string latest_path(const std::string &user_id, const std::string &library_id, int limit) {
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,"
-			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber&ImageTypeLimit=1&"
-			"EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=DateCreated&SortOrder=Descending" +
+			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
+			"ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=DateCreated&SortOrder=Descending" +
 			(library_id.empty() ? std::string() : "&ParentId=" + library_id) +
 			"&Limit=" + std::to_string(std::max(1, limit));
 }
 
 std::string resume_path(const std::string &user_id, int limit) {
 	return "/Users/" + user_id + "/Items/Resume?MediaTypes=Video&Fields=ProductionYear,Overview,"
-			"RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber&ImageTypeLimit=1&"
+			"RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&ImageTypeLimit=1&"
 			"EnableImageTypes=Primary&Limit=" + std::to_string(std::max(1, limit));
 }
 
 std::string episodes_path(const std::string &user_id, const std::string &series_id) {
 	return "/Shows/" + series_id + "/Episodes?UserId=" + user_id +
-			"&Fields=ProductionYear,Overview,RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber&"
+			"&Fields=ProductionYear,Overview,RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
 			"EnableImageTypes=Primary&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Ascending";
 }
 
 std::string item_path(const std::string &user_id, const std::string &item_id) {
 	return "/Users/" + user_id + "/Items/" + item_id + "?Fields=ProductionYear,Overview,RunTimeTicks,SeriesId,"
-			"IndexNumber,ParentIndexNumber&EnableImageTypes=Primary";
+			"IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&EnableImageTypes=Primary";
+}
+
+std::string search_path(const std::string &user_id, const std::string &term, int limit) {
+	// Server-side SearchTerm; the same fields the grids ask for, so a result
+	// card is built from the answer without a second request.
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
+			"Overview,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
+			"SeriesProviderIds&ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&"
+			"SortBy=SortName&SortOrder=Ascending&SearchTerm=" + percent_encode(term) +
+			"&Limit=" + std::to_string(std::min(std::max(1, limit), 60));
+}
+
+std::string provider_lookup_path(const std::string &user_id, const std::string &provider, const std::string &id, int limit) {
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
+			"Overview,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
+			"SeriesProviderIds&ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&"
+			"AnyProviderIdEquals=" + percent_encode(provider + "." + id) +
+			"&Limit=" + std::to_string(std::min(std::max(1, limit), 20));
 }
 
 std::string image_path(const std::string &item_id, const std::string &tag, int max_width, bool backdrop) {
@@ -428,6 +468,48 @@ void fetch_resume(const Connection &connection, int limit, ItemsDone done) {
 				}
 				if (!parse_items(res.body, items)) {
 					done(false, items, "The server's resume list was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void search(const Connection &connection, const std::string &term, int limit, ItemsDone done) {
+	if (term.empty()) {
+		std::vector<Item> empty;
+		done(true, empty, std::string());
+		return;
+	}
+	request(connection, "GET", search_path(connection.user_id, term, limit), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's search answer was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void find_by_imdb(const Connection &connection, const std::string &imdb_id, ItemsDone done) {
+	std::vector<Item> none;
+	if (imdb_id.rfind("tt", 0) != 0) {
+		done(true, none, std::string());
+		return;
+	}
+	request(connection, "GET", provider_lookup_path(connection.user_id, "Imdb", imdb_id, 5), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's identifier lookup was not readable");
 					return;
 				}
 				done(true, items, std::string());

@@ -1,0 +1,79 @@
+#include "source_picker.h"
+
+#include "../platform/platform.h"
+#include "components.h"
+#include "tab_bar.h"
+#include "provider_play.h"
+#include "theme.h"
+
+#include <algorithm>
+
+namespace {
+
+using theme::S;
+
+float margin_x() { return tabs::content_left(); }
+float item_w() { return S(980); }
+float item_h() { return S(78); }
+float item_gap() { return S(12); }
+float items_top() { return S(232); }
+
+std::string type_label(const CardSource &source) {
+	if (source.provider_id.empty()) return "Stremio \xC2\xB7 your library";
+	return source.type == "episode" ? "Episode" : "Movie or show";
+}
+
+} // namespace
+
+SourcePickerScreen::SourcePickerScreen(Fonts &fonts, Navigator &nav, std::string title, Card card,
+		std::vector<CardSource> sources)
+	: fonts_(fonts), nav_(nav), title_(std::move(title)), card_(std::move(card)), sources_(std::move(sources)) {
+	focus_.assign(sources_.size(), 0.0f);
+}
+
+void SourcePickerScreen::update(double dt, uint32_t pressed) {
+	if (pressed & platform::BUTTON_BACK) {
+		nav_.pop();
+		return;
+	}
+	if (sources_.empty()) return;
+	if (pressed & platform::BUTTON_UP) selected_ = std::max(0, selected_ - 1);
+	if (pressed & platform::BUTTON_DOWN) selected_ = std::min((int)sources_.size() - 1, selected_ + 1);
+	if (pressed & platform::BUTTON_ACCEPT) {
+		const CardSource source = sources_[selected_];
+		status_.clear();
+		provider_play::open(fonts_, nav_, card_, source, [this](const std::string &error) {
+			status_ = error;
+			status_error_ = true;
+		});
+	}
+	for (size_t i = 0; i < focus_.size(); i++) {
+		focus_[i] = ui::approach(focus_[i], i == (size_t)selected_ ? 1.0f : 0.0f, dt);
+	}
+}
+
+void SourcePickerScreen::draw(Renderer &r) {
+	r.text(fonts_.page_header, "Play from", margin_x(), S(96), theme::BASE_CONTENT);
+	r.text(fonts_.body, fonts_.body.ellipsize(title_, S(1100)), margin_x(), S(150), theme::BASE_CONTENT_MUTED);
+	r.text(fonts_.small, "These sources have the same title. Progress is saved to the one you choose.",
+			margin_x(), S(186), theme::BASE_CONTENT_MUTED);
+
+	const float pitch = item_h() + item_gap();
+	for (int i = 0; i < (int)sources_.size(); i++) {
+		const CardSource &source = sources_[i];
+		const float y = items_top() + i * pitch;
+		ui::begin_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i], 1.02f, theme::PRIMARY);
+		r.rounded_rect(margin_x(), y, item_w(), item_h(), theme::radius_field(), theme::BASE_200);
+		r.text(fonts_.card_title, source.label, margin_x() + S(26), y + item_h() / 2 + S(8), theme::BASE_CONTENT);
+		const std::string right = type_label(source);
+		r.text(fonts_.small, right, margin_x() + item_w() - S(26) - fonts_.small.measure(right),
+				y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
+		ui::end_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i]);
+	}
+
+	if (!status_.empty()) {
+		r.text(fonts_.small, fonts_.small.ellipsize(status_, item_w()), margin_x(), items_top() + sources_.size() * pitch + S(16),
+				status_error_ ? theme::ERROR : theme::ACCENT);
+	}
+	ui::hints(r, fonts_.small, { { "\xC3\x97", "Play" }, { "\xE2\x97\x8B", "Back" } }, margin_x(), 1080 - S(46));
+}

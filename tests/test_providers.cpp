@@ -559,3 +559,39 @@ TEST(provider_home_paths_scope_to_the_library) {
 	// The token never travels in a path.
 	CHECK(latest.find("token") == std::string::npos);
 }
+
+TEST(jellyfin_search_asks_the_server_and_encodes_the_term) {
+	const std::string path = jellyfin::search_path("u1", "dune part two & more", 20);
+	CHECK(path.find("/Users/u1/Items") == 0);
+	CHECK(path.find("SearchTerm=dune%20part%20two%20%26%20more") != std::string::npos);
+	CHECK(path.find("IncludeItemTypes=Movie,Series") != std::string::npos);
+	CHECK(path.find("ProviderIds") != std::string::npos);
+	CHECK(path.find("Limit=20") != std::string::npos);
+	// A limit cannot be used to page a whole library.
+	CHECK(jellyfin::search_path("u1", "x", 100000).find("Limit=60") != std::string::npos);
+}
+
+TEST(jellyfin_provider_lookup_is_scoped_to_one_id) {
+	const std::string path = jellyfin::provider_lookup_path("u1", "Imdb", "tt1160419", 5);
+	CHECK(path.find("AnyProviderIdEquals=Imdb.tt1160419") != std::string::npos);
+	CHECK(path.find("Limit=5") != std::string::npos);
+}
+
+TEST(jellyfin_parses_provider_ids_for_matching) {
+	std::vector<jellyfin::Item> items;
+	CHECK(jellyfin::parse_items(
+			R"({"Items":[{"Id":"m1","Name":"Dune","Type":"Movie","ProductionYear":2021,)"
+			R"("ProviderIds":{"Imdb":"tt1160419","Tmdb":"438631"}}]})",
+			items));
+	CHECK_EQ(items.size(), size_t(1));
+	if (items.size() == 1) {
+		CHECK_EQ(items[0].imdb_id, std::string("tt1160419"));
+		CHECK_EQ(items[0].tmdb_id, std::string("438631"));
+	}
+	CHECK(jellyfin::parse_items(
+			R"({"Items":[{"Id":"e2","Name":"Hands","Type":"Episode","SeriesId":"s1",)"
+			R"("ParentIndexNumber":1,"IndexNumber":2,"SeriesProviderIds":{"Imdb":"tt14452776"}}]})",
+			items));
+	CHECK_EQ(items.size(), size_t(1));
+	if (items.size() == 1) CHECK_EQ(items[0].series_imdb_id, std::string("tt14452776"));
+}

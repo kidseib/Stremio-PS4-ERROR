@@ -50,6 +50,8 @@ struct Settings {
 	// own 1.7 `include_unified` field is a migration input only and is never
 	// read as consent.
 	std::map<std::string, bool> unified_services;
+	// Stremio is a source too, but it is not a connection: its own opt-in.
+	bool unified_stremio = false;
 	bool unified_service(const std::string &connection_id) const {
 		const auto it = unified_services.find(connection_id);
 		return it != unified_services.end() && it->second;

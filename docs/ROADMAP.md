@@ -5,16 +5,15 @@ Nothing here is promised.
 
 ## Current milestone
 
-- **1.8.0 (preview):** an opt-in **Unified Home** shelf per profile (master
-  switch plus per-connection opt-in), a PBKDF2 parent PIN with attempt
-  throttling and a 1.7 upgrade path, failure labels that no longer call every
-  404 a missing torrent, and Jellyfin DirectStream/transcode negotiation. Not
-  hardware-verified; see the release notes checklist.
-- **Next in 1.8:** merge Stremio's own Continue watching into the opt-in shelf
-  with one card per title (a provider-neutral route for Stremio is the missing
-  piece), add a season picker, and give restricted profiles content rules
-  (libraries/ratings) rather than only destination blocks. Plex/Emby are not
-  scheduled here. NoTorrent still needs a console diagnostics export.
+- **1.8.1 (preview):** universal search across Stremio and the connected
+  Jellyfin servers with per-source filters, Unified Home including Stremio with
+  IMDb/TMDb identity matching and a source picker, and Watch Later recovery for
+  Stremio entries that a permitted server already holds. Not hardware-verified;
+  see the release notes checklist.
+- **Next in 1.8:** a season picker, content-level profile restrictions
+  (libraries/ratings) rather than only destination blocks, and completing the
+  still-unstarted connectivity and download work. Plex/Emby are not scheduled
+  here. NoTorrent still needs a console diagnostics export.
 
 ## Release 1.0
 

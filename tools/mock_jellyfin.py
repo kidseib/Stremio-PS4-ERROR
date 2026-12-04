@@ -40,23 +40,28 @@ DEFAULT_TOKEN = "mock-jellyfin-token"
 MOVIES = [
     {"Id": "m1", "Name": "Dune: Part Two", "Type": "Movie", "ProductionYear": 2024,
      "RunTimeTicks": 99600000000, "ImageTags": {"Primary": "t-m1"},
+     "ProviderIds": {"Imdb": "tt15239678", "Tmdb": "693134"},
      "BackdropImageTags": ["b-m1"],
      "Overview": "Paul Atreides unites with the Fremen to wage war against the House Harkonnen.",
      "UserData": {"PlaybackPositionTicks": 45600000000}},
     {"Id": "m2", "Name": "The Bear", "Type": "Series", "ProductionYear": 2022,
      "ImageTags": {"Primary": "t-m2"}, "BackdropImageTags": ["b-m2"],
+     "ProviderIds": {"Imdb": "tt14452776", "Tmdb": "136315"},
      "Overview": "A young chef joins her brother's sandwich shop and fights to make it her own.",
      "UserData": {}},
     {"Id": "m3", "Name": "Blade Runner 2049", "Type": "Movie", "ProductionYear": 2017,
-     "RunTimeTicks": 98400000000, "ImageTags": {"Primary": "t-m3"}, "UserData": {}},
+     "RunTimeTicks": 98400000000, "ImageTags": {"Primary": "t-m3"},
+     "ProviderIds": {"Imdb": "tt1856101", "Tmdb": "335984"}, "UserData": {}},
 ]
 
 EPISODES = [
     {"Id": "e1", "Name": "System", "Type": "Episode", "SeriesId": "m2", "SeriesName": "The Bear",
      "ParentIndexNumber": 1, "IndexNumber": 1, "RunTimeTicks": 16200000000,
+     "SeriesProviderIds": {"Imdb": "tt14452776"},
      "ImageTags": {"Primary": "t-e1"}, "UserData": {"Played": True}},
     {"Id": "e2", "Name": "Hands", "Type": "Episode", "SeriesId": "m2", "SeriesName": "The Bear",
      "ParentIndexNumber": 1, "IndexNumber": 2, "RunTimeTicks": 18000000000,
+     "SeriesProviderIds": {"Imdb": "tt14452776"},
      "ImageTags": {"Primary": "t-e2"}, "UserData": {"PlaybackPositionTicks": 6000000000}},
 ]
 
@@ -159,6 +164,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path.endswith("/Items"):
             parent = (query.get("ParentId") or [""])[0]
+            # Server-side search, as Jellyfin does it: the client sends a term
+            # (or a provider id) and the server decides what matches. The mock
+            # matches names and series names case-insensitively.
+            term = (query.get("SearchTerm") or [""])[0].strip().lower()
+            provider_id = (query.get("AnyProviderIdEquals") or [""])[0]
+            if provider_id:
+                key, _, value = provider_id.partition(".")
+                items = [m for m in MOVIES + EPISODES
+                         if (m.get("ProviderIds", {}) | m.get("SeriesProviderIds", {})).get(key) == value]
+            elif term:
+                items = [m for m in MOVIES if term in m["Name"].lower()]
+                items += [e for e in EPISODES if term in e["Name"].lower() or term in e["SeriesName"].lower()]
+            else:
+                items = list(MOVIES)
+            if provider_id or term:
+                limit = int((query.get("Limit") or ["0"])[0] or 0)
+                self.send_json({"Items": items[:limit] if limit else items})
+                return
             latest = (query.get("SortBy") or [""])[0] == "DateCreated"
             if latest:
                 # Newest first, as the server would answer for a home row.

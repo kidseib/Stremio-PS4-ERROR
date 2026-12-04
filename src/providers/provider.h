@@ -31,7 +31,7 @@ enum Capability : unsigned {
 inline unsigned capabilities(Kind kind) {
 	switch (kind) {
 		case Kind::JELLYFIN:
-			return CAP_BROWSE | CAP_PLAY | CAP_PROGRESS | CAP_UNIFIED;
+			return CAP_BROWSE | CAP_PLAY | CAP_PROGRESS | CAP_UNIFIED | CAP_SEARCH;
 		case Kind::STREMIO:
 			return CAP_BROWSE | CAP_PLAY | CAP_PROGRESS | CAP_SEARCH;
 	}

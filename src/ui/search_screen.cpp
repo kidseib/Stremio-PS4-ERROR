@@ -1,10 +1,15 @@
 #include "search_screen.h"
 
+#include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../net/images.h"
 #include "../platform/platform.h"
+#include "../providers/connection_store.h"
+#include "../providers/provider.h"
 #include "components.h"
 #include "keyboard_screen.h"
 #include "nav_policy.h"
+#include "provider_play.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -18,32 +23,170 @@ const float W = 1920;
 float margin_x() { return tabs::content_left(); }
 float content_top() { return S(118); }
 float query_h() { return S(72); }
-float hints_y() { return content_top() + query_h() + S(36); }
-float results_top() { return content_top() + query_h() + S(88); }
+float filter_y() { return content_top() + query_h() + S(12); }
+float filter_h() { return S(40); }
+float hints_y() { return filter_y() + filter_h() + S(18); }
+float results_top() { return hints_y() + S(74); }
 float view_w() { return tabs::content_right() - margin_x(); }
 CardRowLayout layout() { return { S(330), S(186), S(22), S(56), S(290), S(100) }; }
 const float SEARCH_DELAY = 0.6f;
+const int SERVICE_RESULTS = 20;
+
+Card card_for(const providers::Connection &connection, const jellyfin::Item &item) {
+	Card card;
+	card.title = item.name;
+	card.subtitle = item.is_series() ? "Series" : std::to_string(item.year > 0 ? item.year : 0);
+	if (item.is_series()) card.subtitle = item.year > 0 ? std::to_string(item.year) : "Series";
+	card.type = item.is_series() ? "series" : "movie";
+	card.meta_id = item.id;
+	if (!item.image_tag.empty()) {
+		card.images.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id));
+		card.image_headers = jellyfin::auth_headers(connection);
+	}
+	CardSource source;
+	source.provider_id = connection.id;
+	source.item_id = item.id;
+	source.label = connection.label;
+	source.type = item.is_series() ? "series" : "movie";
+	source.meta_id = item.id;
+	card.sources.push_back(std::move(source));
+	return card;
+}
 
 } // namespace
 
 SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
 	// Come back to the last search (e.g. after opening a result).
 	query_ = stremio().search_query();
+	refresh_filters();
 	rebuild_rows();
 }
 
-// The query field is the whole control: Cross (or Options) opens the same
-// full-screen keyboard used for server addresses and passwords, so search has
-// QWERTY, shift, symbols, caret movement and Circle backspace like the rest.
+void SearchScreen::refresh_filters() {
+	const profile_controls::Settings &rules = profile_controls::current();
+	std::vector<Service> next;
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled) continue;
+		if (!rules.can_open_service(connection.id)) continue;
+		if (!providers::supports(connection, providers::CAP_SEARCH)) continue;
+		next.push_back({ connection.id, connection.label.empty() ? "Server" : connection.label });
+	}
+	std::string signature;
+	for (const Service &service : next) signature += service.id + ";";
+	if (signature != filter_signature_) {
+		filter_signature_ = signature;
+		services_ = std::move(next);
+		if (filter_ >= 2 && filter_ - 2 >= (int)services_.size()) filter_ = 0;
+	}
+}
+
+bool SearchScreen::service_allowed(const std::string &id) const {
+	if (!profile_controls::current().can_open_service(id)) return false;
+	const providers::Connection *connection = providers::store().find(id);
+	return connection && connection->enabled;
+}
+
+void SearchScreen::cycle_filter(int step) {
+	const int count = 2 + (int)services_.size();
+	if (count <= 1) return;
+	filter_ = (filter_ + step + count) % count;
+	run_search();
+}
+
 void SearchScreen::open_editor() {
 	std::weak_ptr<int> alive = alive_;
 	navigator_.push(std::make_unique<TextEntryScreen>(fonts_, navigator_, "Search",
-			"Type a title, or part of one", query_, false,
+			"Type a title, or part of one. Square on this screen switches source.", query_, false,
 			[this, alive](bool accepted, const std::string &text) {
 				if (!accepted || alive.expired()) return; // Cancel keeps the previous query
 				query_ = text;
 				search_delay_ = 0.01f; // search as soon as the keyboard closes
 			}));
+}
+
+void SearchScreen::run_search() {
+	refresh_filters();
+	searched_query_ = query_;
+	const int gen = ++service_gen_;
+	service_rows_.clear();
+	service_loading_ = 0;
+	// Stremio is asked when it is part of the selected sources. Its own search
+	// covers the catalogs of the signed-in account.
+	const bool want_stremio = filter_ <= 1;
+	if (want_stremio) {
+		if (query_ != stremio().search_query()) stremio().search(query_);
+	} else {
+		stremio().search(std::string()); // clear rows this filter must not show
+	}
+	if (query_.empty()) {
+		rebuild_rows();
+		return;
+	}
+	std::vector<Service> asked;
+	if (filter_ == 0) {
+		asked.assign(services_.begin(), services_.end());
+	} else if (filter_ >= 2) {
+		const int index = filter_ - 2;
+		if (index >= 0 && index < (int)services_.size()) asked.push_back(services_[index]);
+	}
+	// A bound, not a fan-out: at most six servers per query.
+	if (asked.size() > 6) asked.resize(6);
+	for (const Service &service : asked) {
+		const providers::Connection *connection = providers::store().find(service.id);
+		if (!connection || !service_allowed(service.id)) continue;
+		const providers::Connection copy = *connection;
+		service_loading_++;
+		std::weak_ptr<int> alive = alive_;
+		jellyfin::search(copy, query_, SERVICE_RESULTS,
+				[this, alive, gen, copy](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
+					if (alive.expired() || gen != service_gen_) return; // stale answer
+					service_loading_ = std::max(0, service_loading_ - 1);
+					CardRow row;
+					row.key = "service:" + copy.id;
+					row.title = copy.label;
+					row.revision = gen;
+					if (!ok) {
+						row.status = error.empty() ? "This server did not answer" : error;
+						row.status_is_error = true;
+					} else {
+						for (const jellyfin::Item &item : items) row.cards.push_back(card_for(copy, item));
+						if (row.cards.empty()) row.status = "No matches on this server.";
+					}
+					for (CardRow &existing : service_rows_) {
+						if (existing.key == row.key) {
+							existing = std::move(row);
+							rebuild_rows();
+							return;
+						}
+					}
+					service_rows_.push_back(std::move(row));
+					rebuild_rows();
+				});
+	}
+	rebuild_rows();
+}
+
+void SearchScreen::rebuild_rows() {
+	Stremio &s = stremio();
+	seen_search_rev_ = s.search_rev;
+	std::vector<CardRow> rows;
+	if (filter_ <= 1) {
+		for (const BoardRow &b : s.search_results()) {
+			CardRow row;
+			if (CardRow::from_board(b, "Searching\xE2\x80\xA6", "Couldn't search this catalog: ", row)) rows.push_back(row);
+		}
+	}
+	if (filter_ != 1) {
+		for (const CardRow &row : service_rows_) {
+			if (filter_ >= 2 && row.key != "service:" + services_[filter_ - 2].id) continue;
+			rows.push_back(row);
+		}
+	}
+	carry_over(rows, rows_);
+	rows_.swap(rows);
+	const int first = next_row_with_cards(rows_, -1, 1);
+	if (area_ == RESULTS && (row_ >= (int)rows_.size() || rows_[row_].cards.empty())) row_ = std::max(0, first);
+	if (area_ == RESULTS && first < 0) area_ = FIELD;
 }
 
 void SearchScreen::move_results(int dx, int dy) {
@@ -70,31 +213,20 @@ void SearchScreen::move_results(int dx, int dy) {
 	}
 }
 
-void SearchScreen::rebuild_rows() {
-	Stremio &s = stremio();
-	seen_search_rev_ = s.search_rev;
-	std::vector<CardRow> rows;
-	for (const BoardRow &b : s.search_results()) {
-		CardRow row;
-		if (CardRow::from_board(b, "Searching\xE2\x80\xA6", "Couldn't search this catalog: ", row)) rows.push_back(row);
-	}
-	carry_over(rows, rows_); // keep the position in rows that are still there
-	rows_.swap(rows);
-	// Until the user is in the results, focus stays on the field; the first row
-	// with cards is where Down lands whichever add-on answers first.
-	const int first = next_row_with_cards(rows_, -1, 1);
-	if (area_ == RESULTS && (row_ >= (int)rows_.size() || rows_[row_].cards.empty())) row_ = std::max(0, first);
-	if (area_ == RESULTS && first < 0) area_ = FIELD;
-}
-
 void SearchScreen::update(double dt, uint32_t pressed) {
+	refresh_filters();
 	if (stremio().search_rev != seen_search_rev_) rebuild_rows();
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 
+	// Square cycles which sources a search covers, matching the chips.
+	if (pressed & platform::BUTTON_SQUARE) {
+		cycle_filter(1);
+		search_delay_ = -1;
+		return;
+	}
+
 	if (area_ == BAR) {
 		pressed &= ~platform::BUTTON_BACK; // on the rail: Back stays inert
-		// Right returns to the user's work: results when a search has any,
-		// otherwise the query field.
 		if (pressed & platform::BUTTON_RIGHT) {
 			const int first = next_row_with_cards(rows_, -1, 1);
 			area_ = first >= 0 ? RESULTS : FIELD;
@@ -107,12 +239,16 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 			open_editor();
 			return;
 		}
-		if (pressed & (platform::BUTTON_DOWN | platform::BUTTON_RIGHT)) {
+		if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT)) {
+			cycle_filter((pressed & platform::BUTTON_LEFT) ? -1 : 1);
+			return;
+		}
+		if (pressed & (platform::BUTTON_DOWN)) {
 			const int first = next_row_with_cards(rows_, -1, 1);
 			if (first >= 0) {
 				area_ = RESULTS;
 				if (row_ >= (int)rows_.size() || rows_[row_].cards.empty()) row_ = first;
-			} else if (pressed & platform::BUTTON_DOWN) {
+			} else {
 				area_ = BAR;
 			}
 		}
@@ -126,33 +262,43 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_RIGHT) move_results(1, 0);
 		if (pressed & platform::BUTTON_UP) move_results(0, -1);
 		if (pressed & platform::BUTTON_DOWN) move_results(0, 1);
-		// Back from the results focuses the rail (1.5.0 policy); the field is a
-		// sibling control, reachable with Left/Up.
 		if (pressed & platform::BUTTON_BACK) area_ = BAR;
-		// Options is the keyboard's submit key, not a second Cross on results.
 		if ((pressed & platform::BUTTON_ACCEPT) && area_ == RESULTS) {
-			if (row_ < (int)rows_.size() && !rows_[row_].cards.empty())
-				open_details(rows_[row_].cards[rows_[row_].selected], fonts_, navigator_);
+			if (row_ < (int)rows_.size() && !rows_[row_].cards.empty()) {
+				const Card &card = rows_[row_].cards[rows_[row_].selected];
+				if (!card.sources.empty()) {
+					Card copy = card;
+					const CardSource source = card.sources[0];
+					if (!service_allowed(source.provider_id)) {
+						toast_.show("That service is not allowed for this profile", true);
+					} else {
+						provider_play::open(fonts_, navigator_, copy, source,
+								[this](const std::string &error) { toast_.show(error, true); });
+					}
+				} else {
+					open_details(card, fonts_, navigator_);
+				}
+			}
 		}
 	}
 
 	if (search_delay_ > 0) {
 		search_delay_ -= (float)dt;
-		if (search_delay_ <= 0 && query_ != stremio().search_query()) stremio().search(query_);
+		if (search_delay_ <= 0) {
+			run_search();
+			search_delay_ = -1;
+		}
 	}
 	cursor_time_ += (float)dt;
+	toast_.update((float)dt);
 
 	for (int r = 0; r < (int)rows_.size(); r++) update_row(rows_[r], area_ == RESULTS && r == row_, layout(), view_w(), dt);
-	// Keep the focused row in view.
 	float top = 0;
 	for (int i = 0; i < row_ && i < (int)rows_.size(); i++) top += row_height(rows_[i], layout());
 	content_scroll_ = ui::follow(content_scroll_, top, layout().height, tabs::content_bottom() - results_top(), dt);
 	bar_.update(dt, area_ == BAR);
 }
 
-// The results column when there is nothing to draw: the empty query, a search
-// in flight, or a search that came back empty. Each says what happened and what
-// to do next instead of leaving the column blank.
 void SearchScreen::draw_empty(Renderer &r, bool searching) {
 	const float w = std::min(view_w(), S(820));
 	const float h = S(210);
@@ -160,17 +306,17 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 	const float y = results_top() + std::max(0.0f, (tabs::content_bottom() - results_top() - h) / 2) - S(30);
 	std::string title, lead, hint;
 	if (query_.empty()) {
-		title = "Search your catalogs";
+		title = "Search everything you can watch";
 		lead = "Press \xC3\x97 on the field above to type with the controller keyboard.";
-		hint = "Search covers the catalogs your add-ons provide.";
+		hint = "Square switches between Stremio, a server, or all sources.";
 	} else if (searching) {
 		title = "Searching" + std::string(1 + (int)(cursor_time_ * 2.0f) % 3, '.');
-		lead = "Asking every catalog that supports search for \"" + query_ + "\".";
-		hint = "Results appear row by row as each add-on answers.";
+		lead = "Asking the selected sources for \"" + query_ + "\".";
+		hint = "Results appear row by row as each add-on and server answers.";
 	} else {
 		title = "No results";
 		lead = "Nothing matched \"" + query_ + "\".";
-		hint = "Check the spelling or try the original title. Settings \xE2\x96\xB8 Add-ons & Catalogs chooses what is searched.";
+		hint = "Check the spelling, or press Square to search a different source.";
 	}
 	r.rounded_rect(x, y, w, h, theme::radius_box(), theme::BASE_200.with_alpha(0.85f));
 	r.text(fonts_.section, title, x + (w - fonts_.section.measure(title)) / 2, y + S(62), theme::BASE_CONTENT);
@@ -181,8 +327,9 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 }
 
 void SearchScreen::draw(Renderer &r) {
-	// Results (drawn first: the header band covers the overflow at the top).
-	if (rows_.empty()) draw_empty(r, search_delay_ > 0 || query_ != stremio().search_query());
+	const bool searching = search_delay_ > 0 || (filter_ <= 1 && query_ != stremio().search_query()) ||
+			(service_loading_ > 0);
+	if (rows_.empty()) draw_empty(r, searching);
 	float y = results_top() - content_scroll_;
 	for (const CardRow &row : rows_) {
 		const float h = row_height(row, layout());
@@ -190,12 +337,10 @@ void SearchScreen::draw(Renderer &r) {
 		y += h;
 	}
 
-	// A row can carry more cards than fit: fade the overflow into the right
-	// margin so the screen edge never cuts a poster in half.
 	const float edge = W - tabs::content_right();
 	r.horizontal_fade(tabs::content_right(), results_top(), edge, tabs::content_bottom() - results_top(), theme::BASE_100, 0.0f, 1.0f);
 
-	// Header band: the query field, drawn over scrolled results.
+	// Header band: the query field and the source filter, over scrolled results.
 	r.rect(0, 0, W, results_top() - S(12), theme::BASE_100);
 	r.text(fonts_.page_header, "Search", margin_x(), S(96), theme::BASE_CONTENT);
 
@@ -211,10 +356,26 @@ void SearchScreen::draw(Renderer &r) {
 		r.text(fonts_.card_title, shown, qx, qy, theme::BASE_CONTENT);
 	}
 
-	std::vector<ui::Hint> hints = { { "\xC3\x97", "Type" } };
+	// Source chips. The selected one is clear; the rest are quiet.
+	std::vector<std::string> labels{ "All sources", "Stremio" };
+	for (const Service &service : services_) labels.push_back(service.label);
+	float cx = margin_x();
+	const float cy = filter_y();
+	for (int i = 0; i < (int)labels.size(); i++) {
+		const bool on = i == filter_;
+		const float cw = fonts_.small.measure(labels[i]) + S(30);
+		if (cx + cw > tabs::content_right()) break;
+		r.rounded_rect(cx, cy, cw, filter_h(), filter_h() / 2,
+				on ? theme::PRIMARY.with_alpha(0.22f) : theme::BASE_200.with_alpha(0.75f));
+		r.text(fonts_.small, labels[i], cx + S(15), cy + S(26), on ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);
+		cx += cw + S(10);
+	}
+
+	std::vector<ui::Hint> hints = { { "\xC3\x97", "Type" }, { "\xE2\x96\xA1", "Source" } };
 	if (next_row_with_cards(rows_, -1, 1) >= 0) hints.push_back({ "\xE2\x96\xB6", "Results" });
 	hints.push_back({ "\xE2\x97\x8B", "Rail" });
 	ui::hints(r, fonts_.small, hints, margin_x(), hints_y());
 
+	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 	bar_.draw(r, fonts_);
 }

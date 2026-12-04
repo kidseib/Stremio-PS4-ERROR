@@ -1,5 +1,11 @@
 #include "details_screen.h"
 
+#include "../core/profile_controls.h"
+#include "../providers/connection_store.h"
+#include "../providers/provider.h"
+#include "provider_play.h"
+#include "source_picker.h"
+
 #include <cstdio>
 
 #include "../core/failure.h"
@@ -89,6 +95,26 @@ void rating_colours(smart::Rating rating, Color &bg, Color &fg) {
 	}
 }
 
+
+// "<meta id>:<season>:<episode>" (Stremio's video ids). -1 when absent.
+int id_part(const std::string &id, int index) {
+	int part = 0;
+	size_t start = 0;
+	while (start <= id.size()) {
+		const size_t colon = id.find(':', start);
+		const std::string piece = id.substr(start, colon == std::string::npos ? std::string::npos : colon - start);
+		if (part == index) {
+			if (piece.empty()) return -1;
+			for (char c : piece)
+				if (c < '0' || c > '9') return -1;
+			return std::stoi(piece);
+		}
+		if (colon == std::string::npos) break;
+		start = colon + 1;
+		part++;
+	}
+	return -1;
+}
 } // namespace
 
 DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
@@ -139,6 +165,7 @@ void DetailsScreen::on_meta(const MetaItem &meta) {
 		if (meta_.videos[i].id == video_id_) episodes_list_.selected = (int)i;
 	}
 	if (meta_.videos.size() > 1 && streams_.empty()) column_ = 0;
+	resolve_native();
 }
 
 void DetailsScreen::load_streams(const std::string &video_id) {
@@ -157,6 +184,7 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 	streams_done_ = false;
 	play_best_note_.clear();
 	streams_status_ = "Finding streams\xE2\x80\xA6";
+	resolve_native();
 	std::weak_ptr<int> alive = alive_;
 	const std::string requested = video_id;
 	stremio().request_streams(target_.type, video_id,
@@ -238,6 +266,7 @@ void DetailsScreen::play_best() {
 		return;
 	}
 	if (streams_.empty()) {
+		if (try_native()) return;
 		toast_.show(streams_status_.empty() ? std::string("No sources for this selection") : clean(streams_status_), true);
 		return;
 	}
@@ -253,6 +282,134 @@ void DetailsScreen::play_best() {
 	play(static_cast<size_t>(pick));
 }
 
+
+void DetailsScreen::resolve_native() {
+	const int gen = ++native_gen_;
+	native_sources_.clear();
+	native_card_ = Card();
+	native_loading_ = false;
+	// Only an identified title can be matched confidently; a title without an
+	// IMDb id is left to the add-ons rather than guessed across servers.
+	if (meta_.id.rfind("tt", 0) != 0) return;
+	const std::string imdb = meta_.id;
+	const int season = id_part(video_id_, 1);
+	const int number = id_part(video_id_, 2);
+	const profile_controls::Settings &rules = profile_controls::current();
+	std::vector<const providers::Connection *> permitted;
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled) continue;
+		if (!rules.can_open_service(connection.id)) continue;
+		if (!providers::supports(connection, providers::CAP_PLAY)) continue;
+		permitted.push_back(&connection);
+	}
+	if (permitted.size() > 6) permitted.resize(6); // bounded fan-out
+	if (permitted.empty()) return;
+	native_loading_ = true;
+	std::weak_ptr<int> alive = alive_;
+	auto remaining = std::make_shared<int>((int)permitted.size());
+	auto add = [this](const providers::Connection &connection, const jellyfin::Item &item) {
+		CardSource source;
+		source.provider_id = connection.id;
+		source.item_id = item.id;
+		source.label = connection.label.empty() ? "Server" : connection.label;
+		source.type = item.is_episode() ? "episode" : item.is_series() ? "series" : "movie";
+		source.meta_id = item.id;
+		source.resume_ticks = item.position_ticks;
+		native_sources_.push_back(std::move(source));
+	};
+	auto done = [this, remaining, gen, alive]() {
+		if (alive.expired() || gen != native_gen_) return;
+		if (--*remaining > 0) return;
+		native_loading_ = false;
+		if (native_sources_.empty()) return;
+		std::stable_sort(native_sources_.begin(), native_sources_.end(),
+				[](const CardSource &a, const CardSource &b) { return a.label < b.label; });
+		native_card_ = Card();
+		native_card_.title = target_.name;
+		native_card_.subtitle = meta_.release_info;
+		native_card_.type = target_.type;
+		native_card_.meta_id = target_.meta_id;
+		if (!target_.images.empty()) native_card_.images.push_back(target_.images.front());
+		native_card_.sources = native_sources_;
+		toast_.show(native_sources_.size() == 1
+				? "Already on " + native_sources_[0].label
+				: "Already on " + std::to_string(native_sources_.size()) + " of your servers");
+	};
+	for (const providers::Connection *c : permitted) {
+		const providers::Connection connection = *c;
+		jellyfin::find_by_imdb(connection, imdb,
+				[this, alive, gen, connection, season, number, add, done](bool ok, std::vector<jellyfin::Item> &items,
+						const std::string &) {
+					if (alive.expired() || gen != native_gen_) return; // stale
+					if (!ok || items.empty()) {
+						done();
+						return;
+					}
+					const jellyfin::Item *match = nullptr;
+					for (const jellyfin::Item &item : items) {
+						if (item.is_series()) {
+							match = &item;
+							break;
+						}
+						if (!match && !item.is_episode()) match = &item;
+					}
+					if (!match) {
+						done();
+						return;
+					}
+					if (!match->is_series()) {
+						add(connection, *match);
+						done();
+						return;
+					}
+					if (season < 0) {
+						done(); // a series page with no chosen episode has nothing to play
+						return;
+					}
+					// The series is on this server: find the same episode.
+					const std::string series_id = match->id;
+					jellyfin::fetch_episodes(connection, series_id,
+							[this, alive, gen, connection, season, number, add, done](bool ok2,
+									std::vector<jellyfin::Item> &episodes, const std::string &) {
+								if (alive.expired() || gen != native_gen_) return;
+								if (ok2) {
+									for (const jellyfin::Item &episode : episodes) {
+										if (episode.season == season && episode.episode == number) {
+											add(connection, episode);
+											break;
+										}
+									}
+								}
+								done();
+							});
+				});
+	}
+}
+
+void DetailsScreen::open_native_sources() {
+	if (native_sources_.empty()) return;
+	if (native_sources_.size() == 1) {
+		provider_play::open(fonts_, nav_, native_card_, native_sources_[0],
+				[this](const std::string &error) { toast_.show(error, true); });
+		return;
+	}
+	nav_.push(std::make_unique<SourcePickerScreen>(fonts_, nav_, native_card_.title, native_card_, native_sources_));
+}
+
+bool DetailsScreen::try_native() {
+	if (native_sources_.empty()) return false;
+	if (native_sources_.size() > 1) {
+		// Never pick one server for the owner when several hold the episode.
+		toast_.show(std::to_string(native_sources_.size()) + " servers have this. Choose Servers to pick one.", true);
+		actions_focused_ = true;
+		action_ = 2;
+		return true;
+	}
+	provider_play::open(fonts_, nav_, native_card_, native_sources_[0],
+			[this](const std::string &error) { toast_.show(error, true); });
+	return true;
+}
+
 void DetailsScreen::maybe_autoplay() {
 	if (!play_best_pending_ || !streams_done_) return;
 	play_best_pending_ = false;
@@ -261,6 +418,7 @@ void DetailsScreen::maybe_autoplay() {
 		play(static_cast<size_t>(pick));
 		return;
 	}
+	if (try_native()) return;
 	play_best_note_ = streams_.empty() ? "No sources were returned for this title."
 			: "No confidently compatible source. The list is ranked; choose one to try.";
 	toast_.show(play_best_note_, true);
@@ -334,6 +492,7 @@ void DetailsScreen::toggle_library() {
 
 const char *DetailsScreen::action_label(int index) const {
 	if (index == 0) return streams_loading_ ? "Finding best\xE2\x80\xA6" : "Play Best";
+	if (index == 2) return "Servers";
 	return "All Sources";
 }
 
@@ -362,8 +521,9 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		filter_focused_ = true;
 	}
 	if (actions_focused_) {
-		if (pressed & platform::BUTTON_LEFT) action_ = 0;
-		if (pressed & platform::BUTTON_RIGHT) action_ = 1;
+		action_ = std::clamp(action_, 0, action_count() - 1);
+		if (pressed & platform::BUTTON_LEFT) action_ = std::max(0, action_ - 1);
+		if (pressed & platform::BUTTON_RIGHT) action_ = std::min(action_count() - 1, action_ + 1);
 		if (pressed & (platform::BUTTON_DOWN)) {
 			actions_focused_ = false;
 			if (has_filter()) filter_focused_ = true;
@@ -372,6 +532,8 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_ACCEPT) {
 			if (action_ == 0) {
 				play_best();
+			} else if (action_ == 2) {
+				open_native_sources();
 			} else {
 				actions_focused_ = false;
 				if (has_filter()) filter_focused_ = true;
@@ -531,12 +693,15 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 
 void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 	const float h = action_h();
-	const float w0 = std::max(S(250), fonts_.card_title.measure("Finding best\xE2\x80\xA6") + S(86));
-	const float w1 = std::max(S(210), fonts_.card_title.measure("All Sources") + S(64));
 	const float gap = S(16);
-	for (int i = 0; i < 2; i++) {
-		const float bx = x + (i == 0 ? 0 : w0 + gap);
-		const float bw = i == 0 ? w0 : w1;
+	const float widths[3] = {
+		std::max(S(250), fonts_.card_title.measure("Finding best\xE2\x80\xA6") + S(86)),
+		std::max(S(210), fonts_.card_title.measure("All Sources") + S(64)),
+		std::max(S(170), fonts_.card_title.measure("Servers") + S(64)),
+	};
+	float bx = x;
+	for (int i = 0; i < action_count(); i++) {
+		const float bw = widths[i];
 		const float f = action_focus_[i];
 		const float R = theme::radius_selector();
 		ui::begin_focus(r, bx, y, bw, h, R, f, 1.03f);
@@ -550,10 +715,11 @@ void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 			r.text(fonts_.card_title, action_label(0), bx + S(54), cy + fonts_.card_title.size() * 0.36f, theme::PRIMARY_CONTENT);
 		} else {
 			prism::glass(r, bx, y, bw, h, R, 0.55f + 0.20f * f, 0.22f * f, theme::SECONDARY, 0.22f + 0.20f * f);
-			r.text(fonts_.card_title, action_label(1), bx + (bw - fonts_.card_title.measure(action_label(1))) / 2,
+			r.text(fonts_.card_title, action_label(i), bx + (bw - fonts_.card_title.measure(action_label(i))) / 2,
 					y + h / 2 + fonts_.card_title.size() * 0.36f, theme::BASE_CONTENT);
 		}
 		ui::end_focus(r, bx, y, bw, h, R, f);
+		bx += bw + gap;
 	}
 }
 

@@ -143,6 +143,42 @@ int main(int argc, char **argv) {
 	check(!detail.overview.empty(), "synopsis is mapped");
 	check(!detail.backdrop_tag.empty(), "wide artwork tag is mapped");
 
+	// Server-side search (1.8.1 universal search). The server does the
+	// matching; the client never pages a whole library to look for a title.
+	bool search_done = false;
+	std::vector<jellyfin::Item> found;
+	jellyfin::search(c, "bear", 20, [&](bool ok, std::vector<jellyfin::Item> &list, const std::string &) {
+		search_done = true;
+		if (ok) found = list;
+	});
+	check(wait_for([&] { return search_done; }), "search answers");
+	check(!found.empty(), "search finds a title by name");
+	bool found_series = false;
+	for (const jellyfin::Item &i : found) found_series = found_series || i.is_series();
+	check(found_series, "search returns the series, not unrelated items");
+	check(jellyfin::search_path(c.user_id, "bear", 20).find("SearchTerm=bear") != std::string::npos,
+			"search is a server query, not a library walk");
+
+	// Id lookup (unified matching and Watch Later recovery).
+	bool lookup_done = false;
+	std::vector<jellyfin::Item> matched;
+	jellyfin::find_by_imdb(c, "tt15239678", [&](bool ok, std::vector<jellyfin::Item> &list, const std::string &) {
+		lookup_done = true;
+		if (ok) matched = list;
+	});
+	check(wait_for([&] { return lookup_done; }), "IMDb lookup answers");
+	check(matched.size() == 1 && matched[0].id == "m1", "IMDb lookup finds exactly the right film");
+	bool id_mapped = !matched.empty() && matched[0].imdb_id == "tt15239678";
+	check(id_mapped, "the lookup reply carries the provider ids Prism matches on");
+	bool missing_done = false;
+	int missing_count = -1;
+	jellyfin::find_by_imdb(c, "tt0000000", [&](bool ok, std::vector<jellyfin::Item> &list, const std::string &) {
+		missing_done = true;
+		if (ok) missing_count = (int)list.size();
+	});
+	check(wait_for([&] { return missing_done; }), "an unknown IMDb id answers");
+	check(missing_count == 0, "an unknown IMDb id matches nothing instead of guessing");
+
 	// Episodes.
 	bool episodes_done = false;
 	std::vector<jellyfin::Item> episodes;

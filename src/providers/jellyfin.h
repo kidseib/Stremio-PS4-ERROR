@@ -47,6 +47,10 @@ struct Library {
 struct Item {
 	std::string id, name, type;      // "Movie", "Series", "Episode", ...
 	std::string overview, series_id, series_name;
+	// Provider ids as the server reports them. They are what a merged title
+	// may be matched on across sources; a missing id is never guessed from a
+	// title alone.
+	std::string imdb_id, tmdb_id, series_imdb_id, series_tmdb_id;
 	std::string image_tag, backdrop_tag;
 	int year = 0;
 	int season = -1, episode = -1;
@@ -103,6 +107,11 @@ std::string latest_path(const std::string &user_id, const std::string &library_i
 std::string resume_path(const std::string &user_id, int limit);
 std::string episodes_path(const std::string &user_id, const std::string &series_id);
 std::string item_path(const std::string &user_id, const std::string &item_id);
+// Server-side search: Jellyfin does the matching, Prism never pages a whole
+// library to filter it locally.
+std::string search_path(const std::string &user_id, const std::string &term, int limit);
+// Lookup by a provider id ("Imdb"/"Tmdb") for Watch Later recovery.
+std::string provider_lookup_path(const std::string &user_id, const std::string &provider, const std::string &id, int limit);
 std::string image_path(const std::string &item_id, const std::string &tag, int max_width, bool backdrop);
 // Full artwork URL: image_path under `base_url`, with an opaque `scope` added
 // as a query parameter (the decoded-texture cache keys on the URL, and two
@@ -132,6 +141,10 @@ void fetch_resume(const Connection &connection, int limit, ItemsDone done);
 void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done);
 void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done);
 void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done);
+void search(const Connection &connection, const std::string &term, int limit, ItemsDone done);
+// Matches a Stremio library entry (IMDb id) against this server. Empty answer
+// is normal: the server does not have the title.
+void find_by_imdb(const Connection &connection, const std::string &imdb_id, ItemsDone done);
 
 // Probes a saved session with GET /Users/Me and reports a sentence for the UI:
 // signed in as …, token rejected, account not allowed, or the transport error.

@@ -56,6 +56,48 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.1 — universal search, complete unification, Watch Later recovery
+
+Baseline: `ps4-1.8.0-preview.1` (`065ca61`). 1.8.1 closes the three gaps the
+owner reported: global Search never asked the Jellyfin servers, Unified Home
+only merged media servers, and old Stremio library entries whose add-on streams
+died could not fall back to a server that already had the title.
+
+**Provider-neutral foundation.** `src/core/unified.*` now models one
+`unified::Item` for Stremio and for each connection, with `Kind`, stable
+identity, `CardSource`s and conservative `group()` matching (IMDb/TMDb id on
+both sides + media type + episode identity; without ids only exact title, year
+and type; one-sided or conflicting ids never merge). `src/ui/provider_play.*`
+gained `open()`, the single router Stremio vs Jellyfin cards use, and
+`src/ui/source_picker.*` lists a merged card's sources. Jellyfin requests now ask
+for `ProviderIds`/`SeriesProviderIds` and expose `search_path`,
+`provider_lookup_path`, async `search()` and `find_by_imdb()`.
+
+**Search.** The Search tab adds source chips (All sources / Stremio / each
+permitted server), server-side `SearchTerm` queries (20 per server, at most six
+servers), one row per answering server, and a request generation so a stale
+answer is discarded. Disabled or blocked servers are neither listed nor asked.
+Independent of Unified Home.
+
+**Unification.** **From your services** merges Stremio's Continue watching with
+the included connections when the new per-profile **Include Stremio in Unified
+Home** switch is on (default off). Sources are interleaved before grouping, a
+merged card keeps every source with its label, and Cross/Triangle open the
+source picker rather than guessing.
+
+**Watch Later recovery.** Details asks the permitted servers for the IMDb id of
+the opened title (movies directly; series via a series lookup plus the same
+season and episode). One match plays directly and becomes Play Best's fallback;
+several matches surface a **Servers** action and Play Best asks instead of
+picking. The Stremio library entry, favourites and progress are untouched.
+
+**Verified here:** 133 unit tests, 0 failed; `jellyfin_live` PASS (0 failures)
+against two mock servers, including search, IMDb lookup and an unknown id
+matching nothing; headless renders of the merged row and the search chips.
+**Not verified:** a PS4, a real Jellyfin server, real-catalog matching quality,
+a two-server picker, HLS/transcoding. Package and SHA256 are recorded in the
+latest-preview block above once the release run finished.
+
 ## 1.8.0 — selective unification, a real PIN KDF, truthful failures
 
 Baseline: `ps4-1.7.0-preview.1` (`ad40394`). 1.8.0 is the first preview of the
