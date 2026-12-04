@@ -46,8 +46,18 @@ bool save(const Settings &settings);
 // Wall-clock label for the clock ("21:04"); empty when unavailable.
 std::string clock_label();
 
-// Cached permitted posters, at most 16. Built once and reused.
-const std::vector<std::string> &posters();
+// One cached poster: the URL plus the provider headers it needs (empty for
+// Stremio). Artwork comes from every permitted source, not only Stremio.
+struct Art {
+	std::string url;
+	std::vector<std::string> headers;
+};
+const std::vector<Art> &posters();
+
+// A Preview press shows the chosen mode for eight seconds and returns to the
+// exact screen underneath; main consumes the request and owns dismissal.
+void request_preview();
+bool take_preview();
 
 // Draws the overlay at `elapsed` seconds since activation. `fade` is 0..1.
 void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, float fade);

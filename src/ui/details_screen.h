@@ -43,13 +43,19 @@ private:
 	// without changing the Stremio library entry.
 	void resolve_native();
 	void open_native_sources();
+	// 1.8.7: one source list. Native sources sit at the top of the same list as
+	// the add-on streams, with their server, compatibility and resume state;
+	// both are chosen from the same column and Play Best ranks both.
+	int source_row_count() const { return (int)native_sources_.size() + (int)visible_.size(); }
+	void play_native_source(int index);
+	bool playable_rating() const; // this profile's age policy vs. the loaded meta
 	bool try_native(); // true when it played one, or told the owner to choose
 	void remember_native(const CardSource &source); // explicit confirmation, persisted
 	// Provider-neutral Play Best: a confident native source resumes the owner's
 	// position unless the add-on offers a Recommended stream.
 	int native_best() const;
 	bool prefer_native(int stream_index) const;
-	int action_count() const { return 5; } // play best, all sources, servers, watch later, favorite
+	int action_count() const { return 4; } // play best, sources, watch later, favorite
 	void toggle_collection(bool favorite);
 	int best_index() const;
 	void toggle_library();

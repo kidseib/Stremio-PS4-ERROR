@@ -22,6 +22,10 @@ Nothing here is promised.
 - **1.8.6 (preview):** all Details actions show focus; every permitted library on
   Home through bounded progressive pages; Display & Screensaver with six animated
   modes, persisted defaults, focus-preserving wake and no playback interruption.
+- **1.8.7 (preview):** no artificial catalogue caps through per-library paging and
+  View all; provider-neutral Discover and complete merged Search; one source list
+  and shared Play Best; per-profile service/age/unrated/library policy with PIN;
+  provider artwork and Preview in the screensaver.
 - **Next in 1.8:** unified Discover and Watch Later/Favourites collections, a
   season picker, content-level profile restrictions (libraries/ratings) rather
   than only destination blocks, and completing the still-unstarted connectivity

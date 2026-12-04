@@ -38,7 +38,7 @@ VIDEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "je
 DEFAULT_TOKEN = "mock-jellyfin-token"
 
 MOVIES = [
-    {"Id": "m1", "Name": "Dune: Part Two", "Type": "Movie", "ProductionYear": 2024,
+    {"Id": "m1", "Name": "Dune: Part Two", "Type": "Movie", "ProductionYear": 2024, "OfficialRating": "PG-13",
      "RunTimeTicks": 99600000000, "ImageTags": {"Primary": "t-m1"},
      "ProviderIds": {"Imdb": "tt15239678", "Tmdb": "693134"},
      "BackdropImageTags": ["b-m1"],
@@ -53,6 +53,15 @@ MOVIES = [
      "RunTimeTicks": 98400000000, "ImageTags": {"Primary": "t-m3"},
      "ProviderIds": {"Imdb": "tt1856101", "Tmdb": "335984"}, "UserData": {}},
 ]
+
+# Forty extra films, so a category cannot be exhausted by one page. They reuse
+# the fixture artwork; the owner's real server has its own.
+for _i in range(1, 61):
+    MOVIES.append({"Id": f"mx{_i}", "Name": f"Catalog Test {_i:02d}", "Type": "Movie" if _i % 3 else "Series",
+                   "ProductionYear": 1990 + (_i % 30), "OfficialRating": "R" if _i % 5 == 0 else "PG",
+                   "RunTimeTicks": 54000000000, "ImageTags": {"Primary": "t-m1"},
+                   "ProviderIds": {"Imdb": f"tt99{_i:06d}"},
+                   "Overview": "A synthetic catalogue entry used to prove paging."})
 
 EPISODES = [
     {"Id": "e1", "Name": "System", "Type": "Episode", "SeriesId": "m2", "SeriesName": "The Bear",
@@ -144,10 +153,14 @@ class Handler(BaseHTTPRequestHandler):
             # A household's usual setup: a movies library, a shows library and a
             # mixed one. The mixed library has no CollectionType at all, exactly
             # like Jellyfin's "Mixed Movies and Shows", which 1.6.3 dropped.
+            # More than four libraries and more than 30 titles, so demand-driven
+            # paging can be proven rather than assumed.
             self.send_json({"Items": [
                 {"Id": "lib-movies", "Name": "Movies", "CollectionType": "movies"},
                 {"Id": "lib-shows", "Name": "TV Shows", "CollectionType": "tvshows"},
                 {"Id": "lib-mixed", "Name": "Movies & Shows"},
+                {"Id": "lib-kids", "Name": "Kids Movies", "CollectionType": "movies"},
+                {"Id": "lib-docs", "Name": "Documentaries", "CollectionType": "movies"},
             ]})
             return
         if path.endswith("/Items/Resume"):
@@ -178,6 +191,10 @@ class Handler(BaseHTTPRequestHandler):
                 items += [e for e in EPISODES if term in e["Name"].lower() or term in e["SeriesName"].lower()]
             else:
                 items = list(MOVIES)
+                if parent == "lib-kids":
+                    items = [m for m in MOVIES if m.get("OfficialRating") in ("G", "PG")]
+                elif parent == "lib-docs":
+                    items = [m for m in MOVIES if m.get("OfficialRating") in ("PG", "PG-13")]
             if provider_id or term:
                 limit = int((query.get("Limit") or ["0"])[0] or 0)
                 self.send_json({"Items": items[:limit] if limit else items})
@@ -203,7 +220,9 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     items = list(MOVIES)
             limit = int((query.get("Limit") or ["0"])[0] or 0)
-            self.send_json({"Items": items[:limit] if limit else items})
+            start = int((query.get("StartIndex") or ["0"])[0] or 0)
+            page = items[start:]
+            self.send_json({"Items": page[:limit] if limit else page})
             return
         if path.endswith("/Episodes"):
             self.send_json({"Items": EPISODES})

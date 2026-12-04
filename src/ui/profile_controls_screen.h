@@ -11,6 +11,7 @@
 #include "screen.h"
 #include "tab_bar.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -21,7 +22,7 @@ public:
 	void draw(Renderer &r) override;
 
 private:
-	enum Kind { DESTINATION, SERVICE, INCLUDE, INCLUDE_STREMIO, PIN, UNIFIED };
+	enum Kind { DESTINATION, SERVICE, INCLUDE, INCLUDE_STREMIO, STREMIO, AGE, UNRATED, LIBRARY, PIN, UNIFIED };
 	struct Row {
 		Kind kind = DESTINATION;
 		std::string key; // destination key or connection id
@@ -46,6 +47,9 @@ private:
 	int index_ = 0;
 	bool locked_ = false;
 	bool asked_ = false;
+	bool libraries_asked_ = false;
+	int libraries_pending_ = 0;
+	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 	int clear_armed_ = 0;
 	std::string status_;
 	bool status_error_ = false;

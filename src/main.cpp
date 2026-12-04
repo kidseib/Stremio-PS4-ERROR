@@ -169,7 +169,7 @@ int main() {
 	// the exact focus comes back.
 	screensaver::Settings saver = screensaver::load();
 	double saver_reload = 0, idle_seconds = 0, saver_since = 0;
-	bool saver_active = false;
+	bool saver_active = false, saver_preview = false;
 	double last = platform::now();
 	uint32_t held = 0;
 	while (platform::poll(held) && !platform::should_quit()) {
@@ -209,7 +209,18 @@ int main() {
 			saver = screensaver::load();
 			saver_reload = 2.0;
 		}
-		const bool in_player = dynamic_cast<PlayerScreen *>(&top) != nullptr;
+		PlayerScreen *player = dynamic_cast<PlayerScreen *>(&top);
+		const bool in_player = player != nullptr;
+		if (!saver_active && screensaver::take_preview()) {
+			saver_active = true;
+			saver_since = now;
+			saver_preview = true;
+		}
+		if (saver_active && saver_preview && now - saver_since >= 8.0) {
+			saver_active = false; // a preview returns on its own
+			saver_preview = false;
+			idle_seconds = 0;
+		}
 		if (saver_active && (pressed != 0 || held != 0)) {
 			saver_active = false; // consumed: the press only wakes Prism
 			pressed = 0;
@@ -220,8 +231,13 @@ int main() {
 		// The desktop harness can shorten the wait to prove activation/wake.
 		if (const char *fast = getenv("STREMIO_PS4_SAVER_SECONDS")) saver_wait = std::max(0.5, atof(fast));
 #endif
-		if (!saver_active && saver.mode != screensaver::Mode::Disabled && !in_player && !s.playing() &&
-				splash_left <= 0 && idle_seconds >= saver_wait) {
+		// Never over active playback. A paused player counts when the owner
+		// allowed "While paused"; the overlay sits over the paused frame and the
+		// player keeps its state.
+		const bool player_may_rest = player && player->paused() && saver.on_pause;
+		if (!saver_active && saver.mode != screensaver::Mode::Disabled && !splash_left &&
+				(idle_seconds > 0 || player_may_rest) && idle_seconds >= saver_wait &&
+				((!player && !s.playing()) || player_may_rest)) {
 			saver_active = true;
 			saver_since = now;
 		}

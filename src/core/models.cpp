@@ -165,6 +165,7 @@ LibraryItem LibraryItem::from_json(const Json &j) {
 	item.name = str(j["name"]);
 	item.type = str(j["type"]);
 	item.poster = str(j["poster"]);
+	item.certification = str(j["certification"]);
 	item.removed = j["removed"].as_bool();
 	item.temp = j["temp"].as_bool();
 	item.mtime = parse_time(j["_mtime"]);
@@ -195,6 +196,7 @@ LibraryItem LibraryItem::from_meta(const MetaItem &meta, int64_t now) {
 	Json d = Json::object();
 	d.set("_id", meta.id).set("name", meta.name).set("type", meta.type)
 			.set("poster", meta.poster.empty() ? Json() : Json(meta.poster)).set("posterShape", "poster")
+			.set("certification", meta.certification)
 			.set("removed", true).set("temp", true).set("_ctime", t).set("_mtime", t).set("state", state)
 			.set("behaviorHints", hints);
 	return from_json(d);
@@ -258,6 +260,7 @@ MetaItem MetaItem::from_json(const Json &j) {
 	m.type = str(j["type"]);
 	m.name = str(j["name"]);
 	m.poster = str(j["poster"]);
+	m.certification = str(j["certification"]);
 	m.background = str(j["background"]);
 	m.release_info = str(j["releaseInfo"]);
 	m.description = str(j["description"]);

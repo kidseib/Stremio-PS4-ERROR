@@ -33,7 +33,7 @@ float results_top() { return hints_y() + S(74); }
 float view_w() { return tabs::content_right() - margin_x(); }
 CardRowLayout layout() { return { S(330), S(186), S(22), S(56), S(290), S(100) }; }
 const float SEARCH_DELAY = 0.6f;
-const int SERVICE_RESULTS = 20;
+const int SERVICE_RESULTS = 60;
 
 Card card_for(const providers::Connection &connection, const jellyfin::Item &item) {
 	Card card;
@@ -133,40 +133,62 @@ void SearchScreen::run_search() {
 		const int index = filter_ - 2;
 		if (index >= 0 && index < (int)services_.size()) asked.push_back(services_[index]);
 	}
-	// A bound, not a fan-out: at most six servers per query.
-	if (asked.size() > 6) asked.resize(6);
-	for (const Service &service : asked) {
-		const providers::Connection *connection = providers::store().find(service.id);
-		if (!connection || !service_allowed(service.id)) continue;
-		const providers::Connection copy = *connection;
-		service_loading_++;
-		std::weak_ptr<int> alive = alive_;
-		jellyfin::search(copy, query_, SERVICE_RESULTS,
-				[this, alive, gen, copy](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
-					if (alive.expired() || gen != service_gen_) return; // stale answer
-					service_loading_ = std::max(0, service_loading_ - 1);
-					CardRow row;
-					row.key = "service:" + copy.id;
-					row.title = copy.label;
-					row.revision = gen;
-					if (!ok) {
-						row.status = error.empty() ? "This server did not answer" : error;
-						row.status_is_error = true;
-					} else {
-						for (const jellyfin::Item &item : items) row.cards.push_back(card_for(copy, item));
-						if (row.cards.empty()) row.status = "No matches on this server.";
-					}
-					for (CardRow &existing : service_rows_) {
-						if (existing.key == row.key) {
-							existing = std::move(row);
-							rebuild_rows();
-							return;
+	// Every permitted server is searched, not the first six. Three requests are
+	// in flight at a time and the next is queued as one finishes, so adding a
+	// server widens the search without turning one query into a fan-out.
+	struct Queue {
+		std::vector<Service> pending;
+		std::size_t next = 0;
+		int active = 0;
+	};
+	auto queue = std::make_shared<Queue>();
+	queue->pending = asked;
+	std::weak_ptr<int> alive = alive_;
+	auto pump = std::make_shared<std::function<void()>>();
+	std::weak_ptr<std::function<void()>> weak_pump = pump;
+	*pump = [this, alive, gen, queue, weak_pump]() {
+		if (alive.expired() || gen != service_gen_) return;
+		auto again = weak_pump.lock();
+		if (!again) return;
+		while (queue->active < 3 && queue->next < queue->pending.size()) {
+			const Service service = queue->pending[queue->next++];
+			const providers::Connection *connection = providers::store().find(service.id);
+			if (!connection || !service_allowed(service.id)) continue;
+			const providers::Connection copy = *connection;
+			queue->active++;
+			service_loading_++;
+			jellyfin::search(copy, query_, SERVICE_RESULTS,
+					[this, alive, gen, copy, queue, again](bool ok, std::vector<jellyfin::Item> &items,
+							const std::string &error) {
+						queue->active = std::max(0, queue->active - 1);
+						if (alive.expired() || gen != service_gen_) return; // stale answer
+						service_loading_ = std::max(0, service_loading_ - 1);
+						CardRow row;
+						row.key = "service:" + copy.id;
+						row.title = copy.label;
+						row.revision = gen;
+						if (!ok) {
+							row.status = error.empty() ? "This server did not answer" : error;
+							row.status_is_error = true;
+						} else {
+							for (const jellyfin::Item &item : items) row.cards.push_back(card_for(copy, item));
+							if (row.cards.empty()) row.status = "No matches on this server.";
 						}
-					}
-					service_rows_.push_back(std::move(row));
-					rebuild_rows();
-				});
-	}
+						bool replaced = false;
+						for (CardRow &existing : service_rows_) {
+							if (existing.key == row.key) {
+								existing = std::move(row);
+								replaced = true;
+								break;
+							}
+						}
+						if (!replaced) service_rows_.push_back(std::move(row));
+						rebuild_rows();
+						(*again)(); // keep the next queued server moving
+					});
+		}
+	};
+	(*pump)();
 	rebuild_rows();
 }
 
@@ -225,13 +247,11 @@ void SearchScreen::rebuild_rows() {
 			}
 		}
 		std::vector<Card> merged;
+		// Unique results too, not only the overlapping ones: a title only one
+		// source has is still a search result. Matched titles keep every source
+		// and sort first because the grouping is stable and the merged row is
+		// built from all groups.
 		for (const unified::Group &group : unified::group(items, items.size())) {
-			bool has_stremio = false, has_server = false;
-			for (const unified::Item &member : group.sources) {
-				has_stremio = has_stremio || member.kind == unified::Kind::STREMIO;
-				has_server = has_server || member.kind == unified::Kind::CONNECTION;
-			}
-			if (!has_stremio || !has_server) continue;
 			Card card;
 			card.title = group.primary.title;
 			card.type = group.primary.type;
@@ -264,7 +284,7 @@ void SearchScreen::rebuild_rows() {
 		if (!merged.empty()) {
 			CardRow row;
 			row.key = "unified-search";
-			row.title = "Best matches";
+			row.title = "All matches";
 			row.cards = std::move(merged);
 			rows.insert(rows.begin(), std::move(row));
 		}

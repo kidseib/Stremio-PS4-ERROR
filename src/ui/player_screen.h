@@ -40,6 +40,9 @@ public:
 	~PlayerScreen() override;
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+	// True while playback is paused, not buffering or ending. The screensaver
+	// may start over a paused video when the owner enabled "While paused".
+	bool paused() const { return player_ && player_->state() == VideoPlayer::PAUSED; }
 
 private:
 	// One row of the subtitles column.

@@ -1,10 +1,13 @@
 #include "discover_screen.h"
 
+#include "../core/access_policy.h"
+#include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../platform/platform.h"
 #include "components.h"
 #include "nav_policy.h"
 #include "theme.h"
+#include "view_all_screen.h"
 
 #include <algorithm>
 #include <cctype>
@@ -52,6 +55,14 @@ DiscoverScreen::DiscoverScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), na
 // --- data -> cards --------------------------------------------------------------------
 
 void DiscoverScreen::rebuild() {
+	// A blocked Stremio is not a catalog source at all: no request, no cards.
+	if (!access_policy::stremio_allowed(profile_controls::current())) {
+		cards_.clear();
+		status_ = "Stremio is blocked for this profile. Your services and Play Best still work.";
+		status_is_error_ = true;
+		zone_ = BAR;
+		return;
+	}
 	Stremio &s = stremio();
 	const Discover &d = s.discover();
 	seen_discover_rev_ = s.discover_rev;
@@ -228,6 +239,16 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 			open_details(c, fonts_, navigator_);
 		}
 		if (pressed & platform::BUTTON_SQUARE) open_menu();
+		// Provider-neutral browsing: one catalog across every permitted source,
+		// paged on demand, beside the add-on catalogs rather than instead of them.
+		if (pressed & platform::BUTTON_TRIANGLE) {
+			const std::string type = s.discover().type;
+			const ViewAllScreen::Mode mode = type == "movie" ? ViewAllScreen::Mode::Movies
+					: type == "series" ? ViewAllScreen::Mode::Shows : ViewAllScreen::Mode::Recent;
+			navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_,
+					type == "movie" ? "All sources \xC2\xB7 Movies" : type == "series" ? "All sources \xC2\xB7 Shows"
+																																							: "All sources", mode)));
+		}
 	}
 	// Near the end of the grid: the next page.
 	if (!cards_.empty() && selected_ / columns() >= ((int)cards_.size() - 1) / columns() - 1) s.discover_load_more();
@@ -310,7 +331,7 @@ void DiscoverScreen::draw(Renderer &r) {
 	if (!d.type.empty()) shown = type_label(d.type);
 	if (d.catalog < (int)d.catalogs.size()) shown += " \xC2\xB7 " + d.catalogs[d.catalog];
 	if (!d.filter.empty()) shown += " \xC2\xB7 " + d.filter;
-	const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Filters" } };
+	const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Filters" }, { "\xE2\x96\xB3", "All sources" } };
 	const float hints_w = ui::hints_width(fonts_.small, hints);
 	const float shown_x = margin_x() + title_w + S(32);
 	r.text(fonts_.card_title, fonts_.card_title.ellipsize(shown, W - margin_x() - hints_w - S(32) - shown_x), shown_x,

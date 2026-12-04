@@ -50,6 +50,17 @@ Json settings_json(const Settings &settings) {
 	}
 	j.set("destinations", destinations);
 	j.set("services", services);
+	j.set("stremio", std::string(access_value(settings.stremio)));
+	j.set("age_limit", settings.age_limit);
+	if (settings.age_limit) {
+		j.set("max_age", settings.max_age);
+		j.set("allow_unrated", settings.allow_unrated);
+	}
+	Json libraries = Json::object();
+	for (const auto &entry : settings.libraries) {
+		if (!entry.second) libraries.set(entry.first, false);
+	}
+	j.set("libraries", libraries);
 	j.set("unified_home", settings.unified_home);
 	Json unified_services = Json::object();
 	for (const auto &entry : settings.unified_services) {
@@ -79,6 +90,17 @@ void read_settings(const Json &j, Settings &settings) {
 	// Deliberately not read from the 1.7 "unified" key: that flag was stored
 	// while nothing consumed it, and opt-in aggregation must never be inferred
 	// from it.
+	settings.stremio = parse_access(j["stremio"].as_string());
+	settings.age_limit = j["age_limit"].as_bool(false);
+	settings.max_age = (int)j["max_age"].as_int(7);
+	if (settings.max_age < 0 || settings.max_age > 21) settings.max_age = 7;
+	settings.allow_unrated = j["allow_unrated"].as_bool(false);
+	settings.libraries.clear();
+	if (j["libraries"].is_object()) {
+		for (const auto &entry : j["libraries"].items()) {
+			settings.libraries[entry.first] = entry.second.as_bool(true);
+		}
+	}
 	settings.unified_home = j["unified_home"].as_bool(false);
 	settings.unified_stremio = j["unified_stremio"].as_bool(false);
 	settings.unified_services.clear();

@@ -57,6 +57,23 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.7 — complete catalog & universal playback
+
+Baseline `ps4-1.8.6-preview.1` (`6d69565`). Adds demand-driven **View all** for
+every shared Home category (per-library cursors, 24-title pages, dedupe, end
+state, two in-flight requests; no total cap), a provider-neutral **All sources**
+grid from Discover, Search merged results that include unique titles with every
+server queued three at a time and 60 results each, and one Details source list
+(native copies + add-on streams) with four actions. Central `access_policy` adds
+Stremio access, age limits with fail-closed unknown ratings, unrated choice and
+per-library allowlists, all behind the parent PIN and enforced in Home, View all,
+Discover, Library, Details and screensaver artwork. Screensaver takes artwork from
+every permitted provider, has Preview, and "While paused" now works. **Open:** a
+dedicated Stremio hub; provider artwork loaded visibly in the saver/grid during
+the harness run; ratings absent from some items are unrated by design; paused
+activation and library-row edits not exercised. 150 tests pass. NoTorrent
+playback still unresolved.
+
 ## 1.8.6 — focus, all libraries, cinematic screensaver
 
 Baseline: `ps4-1.8.5-preview.1` (`2cdec06`). **P0:** Details' five action

@@ -1,7 +1,13 @@
 #include "screensaver.h"
 
 #include "../core/json.h"
+#include "../core/access_policy.h"
+#include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
+#include "../providers/provider.h"
+#include "../core/unified.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
 #include "../render/font.h"
@@ -29,9 +35,9 @@ void overlay_dark(Renderer &r, const Settings &s, float extra) {
 	if (alpha > 0.001f) r.rect(0, 0, 1920, 1080, theme::BASE_100.with_alpha(alpha));
 }
 
-void poster_at(Renderer &r, const std::string &url, float x, float y, float w, float h) {
-	if (url.empty()) return;
-	const Texture &t = images::get(url, {});
+void poster_at(Renderer &r, const Art &art, float x, float y, float w, float h) {
+	if (art.url.empty()) return;
+	const Texture &t = images::get(art.url, art.headers);
 	if (t.valid()) r.image_cover(t, x, y, w, h, 0.92f);
 }
 
@@ -81,20 +87,56 @@ std::string clock_label() {
 	return text;
 }
 
-const std::vector<std::string> &posters() {
-	static std::vector<std::string> list;
-	static bool built = false;
+std::vector<Art> &posters_mutable() {
+	static std::vector<Art> list;
+	return list;
+}
+
+const std::vector<Art> &posters() {
+	std::vector<Art> &list = posters_mutable();
+	static bool built = false, asked_providers = false;
+	static std::string pool_profile;
+	const std::string profile = profile_controls::current().profile_id;
+	if (pool_profile != profile) { // a profile switch must not leak artwork
+		pool_profile = profile;
+		list.clear();
+		built = false;
+		asked_providers = false;
+	}
 	if (built) return list;
 	built = true;
+	const profile_controls::Settings policy = profile_controls::current();
 	Stremio &s = stremio();
-	if (!s.logged_in()) return list;
-	// A bounded, permitted set: the library's own posters, at most 16.
-	size_t seen = 0;
-	for (const LibraryItem *item : s.library("", Stremio::LibrarySort::LAST_WATCHED)) {
-		const std::vector<std::string> images = item->poster_images();
-		if (images.empty()) continue;
-		list.push_back(images.front());
-		if (++seen == 16) break;
+	// A bounded, permitted set: at most 16, and a blocked service contributes
+	// nothing, so blocked artwork can never appear in the screensaver.
+	if (s.logged_in() && access_policy::stremio_allowed(policy)) {
+		for (const LibraryItem *item : s.library("", Stremio::LibrarySort::LAST_WATCHED)) {
+			if (!access_policy::rating_allowed(policy, item->certification)) continue;
+			const std::vector<std::string> images = item->poster_images();
+			if (images.empty()) continue;
+			list.push_back({ images.front(), {} });
+			if (list.size() == 16) break;
+		}
+	}
+	if (list.size() < 16 && !asked_providers) {
+		asked_providers = true;
+		for (const providers::Connection &connection : providers::store().all()) {
+			if (!providers::supports(connection, providers::CAP_BROWSE) || !unified::included(connection, policy))
+				continue;
+			jellyfin::fetch_latest(connection, "", 8,
+					[connection, policy](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
+						if (!ok) return;
+						std::vector<Art> &pool = posters_mutable();
+						for (const jellyfin::Item &item : items) {
+							if (pool.size() >= 16) break;
+							if (item.image_tag.empty()) continue;
+							if (!access_policy::rating_allowed(policy, item.official_rating)) continue;
+							pool.push_back({ jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 720,
+															 false, connection.id),
+									jellyfin::auth_headers(connection) });
+						}
+					});
+		}
 	}
 	return list;
 }
@@ -107,7 +149,7 @@ void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, f
 		const Mode rotation[3] = { Mode::PosterDrift, Mode::Cinema, Mode::Minimal };
 		mode = rotation[((cycle % 3) + 3) % 3];
 	}
-	const std::vector<std::string> &art = posters();
+	const std::vector<Art> &art = posters();
 	const float speed = speed_factor(settings);
 	r.push(0, 0, 1.0f, fade);
 	switch (mode) {
@@ -177,6 +219,17 @@ void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, f
 		default: break;
 	}
 	r.pop();
+}
+
+namespace {
+bool g_preview = false;
+} // namespace
+
+void request_preview() { g_preview = true; }
+bool take_preview() {
+	const bool wanted = g_preview;
+	g_preview = false;
+	return wanted;
 }
 
 } // namespace screensaver

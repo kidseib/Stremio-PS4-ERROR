@@ -17,17 +17,17 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.8.6 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.6-preview.1) —
-`prism-ps4-1.8.6.pkg` (40,108,032 bytes), title ID `PRSM00001`, APP_VER `01.08`,
-SHA256 `7ba50ff53bae6ab648037f6c5ec4b4b8fd414bcfe95d0797dfb2fedd34aa55cc` (built
-from `6d3b6ca` by run [47289709139](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47289709139);
-the download was re-checked against the published `SHA256SUMS.txt`). Every Details
-action now shows focus, Home walks every permitted server library in bounded pages,
-and Settings → Display & Screensaver adds Poster Drift, Cinema, Minimal, Shuffle,
-dimming, black and disabled modes with persisted timeout, brightness, speed, clock
-and paused activation; waking consumes the press and restores the exact focus.
-A dedicated Stremio hub, one universal source list, full library/age-rating policy
-and NoTorrent playback remain open.
+[**PS4 1.8.7 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.7-preview.1) —
+`prism-ps4-1.8.7.pkg`, title ID `PRSM00001`, APP_VER `01.08`. Every shared Home
+category now has **View all**, paging every permitted library on demand with no
+total cap; Discover has an **All sources** grid and Search merges unique and
+matched titles from every server, three requests at a time; Details has one
+**Sources** list combining native copies and add-on streams beside Play Best.
+Settings → This profile adds Stremio access, age limits with fail-closed unknown
+ratings, unrated handling and per-library allowlists behind the parent PIN. The
+screensaver draws permitted artwork from every provider, has Preview, and can
+start over a paused video. PNG and SHA256 are recorded with the published
+release.
 
 ## Features
 

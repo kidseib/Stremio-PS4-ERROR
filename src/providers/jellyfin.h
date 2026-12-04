@@ -47,6 +47,8 @@ struct Library {
 struct Item {
 	std::string id, name, type;      // "Movie", "Series", "Episode", ...
 	std::string overview, series_id, series_name;
+	// The server's certification ("PG-13", "TV-MA", "FSK 12"), "" when unknown.
+	std::string official_rating;
 	// Provider ids as the server reports them. They are what a merged title
 	// may be matched on across sources; a missing id is never guessed from a
 	// title alone.
@@ -136,6 +138,11 @@ using PlaybackDone = std::function<void(bool ok, std::vector<MediaSource> &sourc
 void login(const Connection &connection, const std::string &username, const std::string &password, AuthDone done);
 void fetch_views(const Connection &connection, ViewsDone done);
 void fetch_items(const Connection &connection, const std::string &library_id, int start, int limit, ItemsDone done);
+// 1.8.7: the same cursor with a server-side type filter ("Movie", "Series",
+// or "" for both), so Movies and Shows can page separately without downloading
+// the other type and hiding it on the client.
+void fetch_items_typed(const Connection &connection, const std::string &library_id,
+		const std::string &item_type, int start, int limit, ItemsDone done);
 void fetch_latest(const Connection &connection, const std::string &library_id, int limit, ItemsDone done);
 void fetch_resume(const Connection &connection, int limit, ItemsDone done);
 void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done);

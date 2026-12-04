@@ -72,6 +72,7 @@ Item item_from(const Json &j) {
 	item.name = j["Name"].as_string();
 	item.type = j["Type"].as_string();
 	item.overview = j["Overview"].as_string();
+	item.official_rating = j["OfficialRating"].as_string();
 	item.series_id = j["SeriesId"].as_string();
 	item.series_name = j["SeriesName"].as_string();
 	item.imdb_id = j["ProviderIds"]["Imdb"].as_string();
@@ -230,16 +231,23 @@ bool parse_playback(const std::string &body, std::vector<MediaSource> &out) {
 
 std::string views_path(const std::string &user_id) { return "/Users/" + user_id + "/Views"; }
 
-std::string items_path(const std::string &user_id, const std::string &library_id, int start, int limit) {
-	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,"
+std::string items_path_typed(const std::string &user_id, const std::string &library_id, int start, int limit,
+		const std::string &item_type) {
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=" +
+			(item_type == "Movie" || item_type == "Series" ? item_type : std::string("Movie,Series")) +
+			"&Fields=ProductionYear,Overview,OfficialRating,"
 			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
 			"ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=SortName&SortOrder=Ascending&StartIndex=" +
 			std::to_string(std::max(0, start)) + "&Limit=" + std::to_string(std::max(1, limit)) +
 			(library_id.empty() ? std::string() : "&ParentId=" + library_id);
 }
 
+std::string items_path(const std::string &user_id, const std::string &library_id, int start, int limit) {
+	return items_path_typed(user_id, library_id, start, limit, std::string());
+}
+
 std::string latest_path(const std::string &user_id, const std::string &library_id, int limit) {
-	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,"
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,OfficialRating,"
 			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
 			"ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=DateCreated&SortOrder=Descending" +
 			(library_id.empty() ? std::string() : "&ParentId=" + library_id) +
@@ -247,19 +255,19 @@ std::string latest_path(const std::string &user_id, const std::string &library_i
 }
 
 std::string resume_path(const std::string &user_id, int limit) {
-	return "/Users/" + user_id + "/Items/Resume?MediaTypes=Video&Fields=ProductionYear,Overview,"
+	return "/Users/" + user_id + "/Items/Resume?MediaTypes=Video&Fields=ProductionYear,Overview,OfficialRating,"
 			"RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&ImageTypeLimit=1&"
 			"EnableImageTypes=Primary&Limit=" + std::to_string(std::max(1, limit));
 }
 
 std::string episodes_path(const std::string &user_id, const std::string &series_id) {
 	return "/Shows/" + series_id + "/Episodes?UserId=" + user_id +
-			"&Fields=ProductionYear,Overview,RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
+			"&Fields=ProductionYear,Overview,OfficialRating,RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
 			"EnableImageTypes=Primary&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Ascending";
 }
 
 std::string item_path(const std::string &user_id, const std::string &item_id) {
-	return "/Users/" + user_id + "/Items/" + item_id + "?Fields=ProductionYear,Overview,RunTimeTicks,SeriesId,"
+	return "/Users/" + user_id + "/Items/" + item_id + "?Fields=ProductionYear,Overview,OfficialRating,RunTimeTicks,SeriesId,"
 			"IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&EnableImageTypes=Primary";
 }
 
@@ -428,6 +436,23 @@ void fetch_views(const Connection &connection, ViewsDone done) {
 
 void fetch_items(const Connection &connection, const std::string &library_id, int start, int limit, ItemsDone done) {
 	request(connection, "GET", items_path(connection.user_id, library_id, start, limit), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's item list was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void fetch_items_typed(const Connection &connection, const std::string &library_id,
+		const std::string &item_type, int start, int limit, ItemsDone done) {
+	request(connection, "GET", items_path_typed(connection.user_id, library_id, start, limit, item_type), std::string(),
 			[done](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Item> items;
 				if (!ok) {

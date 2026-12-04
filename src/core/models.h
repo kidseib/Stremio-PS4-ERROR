@@ -22,6 +22,7 @@ std::vector<std::string> poster_artwork(const std::string &id, const std::string
 // stremio-core types::library::LibraryItem
 struct LibraryItem {
 	std::string id, name, type, poster;
+	std::string certification; // "" when the account's metadata has none
 	bool removed = false, temp = false;
 	int64_t mtime = 0;
 	bool is_live_hint = false;
@@ -70,6 +71,7 @@ struct MetaItem {
 	static std::string video_label(const Video &v); // "S1 · E3  Title"
 
 	std::string id, type, name, poster, background, release_info, description, default_video_id;
+	std::string certification;
 	std::string released;            // "2024-05-01", "" if missing
 	std::vector<std::string> genres;
 	int runtime = 0;                 // minutes, 0 = unknown

@@ -43,6 +43,15 @@ struct Settings {
 	std::string parent_pin;
 	std::map<std::string, Access> destinations;
 	std::map<std::string, Access> services; // keyed by connection id
+	// 1.8.7: Stremio is a service too, with the same three states.
+	Access stremio = Access::SHOWN;
+	// Age ratings. Off by default; once on, a restricted profile fails closed
+	// on unknown ratings unless `allow_unrated` is explicitly set.
+	bool age_limit = false;
+	int max_age = 7;
+	bool allow_unrated = false;
+	// Library allowlist: only entries explicitly disabled are stored.
+	std::map<std::string, bool> libraries; // "connection/view" -> false = not allowed
 	// Master switch for the combined Home shelf. Off by default: unification is
 	// opt-in per profile, and a stored 1.7 "unified" value never turns it on.
 	bool unified_home = false;

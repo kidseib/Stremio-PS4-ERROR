@@ -2,6 +2,7 @@
 
 #include "../platform/platform.h"
 #include "components.h"
+#include "screensaver.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -75,6 +76,13 @@ void DisplaySettingsScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_LEFT) change(-1);
 	if (pressed & platform::BUTTON_RIGHT) change(1);
 	if (pressed & platform::BUTTON_ACCEPT) change(1);
+	if (pressed & platform::BUTTON_TRIANGLE) {
+		// Preview the chosen mode over this screen; the saver returns here.
+		screensaver::save(settings_);
+		screensaver::request_preview();
+		nav_.pop();
+		return;
+	}
 	for (int i = 0; i < (int)focus_.size(); i++) focus_[i] = ui::approach(focus_[i], i == selected_ ? 1.0f : 0.0f, dt);
 }
 
@@ -101,5 +109,6 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 	if (!status_.empty()) {
 		r.text(fonts_.small, fonts_.small.ellipsize(status_, S(760)), S(96), S(880), theme::BASE_CONTENT_MUTED);
 	}
-	ui::hints(r, fonts_.small, { { "\xC3\x97", "Change" }, { "\xE2\x97\x8B", "Back" } }, S(96), S(1036));
+	ui::hints(r, fonts_.small,
+			{ { "\xC3\x97", "Change" }, { "\xE2\x96\xB3", "Preview" }, { "\xE2\x97\x8B", "Back" } }, S(96), S(1036));
 }

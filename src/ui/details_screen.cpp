@@ -1,5 +1,6 @@
 #include "details_screen.h"
 
+#include "../core/access_policy.h"
 #include "../core/collections.h"
 #include "../core/confirmed_matches.h"
 
@@ -173,6 +174,11 @@ void DetailsScreen::on_meta(const MetaItem &meta) {
 	resolve_native();
 }
 
+bool DetailsScreen::playable_rating() const {
+	const std::string rating = has_meta_ ? meta_.certification : std::string();
+	return access_policy::rating_allowed(profile_controls::current(), rating);
+}
+
 void DetailsScreen::load_streams(const std::string &video_id) {
 	video_id_ = video_id;
 	streams_.clear();
@@ -192,6 +198,12 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 	resolve_native();
 	std::weak_ptr<int> alive = alive_;
 	const std::string requested = video_id;
+	if (!access_policy::stremio_allowed(profile_controls::current())) {
+		streams_loading_ = false;
+		streams_done_ = true;
+		streams_status_ = "Stremio is blocked for this profile. Native sources are still listed.";
+		return;
+	}
 	stremio().request_streams(target_.type, video_id,
 			[this, alive, requested](const std::string &provider, std::vector<StreamItem> &streams, const std::string &error) {
 				if (alive.expired() || requested != video_id_) return;
@@ -286,6 +298,10 @@ bool DetailsScreen::prefer_native(int stream_index) const {
 }
 
 void DetailsScreen::play_best() {
+	if (!playable_rating()) {
+		toast_.show("Blocked by this profile's age rating limit.", true);
+		return;
+	}
 	if (streams_loading_) {
 		toast_.show("Finding the best source\xE2\x80\xA6");
 		return;
@@ -395,6 +411,13 @@ void DetailsScreen::remember_native(const CardSource &source) {
 	confirmed_matches::remember(target_.meta_id, match);
 }
 
+void DetailsScreen::play_native_source(int index) {
+	if (index < 0 || index >= (int)native_sources_.size()) return;
+	remember_native(native_sources_[index]);
+	provider_play::open(fonts_, nav_, native_card_, native_sources_[index],
+			[this](const std::string &error) { toast_.show(error, true); }, alive_);
+}
+
 void DetailsScreen::open_native_sources() {
 	if (native_sources_.empty()) return;
 	if (native_sources_.size() == 1) {
@@ -409,6 +432,10 @@ void DetailsScreen::open_native_sources() {
 
 bool DetailsScreen::try_native() {
 	if (native_sources_.empty()) return false;
+	if (!playable_rating()) {
+		toast_.show("Blocked by this profile's age rating limit.", true);
+		return true;
+	}
 	const bool uncertain = native_title_only_ == (int)native_sources_.size();
 	if (native_sources_.size() > 1 || uncertain) {
 		// Never pick one server for the owner when several hold the episode, and
@@ -452,6 +479,10 @@ std::vector<float> DetailsScreen::filter_widths() {
 }
 
 void DetailsScreen::play(size_t index) {
+	if (!playable_rating()) {
+		toast_.show("Blocked by this profile's age rating limit.", true);
+		return;
+	}
 	const StreamItem &stream = streams_[index];
 	if (assessments_[index].rating == smart::Rating::Unsupported) {
 		toast_.show(assessments_[index].reason, true);
@@ -509,10 +540,10 @@ void DetailsScreen::toggle_library() {
 
 const char *DetailsScreen::action_label(int index) const {
 	if (index == 0) return streams_loading_ ? "Finding best\xE2\x80\xA6" : "Play Best";
-	if (index == 2) return "Servers";
-	if (index == 3) return saved_watch_later_ ? "In Watch later" : "Watch later";
-	if (index == 4) return saved_favorite_ ? "In Favorites" : "Favorite";
-	return "All Sources";
+	if (index == 1) return "Sources";
+	if (index == 2) return saved_watch_later_ ? "In Watch later" : "Watch later";
+	if (index == 3) return saved_favorite_ ? "In Favorites" : "Favorite";
+	return "Sources";
 }
 
 void DetailsScreen::toggle_collection(bool favorite) {
@@ -570,16 +601,18 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_ACCEPT) {
 			if (action_ == 0) {
 				play_best();
-			} else if (action_ == 2) {
-				open_native_sources();
-			} else if (action_ == 3) {
-				toggle_collection(false);
-			} else if (action_ == 4) {
-				toggle_collection(true);
-			} else {
+			} else if (action_ == 1) {
 				actions_focused_ = false;
-				if (has_filter()) filter_focused_ = true;
-				else column_ = has_episodes && visible_.empty() ? 0 : 1;
+				column_ = source_row_count() > 0 ? 1 : (has_episodes ? 0 : 1);
+				if (source_row_count() == 0) {
+					if (!native_sources_.empty()) open_native_sources();
+					else toast_.show(streams_loading_ ? "Sources are still loading\xE2\x80\xA6"
+																					 : "No sources yet. Play Best will rank what arrives.", true);
+				}
+			} else if (action_ == 2) {
+				toggle_collection(false);
+			} else if (action_ == 3) {
+				toggle_collection(true);
 			}
 		}
 	} else if (filter_focused_) {
@@ -608,7 +641,7 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 				toast_.show(provider_error_, true);
 			}
 		}
-		const int count = column_ == 0 ? (int)meta_.videos.size() : (int)visible_.size();
+		const int count = column_ == 0 ? (int)meta_.videos.size() : source_row_count();
 		if (pressed & platform::BUTTON_UP) {
 			if (column_ == 1 && list.selected == 0 && has_filter()) filter_focused_ = true;
 			else if (list.selected == 0) actions_focused_ = true;
@@ -616,7 +649,7 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		}
 		if (pressed & platform::BUTTON_DOWN) list.selected = std::max(0, std::min(count - 1, list.selected + 1));
 		if ((pressed & platform::BUTTON_LEFT) && has_episodes) column_ = 0;
-		if ((pressed & platform::BUTTON_RIGHT) && !streams_.empty()) column_ = 1;
+		if ((pressed & platform::BUTTON_RIGHT) && source_row_count() > 0) column_ = 1;
 		if (pressed & platform::BUTTON_ACCEPT) {
 			if (column_ == 0 && count > 0) {
 				const std::string id = meta_.videos[episodes_list_.selected].id;
@@ -627,11 +660,16 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 				column_ = 1;
 			} else if (column_ == 1 && count > 0) {
 				stream_selection_moved_ = true;
-				play(static_cast<size_t>(visible_[streams_list_.selected]));
+				if (streams_list_.selected < (int)native_sources_.size())
+					play_native_source(streams_list_.selected);
+				else
+					play(static_cast<size_t>(visible_[streams_list_.selected - (int)native_sources_.size()]));
 			}
 		}
 	}
 	// Animations.
+	streams_list_.selected = std::clamp(streams_list_.selected, 0, std::max(0, source_row_count() - 1));
+	streams_list_.focus.resize(source_row_count(), 0.0f);
 	for (int c = 0; c < 2; c++) {
 		ListState &l = c == 0 ? episodes_list_ : streams_list_;
 		for (size_t i = 0; i < l.focus.size(); i++) {
@@ -736,13 +774,12 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 	const float h = action_h();
 	const float gap = S(16);
-	const std::string labels[5] = { action_label(0), action_label(1), action_label(2), action_label(3), action_label(4) };
-	const float widths[5] = {
+	const std::string labels[4] = { action_label(0), action_label(1), action_label(2), action_label(3) };
+	const float widths[4] = {
 		std::max(S(250), fonts_.card_title.measure("Finding best\xE2\x80\xA6") + S(86)),
-		std::max(S(210), fonts_.card_title.measure("All Sources") + S(64)),
-		std::max(S(170), fonts_.card_title.measure("Servers") + S(64)),
-		std::max(S(196), fonts_.card_title.measure(labels[3]) + S(56)),
-		std::max(S(180), fonts_.card_title.measure(labels[4]) + S(56)),
+		std::max(S(196), fonts_.card_title.measure("Sources") + S(64)),
+		std::max(S(196), fonts_.card_title.measure(labels[2]) + S(56)),
+		std::max(S(180), fonts_.card_title.measure(labels[3]) + S(56)),
 	};
 	float bx = x;
 	for (int i = 0; i < action_count(); i++) {
@@ -819,7 +856,7 @@ void DetailsScreen::draw(Renderer &r) {
 	// Sources: a count, and whether filtering is hiding anything.
 	int hidden = 0;
 	for (const auto &a : assessments_) hidden += a.rating == smart::Rating::Unsupported;
-	const std::string sources_title = "Sources  \xC2\xB7  " + std::to_string(visible_.size()) +
+	const std::string sources_title = "Sources  \xC2\xB7  " + std::to_string(source_row_count()) +
 			(hidden > 0 && !show_unsupported_ ? " shown, " + std::to_string(hidden) + " unsupported hidden" : " sources");
 	const float sw = W - MARGIN - streams_x;
 	r.text(fonts_.section, fonts_.section.ellipsize(sources_title, sw), streams_x, lists_top(), theme::BASE_CONTENT);
@@ -848,6 +885,20 @@ void DetailsScreen::draw(Renderer &r) {
 		streams_h -= filter_space();
 	}
 	std::vector<ListRow> rows;
+	// The owner's own copies first, on the same list as the add-on streams, so
+	// choosing a source never means guessing which of two screens has it.
+	for (int n = 0; n < (int)native_sources_.size(); n++) {
+		const CardSource &source = native_sources_[n];
+		ListRow row;
+		row.line1 = source.label;
+		row.line2 = "Native source";
+		const int minutes = (int)(source.resume_ticks / 600000);
+		if (minutes > 0) row.line2 += "  \xC2\xB7  Resumes at " + std::to_string(minutes) + " min";
+		row.tag = n < (int)native_sources_.size() - native_title_only_ ? "On your server" : "Title match";
+		row.tag_bg = theme::ACCENT;
+		row.tag_fg = theme::ACCENT_CONTENT;
+		rows.push_back(std::move(row));
+	}
 	for (int i : visible_) {
 		const StreamItem &s = streams_[i];
 		const auto &assessment = assessments_[i];

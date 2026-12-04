@@ -3,6 +3,9 @@
 #include "../core/stremio.h"
 #include "../platform/platform.h"
 #include "../providers/connection_store.h"
+#include "../core/access_policy.h"
+#include "../providers/jellyfin.h"
+#include "../providers/provider.h"
 #include "components.h"
 #include "keyboard_screen.h"
 #include "theme.h"
@@ -45,6 +48,15 @@ void ProfileControlsScreen::rebuild() {
 		row.value = profile_controls::access_name(row.access);
 		rows_.push_back(row);
 	}
+	if (stremio().logged_in()) {
+		Row row;
+		row.kind = STREMIO;
+		row.key = "stremio";
+		row.label = "Stremio";
+		row.access = settings_.stremio;
+		row.value = profile_controls::access_name(row.access);
+		rows_.push_back(row);
+	}
 	for (const providers::Connection &connection : providers::store().all()) {
 		Row row;
 		row.kind = SERVICE;
@@ -53,34 +65,55 @@ void ProfileControlsScreen::rebuild() {
 		row.access = settings_.service(connection.id);
 		row.value = profile_controls::access_name(row.access);
 		rows_.push_back(row);
+	}
+	Row age;
+	age.kind = AGE;
+	age.label = "Age limit";
+	age.value = settings_.age_limit ? "Up to " + std::to_string(settings_.max_age) + "+" : "Off";
+	rows_.push_back(age);
 
-		// Independent of whether the shortcut is shown or blocked: this is
-		// whether the service's own progress may join the combined Home shelf.
-		Row include;
-		include.kind = INCLUDE;
-		include.key = connection.id;
-		include.label = "  \xE2\x86\xB3  Include " + row.label + " in Unified Home";
-		include.value = settings_.unified_service(connection.id) ? "On" : "Off";
-		rows_.push_back(include);
+	Row unrated;
+	unrated.kind = UNRATED;
+	unrated.label = "Unrated titles";
+	unrated.value = settings_.allow_unrated ? "Allowed" : "Blocked (fail closed)";
+	rows_.push_back(unrated);
+
+	// Library allowlists: one row per browsable library on each permitted
+	// server, so a parent can hide exactly one collection instead of a whole
+	// account. Fetched once and bounded; a blocked profile cannot edit them.
+	if (!libraries_asked_) {
+		libraries_asked_ = true;
+		std::weak_ptr<int> alive = alive_;
+		for (const providers::Connection &connection : providers::store().all()) {
+			if (!providers::supports(connection, providers::CAP_BROWSE)) continue;
+			if (!access_policy::library_allowed(settings_, access_policy::library_key(connection.id, ""))) continue;
+			libraries_pending_++;
+			jellyfin::fetch_views(connection,
+					[this, alive, connection](bool ok, std::vector<jellyfin::Library> &views, const std::string &) {
+						if (alive.expired()) return;
+						libraries_pending_ = std::max(0, libraries_pending_ - 1);
+						if (!ok) return;
+						for (const jellyfin::Library &view : views) {
+							if (!view.browsable()) continue;
+							Row row;
+							row.kind = LIBRARY;
+							row.key = connection.id + "\n" + view.id;
+							row.label = "  \xE2\x86\xB3  " + view.name +
+									(connection.label.empty() ? std::string() : "  (" + connection.label + ")");
+							row.value = access_policy::library_allowed(settings_,
+									access_policy::library_key(connection.id, view.id)) ? "Allowed" : "Blocked";
+							rows_.push_back(row);
+						}
+						index_ = std::clamp(index_, 0, (int)rows_.size() - 1);
+					});
+		}
 	}
-	if (stremio().logged_in()) {
-		Row stremio_row;
-		stremio_row.kind = INCLUDE_STREMIO;
-		stremio_row.label = "  \xE2\x86\xB3  Include Stremio in Unified Home";
-		stremio_row.value = settings_.unified_stremio ? "On" : "Off";
-		rows_.push_back(stremio_row);
-	}
+
 	Row pin;
 	pin.kind = PIN;
 	pin.label = "Parent PIN";
 	pin.value = settings_.has_parent_pin() ? "Set  (Triangle to change)" : "Not set";
 	rows_.push_back(pin);
-
-	Row unified;
-	unified.kind = UNIFIED;
-	unified.label = "Unified Home";
-	unified.value = settings_.unified_home ? "On" : "Off";
-	rows_.push_back(unified);
 
 	index_ = std::clamp(index_, 0, (int)rows_.size() - 1);
 	for (size_t i = 0; i < rows_.size() && i < rows_.size(); i++) rows_[i].focus = 0;
@@ -96,6 +129,55 @@ void ProfileControlsScreen::save() {
 void ProfileControlsScreen::cycle(int direction) {
 	if (locked_ || rows_.empty()) return;
 	Row &row = rows_[index_];
+	if (row.kind == STREMIO) {
+		row.access = next_access(row.access, direction);
+		settings_.stremio = row.access;
+		row.value = profile_controls::access_name(row.access);
+		save();
+		status_ = "Stremio: " + row.value;
+		status_error_ = false;
+		return;
+	}
+	if (row.kind == AGE) {
+		static const int ages[] = { 0, 7, 12, 13, 15, 16, 18 };
+		int at = 0;
+		for (int i = 0; i < 7; i++)
+			if (ages[i] == (settings_.age_limit ? settings_.max_age : -1)) at = i;
+		at = std::clamp(at + direction, 0, 6);
+		settings_.age_limit = ages[at] > 0;
+		settings_.max_age = ages[at] > 0 ? ages[at] : 7;
+		row.value = settings_.age_limit ? "Up to " + std::to_string(settings_.max_age) + "+" : "Off";
+		save();
+		status_ = settings_.age_limit ? "Titles above " + std::to_string(settings_.max_age) +
+						" are hidden and blocked; unknown ratings are blocked unless Unrated is allowed"
+								  : "No age limit";
+		status_error_ = false;
+		return;
+	}
+	if (row.kind == UNRATED) {
+		settings_.allow_unrated = !settings_.allow_unrated;
+		row.value = settings_.allow_unrated ? "Allowed" : "Blocked (fail closed)";
+		save();
+		status_ = settings_.allow_unrated ? "Titles without a rating are allowed"
+										 : "Titles without a rating are blocked while an age limit is on";
+		status_error_ = false;
+		return;
+	}
+	if (row.kind == LIBRARY) {
+		const std::string key = row.key;
+		const size_t split = key.find('\n');
+		if (split != std::string::npos) {
+			const std::string connection_id = key.substr(0, split);
+			const std::string library_id = key.substr(split + 1);
+			const bool allowed = !access_policy::library_allowed(settings_, access_policy::library_key(connection_id, library_id));
+			access_policy::set_library_allowed(settings_, connection_id, library_id, allowed);
+			row.value = allowed ? "Allowed" : "Blocked";
+			save();
+			status_ = row.label + (allowed ? " is allowed" : " is blocked everywhere");
+			status_error_ = false;
+		}
+		return;
+	}
 	if (row.kind == INCLUDE_STREMIO) {
 		settings_.unified_stremio = !settings_.unified_stremio;
 		row.value = settings_.unified_stremio ? "On" : "Off";

@@ -50,6 +50,7 @@ struct Item {
 	int year = 0;
 	int season = -1, episode = -1;
 	std::string image_url;
+	std::string age_rating; // certification when the source reported one
 	float progress = 0;
 	int64_t position_ticks = 0;
 };

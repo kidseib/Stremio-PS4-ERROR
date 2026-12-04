@@ -1,6 +1,7 @@
 #include "home_screen.h"
 
 #include "../core/collections.h"
+#include "../core/access_policy.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../net/images.h"
@@ -13,6 +14,7 @@
 #include "provider_play.h"
 #include "source_picker.h"
 #include "theme.h"
+#include "view_all_screen.h"
 
 #include <algorithm>
 #include <cctype>
@@ -92,6 +94,16 @@ void HomeScreen::rebuild_rows() {
 		if (groups != category_groups_.end()) {
 			for (const unified::Group &group : groups->second) row.cards.push_back(prism_card(group));
 		}
+		if (!row.cards.empty()) {
+			// Every shared category has a way past its shelf: the whole catalog,
+			// paged on demand, not the first 30.
+			Card all;
+			all.title = "View all";
+			all.subtitle = category.title;
+			all.type = "view-all";
+			all.meta_id = std::string("view-all:") + category.key;
+			row.cards.push_back(std::move(all));
+		}
 		if (row.cards.empty()) {
 			row.status = unified_status_.empty() ? category.empty : unified_status_;
 			if (!provider_error_.empty()) {
@@ -103,7 +115,8 @@ void HomeScreen::rebuild_rows() {
 		rows.push_back(std::move(row));
 	}
 
-	if (s.catalog_syncing() || !s.addons_error().empty() || !s.board_error().empty()) {
+	const bool stremio_on = access_policy::stremio_allowed(profile_controls::current());
+	if (stremio_on && (s.catalog_syncing() || !s.addons_error().empty() || !s.board_error().empty())) {
 		CardRow err;
 		err.key = "board-error";
 		err.title = "Catalog sync";
@@ -113,6 +126,7 @@ void HomeScreen::rebuild_rows() {
 		rows.push_back(std::move(err));
 	}
 	for (const BoardRow &b : s.board()) {
+		if (!stremio_on) break;
 		const auto old = previous.find(b.url);
 		if (old != previous.end() && old->second->revision == b.revision) {
 			rows.push_back(std::move(*old->second));
@@ -189,6 +203,7 @@ unified::Item stremio_entry(const LibraryItem &item) {
 	entry.subtitle = item.episode_label();
 	entry.type = item.type;
 	entry.progress = item.progress();
+	entry.age_rating = item.certification;
 	if (item.id.rfind("tt", 0) == 0) entry.imdb_id = item.id;
 	if (item.type == "series" && !entry.video_id.empty()) {
 		entry.season = video_part(entry.video_id, 1);
@@ -215,6 +230,7 @@ unified::Item jellyfin_entry(const providers::Connection &connection, const jell
 	entry.episode = item.episode;
 	entry.year = item.year;
 	entry.progress = (float)item.progress();
+	entry.age_rating = item.official_rating;
 	entry.position_ticks = item.position_ticks;
 	if (!item.image_tag.empty()) {
 		entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id);
@@ -318,14 +334,22 @@ void HomeScreen::rebuild_prism_grouping() {
 	for (const collections::Entry &e : collections::list(collections::Kind::Favorites))
 		collections_by_kind_["favorites"].push_back(saved_entry(e));
 
-	const std::vector<unified::Item> watching = interleave(cw_by_source_);
-	const std::vector<unified::Item> pool = interleave(pool_by_source_);
-	category_groups_["continue-watching"] = unified::group(watching, 30);
-	category_groups_["recently-added"] = unified::group(pool, 30);
-	category_groups_["movies"] = unified::group(filtered(pool, is_movie), 30);
-	category_groups_["shows"] = unified::group(filtered(pool, is_show), 30);
+	const profile_controls::Settings policy = profile_controls::current();
+	auto eligible = [&policy](const std::vector<unified::Item> &items) {
+		std::vector<unified::Item> out;
+		for (const unified::Item &item : items) {
+			if (access_policy::rating_allowed(policy, item.age_rating)) out.push_back(item);
+		}
+		return out;
+	};
+	const std::vector<unified::Item> watching = eligible(interleave(cw_by_source_));
+	const std::vector<unified::Item> pool = eligible(interleave(pool_by_source_));
+	category_groups_["continue-watching"] = unified::group(watching, watching.size());
+	category_groups_["recently-added"] = unified::group(pool, pool.size());
+	category_groups_["movies"] = unified::group(filtered(pool, is_movie), pool.size());
+	category_groups_["shows"] = unified::group(filtered(pool, is_show), pool.size());
 	for (auto &entry : collections_by_kind_) {
-		category_groups_[entry.first] = unified::group(entry.second, 30);
+		category_groups_[entry.first] = unified::group(eligible(entry.second), entry.second.size());
 	}
 }
 
@@ -346,8 +370,9 @@ void HomeScreen::fetch_source_pool(const providers::Connection &connection, int 
 				if (ok) {
 					for (const jellyfin::Library &view : views) {
 						if (!view.browsable()) continue;
+						if (!access_policy::library_allowed(profile_controls::current(),
+									access_policy::library_key(connection.id, view.id))) continue;
 						view_ids.push_back(view.id);
-						if (view_ids.size() == 4) break;
 					}
 				}
 				std::weak_ptr<int> alive2 = alive;
@@ -402,7 +427,7 @@ void HomeScreen::rebuild_unified_grouping() {
 void HomeScreen::refresh_unified() {
 	const profile_controls::Settings settings = profile_controls::current();
 	std::vector<const providers::Connection *> chosen = unified::selected(providers::store(), settings);
-	const bool stremio_on = stremio().logged_in();
+	const bool stremio_on = stremio().logged_in() && access_policy::stremio_allowed(settings);
 	unified_signature_ = unified::signature(chosen, stremio_on);
 	unified_groups_.clear();
 	unified_by_source_.clear();
@@ -651,7 +676,11 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 		}
 		if ((pressed & platform::BUTTON_ACCEPT) && focused_card()) {
 			Card c = *focused_card();
-			if (!c.sources.empty()) {
+			if (c.type == "view-all") {
+				const std::string key = c.meta_id.substr(c.meta_id.find(':') + 1);
+				navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_, c.subtitle,
+						ViewAllScreen::mode_from_key(key))));
+			} else if (!c.sources.empty()) {
 				play_provider_card(c);
 			} else {
 				if (!c.backdrop.empty()) c.images = c.backdrop; // details wants wide artwork
@@ -663,7 +692,12 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 		// Stremio sources, so it plays on its own server.
 		if ((pressed & platform::BUTTON_TRIANGLE) && focused_card()) {
 			Card c = *focused_card();
-			if (!c.sources.empty()) {
+			if (c.type == "view-all") {
+				// Triangle plays; on the View all card it opens the catalog instead.
+				const std::string key = c.meta_id.substr(c.meta_id.find(':') + 1);
+				navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_, c.subtitle,
+						ViewAllScreen::mode_from_key(key))));
+			} else if (!c.sources.empty()) {
 				play_provider_card(c);
 			} else {
 				if (!c.backdrop.empty()) c.images = c.backdrop;

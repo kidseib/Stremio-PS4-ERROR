@@ -1,5 +1,6 @@
 #include "library_screen.h"
 
+#include "../core/access_policy.h"
 #include "../core/collections.h"
 
 #include "../core/profile_controls.h"
@@ -54,6 +55,16 @@ void LibraryScreen::rebuild(bool keep_selection) {
 	seen_collections_rev_ = collections::revision();
 	seen_library_rev_ = s.library_rev;
 	seen_notifications_rev_ = s.notifications_rev;
+	// A blocked Stremio contributes no library cards, collections or
+	// continuation: nothing from it is read into this screen.
+	if (!access_policy::stremio_allowed(profile_controls::current())) {
+		cards_.clear();
+		chips_.clear();
+		status_ = "Stremio is blocked for this profile. Your services still work.";
+		status_is_error_ = true;
+		zone_ = FILTERS;
+		return;
+	}
 
 	// Chips: "All", one per type in the library, then the sort orders.
 	const std::vector<std::string> types = s.library_types();
@@ -192,8 +203,10 @@ void LibraryScreen::load_continue() {
 	}
 	if (permitted.size() > 6) permitted.resize(6);
 	std::weak_ptr<int> alive = alive_;
-	// The local Stremio items need no request.
+	// The local Stremio items need no request (and are not read at all when
+	// Stremio is blocked for this profile).
 	std::vector<unified::Item> &local = continue_local_;
+	if (access_policy::stremio_allowed(rules))
 	for (const LibraryItem *item : stremio().continue_watching()) {
 		unified::Item entry;
 		entry.kind = unified::Kind::STREMIO;
