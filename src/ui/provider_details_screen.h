@@ -27,7 +27,7 @@ public:
 private:
 	void load();
 	void activate();
-	void open_stremio(); // the same title through the add-on providers
+	void open_all_sources(); // one shared resolver/details page for this title
 	void toggle_collection(bool favorite);
 	std::string stremio_id() const;
 

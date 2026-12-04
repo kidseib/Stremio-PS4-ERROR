@@ -16,7 +16,7 @@
 
 class HomeScreen : public Screen {
 public:
-	HomeScreen(Fonts &fonts, Navigator &nav);
+	HomeScreen(Fonts &fonts, Navigator &nav, bool stremio_only = false);
 	~HomeScreen() override;
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
@@ -27,6 +27,7 @@ private:
 		bool loaded = false, failed = false, pending = false;
 	};
 	void rebuild_rows();
+	void rebuild_stremio_rows();
 	void move(int dx, int dy);
 	void enter_rail(); // hands focus to the rail, keeping the artwork
 	float row_top(int index) const;
@@ -51,8 +52,9 @@ private:
 
 	Fonts &fonts_;
 	Navigator &navigator_;
+	bool stremio_only_ = false;
 	std::vector<CardRow> rows_;
-	tabs::TabBar bar_{ tabs::HOME };
+	tabs::TabBar bar_;
 	int focus_row_ = -1; // index into rows_, or -1 for the rail
 	bool user_moved_ = false;
 	Card rail_card_;          // what the page showed when Back entered the rail

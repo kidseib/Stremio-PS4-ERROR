@@ -14,6 +14,7 @@
 #include "screen.h"
 #include "tab_bar.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -36,6 +37,7 @@ private:
 	void draw_empty(Renderer &r, bool searching);
 	void refresh_filters();
 	void run_search();
+	void load_more(const std::string &service_id);
 	void cycle_filter(int step);
 	bool service_allowed(const std::string &id) const;
 	bool stremio_offered() const; // Stremio is not hidden or blocked for this profile
@@ -55,6 +57,11 @@ private:
 	std::string filter_signature_;
 	int service_gen_ = 0;            // stale-answer guard for server requests
 	int service_loading_ = 0;        // requests still out
+	// Per-server cursor for results beyond the first bounded page. The UI never
+	// downloads a whole library: it asks the server for the next slice.
+	std::map<std::string, int> service_next_;
+	std::map<std::string, bool> service_more_;
+	std::map<std::string, bool> service_more_loading_;
 	std::string searched_query_;     // the query the current answers belong to
 	int row_ = 0;
 	float content_scroll_ = 0;

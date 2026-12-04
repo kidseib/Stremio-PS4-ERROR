@@ -1,5 +1,6 @@
 #include "tab_bar.h"
 
+#include "../core/access_policy.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../platform/platform.h"
@@ -23,7 +24,7 @@ namespace {
 
 const char *LABELS[COUNT] = { "Home", "Discover", "Search", "Library", "Settings" };
 const int ICON_HOME = 0, ICON_DISCOVER = 1, ICON_SEARCH = 2, ICON_LIBRARY = 3, ICON_SETTINGS = 4, ICON_SERVER = 5,
-		  ICON_ADD = 6;
+		  ICON_ADD = 6, ICON_STREMIO = 7;
 
 const float W = 1920, H = 1080;
 
@@ -83,6 +84,10 @@ void glyph(Renderer &r, float x, float cy, int which, const Color &c) {
 		case ICON_ADD: // plus, for Add service
 			r.rect(x, cy - S(1), s, S(3), c);
 			r.rect(x + s / 2 - S(1.5f), cy - s * 0.5f, S(3), s, c);
+			break;
+		case ICON_STREMIO: // a play mark in a rounded frame: Stremio's own hub
+			r.rounded_rect(x, cy - s * 0.55f, s, s * 1.1f, S(4), c);
+			r.triangle(x + s * 0.34f, cy - s * 0.30f, x + s * 0.34f, cy + s * 0.30f, x + s * 0.72f, cy, theme::BASE_100);
 			break;
 		default: // two sliders
 			r.rect(x, cy - s * 0.30f, s, S(3), c);
@@ -239,11 +244,24 @@ void open_provider(const std::string &connection_id, Fonts &fonts, Navigator &na
 	nav.replace_root(std::unique_ptr<Screen>(new ProviderScreen(fonts, nav, connection_id)));
 }
 
+void open_stremio_hub(Fonts &fonts, Navigator &nav) {
+	if (!stremio().logged_in() || !access_policy::stremio_allowed(profile_controls::current())) {
+		platform::log("navigation: Stremio hub refused for this profile");
+		return;
+	}
+	nav.replace_root(std::unique_ptr<Screen>(new HomeScreen(fonts, nav, true)));
+}
+
 std::vector<TabBar::Item> TabBar::items() const {
 	std::vector<Item> out;
 	for (int i = 0; i < 4; i++) {
 		if (destination_open(profile_controls::destination_key(i))) out.push_back({ ITEM_TAB, i, "", LABELS[i], i });
 	}
+	// A dedicated Stremio page only makes sense beside at least one independent
+	// service page; with no other service, Home already is the Stremio hub.
+	if (stremio().logged_in() && access_policy::stremio_allowed(profile_controls::current()) &&
+			!provider_shortcuts().empty())
+		out.push_back({ ITEM_STREMIO, HOME, "stremio", "Stremio", ICON_STREMIO });
 	for (const ProviderShortcut &s : provider_shortcuts())
 		out.push_back({ ITEM_SERVICE, HOME, s.id, s.label, ICON_SERVER });
 	out.push_back({ ITEM_ADD, HOME, "", "Add service", ICON_ADD });
@@ -258,6 +276,12 @@ int TabBar::default_index() const {
 	if (provider_root_) {
 		for (int i = 0; i < (int)list.size(); i++) {
 			if (list[i].kind == ITEM_SERVICE && list[i].id == provider_id_) return i;
+		}
+		return 0;
+	}
+	if (stremio_root_) {
+		for (int i = 0; i < (int)list.size(); i++) {
+			if (list[i].kind == ITEM_STREMIO) return i;
 		}
 		return 0;
 	}
@@ -281,7 +305,7 @@ float TabBar::row_y(int index) const {
 	// Include the row itself: the first service is the row the break belongs
 	// to, not the one after it.
 	for (int i = 0; i <= index && i < (int)list.size(); i++) {
-		if (list[i].kind != ITEM_TAB) gap = true;
+		if (list[i].kind == ITEM_SERVICE || list[i].kind == ITEM_ADD) gap = true;
 	}
 	return items_top() + (index - offset_) * item_pitch() + (gap ? S(52) : 0);
 }
@@ -336,8 +360,9 @@ bool TabBar::handle_focused(uint32_t pressed, Fonts &fonts, Navigator &nav) {
 		}
 		if (index_ < 0 || index_ >= last) return true;
 		const Item &item = list[index_];
-		switch (item.kind) {
+					switch (item.kind) {
 			case ITEM_TAB: open((Tab)item.tab, fonts, nav); break;
+			case ITEM_STREMIO: open_stremio_hub(fonts, nav); break;
 			case ITEM_SERVICE: open_provider(item.id, fonts, nav); break;
 			case ITEM_ADD: nav.push(std::unique_ptr<Screen>(new ConnectedServicesScreen(fonts, nav))); break;
 			case ITEM_SETTINGS: open(SETTINGS, fonts, nav); break;
@@ -381,7 +406,7 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 	if (!compact) {
 		prism::wordmark(r, fonts.card_title, mx + msize + S(12), my + msize * 0.5f + fonts.card_title.size() * 0.36f,
 				theme::BASE_CONTENT, 0.12f);
-		r.text(fonts.small, "UNOFFICIAL STREMIO", S(20), my + msize + S(26), theme::BASE_CONTENT_MUTED);
+		r.text(fonts.small, "UNOFFICIAL MEDIA HUB", S(20), my + msize + S(26), theme::BASE_CONTENT_MUTED);
 	}
 
 	const std::vector<Item> list = items();
@@ -392,15 +417,16 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 	for (int i = offset_; i < (int)list.size() && i < offset_ + cap; i++) {
 		const Item &item = list[i];
 		const float y = row_y(i);
-		if (!divider_drawn && item.kind != ITEM_TAB) {
-			// A quiet break between the Stremio pages and the services.
+		if (!divider_drawn && (item.kind == ITEM_SERVICE || item.kind == ITEM_ADD)) {
+			// A quiet break between Prism's own pages and the connected services.
 			if (!compact) r.text(fonts.small, "CONNECTED", S(24), y - S(30), theme::BASE_CONTENT_MUTED.with_alpha(0.72f));
 			r.rect(compact ? S(18) : S(24), y - S(18), w - (compact ? S(36) : S(58)), S(1), theme::HIGHLIGHT.with_alpha(0.07f));
 			divider_drawn = true;
 		}
 		bool active = false;
-		if (item.kind == ITEM_TAB) active = !provider_root_ && item.tab == active_;
-		if (item.kind == ITEM_SETTINGS) active = !provider_root_ && active_ == SETTINGS;
+		if (item.kind == ITEM_TAB) active = !provider_root_ && !stremio_root_ && item.tab == active_;
+		if (item.kind == ITEM_SETTINGS) active = !provider_root_ && !stremio_root_ && active_ == SETTINGS;
+		if (item.kind == ITEM_STREMIO) active = stremio_root_;
 		if (item.kind == ITEM_SERVICE) active = provider_root_ && item.id == provider_id_;
 		const bool focused = focused_ && index_ == i;
 		nav_item(r, item.kind == ITEM_TAB ? fonts.body : fonts.small, item.label, S(12), y, w - S(24), active,

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace {
 
@@ -121,6 +122,9 @@ void SearchScreen::run_search() {
 	const int gen = ++service_gen_;
 	service_rows_.clear();
 	service_loading_ = 0;
+	service_next_.clear();
+	service_more_.clear();
+	service_more_loading_.clear();
 	// Stremio is asked when it is part of the selected sources. Its own search
 	// covers the catalogs of the signed-in account.
 	const bool want_stremio = stremio_offered() && filter_ <= 1;
@@ -174,14 +178,25 @@ void SearchScreen::run_search() {
 						row.key = "service:" + copy.id;
 						row.title = copy.label;
 						row.revision = gen;
-						if (!ok) {
+												if (!ok) {
 							row.status = error.empty() ? "This server did not answer" : error;
 							row.status_is_error = true;
 						} else {
 							for (const jellyfin::Item &item : items) {
 							if (!access_policy::rating_allowed(profile_controls::current(), item.official_rating)) continue;
 							row.cards.push_back(card_for(copy, item));
-						}
+							}
+							service_next_[copy.id] = (int)items.size();
+							service_more_[copy.id] = (int)items.size() >= SERVICE_RESULTS;
+							if (service_more_[copy.id]) {
+								Card more;
+								more.title = "Load more";
+								more.subtitle = copy.label;
+								more.type = "load-more";
+								more.meta_id = "search-more:" + copy.id;
+								more.badge = "Next " + std::to_string(SERVICE_RESULTS);
+								row.cards.push_back(std::move(more));
+							}
 							if (row.cards.empty()) row.status = "No matches on this server.";
 						}
 						bool replaced = false;
@@ -200,6 +215,76 @@ void SearchScreen::run_search() {
 	};
 	(*pump)();
 	rebuild_rows();
+}
+
+void SearchScreen::load_more(const std::string &service_id) {
+	const auto cursor = service_next_.find(service_id);
+	if (cursor == service_next_.end() || !service_more_[service_id] || service_more_loading_[service_id]) return;
+	const providers::Connection *connection = providers::store().find(service_id);
+	if (!connection || !service_allowed(service_id)) return;
+	const providers::Connection copy = *connection;
+	const int gen = service_gen_;
+	const int start = cursor->second;
+	service_more_loading_[service_id] = true;
+	// Show the request on the card itself instead of leaving a dead row.
+	for (CardRow &row : service_rows_) {
+		if (row.key != "service:" + service_id) continue;
+		for (Card &card : row.cards) {
+			if (card.type == "load-more") card.subtitle = "Loading\xE2\x80\xA6";
+		}
+	}
+	rebuild_rows();
+	std::weak_ptr<int> alive = alive_;
+	jellyfin::search_page(copy, query_, start, SERVICE_RESULTS,
+			[this, alive, gen, service_id, start, copy](bool ok, std::vector<jellyfin::Item> &items,
+					const std::string &error) {
+				if (alive.expired() || gen != service_gen_) return;
+				service_more_loading_[service_id] = false;
+				CardRow *row = nullptr;
+				for (CardRow &candidate : service_rows_) {
+					if (candidate.key == "service:" + service_id) {
+						row = &candidate;
+						break;
+					}
+				}
+				if (!row) return;
+				row->cards.erase(std::remove_if(row->cards.begin(), row->cards.end(),
+								[](const Card &card) { return card.type == "load-more"; }),
+						row->cards.end());
+				std::set<std::string> seen;
+				for (const Card &card : row->cards) seen.insert(card.meta_id);
+				if (ok) {
+					for (const jellyfin::Item &item : items) {
+						if (!access_policy::rating_allowed(profile_controls::current(), item.official_rating)) continue;
+						if (!seen.insert(item.id).second) continue;
+						row->cards.push_back(card_for(copy, item));
+					}
+					service_next_[service_id] = start + (int)items.size();
+					service_more_[service_id] = (int)items.size() >= SERVICE_RESULTS;
+					if (service_more_[service_id]) {
+						Card more;
+						more.title = "Load more";
+						more.subtitle = copy.label;
+						more.type = "load-more";
+						more.meta_id = "search-more:" + service_id;
+						more.badge = "Next " + std::to_string(SERVICE_RESULTS);
+						row->cards.push_back(std::move(more));
+					}
+					if (row->cards.empty()) row->status = "No matches on this server.";
+				} else {
+					// Keep the cursor: the next press retries the same page rather
+					// than skipping matches the server never delivered.
+					Card retry;
+					retry.title = "Try again";
+					retry.subtitle = copy.label;
+					retry.type = "load-more";
+					retry.meta_id = "search-more:" + service_id;
+					retry.badge = "Try again";
+					row->cards.push_back(std::move(retry));
+					if (!error.empty()) toast_.show(error, true);
+				}
+				rebuild_rows();
+			});
 }
 
 void SearchScreen::rebuild_rows() {
@@ -226,6 +311,7 @@ void SearchScreen::rebuild_rows() {
 		for (const CardRow &row : rows) {
 			if (row.key.rfind("service:", 0) != 0) {
 				for (const Card &card : row.cards) {
+					if (card.type == "load-more") continue;
 					unified::Item entry;
 					entry.kind = unified::Kind::STREMIO;
 					entry.item_id = card.meta_id;
@@ -240,8 +326,10 @@ void SearchScreen::rebuild_rows() {
 				}
 			} else if (!row.cards.empty()) {
 				// A server row holds every match from that server; each card is one
-				// candidate for a merged "Best matches" card.
+				// candidate for a merged "Best matches" card. The paging control is
+				// not a title and never enters the merge.
 				for (const Card &card : row.cards) {
+					if (card.type == "load-more") continue;
 					unified::Item entry;
 					entry.kind = unified::Kind::CONNECTION;
 					entry.connection_id = card.sources.empty() ? "" : card.sources[0].provider_id;
@@ -304,6 +392,7 @@ void SearchScreen::rebuild_rows() {
 		const profile_controls::Settings &rules = profile_controls::current();
 		row.cards.erase(std::remove_if(row.cards.begin(), row.cards.end(),
 								[&rules](const Card &card) {
+									if (card.type == "load-more") return false; // paging control, not a title
 									return !access_policy::rating_allowed(rules, card.age_rating);
 								}),
 				row.cards.end());
@@ -391,7 +480,11 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_BACK) area_ = BAR;
 		if ((pressed & platform::BUTTON_ACCEPT) && area_ == RESULTS) {
 			if (row_ < (int)rows_.size() && !rows_[row_].cards.empty()) {
-				const Card &card = rows_[row_].cards[rows_[row_].selected];
+				const Card card = rows_[row_].cards[rows_[row_].selected];
+				if (card.type == "load-more") {
+					load_more(card.meta_id.substr(std::string("search-more:").size()));
+					return;
+				}
 				if (card.sources.size() > 1) {
 					navigator_.push(std::make_unique<SourcePickerScreen>(fonts_, navigator_, card.title, card, card.sources));
 				} else if (!card.sources.empty()) {

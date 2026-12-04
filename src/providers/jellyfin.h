@@ -115,6 +115,10 @@ std::string item_path(const std::string &user_id, const std::string &item_id);
 // Server-side search: Jellyfin does the matching, Prism never pages a whole
 // library to filter it locally.
 std::string search_path(const std::string &user_id, const std::string &term, int limit);
+// The same query at an explicit cursor. The first page keeps the 60-item
+// request bound; later pages continue the server's ordering, so Search can
+// reach every match without downloading a library. At most 200 per request.
+std::string search_page_path(const std::string &user_id, const std::string &term, int start, int limit);
 // Lookup by a provider id ("Imdb"/"Tmdb") for Watch Later recovery.
 std::string provider_lookup_path(const std::string &user_id, const std::string &provider, const std::string &id, int limit);
 std::string image_path(const std::string &item_id, const std::string &tag, int max_width, bool backdrop);
@@ -152,6 +156,7 @@ void fetch_episodes(const Connection &connection, const std::string &series_id, 
 void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done);
 void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done);
 void search(const Connection &connection, const std::string &term, int limit, ItemsDone done);
+void search_page(const Connection &connection, const std::string &term, int start, int limit, ItemsDone done);
 // Matches a Stremio library entry (IMDb id) against this server. Empty answer
 // is normal: the server does not have the title.
 void find_by_imdb(const Connection &connection, const std::string &imdb_id, ItemsDone done);

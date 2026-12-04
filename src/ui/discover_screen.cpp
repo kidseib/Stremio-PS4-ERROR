@@ -3,6 +3,8 @@
 #include "../core/access_policy.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
 #include "../platform/platform.h"
 #include "components.h"
 #include "nav_policy.h"
@@ -48,23 +50,17 @@ bool all_years(const std::vector<std::string> &options) {
 } // namespace
 
 DiscoverScreen::DiscoverScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
-	stremio().discover_open();
+	if (access_policy::stremio_allowed(profile_controls::current())) stremio().discover_open();
 	rebuild();
 }
 
 // --- data -> cards --------------------------------------------------------------------
 
 void DiscoverScreen::rebuild() {
-	// A blocked Stremio is not a catalog source at all: no request, no cards.
-	if (!access_policy::stremio_allowed(profile_controls::current())) {
-		cards_.clear();
-		status_ = "Stremio is blocked for this profile. Your services and Play Best still work.";
-		status_is_error_ = true;
-		zone_ = BAR;
-		return;
-	}
 	Stremio &s = stremio();
 	const Discover &d = s.discover();
+	const profile_controls::Settings &rules = profile_controls::current();
+	const bool stremio_on = access_policy::stremio_allowed(rules);
 	seen_discover_rev_ = s.discover_rev;
 	seen_library_rev_ = s.library_rev;
 	seen_notifications_rev_ = s.notifications_rev;
@@ -74,19 +70,43 @@ void DiscoverScreen::rebuild() {
 	std::map<std::string, float> focus;
 	for (const Card &c : cards_) focus[c.meta_id] = c.focus;
 	cards_.clear();
-	const profile_controls::Settings &rules = profile_controls::current();
-	for (const MetaItem &m : d.items) {
-		if (!access_policy::rating_allowed(rules, m.certification)) continue;
-		Card c = Card::from_meta(m);
-		c.images = m.poster_images();
-		if (const LibraryItem *item = s.library_item(m.id)) {
-			if (item->is_in_continue_watching()) c.progress = item->progress();
-			const int n = s.notification_count(item->id);
-			if (n > 0) c.badge = std::to_string(n) + " new";
+
+	// Discover belongs to the whole app, not only to Stremio. Even when Stremio
+	// is unavailable, the same grid starts with a provider-neutral way into the
+	// shared catalog and each permitted native service, so a blocked profile
+	// never lands on an empty page.
+	Card all;
+	all.title = "All sources";
+	all.subtitle = "Everything your services offer";
+	all.type = "all-sources";
+	all.meta_id = "all-sources";
+	all.badge = "Provider neutral";
+	cards_.push_back(std::move(all));
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled || !rules.can_open_service(connection.id)) continue;
+		Card service;
+		service.title = connection.label.empty() ? jellyfin::server_label(connection.base_url) : connection.label;
+		service.subtitle = "Open this service";
+		service.type = "provider-entry";
+		service.meta_id = "provider:" + connection.id;
+		service.badge = "Service";
+		cards_.push_back(std::move(service));
+	}
+	native_count_ = (int)cards_.size();
+	if (stremio_on) {
+		for (const MetaItem &m : d.items) {
+			if (!access_policy::rating_allowed(rules, m.certification)) continue;
+			Card c = Card::from_meta(m);
+			c.images = m.poster_images();
+			if (const LibraryItem *item = s.library_item(m.id)) {
+				if (item->is_in_continue_watching()) c.progress = item->progress();
+				const int n = s.notification_count(item->id);
+				if (n > 0) c.badge = std::to_string(n) + " new";
+			}
+			auto f = focus.find(c.meta_id);
+			if (f != focus.end()) c.focus = f->second;
+			cards_.push_back(std::move(c));
 		}
-		auto f = focus.find(c.meta_id);
-		if (f != focus.end()) c.focus = f->second;
-		cards_.push_back(c);
 	}
 	selected_ = 0;
 	for (size_t i = 0; i < cards_.size(); i++) {
@@ -99,7 +119,10 @@ void DiscoverScreen::rebuild() {
 
 	status_.clear();
 	status_is_error_ = false;
-	if (cards_.empty()) {
+	if (!stremio_on) {
+		status_ = "Stremio is blocked for this profile; your permitted services remain here.";
+		status_is_error_ = true;
+	} else if (cards_.size() == (size_t)native_count_) {
 		if (!s.addons_loaded()) {
 			status_ = "Loading your add-ons\xE2\x80\xA6";
 		} else if (d.types.empty()) {
@@ -242,8 +265,23 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::DIRECTIONS) user_moved_ = true;
 		if ((pressed & platform::BUTTON_ACCEPT) && zone_ == GRID && selected_ < (int)cards_.size()) {
 			Card c = cards_[selected_];
+			if (c.type == "all-sources") {
+				const std::string type = s.discover().type;
+				const ViewAllScreen::Mode mode = type == "movie" ? ViewAllScreen::Mode::Movies
+						: type == "series" ? ViewAllScreen::Mode::Shows : ViewAllScreen::Mode::Recent;
+				navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_,
+						type == "movie" ? "All sources \xC2\xB7 Movies"
+										: type == "series" ? "All sources \xC2\xB7 Shows" : "All sources", mode)));
+				return;
+			}
+			if (c.type == "provider-entry") {
+				tabs::open_provider(c.meta_id.substr(std::string("provider:").size()), fonts_, navigator_);
+				return;
+			}
+			const int catalog_index = selected_ - native_count_;
+			if (catalog_index < 0 || catalog_index >= (int)s.discover().items.size()) return;
 			// The details backdrop is landscape artwork, not the poster.
-			c.images = s.discover().items[selected_].landscape_images();
+			c.images = s.discover().items[catalog_index].landscape_images();
 			open_details(c, fonts_, navigator_);
 		}
 		if (pressed & platform::BUTTON_SQUARE) open_menu();
@@ -258,8 +296,13 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 																																							: "All sources", mode)));
 		}
 	}
-	// Near the end of the grid: the next page.
-	if (!cards_.empty() && selected_ / columns() >= ((int)cards_.size() - 1) / columns() - 1) s.discover_load_more();
+	// Near the end of the grid: the next page. The service tiles at the front
+	// are not catalog items and never move the cursor.
+	const int catalog_selected = selected_ - native_count_;
+	const int catalog_count = (int)cards_.size() - native_count_;
+	if (catalog_selected >= 0 && catalog_count > 0 &&
+			catalog_selected / columns() >= (catalog_count - 1) / columns() - 1)
+		s.discover_load_more();
 
 	for (int i = 0; i < (int)cards_.size(); i++) {
 		cards_[i].focus = ui::approach(cards_[i].focus, (!menu_open_ && zone_ == GRID && i == selected_) ? 1.0f : 0.0f, dt);

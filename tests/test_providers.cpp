@@ -567,8 +567,13 @@ TEST(jellyfin_search_asks_the_server_and_encodes_the_term) {
 	CHECK(path.find("IncludeItemTypes=Movie,Series") != std::string::npos);
 	CHECK(path.find("ProviderIds") != std::string::npos);
 	CHECK(path.find("Limit=20") != std::string::npos);
-	// A limit cannot be used to page a whole library.
+	// A single search answer stays bounded; reaching further matches uses the
+	// server cursor rather than a bigger download.
 	CHECK(jellyfin::search_path("u1", "x", 100000).find("Limit=60") != std::string::npos);
+	const std::string page = jellyfin::search_page_path("u1", "x", 120, 200);
+	CHECK(page.find("StartIndex=120") != std::string::npos);
+	CHECK(page.find("Limit=200") != std::string::npos);
+	CHECK(page.find("SearchTerm=x") != std::string::npos);
 }
 
 TEST(jellyfin_provider_lookup_is_scoped_to_one_id) {

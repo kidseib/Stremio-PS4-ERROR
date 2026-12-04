@@ -119,10 +119,10 @@ std::string ProviderDetailsScreen::stremio_id() const {
 	return item_.imdb_id.empty() ? item_.series_imdb_id : item_.imdb_id;
 }
 
-void ProviderDetailsScreen::open_stremio() {
+void ProviderDetailsScreen::open_all_sources() {
 	const std::string id = stremio_id();
 	if (id.empty()) {
-		status_ = "This server has no IMDb id for that title, so Stremio sources cannot be matched.";
+		status_ = "This server reports no IMDb id, so other sources cannot be matched safely.";
 		status_is_error_ = true;
 		return;
 	}
@@ -179,7 +179,7 @@ void ProviderDetailsScreen::update(double dt, uint32_t pressed) {
 		return;
 	}
 	if (pressed & platform::BUTTON_ACCEPT) activate();
-	if (pressed & platform::BUTTON_TRIANGLE) open_stremio();
+	if (pressed & platform::BUTTON_TRIANGLE) open_all_sources();
 	if (pressed & platform::BUTTON_L1) toggle_collection(false);
 	if (pressed & platform::BUTTON_R1) toggle_collection(true);
 }
@@ -242,12 +242,13 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 			theme::BASE_100);
 	ui::end_focus(r, x, y, pill_w, pill_h, theme::radius_field(), 1.0f);
 
-	// Bidirectional resolution: a server title can look for add-on sources too.
-	const bool has_stremio = !stremio_id().empty();
+	// Bidirectional resolution: a server title opens the same details/resolver
+	// page as every other entry point, not a server-only copy of it.
+	const bool has_all_sources = !stremio_id().empty();
 	float status_y = y + pill_h + S(34);
-	if (has_stremio) {
+	if (has_all_sources) {
 		const float sx = x + pill_w + S(20);
-		const std::string label = "Stremio sources";
+		const std::string label = "All sources";
 		const float sw = fonts_.body.measure(label) + S(64);
 		ui::begin_focus(r, sx, y, sw, pill_h, theme::radius_field(), 1.0f, 1.0f);
 		r.rounded_rect(sx, y, sw, pill_h, theme::radius_field(), theme::BASE_300);
@@ -261,7 +262,7 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 	}
 
 	std::vector<ui::Hint> hints = { { "\xC3\x97", item_.is_series() ? "Episodes" : (resumable ? "Resume" : "Play") } };
-	if (has_stremio) hints.push_back({ "\xE2\x96\xB3", "Stremio sources" });
+	if (has_all_sources) hints.push_back({ "\xE2\x96\xB3", "All sources" });
 	hints.push_back({ "L1", "Watch later" });
 	hints.push_back({ "R1", "Favorite" });
 	hints.push_back({ "\xE2\x96\xB3", "Refresh" });

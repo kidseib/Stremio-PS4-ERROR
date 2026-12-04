@@ -38,6 +38,7 @@ private:
 	Navigator &navigator_;
 	tabs::TabBar bar_{ tabs::DISCOVER };
 	std::vector<Card> cards_;
+	int native_count_ = 0; // service / All sources tiles before catalog cards
 	Zone zone_ = GRID;
 	bool user_moved_ = false;
 	int selected_ = 0;

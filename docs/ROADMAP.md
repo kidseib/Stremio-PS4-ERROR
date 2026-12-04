@@ -40,16 +40,16 @@ Nothing here is promised.
   caught too. 1.8.12 counts only verified texture uploads and records numeric
   codec evidence in the export. 1.8.13 keeps the fired state across a pause and
   rate-limits repeated upload-failure logs. Console confirmation still required.
-- **1.8.10 (preview, recovery):** an 8-second presentation watchdog catches
-  streams that report video but never present a frame, stops the audio, records
-  a sanitized `video-no-frame` event, tries the next ranked source when one is
-  available and offers diagnostics export from the error. Not hardware-verified;
-  the watchdog is unit-tested and valid desktop frames do not trigger it.
-- **Next in 1.8:** unified Discover and Watch Later/Favourites collections, a
-  season picker, content-level profile restrictions (libraries/ratings) rather
-  than only destination blocks, and completing the still-unstarted connectivity
-  and download work. Plex/Emby are not scheduled here. NoTorrent still needs a
-  console diagnostics export.
+- **1.8.14 (preview):** dedicated Stremio hub beside connected services;
+  provider-neutral Discover entry tiles and a non-empty blocked-profile page;
+  one shared All sources action from service details; Jellyfin search cursors
+  with Load more, so results are no longer capped at 60. Console playback
+  confirmation and rendered visual checks remain pending.
+- **Next in 1.8:** aggregate native-library content inside Discover (not only
+  entry tiles), Stremio add-on search paging where an add-on exposes `skip`,
+  native collection synchronisation, a season picker, and completing the
+  still-unstarted connectivity and download work. Plex/Emby are not scheduled
+  here. NoTorrent still needs a console diagnostics export.
 
 ## Release 1.0
 

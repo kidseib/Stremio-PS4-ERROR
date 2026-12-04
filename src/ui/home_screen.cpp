@@ -51,8 +51,9 @@ Color fade(const Color &c, float alpha) { return mix(theme::BASE_100, c, alpha);
 
 } // namespace
 
-HomeScreen::HomeScreen(Fonts &fonts, Navigator &nav)
-	: fonts_(fonts), navigator_(nav) {
+HomeScreen::HomeScreen(Fonts &fonts, Navigator &nav, bool stremio_only)
+	: fonts_(fonts), navigator_(nav), stremio_only_(stremio_only),
+		bar_(stremio_only ? tabs::TabBar(true) : tabs::TabBar(tabs::HOME)) {
 	rebuild_rows();
 }
 
@@ -65,6 +66,10 @@ void HomeScreen::rebuild_rows() {
 	seen_library_rev_ = s.library_rev;
 	seen_board_rev_ = s.board_rev;
 	seen_notifications_rev_ = s.notifications_rev;
+	if (stremio_only_) {
+		rebuild_stremio_rows();
+		return;
+	}
 	const std::string focused_key = focus_row_ >= 0 && focus_row_ < (int)rows_.size() ? rows_[focus_row_].key : "";
 
 	std::map<std::string, CardRow *> previous;
@@ -143,6 +148,83 @@ void HomeScreen::rebuild_rows() {
 
 	// Before the user has moved, focus follows the first row with cards as data
 	// arrives. Afterwards it stays on the same catalog or in the rail.
+	const bool was_on_rail = user_moved_ && focus_row_ < 0;
+	focus_row_ = -1;
+	if (user_moved_) {
+		for (int i = 0; i < (int)rows_.size(); i++) {
+			if (rows_[i].key == focused_key && !rows_[i].cards.empty()) {
+				focus_row_ = i;
+				break;
+			}
+		}
+	}
+	if (focus_row_ < 0 && !was_on_rail) focus_row_ = next_row_with_cards(rows_, -1, 1);
+}
+
+// The Stremio hub is Home restricted to Stremio itself. It reuses the same
+// rows, focus handling and details/playback contract, but never asks another
+// provider for data, so the hub stays independent of the Jellyfin rail pages.
+void HomeScreen::rebuild_stremio_rows() {
+	Stremio &s = stremio();
+	const std::string focused_key = focus_row_ >= 0 && focus_row_ < (int)rows_.size() ? rows_[focus_row_].key : "";
+	std::map<std::string, CardRow *> previous;
+	for (CardRow &row : rows_) previous.emplace(row.key, &row);
+	std::vector<CardRow> rows;
+
+	const profile_controls::Settings policy = profile_controls::current();
+	const bool stremio_on = s.logged_in() && access_policy::stremio_allowed(policy);
+	CardRow watching;
+	watching.key = "stremio-continue-watching";
+	watching.title = "Continue watching";
+	if (stremio_on) {
+		for (const LibraryItem *item : s.continue_watching()) {
+			if (!item || !access_policy::rating_allowed(policy, item->certification)) continue;
+			Card card;
+			card.meta_id = item->id;
+			card.type = item->type;
+			card.title = item->name;
+			card.subtitle = item->episode_label();
+			card.progress = item->progress();
+			card.poster = item->poster;
+			card.images = item->poster_images();
+			card.backdrop = item->landscape_images();
+			card.age_rating = item->certification;
+			if (s.notification_count(item->id) > 0) card.badge = "New";
+			watching.cards.push_back(std::move(card));
+		}
+	}
+	if (watching.cards.empty()) {
+		watching.status = !s.logged_in() ? "Sign in to Stremio to see your library."
+				: !stremio_on ? "Stremio is hidden for this profile."
+							 : "Nothing is in progress on Stremio.";
+	}
+	if (auto old = previous.find(watching.key); old != previous.end()) carry_over(watching, *old->second);
+	rows.push_back(std::move(watching));
+
+	if (stremio_on && (s.catalog_syncing() || !s.addons_error().empty() || !s.board_error().empty())) {
+		CardRow err;
+		err.key = "stremio-board-error";
+		err.title = "Catalog sync";
+		err.status = s.board_status().message;
+		if (!s.catalog_syncing()) err.status += " Press Square to retry.";
+		err.status_is_error = !s.catalog_syncing();
+		rows.push_back(std::move(err));
+	}
+	for (const BoardRow &b : s.board()) {
+		if (!stremio_on) break;
+		const auto old = previous.find(b.url);
+		if (old != previous.end() && old->second->revision == b.revision) {
+			rows.push_back(std::move(*old->second));
+			continue;
+		}
+		CardRow row;
+		if (!CardRow::from_board(b, "Loading\xE2\x80\xA6", "Couldn't load this catalog: ", row)) continue;
+		for (Card &c : row.cards) c.images = poster_artwork(c.meta_id, c.poster);
+		if (old != previous.end()) carry_over(row, *old->second);
+		rows.push_back(std::move(row));
+	}
+	rows_.swap(rows);
+
 	const bool was_on_rail = user_moved_ && focus_row_ < 0;
 	focus_row_ = -1;
 	if (user_moved_) {
@@ -634,7 +716,7 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 	unified_check_ += (float)dt;
 	if (unified_check_ >= 0.5f) {
 		unified_check_ = 0;
-		check_unified_selection();
+		if (!stremio_only_) check_unified_selection();
 	}
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 	// Back hands the focus to the rail. The rows keep their catalog, card and

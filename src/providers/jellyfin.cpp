@@ -273,13 +273,21 @@ std::string item_path(const std::string &user_id, const std::string &item_id) {
 }
 
 std::string search_path(const std::string &user_id, const std::string &term, int limit) {
+	// The first request is bounded so a query never pulls a whole library in
+	// one answer; Search continues from its cursor when the owner asks for more.
+	return search_page_path(user_id, term, 0, std::min(std::max(1, limit), 60));
+}
+
+std::string search_page_path(const std::string &user_id, const std::string &term, int start, int limit) {
 	// Server-side SearchTerm; the same fields the grids ask for, so a result
-	// card is built from the answer without a second request.
+	// card is built from the answer without a second request. The cursor is the
+	// server's own StartIndex, never an offset into a locally downloaded list.
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
 			"Overview,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
 			"SeriesProviderIds&ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&"
 			"SortBy=SortName&SortOrder=Ascending&SearchTerm=" + percent_encode(term) +
-			"&Limit=" + std::to_string(std::min(std::max(1, limit), 60));
+			"&StartIndex=" + std::to_string(std::max(0, start)) +
+			"&Limit=" + std::to_string(std::min(std::max(1, limit), 200));
 }
 
 std::string provider_lookup_path(const std::string &user_id, const std::string &provider, const std::string &id, int limit) {
@@ -504,12 +512,16 @@ void fetch_resume(const Connection &connection, int limit, ItemsDone done) {
 }
 
 void search(const Connection &connection, const std::string &term, int limit, ItemsDone done) {
+	search_page(connection, term, 0, limit, std::move(done));
+}
+
+void search_page(const Connection &connection, const std::string &term, int start, int limit, ItemsDone done) {
 	if (term.empty()) {
 		std::vector<Item> empty;
 		done(true, empty, std::string());
 		return;
 	}
-	request(connection, "GET", search_path(connection.user_id, term, limit), std::string(),
+	request(connection, "GET", search_page_path(connection.user_id, term, start, limit), std::string(),
 			[done](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Item> items;
 				if (!ok) {
