@@ -574,6 +574,7 @@ TEST(jellyfin_search_asks_the_server_and_encodes_the_term) {
 	CHECK(page.find("StartIndex=120") != std::string::npos);
 	CHECK(page.find("Limit=200") != std::string::npos);
 	CHECK(page.find("SearchTerm=x") != std::string::npos);
+	CHECK(page.find("OfficialRating") != std::string::npos);
 }
 
 TEST(jellyfin_provider_lookup_is_scoped_to_one_id) {

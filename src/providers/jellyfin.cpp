@@ -283,7 +283,7 @@ std::string search_page_path(const std::string &user_id, const std::string &term
 	// card is built from the answer without a second request. The cursor is the
 	// server's own StartIndex, never an offset into a locally downloaded list.
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
-			"Overview,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
+			"Overview,OfficialRating,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
 			"SeriesProviderIds&ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&"
 			"SortBy=SortName&SortOrder=Ascending&SearchTerm=" + percent_encode(term) +
 			"&StartIndex=" + std::to_string(std::max(0, start)) +

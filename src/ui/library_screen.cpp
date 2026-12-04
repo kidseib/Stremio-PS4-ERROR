@@ -132,6 +132,7 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		const profile_controls::Settings &rules = profile_controls::current();
 		for (const collections::Entry &e : collections::list(kind)) {
 			if (!access_policy::rating_allowed(rules, e.rating)) continue;
+			if (!e.provider_id.empty() && !rules.can_open_service(e.provider_id)) continue;
 			// A provider entry does not carry a trustworthy library id; with an
 			// allowlist in force, leave it out rather than guess.
 			if (access_policy::any_library_restricted(rules) && !e.provider_id.empty()) continue;
@@ -224,8 +225,10 @@ void LibraryScreen::load_continue() {
 	std::vector<unified::Item> &local = continue_local_;
 	if (access_policy::stremio_allowed(rules))
 	for (const LibraryItem *item : stremio().continue_watching()) {
+		if (!access_policy::rating_allowed(rules, item->certification)) continue;
 		unified::Item entry;
 		entry.kind = unified::Kind::STREMIO;
+		entry.age_rating = item->certification;
 		entry.item_id = item->id;
 		entry.meta_id = item->id;
 		entry.video_id = item->resume_video_id();

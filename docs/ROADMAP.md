@@ -49,11 +49,14 @@ Nothing here is promised.
   rebuild when a profile's access policy changes; the hub shortcut follows
   Stremio visibility, and hub catalog rows apply the age filter. Console
   confirmation and rendered checks still pending. Superseded by 1.8.16.
-- **1.8.16 (preview):** completes cached-row enforcement: reused Home rows
-  are re-filtered, saved collections carry ratings/provenance, Library drops
-  its Continue cache on policy edits, and Search carries native
-  certifications and skips blocked sources before merging. Console
-  confirmation and rendered checks still pending.
+- **1.8.16 (preview):** cached-row enforcement for Home collections and
+  Library; Search carries native certifications and skips blocked services
+  before merging. Superseded by 1.8.17, which adds the missing library check.
+- **1.8.17 (preview):** server search now enforces library ids on first page,
+  Load more and cached rows; the Jellyfin request asks for `OfficialRating`;
+  HIDDEN Stremio remains searchable; Home keeps permitted native rows under
+  an allowlist; Library checks local Stremio ratings. Console confirmation and
+  rendered checks still pending.
 - **Next in 1.8:** aggregate native-library content inside Discover (not only
   entry tiles), Stremio add-on search paging where an add-on exposes `skip`,
   native collection synchronisation, a season picker, and completing the

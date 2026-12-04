@@ -37,6 +37,7 @@ struct Card {
 	std::vector<CardSource> sources;
 	std::string poster, release_info;
 	std::string age_rating; // the source's certification, when it reported one
+	std::string library_id; // native library provenance, when the source reported one
 	float focus = 0;                 // animated 0..1
 
 	static Card from_meta(const MetaItem &m);

@@ -58,6 +58,7 @@ void filter_row_age(CardRow &row, const profile_controls::Settings &rules) {
 								return !access_policy::rating_allowed(rules, card.age_rating);
 							}),
 			row.cards.end());
+	if (row.selected >= (int)row.cards.size()) row.selected = row.cards.empty() ? 0 : (int)row.cards.size() - 1;
 	if (row.cards.empty() && row.status.empty()) row.status = "Nothing here matches this profile's age limit.";
 }
 
@@ -436,23 +437,24 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 void HomeScreen::rebuild_prism_grouping() {
 	category_groups_.clear();
 	collections_by_kind_.clear();
-	for (const collections::Entry &e : collections::list(collections::Kind::WatchLater))
-		collections_by_kind_["watch-later"].push_back(saved_entry(e));
-	for (const collections::Entry &e : collections::list(collections::Kind::Favorites))
-		collections_by_kind_["favorites"].push_back(saved_entry(e));
-
 	const profile_controls::Settings policy = profile_controls::current();
+	// A saved server entry cannot prove its library provenance, so it is left
+	// out while a library allowlist is active. Fetched pool/continue rows are
+	// different: they came from a library that already passed this check.
+	for (const collections::Entry &e : collections::list(collections::Kind::WatchLater)) {
+		if (!e.provider_id.empty() && access_policy::any_library_restricted(policy)) continue;
+		collections_by_kind_["watch-later"].push_back(saved_entry(e));
+	}
+	for (const collections::Entry &e : collections::list(collections::Kind::Favorites)) {
+		if (!e.provider_id.empty() && access_policy::any_library_restricted(policy)) continue;
+		collections_by_kind_["favorites"].push_back(saved_entry(e));
+	}
 	auto eligible = [&policy](const std::vector<unified::Item> &items) {
 		std::vector<unified::Item> out;
 		for (const unified::Item &item : items) {
 			if (!access_policy::rating_allowed(policy, item.age_rating)) continue;
 			if (item.kind == unified::Kind::STREMIO && !access_policy::stremio_allowed(policy)) continue;
-			if (item.kind == unified::Kind::CONNECTION) {
-				if (!policy.can_open_service(item.connection_id)) continue;
-				// A saved server entry has no trustworthy library id, so it cannot
-				// prove provenance while a library allowlist is active.
-				if (access_policy::any_library_restricted(policy)) continue;
-			}
+			if (item.kind == unified::Kind::CONNECTION && !policy.can_open_service(item.connection_id)) continue;
 			out.push_back(item);
 		}
 		return out;

@@ -46,6 +46,7 @@ Card card_for(const providers::Connection &connection, const jellyfin::Item &ite
 	card.meta_id = item.id;
 	card.imdb_id = item.imdb_id;
 	card.age_rating = item.official_rating;
+	card.library_id = item.library_id;
 	if (!item.image_tag.empty()) {
 		card.images.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id));
 		card.image_headers = jellyfin::auth_headers(connection);
@@ -89,8 +90,9 @@ void SearchScreen::refresh_filters() {
 }
 
 bool SearchScreen::stremio_offered() const {
-	const profile_controls::Settings &rules = profile_controls::current();
-	return access_policy::stremio_allowed(rules) && access_policy::stremio_visible(rules);
+	// HIDDEN removes the rail shortcut, not the source: a hidden Stremio is
+	// still searched when the profile permits its content.
+	return access_policy::stremio_allowed(profile_controls::current());
 }
 
 bool SearchScreen::service_allowed(const std::string &id) const {
@@ -183,10 +185,12 @@ void SearchScreen::run_search() {
 							row.status = error.empty() ? "This server did not answer" : error;
 							row.status_is_error = true;
 						} else {
-							for (const jellyfin::Item &item : items) {
-							if (!access_policy::rating_allowed(profile_controls::current(), item.official_rating)) continue;
-							row.cards.push_back(card_for(copy, item));
-							}
+										for (const jellyfin::Item &item : items) {
+						const profile_controls::Settings &rules = profile_controls::current();
+						if (!access_policy::rating_allowed(rules, item.official_rating)) continue;
+						if (!access_policy::library_id_allowed(rules, copy.id, item.library_id)) continue;
+						row.cards.push_back(card_for(copy, item));
+					}
 							service_next_[copy.id] = (int)items.size();
 							service_more_[copy.id] = (int)items.size() >= SERVICE_RESULTS;
 							if (service_more_[copy.id]) {
@@ -257,7 +261,9 @@ void SearchScreen::load_more(const std::string &service_id) {
 				for (const Card &card : row->cards) seen.insert(card.meta_id);
 				if (ok) {
 					for (const jellyfin::Item &item : items) {
-						if (!access_policy::rating_allowed(profile_controls::current(), item.official_rating)) continue;
+						const profile_controls::Settings &rules = profile_controls::current();
+						if (!access_policy::rating_allowed(rules, item.official_rating)) continue;
+						if (!access_policy::library_id_allowed(rules, copy.id, item.library_id)) continue;
 						if (!seen.insert(item.id).second) continue;
 						row->cards.push_back(card_for(copy, item));
 					}
@@ -301,11 +307,21 @@ void SearchScreen::rebuild_rows() {
 		}
 	}
 	if (filter_ != 1) {
+		const profile_controls::Settings &rules = profile_controls::current();
 		for (const CardRow &row : service_rows_) {
 			const std::string id = row.key.rfind("service:", 0) == 0 ? row.key.substr(8) : std::string();
 			if (id.empty() || !service_allowed(id)) continue; // a cached row cannot outlive permission
 			if (filter_ >= service_base() && row.key != "service:" + services_[filter_ - service_base()].id) continue;
-			rows.push_back(row);
+			// Remove a blocked library before the merge sees any of its fields.
+			CardRow usable = row;
+			usable.cards.erase(std::remove_if(usable.cards.begin(), usable.cards.end(),
+									[&rules, &id](const Card &card) {
+										if (card.type == "load-more") return false;
+										return !access_policy::library_id_allowed(rules, id, card.library_id);
+									}),
+					usable.cards.end());
+			if (usable.cards.empty()) continue;
+			rows.push_back(std::move(usable));
 		}
 	}
 	// Unified search (filter "All sources"): one row of confidently matched
@@ -396,13 +412,20 @@ void SearchScreen::rebuild_rows() {
 			rows.insert(rows.begin(), std::move(row));
 		}
 	}
-	// Age policy applies to every row this screen built, not only to Home.
+	// Age and library policy apply to every row this screen built, not only to
+	// Home. A cached service row keeps its cards but loses the ones the current
+	// profile may not see.
 	for (CardRow &row : rows) {
 		const profile_controls::Settings &rules = profile_controls::current();
+		const std::string service_id = row.key.rfind("service:", 0) == 0 ? row.key.substr(8) : std::string();
 		row.cards.erase(std::remove_if(row.cards.begin(), row.cards.end(),
-								[&rules](const Card &card) {
+								[&rules, &service_id](const Card &card) {
 									if (card.type == "load-more") return false; // paging control, not a title
-									return !access_policy::rating_allowed(rules, card.age_rating);
+									if (!access_policy::rating_allowed(rules, card.age_rating)) return true;
+									if (!service_id.empty() &&
+											!access_policy::library_id_allowed(rules, service_id, card.library_id))
+										return true;
+									return false;
 								}),
 				row.cards.end());
 	}
