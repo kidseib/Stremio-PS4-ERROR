@@ -17,18 +17,18 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.8.4 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.4-preview.1) —
-`prism-ps4-1.8.4.pkg` (40,108,032 bytes), title ID `PRSM00001`, APP_VER `01.08`,
-SHA256 `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` (built from `2970c8a` by run [47283375653](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47283375653);
-the download was re-checked against the published `SHA256SUMS.txt`). 1.8.4 makes
-the ecosystem actually play: the provider play entry point keeps its lifetime
-until PlaybackInfo answers, so a source picked from Search, Library or a details
-page reaches the player (decoded in the desktop harness); a server title offers
-**Stremio sources** in the other direction; ambiguous title/year matches are
-asked for and remembered per profile; **Watch later** and **Favorites** are
-per-profile collections for any provider; and an add-on named NoTorrent is no
-longer treated as proof of a missing torrent. Unified Discover, provider-native
-collection sync, season selection and content-level restrictions remain open.
+[**PS4 1.8.5 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.5-preview.1) —
+`prism-ps4-1.8.5.pkg` (40,108,032 bytes), title ID `PRSM00001`, APP_VER `01.08`,
+SHA256 `bd9aa8b62d51afbf2d3425d40808bdf38fbcd075870889507ef4f03728585146` (built
+from `5f0f379` by run [47286726132](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47286726132);
+the download was re-checked against the published `SHA256SUMS.txt`). Home is
+Prism's own now: Continue watching, Watch later, Favorites, Recently added,
+Movies and Shows interleave every eligible provider and merge confident
+duplicates ("2 sources"), while provider catalogs keep their own rows. Inclusion
+follows the profile access policy instead of a second opt-in, fetching stays
+bounded per connection, and focused tiles lift and scale slightly. Discover is
+still Stremio-only; a dedicated Stremio hub, unified Discover, provider
+collection sync and the full library/age-rating policy remain open.
 
 ## Features
 
