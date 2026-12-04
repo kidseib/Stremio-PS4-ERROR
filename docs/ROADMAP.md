@@ -33,6 +33,11 @@ Nothing here is promised.
   errors. Desktop H.264 (native Jellyfin and Stremio) and HEVC playback shown;
   1.8.9 adds an epoch guard for artwork requests that outlive a player session;
   console confirmation still required.
+- **1.8.10 (preview, recovery):** an 8-second presentation watchdog catches
+  streams that report video but never present a frame, stops the audio, records
+  a sanitized `video-no-frame` event, tries the next ranked source when one is
+  available and offers diagnostics export from the error. Not hardware-verified;
+  the watchdog is unit-tested and valid desktop frames do not trigger it.
 - **Next in 1.8:** unified Discover and Watch Later/Favourites collections, a
   season picker, content-level profile restrictions (libraries/ratings) rather
   than only destination blocks, and completing the still-unstarted connectivity

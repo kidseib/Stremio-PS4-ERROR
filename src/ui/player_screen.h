@@ -14,6 +14,7 @@
 #include "../core/subtitles.h"
 #include "../net/images.h"
 #include "../video/video_player.h"
+#include "../video/video_watchdog.h"
 #include "components.h"
 #include "screen.h"
 
@@ -43,7 +44,7 @@ public:
 	void draw(Renderer &r) override;
 	// True while playback is paused, not buffering or ending. The screensaver
 	// may start over a paused video when the owner enabled "While paused".
-	bool paused() const { return player_ && player_->state() == VideoPlayer::PAUSED; }
+	bool paused() const { return recovery_error_.empty() && player_ && player_->state() == VideoPlayer::PAUSED; }
 
 private:
 	// One row of the subtitles column.
@@ -65,7 +66,7 @@ private:
 	};
 
 	void open_source(double resume);
-	bool try_fallback();
+	bool try_fallback(bool force = false);
 	void queue_seek(double step);
 	void exit();
 	void show_overlay();
@@ -120,6 +121,14 @@ private:
 	bool user_chose_subtitles_ = false, user_chose_audio_ = false;
 	bool audio_auto_done_ = false;
 	std::string pref_sub_lang_, pref_audio_lang_; // "" = none, "off" = subtitles off
+
+	// A stream that reports video but never presents a frame is the black-screen
+	// failure mode; this stops it instead of letting audio run indefinitely.
+	video::AudioOnlyWatchdog video_watchdog_;
+	std::string recovery_error_;
+	smart::Format playback_format_;
+	bool playback_format_known_ = false;
+
 
 	// The Audio & subtitles panel.
 	bool menu_open_ = false;

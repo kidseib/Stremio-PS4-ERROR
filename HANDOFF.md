@@ -63,6 +63,27 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.10 — no-frame playback recovery
+
+Baseline `ps4-1.8.9-preview.1`. The remaining black-picture case is a stream
+that reports a video track, starts its audio clock, and never presents a
+decoded frame. The backend's `PLAYING` state was treated as success, so audio
+could run indefinitely over a black screen. Fix: `AudioOnlyWatchdog` requires a
+decoded frame within 8 seconds while video is declared; on timeout it records
+`video-no-frame` (wait, backend, source), pauses the audio, records the failure
+in playback history, and either opens the next ranked fallback or shows a
+meaningful error. The watchdog ignores audio-only streams, pause/buffering and
+valid first frames; it never switches decoders. Playback errors accept Triangle
+to export `diagnostics.txt`. AvPlayer now publishes its video-track metadata so
+the watchdog applies to the hardware path too.
+**Verified:** 156 unit tests (watchdog timeout, reset, audio-only and pause
+cases); valid native Jellyfin H.264/AAC still presents a decoded 480 x 270
+frame with `GL 0x0000` and does not trip the watchdog; artwork release/resume
+unchanged. **Not verified:** PS4 hardware, AvPlayer/NV12, and the no-frame path
+end-to-end with a paced audio fixture; the owner must retest the black-1.8.5
+titles. Package publication and SHA256 are recorded in the top preview entry
+and `docs/releases/1.8.10.md` after the build.
+
 ## 1.8.9 — corrected PS4 black-picture playback hotfix
 
 Baseline `ps4-1.8.7-preview.1` (built from `5a4b0de`; docs at `b3a7f8c`; player

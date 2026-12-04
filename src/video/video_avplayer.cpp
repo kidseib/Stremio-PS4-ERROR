@@ -402,6 +402,7 @@ public:
 	}
 
 	State state() const override { return state_; }
+	smart::Format detected_format() const override { return detected_format_; }
 	double position() const override {
 		if (!handle_ || !started_) return start_ms_ / 1000.0;
 		return sceAvPlayerCurrentTime(handle_) / 1000.0;
@@ -486,6 +487,12 @@ private:
 			if (sceAvPlayerGetStreamInfo(handle_, i, &info) < 0) continue;
 			duration_ = std::max(duration_, info.duration / 1000.0);
 			if (info.type == SCE_AVPLAYER_VIDEO) {
+				// AvPlayer is the MP4/H.264 path. Record the track so the screen can
+				// tell a real audio-only file from a video stream that never presents
+				// a frame (the black-picture failure); a missing frame then gets
+				// bounded instead of hidden behind working audio.
+				detected_format_.video = "h264";
+				detected_format_.height = static_cast<int>(info.details.video.height);
 				platform::log("avplayer: video %ux%u, %.0f s", info.details.video.width, info.details.video.height,
 						info.duration / 1000.0);
 			} else if (info.type == SCE_AVPLAYER_AUDIO) {
@@ -656,6 +663,7 @@ private:
 		started_ = false;
 		user_paused_ = false;
 		duration_ = 0;
+		detected_format_ = {};
 		state_ = IDLE;
 	}
 
@@ -685,6 +693,7 @@ private:
 	bool frame_ready_ = false;
 	uint64_t uploads_ = 0;
 	Texture texture_;
+	smart::Format detected_format_;
 
 };
 

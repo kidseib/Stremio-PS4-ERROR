@@ -6,7 +6,7 @@ namespace diagnostics {
 
 // Only fixed event names and numeric data. Never pass request or response text.
 enum class Event { Board, UserHttp, AddonsHttp, ProfileHttp, StreamHttp, StreamResult, RangeProbe,
-	RangeFailure, PlaybackStart, PlaybackState, PlaybackEnd, ImageCache, VideoUpload };
+	RangeFailure, PlaybackStart, PlaybackState, PlaybackEnd, ImageCache, VideoUpload, VideoNoFrame };
 void record(Event event, int first = 0, int second = 0, int third = 0);
 // One sanitized stream/playback attempt (1.8.2): where it failed, the HTTP
 // status and the transport code, attributed to a sanitized source label. The

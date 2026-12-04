@@ -150,6 +150,10 @@ void PlayerScreen::open_source(double resume) {
 	state_since_ = platform::now();
 	last_state_ = VideoPlayer::IDLE;
 	outcome_recorded_ = false;
+	video_watchdog_.reset();
+	recovery_error_.clear();
+	playback_format_ = {};
+	playback_format_known_ = false;
 	diagnostics::record(diagnostics::Event::PlaybackStart, static_cast<int>(args_.stream.source),
 			hardware_, static_cast<int>(args_.stream.request_headers.size()));
 	player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume);
@@ -168,8 +172,8 @@ void PlayerScreen::open_source(double resume) {
 	}
 }
 
-bool PlayerScreen::try_fallback() {
-	if (next_fallback_ >= args_.fallback.size() || !player_->can_retry()) return false;
+bool PlayerScreen::try_fallback(bool force) {
+	if (next_fallback_ >= args_.fallback.size() || (!force && !player_->can_retry())) return false;
 	resume_ = std::max(resume_, player_->position());
 	args_.stream = args_.fallback[next_fallback_++];
 	// An in-flight subtitle reply for the old source must not update this one.
@@ -489,6 +493,53 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		}
 	}
 	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK) && try_fallback()) return;
+
+	// Audio can run normally while the video decoder produces no frame at all.
+	// That is the 1.8.5 black-picture shape; a backend state of PLAYING and a
+	// valid texture are not evidence enough. Bound the wait, stop the audio,
+	// record numbers, and try the next ranked source if there is one.
+	if (recovery_error_.empty() && state == VideoPlayer::PLAYING) {
+		if (!playback_format_known_) {
+			playback_format_ = player_->detected_format();
+			playback_format_known_ = true;
+		}
+		const smart::Format &format = playback_format_;
+		if (video_watchdog_.update(dt, true, !format.video.empty(), player_->frame().valid())) {
+			const int waited = static_cast<int>(video_watchdog_.elapsed());
+			diagnostics::record(diagnostics::Event::VideoNoFrame, waited, static_cast<int>(hardware_),
+					static_cast<int>(args_.stream.source));
+			platform::log("playback: no video frame after %d s (codec %s, backend %s)", waited,
+					format.video.empty() ? "unknown" : format.video.c_str(), hardware_ ? "avplayer" : "ffmpeg");
+			player_->pause();
+			if (!outcome_recorded_) {
+				history_.record(args_.stream, hardware_, false, format);
+				outcome_recorded_ = true;
+			}
+			if (try_fallback(true)) return;
+			recovery_error_ = "The stream reports " + (format.video.empty() ? std::string("a video") : format.video) +
+					" video, but no video frame was decoded after " + std::to_string(waited) +
+					" s. Audio was stopped. " +
+					(args_.provider_id.empty() ? "Press Circle to choose another stream." : "Press Circle to go back.");
+		}
+	} else if (recovery_error_.empty()) {
+		video_watchdog_.reset(); // pause/buffer/opening: wait the full timeout again
+	}
+	if (!recovery_error_.empty()) {
+		if (pressed & platform::BUTTON_BACK) {
+			exit();
+			return;
+		}
+		if (pressed & platform::BUTTON_TRIANGLE) {
+			const bool saved = stremio().export_diagnostics();
+			toast_.show(saved ? "Sanitized diagnostics saved to the data folder" : "Could not export diagnostics", !saved);
+		}
+		toast_.update(dt);
+		return;
+	}
+	if (state == VideoPlayer::FAILED && (pressed & platform::BUTTON_TRIANGLE)) {
+		const bool saved = stremio().export_diagnostics();
+		toast_.show(saved ? "Sanitized diagnostics saved to the data folder" : "Could not export diagnostics", !saved);
+	}
 	// Embedded tracks appear once the stream is open.
 	if (state == VideoPlayer::PLAYING || state == VideoPlayer::PAUSED || state == VideoPlayer::BUFFERING) {
 		const std::vector<VideoPlayer::Track> audio = player_->audio_tracks();
@@ -698,6 +749,10 @@ void PlayerScreen::draw(Renderer &r) {
 			break;
 		default: break;
 	}
+	if (!recovery_error_.empty()) {
+		status = recovery_error_;
+		error = true;
+	}
 
 	if (frame.valid()) draw_subtitles(r, vx, vy, vw, vh);
 
@@ -712,10 +767,15 @@ void PlayerScreen::draw(Renderer &r) {
 			const std::string line = b.ellipsize(detail, W - 240);
 			r.text(b, line, (W - b.measure(line)) / 2, H / 2 + S(48), theme::BASE_CONTENT_MUTED);
 		}
+		if (error) {
+			Font &b = fonts_.small;
+			const std::string hint = "Press \xE2\x96\xB3 to export sanitized diagnostics";
+			r.text(b, hint, (W - b.measure(hint)) / 2, H / 2 + S(96), theme::BASE_CONTENT_MUTED);
+		}
 	}
 
 	// Bottom overlay: title, progress, times, hints.
-	if (overlay_ > 0.01f && state != VideoPlayer::FAILED && menu_ < 0.99f) {
+	if (overlay_ > 0.01f && state != VideoPlayer::FAILED && recovery_error_.empty() && menu_ < 0.99f) {
 		r.push(W / 2, H / 2, 1.0f, overlay_ * (1.0f - menu_));
 		r.vertical_fade(0, H - S(330), W, S(330), rgb(0x000000), 0.0f, 0.85f);
 		const float x = 120, right = W - 120;
