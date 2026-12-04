@@ -25,6 +25,7 @@ struct Entry {
 	std::string type;        // movie / series / episode
 	std::string title;
 	int year = 0;
+	std::string rating;      // certification captured when the entry was saved
 	std::string poster;
 	std::vector<std::string> poster_headers; // provider artwork needs the connection token
 	int64_t added_at = 0;    // epoch seconds, for ordering

@@ -74,7 +74,9 @@ void DiscoverScreen::rebuild() {
 	std::map<std::string, float> focus;
 	for (const Card &c : cards_) focus[c.meta_id] = c.focus;
 	cards_.clear();
+	const profile_controls::Settings &rules = profile_controls::current();
 	for (const MetaItem &m : d.items) {
+		if (!access_policy::rating_allowed(rules, m.certification)) continue;
 		Card c = Card::from_meta(m);
 		c.images = m.poster_images();
 		if (const LibraryItem *item = s.library_item(m.id)) {
@@ -86,6 +88,8 @@ void DiscoverScreen::rebuild() {
 		if (f != focus.end()) c.focus = f->second;
 		cards_.push_back(c);
 	}
+	if (cards_.empty() && !d.items.empty() && status_ == "Nothing in this catalog.")
+		status_ = "Nothing here matches this profile's age limit.";
 	selected_ = 0;
 	for (size_t i = 0; i < cards_.size(); i++) {
 		if (cards_[i].meta_id == selected_id) selected_ = (int)i;

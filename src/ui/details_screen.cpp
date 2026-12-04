@@ -413,6 +413,10 @@ void DetailsScreen::remember_native(const CardSource &source) {
 
 void DetailsScreen::play_native_source(int index) {
 	if (index < 0 || index >= (int)native_sources_.size()) return;
+	if (!playable_rating()) {
+		toast_.show("Blocked by this profile's age rating limit.", true);
+		return;
+	}
 	remember_native(native_sources_[index]);
 	provider_play::open(fonts_, nav_, native_card_, native_sources_[index],
 			[this](const std::string &error) { toast_.show(error, true); }, alive_);
@@ -420,6 +424,10 @@ void DetailsScreen::play_native_source(int index) {
 
 void DetailsScreen::open_native_sources() {
 	if (native_sources_.empty()) return;
+	if (!playable_rating()) {
+		toast_.show("Blocked by this profile's age rating limit.", true);
+		return;
+	}
 	if (native_sources_.size() == 1) {
 		remember_native(native_sources_[0]);
 		provider_play::open(fonts_, nav_, native_card_, native_sources_[0],
@@ -548,6 +556,7 @@ const char *DetailsScreen::action_label(int index) const {
 
 void DetailsScreen::toggle_collection(bool favorite) {
 	collections::Entry entry;
+	entry.rating = has_meta_ ? meta_.certification : std::string();
 	entry.meta_id = target_.meta_id;
 	entry.type = target_.type;
 	entry.title = target_.name.empty() ? meta_.name : target_.name;

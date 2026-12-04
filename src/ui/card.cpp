@@ -20,6 +20,7 @@ Card Card::from_meta(const MetaItem &m) {
 	c.type = m.type;
 	c.poster = m.poster;
 	c.release_info = m.release_info;
+	c.age_rating = m.certification;
 	return c;
 }
 

@@ -74,3 +74,14 @@ TEST(policy_fields_survive_the_settings_file) {
 	CHECK(back.allow_unrated);
 	CHECK(!access_policy::library_allowed(back, access_policy::library_key("srv", "lib-movies")));
 }
+
+TEST(library_allowlists_fail_closed_when_the_library_is_unknown) {
+	profile_controls::Settings s;
+	CHECK(access_policy::library_id_allowed(s, "srv", "")); // no restrictions: anything goes
+	access_policy::set_library_allowed(s, "srv", "lib-movies", false);
+	CHECK(access_policy::any_library_restricted(s));
+	CHECK(!access_policy::library_id_allowed(s, "srv", "")); // cannot prove the library
+	CHECK(!access_policy::library_id_allowed(s, "srv", "lib-movies"));
+	CHECK(access_policy::library_id_allowed(s, "srv", "lib-shows"));
+	CHECK(access_policy::library_id_allowed(s, "other", "lib-shows")); // a block on one server does not touch another
+}

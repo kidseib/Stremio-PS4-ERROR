@@ -46,6 +46,7 @@ Json encode(const Entry &e) {
 	o.set("type", e.type);
 	o.set("title", e.title);
 	o.set("year", e.year);
+	o.set("rating", e.rating);
 	o.set("poster", e.poster);
 	{
 		Json headers = Json::array();
@@ -64,6 +65,7 @@ Entry decode(const Json &v) {
 	e.type = v["type"].as_string("");
 	e.title = v["title"].as_string("");
 	e.year = (int)v["year"].as_int(0);
+	e.rating = v["rating"].as_string("");
 	e.poster = v["poster"].as_string("");
 	const Json &headers = v["poster_headers"];
 	if (headers.is_array()) {

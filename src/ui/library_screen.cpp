@@ -128,7 +128,9 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		}
 	} else if (collection) {
 		const collections::Kind kind = g_type == "@favorites" ? collections::Kind::Favorites : collections::Kind::WatchLater;
+		const profile_controls::Settings &rules = profile_controls::current();
 		for (const collections::Entry &e : collections::list(kind)) {
+			if (!access_policy::rating_allowed(rules, e.rating)) continue;
 			Card c;
 			c.title = e.title;
 			c.type = e.type;
@@ -158,7 +160,9 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		status_ = "Couldn't load your library: " + s.library_error();
 		status_is_error_ = true;
 	} else {
+		const profile_controls::Settings &rules = profile_controls::current();
 		for (const LibraryItem *item : s.library(g_type, (Stremio::LibrarySort)g_sort)) {
+			if (!access_policy::rating_allowed(rules, item->certification)) continue;
 			Card c;
 			c.title = item->name;
 			c.subtitle = item->episode_label();
@@ -238,7 +242,10 @@ void LibraryScreen::load_continue() {
 					if (ok) {
 						std::vector<unified::Item> &entries = continue_by_source_[connection.id];
 						entries.clear();
+						const profile_controls::Settings &rules = profile_controls::current();
 						for (const jellyfin::Item &item : items) {
+							if (!access_policy::library_id_allowed(rules, connection.id, item.library_id)) continue;
+							if (!access_policy::rating_allowed(rules, item.official_rating)) continue;
 							unified::Item entry;
 							entry.kind = unified::Kind::CONNECTION;
 							entry.connection_id = connection.id;

@@ -96,6 +96,7 @@ const std::vector<Art> &posters() {
 	std::vector<Art> &list = posters_mutable();
 	static bool built = false, asked_providers = false;
 	static std::string pool_profile;
+	static int pool_gen = 0;
 	const profile_controls::Settings &live = profile_controls::current();
 	std::string profile = live.profile_id;
 	profile += (char)live.stremio;
@@ -105,6 +106,7 @@ const std::vector<Art> &posters() {
 	for (const auto &entry : live.libraries) profile += entry.first + (entry.second ? '+' : '-');
 	if (pool_profile != profile) { // a profile switch or policy edit must not leak artwork
 		pool_profile = profile;
+		++pool_gen; // provider answers from the old policy are discarded
 		list.clear();
 		built = false;
 		asked_providers = false;
@@ -129,17 +131,19 @@ const std::vector<Art> &posters() {
 	}
 	if (list.size() < 16 && !asked_providers) {
 		asked_providers = true;
+		const int gen = pool_gen;
 		for (const providers::Connection &connection : providers::store().all()) {
 			if (!providers::supports(connection, providers::CAP_BROWSE) || !unified::included(connection, policy))
 				continue;
 			jellyfin::fetch_latest(connection, "", 8,
-					[connection, policy](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
-						if (!ok) return;
+					[connection, policy, gen](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
+						if (!ok || gen != pool_gen) return; // policy changed while loading
 						std::vector<Art> &pool = posters_mutable();
 						for (const jellyfin::Item &item : items) {
-							if (pool.size() >= 16) break;
+							if (!access_policy::library_id_allowed(policy, connection.id, item.library_id)) continue;
 							if (item.image_tag.empty()) continue;
 							if (!access_policy::rating_allowed(policy, item.official_rating)) continue;
+							if (pool.size() >= 16) break;
 							pool.push_back({ jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 720,
 															 false, connection.id),
 									jellyfin::auth_headers(connection) });

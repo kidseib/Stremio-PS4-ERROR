@@ -71,7 +71,7 @@ Discover, Library, Details and screensaver artwork. Screensaver takes artwork fr
 every permitted provider, has Preview, and "While paused" now works. **Open:** a
 dedicated Stremio hub; provider artwork loaded visibly in the saver/grid during
 the harness run; ratings absent from some items are unrated by design; paused
-activation and library-row edits not exercised. 151 tests pass. NoTorrent
+activation and library-row edits not exercised. 152 tests pass. NoTorrent
 playback still unresolved.
 
 ## 1.8.6 — focus, all libraries, cinematic screensaver

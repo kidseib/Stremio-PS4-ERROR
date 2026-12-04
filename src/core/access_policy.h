@@ -20,6 +20,13 @@ bool rating_allowed(const profile_controls::Settings &settings, const std::strin
 
 // A library is allowed unless the profile disabled that exact library.
 bool library_allowed(const profile_controls::Settings &settings, const std::string &library_key);
+// True when the profile has at least one library restriction.
+bool any_library_restricted(const profile_controls::Settings &settings);
+// A shared path that cannot name the library ("" from a server-wide resume or
+// latest query) is allowed only while no library is restricted, so an unlisted
+// item cannot slip through while a child profile uses allowlists.
+bool library_id_allowed(const profile_controls::Settings &settings, const std::string &connection_id,
+		const std::string &library_id);
 std::string library_key(const std::string &connection_id, const std::string &library_id);
 void set_library_allowed(profile_controls::Settings &settings, const std::string &connection_id,
 		const std::string &library_id, bool allowed);

@@ -73,6 +73,7 @@ Item item_from(const Json &j) {
 	item.type = j["Type"].as_string();
 	item.overview = j["Overview"].as_string();
 	item.official_rating = j["OfficialRating"].as_string();
+	item.library_id = j["ParentId"].as_string();
 	item.series_id = j["SeriesId"].as_string();
 	item.series_name = j["SeriesName"].as_string();
 	item.imdb_id = j["ProviderIds"]["Imdb"].as_string();

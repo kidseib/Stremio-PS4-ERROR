@@ -391,7 +391,10 @@ void HomeScreen::fetch_source_pool(const providers::Connection &connection, int 
 								std::vector<unified::Item> &pool = pool_by_source_[connection.id];
 								if (pool.empty()) pool = cw_by_source_[connection.id];
 								if (ok2) {
-									for (const jellyfin::Item &item : items) {
+									const profile_controls::Settings &rules = profile_controls::current();
+		for (const jellyfin::Item &item : items) {
+			if (!access_policy::library_id_allowed(rules, connection.id, item.library_id)) continue;
+			if (!access_policy::rating_allowed(rules, item.official_rating)) continue;
 										if (item.is_episode()) continue;
 										bool seen = false;
 										for (const unified::Item &existing : pool) seen = seen || existing.item_id == item.id;

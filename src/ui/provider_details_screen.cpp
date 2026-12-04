@@ -138,6 +138,7 @@ void ProviderDetailsScreen::open_stremio() {
 
 void ProviderDetailsScreen::toggle_collection(bool favorite) {
 	collections::Entry entry;
+	entry.rating = item_.official_rating;
 	entry.provider_id = connection_.id;
 	entry.item_id = item_.id;
 	entry.type = item_.is_series() ? "series" : item_.is_episode() ? "episode" : "movie";

@@ -52,6 +52,9 @@ struct Item {
 	// Provider ids as the server reports them. They are what a merged title
 	// may be matched on across sources; a missing id is never guessed from a
 	// title alone.
+	// The library (view) this item was listed under, when the server reports
+	// it; used to honour a profile's library allowlist in shared paths.
+	std::string library_id;
 	std::string imdb_id, tmdb_id, series_imdb_id, series_tmdb_id;
 	std::string image_tag, backdrop_tag;
 	int year = 0;

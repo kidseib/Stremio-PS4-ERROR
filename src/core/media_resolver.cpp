@@ -2,6 +2,8 @@
 
 #include "confirmed_matches.h"
 
+#include "access_policy.h"
+
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
@@ -175,6 +177,15 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 	auto accept = [pending, target, alive, finish](const providers::Connection &connection,
 			const jellyfin::Item &item, const char *matched_by, Confidence confidence) {
 		if (alive.expired()) return;
+		const profile_controls::Settings &rules = profile_controls::current();
+		if (!access_policy::rating_allowed(rules, item.official_rating)) {
+			finish();
+			return;
+		}
+		if (!access_policy::library_id_allowed(rules, connection.id, item.library_id)) {
+			finish();
+			return;
+		}
 		// A saved position travels only to the same episode, never to a different
 		// cut or a neighbouring episode.
 		const bool same_episode = is_episode_type(target.type)
@@ -198,6 +209,13 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 			}
 			const jellyfin::Item *item = pick_item(items, target);
 			if (!item) {
+				finish();
+				return;
+			}
+			const profile_controls::Settings &rules = profile_controls::current();
+			if (!access_policy::library_id_allowed(rules, connection.id, item->library_id) ||
+					(!item->official_rating.empty() &&
+							!access_policy::rating_allowed(rules, item->official_rating))) {
 				finish();
 				return;
 			}

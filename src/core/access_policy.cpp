@@ -53,6 +53,20 @@ bool library_allowed(const profile_controls::Settings &settings, const std::stri
 	return it == settings.libraries.end() || it->second;
 }
 
+bool any_library_restricted(const profile_controls::Settings &settings) {
+	for (const auto &entry : settings.libraries) {
+		if (!entry.second) return true;
+	}
+	return false;
+}
+
+bool library_id_allowed(const profile_controls::Settings &settings, const std::string &connection_id,
+		const std::string &library_id) {
+	if (!any_library_restricted(settings)) return true;
+	if (library_id.empty()) return false; // cannot prove it belongs to an allowed library
+	return library_allowed(settings, library_key(connection_id, library_id));
+}
+
 void set_library_allowed(profile_controls::Settings &settings, const std::string &connection_id,
 		const std::string &library_id, bool allowed) {
 	const std::string key = library_key(connection_id, library_id);

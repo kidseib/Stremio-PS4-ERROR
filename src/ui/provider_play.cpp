@@ -31,6 +31,10 @@ void negotiate(Fonts &fonts, Navigator &nav, const providers::Connection &connec
 		failed("This profile is not allowed to open that service.");
 		return;
 	}
+	if (!access_policy::rating_allowed(profile_controls::current(), item.official_rating)) {
+		failed("Blocked by this profile's age rating limit.");
+		return;
+	}
 	jellyfin::fetch_playback(connection, item.id,
 			[lifetime, guard, &fonts, &nav, connection, item, opened, failed](bool ok,
 					std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
@@ -104,6 +108,7 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
 	item.name = card.title;
 	item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
 	item.position_ticks = source.resume_ticks;
+	item.official_rating = card.age_rating;
 	auto lifetime = std::make_shared<int>(0); // owned by the request until it answers
 	negotiate(fonts, nav, *connection, item, lifetime, guard, [] {}, failed);
 }

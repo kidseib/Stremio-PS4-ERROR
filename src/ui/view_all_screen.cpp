@@ -284,7 +284,10 @@ void ViewAllScreen::request_page(int feed_index) {
 				feed.offset = offset + (int)items.size();
 				if ((int)items.size() < PAGE) feed.exhausted = true;
 				std::vector<unified::Item> batch;
-				for (const jellyfin::Item &item : items) {
+				const profile_controls::Settings &rules = profile_controls::current();
+			for (const jellyfin::Item &item : items) {
+				if (!access_policy::library_id_allowed(rules, feed.connection.id, item.library_id)) continue;
+				if (!access_policy::rating_allowed(rules, item.official_rating)) continue;
 					unified::Item entry = jellyfin_entry(feed.connection, item);
 					if (!accepts(entry)) continue;
 					batch.push_back(std::move(entry));
