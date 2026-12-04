@@ -8,6 +8,7 @@
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../net/http.h"
+#include "../net/images.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
 #include "theme.h"

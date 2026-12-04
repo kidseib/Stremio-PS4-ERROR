@@ -11,6 +11,7 @@
 
 #include "nv12.h"
 
+#include "../core/diagnostics.h"
 #include "../core/languages.h"
 #include "../net/byte_source.h"
 #include "../net/urls.h"
@@ -444,6 +445,9 @@ private:
 
 	void upload(const Frame &f) {
 		const double t0 = platform::now();
+		const int n = uploads_.load();
+		const bool probe = n == 0 || n % 300 == 0; // first frame and every ~10 s
+		if (probe) for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
 		if (texture_.valid() && texture_.width == f.width && texture_.height == f.height) {
 			glBindTexture(GL_TEXTURE_2D, texture_.id);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, f.width, f.height, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
@@ -452,6 +456,17 @@ private:
 			texture_ = make_texture(f.width, f.height, f.rgba.data());
 		}
 		texture_.shown_width = f.shown_width;
+		if (probe) {
+			const GLenum error = glGetError();
+			const bool ok = texture_.valid() && error == GL_NO_ERROR;
+			platform::log("playback: RGBA upload %dx%d (picture %d), texture %s, GL 0x%04X, upload %d", f.width, f.height,
+					f.shown_width, ok ? "ready" : "FAILED", error, n);
+			diagnostics::record(diagnostics::Event::VideoUpload, f.width, f.height, (int)error);
+			if (!ok && texture_.valid()) { // recreate on the next due frame
+				glDeleteTextures(1, &texture_.id);
+				texture_ = Texture();
+			}
+		}
 		upload_time_ += platform::now() - t0;
 		uploads_++;
 	}
@@ -577,6 +592,7 @@ private:
 		AVCodecContext *sdec = nullptr;
 		int frames_converted = 0;
 		double convert_time = 0;
+		const char *pixel_format = nullptr; // goto-safe: declared before the labels below
 
 		auto open_decoder = [&](int index, AVCodecContext *&ctx) {
 			const AVCodec *codec = avcodec_find_decoder(fmt->streams[index]->codecpar->codec_id);
@@ -841,9 +857,11 @@ private:
 			fail("No playable video or audio in this stream");
 			goto done;
 		}
-		platform::log("ffmpeg: opened in %.1f s: %s, video %s %dx%d, audio %s %d ch, %.0f s",
+		pixel_format = vi >= 0 ? av_get_pix_fmt_name(vdec->pix_fmt) : nullptr;
+		platform::log("ffmpeg: opened in %.1f s: %s, video %s %dx%d %s, audio %s %d ch, %.0f s",
 				platform::now() - t_open, fmt->iformat->name, vi >= 0 ? avcodec_get_name(vdec->codec_id) : "-",
-				vi >= 0 ? vdec->width : 0, vi >= 0 ? vdec->height : 0, ai >= 0 ? avcodec_get_name(adec->codec_id) : "-",
+				vi >= 0 ? vdec->width : 0, vi >= 0 ? vdec->height : 0, pixel_format ? pixel_format : "unknown",
+				ai >= 0 ? avcodec_get_name(adec->codec_id) : "-",
 				ai >= 0 ? adec->ch_layout.nb_channels : 0, duration_.load());
 		has_audio_ = ai >= 0 && audio_ok_;
 		{

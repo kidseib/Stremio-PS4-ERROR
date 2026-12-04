@@ -15,6 +15,7 @@
 
 #include "nv12.h"
 
+#include "../core/diagnostics.h"
 #include "../net/byte_source.h"
 #include "../platform/platform.h"
 #include "../platform/threads.h"
@@ -510,6 +511,8 @@ private:
 			w = ready_w_;
 			h = ready_h_;
 		}
+		const bool probe = uploads_ == 0 || uploads_ % 300 == 0; // first frame and every ~10 s
+		if (probe) for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
 		if (texture_.valid() && texture_.width == w && texture_.height == h) {
 			glBindTexture(GL_TEXTURE_2D, texture_.id);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buffers_[front_]);
@@ -517,6 +520,18 @@ private:
 			if (texture_.valid()) glDeleteTextures(1, &texture_.id);
 			texture_ = make_texture(w, h, buffers_[front_]);
 		}
+		if (probe) {
+			const GLenum error = glGetError();
+			const bool ok = texture_.valid() && error == GL_NO_ERROR;
+			platform::log("avplayer: RGBA upload %dx%d, texture %s, GL 0x%04X, upload %llu", w, h,
+					ok ? "ready" : "FAILED", error, (unsigned long long)uploads_);
+			diagnostics::record(diagnostics::Event::VideoUpload, w, h, (int)error);
+			if (!ok && texture_.valid()) { // recreate on the next due frame
+				glDeleteTextures(1, &texture_.id);
+				texture_ = Texture();
+			}
+		}
+		uploads_++;
 	}
 
 	static void *audio_entry(void *p) {
@@ -565,7 +580,8 @@ private:
 		const uint32_t pitch = v.pitch ? v.pitch : align_up(v.width, 64);
 		const int w = (int)(v.width - v.cropLeftOffset - v.cropRightOffset) & ~1;
 		const int h = (int)(v.height - v.cropTopOffset - v.cropBottomOffset) & ~1;
-		if (++frames == 1) platform::log("avplayer: video %ux%u", v.width, v.height);
+		if (++frames == 1) platform::log("avplayer: video %ux%u NV12 -> RGBA %dx%d", v.width, v.height, w, h);
+		else if (frames % 300 == 0) platform::log("avplayer: decoded %d frames", frames);
 		if (w <= 0 || h <= 0 || w > MAX_FRAME_W || h > MAX_FRAME_H) return true;
 		const uint8_t *y_plane = (const uint8_t *)vf.pData;
 		const uint8_t *uv_plane = y_plane + (size_t)pitch * v.height;
@@ -667,6 +683,7 @@ private:
 	int ready_ = 0, front_ = 1; // indices; the video thread owns the third
 	int ready_w_ = 0, ready_h_ = 0;
 	bool frame_ready_ = false;
+	uint64_t uploads_ = 0;
 	Texture texture_;
 
 };

@@ -12,6 +12,7 @@
 
 #include "../core/models.h"
 #include "../core/subtitles.h"
+#include "../net/images.h"
 #include "../video/video_player.h"
 #include "components.h"
 #include "screen.h"
@@ -84,6 +85,9 @@ private:
 	Fonts &fonts_;
 	Navigator &nav_;
 	Args args_;
+	// Declared before the player so it begins playback mode before any frame
+	// texture exists and ends it only after the player has been destroyed.
+	images::PlaybackLease playback_lease_;
 	std::unique_ptr<VideoPlayer> player_;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0); // guards async callbacks
 	double pending_seek_ = -1; // target while Left/Right presses are still coming

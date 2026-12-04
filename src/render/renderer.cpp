@@ -19,6 +19,7 @@ Texture make_texture(int width, int height, const uint8_t *rgba) {
 	Texture t;
 	t.width = width;
 	t.height = height;
+	for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {} // report only this allocation's result
 	glGenTextures(1, &t.id);
 	glBindTexture(GL_TEXTURE_2D, t.id);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
@@ -26,6 +27,14 @@ Texture make_texture(int width, int height, const uint8_t *rgba) {
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	const GLenum error = glGetError();
+	if (error != GL_NO_ERROR || t.id == 0) {
+		// Piglet does not throw: without this check an out-of-memory upload left
+		// a black texture and the player looked healthy (1.8.5 PS4 regression).
+		platform::log("renderer: %dx%d texture failed (GL 0x%04X)", width, height, error);
+		if (t.id != 0) glDeleteTextures(1, &t.id);
+		return Texture();
+	}
 	return t;
 }
 

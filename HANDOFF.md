@@ -59,6 +59,26 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.8 — PS4 black-picture playback hotfix
+
+Baseline `ps4-1.8.7-preview.1` (`b3a7f8c`; player source unchanged since 1.8.4).
+P0 regression: the owner's 1.8.5 console test played audio with a black picture
+on every video. Cause: 1.8.5's unified Home filled an artwork cache capped by
+count (160) rather than bytes; at 640 x 960 RGBA a poster is 2.4 MB, so the
+cache could claim ~390 MB against PS4 Piglet's 170 MB flexible / 256 MB video
+memory. The player's 1920 x 1088 upload then failed, and neither
+`make_texture()` nor `glTexSubImage2D()` checked `glGetError()`, leaving a black
+texture while audio continued. Provider playback also kept uploading Home
+artwork because `main.cpp` gated `images::update()` on Stremio's player flag,
+which native Jellyfin playback never sets. Fix: byte-bounded 96 MB cache at
+640 px, all artwork textures released before the player opens and uploads
+suspended until it closes, GL error checks plus sanitized upload/decode logs.
+**Verified:** 152 unit tests; desktop H.264 native Jellyfin and Stremio paths and
+HEVC with visible decoded frames, upload probe `GL 0x0000`; cache release logged.
+**Not verified:** PS4 hardware (no Piglet memory pressure in the harness). Owner
+must retest the black-1.8.5 titles. No player rewrite; accounts, profiles,
+collections, unified Home, access policy and screensavers unchanged.
+
 ## 1.8.7 — complete catalog & universal playback
 
 Baseline `ps4-1.8.6-preview.1` (`6d69565`). Adds demand-driven **View all** for

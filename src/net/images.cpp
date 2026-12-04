@@ -1,5 +1,6 @@
 #include "images.h"
 
+#include "../core/diagnostics.h"
 #include "../platform/platform.h"
 #include "http.h"
 
@@ -20,8 +21,15 @@ extern "C" {
 namespace images {
 namespace {
 
-const int MAX_WIDTH = 640;          // artwork is shown at card size
-const size_t MAX_TEXTURES = 160;    // ~160 x 0.9 MB of VRAM at most
+const int MAX_WIDTH = 640;          // a card is ~300 px; a backdrop is stretched
+const size_t MAX_TEXTURES = 160;
+// PS4 Piglet's flexible memory is configured to 170 MB (platform_ps4.cpp),
+// shared with the UI and any video frame texture. A 640 x 960 poster is 2.4 MB
+// as RGBA, so the old "160 textures" cap could claim ~390 MB and make the
+// player's 1920 x 1088 frame upload fail with no GL error check (1.8.5). Cap
+// the cache by bytes as well: 96 MB leaves room for the UI on PS4, and the
+// player releases it entirely before opening a stream.
+const size_t MAX_TEXTURE_BYTES = 96u * 1024 * 1024;
 const size_t MAX_FAILED = 160;
 const size_t MAX_LOADING = 8;      // includes decoded images waiting for upload
 const int UPLOADS_PER_FRAME = 2;    // avoid frame hitches
@@ -42,6 +50,7 @@ struct Decoded {
 struct Entry {
 	State state = State::LOADING;
 	Texture texture;
+	size_t bytes = 0;
 	uint64_t last_used = 0;
 };
 
@@ -49,6 +58,9 @@ std::unordered_map<std::string, Entry> g_entries;
 std::deque<std::pair<std::string, std::shared_ptr<Decoded>>> g_pending;
 uint64_t g_frame = 0;
 size_t g_loading = 0;
+size_t g_bytes = 0;
+bool g_playback = false;
+int g_playback_depth = 0; // nested leases keep the first begin/last end only
 const Texture INVALID;
 
 // Halves the image (2x2 box filter) until it is at most MAX_WIDTH wide.
@@ -139,6 +151,10 @@ void start(const std::string &url) {
 			request,
 			[url](http::Response &res) {
 				auto decoded = std::static_pointer_cast<Decoded>(res.payload);
+				if (g_playback) { // the player owns the GPU now; Home reloads on return
+					g_loading--;
+					return;
+				}
 				if (!res.ok() || !decoded) {
 					g_entries[url].state = State::FAILED;
 					g_loading--;
@@ -182,6 +198,10 @@ const Texture &get(const std::string &url, const std::vector<std::string> &heade
 		if (state) *state = State::FAILED;
 		return INVALID;
 	}
+	if (g_playback) { // no artwork is drawn in the player; don't refill the cache
+		if (state) *state = State::LOADING;
+		return INVALID;
+	}
 	// Replace, don't ignore: a re-signed-in connection has a new token for the
 	// same artwork URL, and the cache must use the current one.
 	if (!headers.empty()) g_headers.insert_or_assign(url, headers);
@@ -208,12 +228,24 @@ const Texture &first(const std::vector<std::string> &urls, const std::vector<std
 
 void update() {
 	g_frame++;
+	if (g_playback) return;
 	for (int i = 0; i < UPLOADS_PER_FRAME && !g_pending.empty(); i++) {
 		auto job = g_pending.front();
 		g_pending.pop_front();
 		Entry &e = g_entries[job.first];
+		const size_t bytes = (size_t)job.second->width * job.second->height * 4;
 		e.texture = make_texture(job.second->width, job.second->height, job.second->rgba.data());
-		e.state = State::READY;
+		if (!e.texture.valid()) {
+			// Out of GPU memory: remember the failure instead of asking for the
+			// same picture every frame, and say so once with sanitized numbers.
+			platform::log("images: %dx%d texture failed; cache %zu textures, %.1f MB", job.second->width,
+					job.second->height, g_entries.size(), g_bytes / (1024.0 * 1024.0));
+			e.state = State::FAILED;
+		} else {
+			e.state = State::READY;
+			e.bytes = bytes;
+			g_bytes += bytes;
+		}
 		g_loading--;
 	}
 	// Evict old textures and negative cache entries independently.
@@ -221,7 +253,7 @@ void update() {
 		const size_t limit = state == State::READY ? MAX_TEXTURES : MAX_FAILED;
 		size_t count = 0;
 		for (const auto &kv : g_entries) count += kv.second.state == state;
-		while (count > limit) {
+		while (count > limit || (state == State::READY && g_bytes > MAX_TEXTURE_BYTES)) {
 			auto oldest = g_entries.end();
 			for (auto it = g_entries.begin(); it != g_entries.end(); ++it) {
 				if (it->second.state == state && (oldest == g_entries.end() || it->second.last_used < oldest->second.last_used)) {
@@ -229,11 +261,44 @@ void update() {
 				}
 			}
 			if (oldest == g_entries.end() || oldest->second.last_used + 2 > g_frame) break;
-			if (state == State::READY) glDeleteTextures(1, &oldest->second.texture.id);
+			if (state == State::READY) {
+				glDeleteTextures(1, &oldest->second.texture.id);
+				g_bytes -= oldest->second.bytes;
+			}
 			g_entries.erase(oldest);
 			count--;
 		}
 	}
+}
+
+void begin_playback() {
+	if (g_playback_depth++ > 0) return;
+	g_playback = true;
+	size_t released = 0, loading = g_loading;
+	for (const auto &kv : g_entries) {
+		if (kv.second.state != State::READY) continue;
+		glDeleteTextures(1, &kv.second.texture.id);
+		released++;
+	}
+	const double mb = g_bytes / (1024.0 * 1024.0);
+	const size_t dropped = g_pending.size();
+	g_entries.clear();
+	g_pending.clear();
+	// Pending decodes already counted in g_loading. update() will not run for
+	// them, so release their slots here; in-flight HTTP callbacks still
+	// decrement themselves when they arrive.
+	g_loading = dropped >= g_loading ? 0 : g_loading - dropped;
+	g_bytes = 0;
+	platform::log("playback: released %zu artwork textures (%.1f MB); %zu downloads in flight, %zu decodes dropped",
+			released, mb, loading, dropped);
+	diagnostics::record(diagnostics::Event::ImageCache, (int)released, (int)(mb * 10.0), (int)loading);
+}
+
+void end_playback() {
+	if (g_playback_depth == 0 || --g_playback_depth > 0) return;
+	g_playback = false;
+	platform::log("playback: image cache resumed");
+	diagnostics::record(diagnostics::Event::ImageCache, 0, 0, 0);
 }
 
 } // namespace images
