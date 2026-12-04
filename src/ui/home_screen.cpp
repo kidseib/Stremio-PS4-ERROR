@@ -423,15 +423,24 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 			card.image_headers = jellyfin::auth_headers(*c);
 		}
 	}
-	if (!group.primary.backdrop_url.empty()) {
-		card.backdrop.push_back(group.primary.backdrop_url);
+	// A merged title can list a server first. Its Stremio id (if any) is still
+	// the shared routing id, and the first real wide artwork/synopsis wins, so
+	// the entry point never decides whether details or the hero are available.
+	std::string backdrop_url = group.primary.backdrop_url, overview = group.primary.overview;
+	card.meta_id = group.primary.meta_id;
+	for (const unified::Item &source : group.sources) {
+		if (backdrop_url.empty()) backdrop_url = source.backdrop_url;
+		if (overview.empty()) overview = source.overview;
+		if (card.meta_id.empty()) card.meta_id = source.meta_id;
+	}
+	if (!backdrop_url.empty()) {
+		card.backdrop.push_back(backdrop_url);
 		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
 			card.image_headers = jellyfin::auth_headers(*c);
 		}
 	}
-	card.overview = group.primary.overview;
+	card.overview = overview;
 	card.type = group.primary.type;
-	card.meta_id = group.primary.meta_id;
 	card.age_rating = group.primary.age_rating;
 	for (const unified::Item &source : group.sources) {
 		CardSource entry;

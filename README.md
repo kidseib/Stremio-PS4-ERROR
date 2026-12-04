@@ -97,7 +97,8 @@ verified.
   Later**, **Favorites**, **Recently Added**. Empty rows are hidden, each can be
   disabled in Settings → Home rows, and your add-on catalogs follow afterwards
   with the account's Board visibility, order and custom names. Recently Added
-  uses each source's real addition date, newest first and deduplicated.
+  uses the real library date each source reports, newest first and deduplicated;
+  it never substitutes the current time.
 - **Discover** browses any add-on catalogue as a poster grid, loading more as
   you scroll; □ opens type, catalogue and genre (or year) filters.
 - **Search** across all your add-ons with an on-screen keyboard and a results

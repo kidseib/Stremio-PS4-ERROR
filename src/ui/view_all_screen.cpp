@@ -370,10 +370,16 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 			card.image_headers = jellyfin::auth_headers(*c);
 		}
 	}
-	if (!group.primary.backdrop_url.empty()) card.backdrop.push_back(group.primary.backdrop_url);
-	card.overview = group.primary.overview;
-	card.type = group.primary.type;
 	card.meta_id = group.primary.meta_id;
+	std::string backdrop_url = group.primary.backdrop_url, overview = group.primary.overview;
+	for (const unified::Item &source : group.sources) {
+		if (backdrop_url.empty()) backdrop_url = source.backdrop_url;
+		if (overview.empty()) overview = source.overview;
+		if (card.meta_id.empty()) card.meta_id = source.meta_id;
+	}
+	if (!backdrop_url.empty()) card.backdrop.push_back(backdrop_url);
+	card.overview = overview;
+	card.type = group.primary.type;
 	card.poster = group.primary.image_url;
 	card.age_rating = group.primary.age_rating;
 	for (const unified::Item &source : group.sources) {
