@@ -19,8 +19,9 @@ leaving the old folder untouched.
 ## Current preview
 
 [**PS4 1.9.0 Preview 2**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.9.0-preview.2)
-— `prism-ps4-1.9.0.pkg`, title ID `PRSM00001`, APP_VER `01.09`. The release page
-publishes the package's size and SHA256 in `SHA256SUMS.txt`.
+— `prism-ps4-1.9.0.pkg`, title ID `PRSM00001`, APP_VER `01.09`,
+40,304,640 bytes, SHA256
+`69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391`.
 
 1.9.0 makes Stremio optional: Home opens with only a Jellyfin connection, and
 Settings → Connected services lists Stremio beside every server. Home now has

@@ -9,7 +9,7 @@ build (SDL2) used only for development and regression testing.
   `main` is an old mirror, about 90 commits behind; do not start work there.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.0 Preview 1 — see below.
+- **Current package:** 1.9.0 Preview 2 — see below.
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
   [docs/releases/package-history.txt](docs/releases/package-history.txt).
@@ -18,7 +18,7 @@ build (SDL2) used only for development and regression testing.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | see release page | see release page / `SHA256SUMS.txt` |
+| Current | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Rollback, newest | `ps4-1.8.17-preview.1` | `prism-ps4-1.8.17.pkg` | 40,304,640 | `44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
@@ -101,14 +101,17 @@ Desktop host, not a console:
   sign-in, rejection, libraries, paging, episodes, playback negotiation,
   progress, and two independent servers.
 - `python3 tools/check_version.py`: version policy OK for 1.9.0, APP_VER 01.09.
-- The published `prism-ps4-1.9.0.pkg` was downloaded again and matched its
-  published `SHA256SUMS.txt` (`sha256sum -c`: OK); size 40,304,640 bytes.
+- The published `prism-ps4-1.9.0.pkg` (Preview 2) was downloaded again and
+  matched its published `SHA256SUMS.txt` (`sha256sum -c`: OK); size 40,304,640
+  bytes, SHA256 `69ac362b…`.
 - **Release run: success.**
-  [47395238253](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47395238253)
-  built and `pkg_validate`d the package, verified the title/content IDs and
-  production contents, ran the desktop tests and live Jellyfin checks, created
-  the tag at the release commit, published the package and screenshots, and
-  re-downloaded the public asset to verify its checksum.
+  [47402333318](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47402333318)
+  built and `pkg_validate`d the package from `aec8400`, verified the title and
+  content IDs and production contents, ran the desktop tests and live Jellyfin
+  checks, created the tag at that commit, published the package and
+  screenshots, and re-downloaded the public asset to verify its checksum.
+  Preview 1's run [47395238253](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47395238253)
+  remains downloadable for rollback.
 
 ## Not verified — do not claim these
 

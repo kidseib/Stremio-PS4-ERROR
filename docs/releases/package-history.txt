@@ -40,3 +40,6 @@
 1.8.16 01.08  prism-ps4-1.8.16.pkg  414cf5bb340c5ef98aa20bfd4bf46fd9b1c60efbcde929b7958143d3a7e68ea8
 1.8.17 01.08  prism-ps4-1.8.17.pkg  44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318
 1.9.0 01.09  prism-ps4-1.9.0.pkg  ca314e062057c94e977a624123becd3fe682e9feebabdfeea64125f172234c2e
+
+# 1.9.0 Preview 2 (ps4-1.9.0-preview.2) — audited build replacing Preview 1
+1.9.0 01.09  prism-ps4-1.9.0.pkg  69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391
