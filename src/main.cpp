@@ -178,7 +178,9 @@ int main() {
 		last = now;
 
 		http::poll();
-		if (!s.playing()) images::update();
+		// images::update() owns the playback gate (images::g_playback), so the
+		// Stremio-only player flag must not decide this for provider playback.
+		images::update();
 		s.update(dt);
 		if (s.auth_rev != seen_auth_rev) {
 			const bool switched = s.profile_switch_rev != seen_switch_rev;

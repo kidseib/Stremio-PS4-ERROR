@@ -17,17 +17,17 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.8.7 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.7-preview.1) —
-`prism-ps4-1.8.7.pkg`, title ID `PRSM00001`, APP_VER `01.08`. Every shared Home
-category now has **View all**, paging every permitted library on demand with no
-total cap; Discover has an **All sources** grid and Search merges unique and
-matched titles from every server, three requests at a time; Details has one
-**Sources** list combining native copies and add-on streams beside Play Best.
-Settings → This profile adds Stremio access, age limits with fail-closed unknown
-ratings, unrated handling and per-library allowlists behind the parent PIN. The
-screensaver draws permitted artwork from every provider, has Preview, and can
-start over a paused video. PNG and SHA256 are recorded with the published
-release.
+[**PS4 1.8.9 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.9-preview.1) —
+`prism-ps4-1.8.9.pkg`, title ID `PRSM00001`, APP_VER `01.08`; its SHA256 is
+published with the release. This hotfix addresses the 1.8.5 PS4 regression
+where video played audio with a black picture: the unified Home's poster cache
+is now byte-bounded, the player releases all artwork and suspends artwork
+uploads while it owns the GPU, and texture allocations and uploads check and
+log GL errors. 1.8.9 also drops artwork requests that outlive a player session,
+so a stale callback cannot upload a second texture after Home reloads. It
+supersedes 1.8.8. The 1.8.7 catalog, source-list, access-policy and screensaver
+features are unchanged. **Not yet confirmed on PS4 hardware**; the release
+notes list the desktop evidence and the console test the owner needs to run.
 
 ## Features
 

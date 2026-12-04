@@ -26,11 +26,12 @@ Nothing here is promised.
   View all; provider-neutral Discover and complete merged Search; one source list
   and shared Play Best; per-profile service/age/unrated/library policy with PIN;
   provider artwork and Preview in the screensaver.
-- **1.8.8 (preview, hotfix):** PS4 black-picture playback fix. The unified Home
+- **1.8.8/1.8.9 (preview, hotfix):** PS4 black-picture playback fix. The unified Home
   artwork cache is now byte-bounded (96 MB, 640 px wide), the player releases
   all artwork textures before allocating its frame and suspends artwork uploads
   for the whole session, and texture allocations/upload probes check and log GL
   errors. Desktop H.264 (native Jellyfin and Stremio) and HEVC playback shown;
+  1.8.9 adds an epoch guard for artwork requests that outlive a player session;
   console confirmation still required.
 - **Next in 1.8:** unified Discover and Watch Later/Favourites collections, a
   season picker, content-level profile restrictions (libraries/ratings) rather

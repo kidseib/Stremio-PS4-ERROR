@@ -237,7 +237,7 @@ jobs:
             echo '3. Install, then launch **Prism** from the home screen.'
             echo
             echo '### Rollback'
-            echo 'Keep [1.3.0 Preview 1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1) installed as a file on the console: it is the last package with physical test results.'
+            echo 'Keep the previous preview package available as a file on the console. If this build has a playback regression, reinstall the last package that worked for you; the release notes identify the known-good rollback for this version.'
             echo
             echo '### Feedback'
             echo 'Report the step, the HTTP status or exact on-screen error, and export `/data/prism_ps4/diagnostics.txt`.'

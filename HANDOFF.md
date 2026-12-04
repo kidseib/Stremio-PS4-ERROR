@@ -4,16 +4,18 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.8.7-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.7-preview.1)
-— `prism-ps4-1.8.7.pkg`, APP_VER `01.08`, 40,239,104 bytes, SHA256
-`3e05f854668ac1c004e86023f77807839c14e01dd775ead87ac8c6965232ade7` — built from `5a4b0de` by run
-[47302118899](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47302118899) (green:
+Latest preview: [ps4-1.8.8-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.8-preview.1)
+— `prism-ps4-1.8.8.pkg`, APP_VER `01.08`, 40,239,104 bytes, SHA256
+`4633042c580424637cd426493368b208e1847448ee2535450f0de335c1c82d64` — built from `0335bb9` by run
+[47308851841](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47308851841) (green:
 PS4 package built and validated, desktop build with 152 unit tests and the live
 Jellyfin checks passed, publish job verified the public download; the download was
 also verified by hand with `sha256sum` against the published `SHA256SUMS.txt`).
 **It has not run on a PS4 or a real Jellyfin server**, so its own hardware
-results are unknown; the console checklist is in `docs/releases/1.8.7.md`.
-Rollback remains [ps4-1.8.6-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.6-preview.1)
+results are unknown; the console checklist is in `docs/releases/1.8.8.md`.
+Rollback remains [ps4-1.8.7-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.7-preview.1)
+(`prism-ps4-1.8.7.pkg`, 40,239,104 bytes, SHA256 `3e05f854…32ade7`, run 47302118899).
+The previous 1.8.6 rollback is [ps4-1.8.6-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.6-preview.1)
 (`prism-ps4-1.8.6.pkg`, 40,108,032 bytes, SHA256 `7ba50ff5…34aa55cc`, run 47289709139).
 Superseded: 1.8.1 (`70fcc9c0…b405`, run 47272023621), 1.8.0 (`c1f40745…3aec`,
 run 47269439524), 1.7.0 (`c7596247…325e`, run 47262174016), the 1.6.3
@@ -61,9 +63,10 @@ built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 
 ## 1.8.8 — PS4 black-picture playback hotfix
 
-Baseline `ps4-1.8.7-preview.1` (`b3a7f8c`; player source unchanged since 1.8.4).
-P0 regression: the owner's 1.8.5 console test played audio with a black picture
-on every video. Cause: 1.8.5's unified Home filled an artwork cache capped by
+Baseline `ps4-1.8.7-preview.1` (built from `5a4b0de`; docs at `b3a7f8c`; player
+source unchanged since 1.8.4). P0 regression: the owner's 1.8.5 console test
+played audio with a black picture on every video. Most consistent cause:
+1.8.5's unified Home filled an artwork cache capped by
 count (160) rather than bytes; at 640 x 960 RGBA a poster is 2.4 MB, so the
 cache could claim ~390 MB against PS4 Piglet's 170 MB flexible / 256 MB video
 memory. The player's 1920 x 1088 upload then failed, and neither
@@ -78,6 +81,9 @@ HEVC with visible decoded frames, upload probe `GL 0x0000`; cache release logged
 **Not verified:** PS4 hardware (no Piglet memory pressure in the harness). Owner
 must retest the black-1.8.5 titles. No player rewrite; accounts, profiles,
 collections, unified Home, access policy and screensavers unchanged.
+**Published:** `ps4-1.8.8-preview.1` from `0335bb9`, run 47308851841, 40,239,104
+bytes, SHA256 `4633042c580424637cd426493368b208e1847448ee2535450f0de335c1c82d64`;
+the downloaded package was checked against the published `SHA256SUMS.txt`.
 
 ## 1.8.7 — complete catalog & universal playback
 

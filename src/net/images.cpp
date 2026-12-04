@@ -61,6 +61,10 @@ size_t g_loading = 0;
 size_t g_bytes = 0;
 bool g_playback = false;
 int g_playback_depth = 0; // nested leases keep the first begin/last end only
+// Requests started before begin_playback() must not add a second copy of a
+// URL that Home restarted after the player closed. Each request captures the
+// epoch; begin_playback() invalidates all older callbacks.
+uint64_t g_epoch = 0;
 const Texture INVALID;
 
 // Halves the image (2x2 box filter) until it is at most MAX_WIDTH wide.
@@ -142,6 +146,7 @@ std::unordered_map<std::string, std::vector<std::string>> g_headers;
 void start(const std::string &url) {
 	g_entries[url].last_used = g_frame;
 	g_loading++;
+	const uint64_t epoch = g_epoch;
 	http::Request request;
 	request.url = url;
 	auto known = g_headers.find(url);
@@ -149,9 +154,9 @@ void start(const std::string &url) {
 	request.max_body = MAX_FILE;
 	http::send(
 			request,
-			[url](http::Response &res) {
+			[url, epoch](http::Response &res) {
 				auto decoded = std::static_pointer_cast<Decoded>(res.payload);
-				if (g_playback) { // the player owns the GPU now; Home reloads on return
+				if (g_playback || epoch != g_epoch) { // stale before/after playback
 					g_loading--;
 					return;
 				}
@@ -274,6 +279,7 @@ void update() {
 void begin_playback() {
 	if (g_playback_depth++ > 0) return;
 	g_playback = true;
+	g_epoch++;
 	size_t released = 0, loading = g_loading;
 	for (const auto &kv : g_entries) {
 		if (kv.second.state != State::READY) continue;
