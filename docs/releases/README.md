@@ -20,7 +20,7 @@ Per-release verification status is in each note and summarised in
 | 1.8.16 | `ps4-1.8.16-preview.1` | Superseded by 1.8.17 | Cached-row enforcement for Home collections and Library |
 | 1.8.15 | `ps4-1.8.15-preview.1` | Superseded by 1.8.17 | Cached screens rebuild on policy changes; hub visibility and age filter |
 | 1.8.14 | `ps4-1.8.14-preview.1` | Superseded by 1.8.17 | Stremio hub, provider-neutral Discover tiles, shared All sources, paged Jellyfin search |
-| 1.8.13 | `ps4-1.8.13-preview.1` | Superseded; good rollback | Watchdog fired state survives pause; rate-limited upload logs |
+| 1.8.13 | `ps4-1.8.13-preview.1` | Superseded | Watchdog fired state survives pause; rate-limited upload logs |
 | 1.8.12 | `ps4-1.8.12-preview.1` | Superseded | Only verified texture uploads count as presented frames |
 | 1.8.11 | `ps4-1.8.11-preview.1` | Superseded | Mid-playback stall detection from presented frames and clock progress |
 | 1.8.10 | `ps4-1.8.10-preview.1` | Superseded | 8-second no-frame watchdog, error-time diagnostics export |

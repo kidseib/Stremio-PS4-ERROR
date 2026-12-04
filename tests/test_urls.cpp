@@ -55,3 +55,18 @@ TEST(urls_stream_redirect_resolves_relative_and_preserves_origin_policy) {
 	CHECK(urls::resolve_http_redirect("https://a.example/play", "file:///etc/passwd").empty());
 	CHECK(urls::resolve_http_redirect("https://a.example/play", "https://account:pass@b.example/file").empty());
 }
+
+TEST(urls_encode_component) {
+	CHECK_EQ(urls::encode_component("a b"), "a%20b");
+	CHECK_EQ(urls::encode_component("-_.!~*'()"), "-_.!~*'()");
+	CHECK_EQ(urls::encode_component("a/b?c&d"), "a%2Fb%3Fc%26d");
+	CHECK_EQ(urls::encode_component("\xC3\xA9"), "%C3%A9");
+}
+
+TEST(urls_encode_unreserved) {
+	CHECK_EQ(urls::encode_unreserved("a b"), "a%20b");
+	CHECK_EQ(urls::encode_unreserved("-_.~"), "-_.~");
+	CHECK_EQ(urls::encode_unreserved("!*'()"), "%21%2A%27%28%29");
+	CHECK_EQ(urls::encode_unreserved("udp://t.example:80/announce"),
+			"udp%3A%2F%2Ft.example%3A80%2Fannounce");
+}

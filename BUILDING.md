@@ -239,7 +239,7 @@ and the PS4 pitfalls it works around.
 
 ## Licences of bundled components
 
-Stremio PS4 itself is licensed under the GNU GPL v3.0 ([LICENSE](LICENSE)).
+Prism itself is licensed under the GNU GPL v3.0 ([LICENSE](LICENSE)).
 
 - **FFmpeg** is built as LGPL 2.1 (no GPL parts) and linked statically. The
   LGPL 2.1 is compatible with the GPL v3.0. Publishing the complete source

@@ -6,7 +6,8 @@ build (SDL2) used only for development and regression testing.
 
 - **Repository:** https://github.com/kidseib/Stremio-PS4-ERROR
 - **Authoritative branch:** `develop`, also the repository's default branch.
-  `main` is an old mirror, 86 commits behind; do not start work there.
+  `main` is an old mirror, 89 commits behind at this checkpoint; do not start
+  work there.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
 - **Current package:** 1.8.17 Preview 1 — see below.
@@ -19,8 +20,8 @@ build (SDL2) used only for development and regression testing.
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
 | Current | `ps4-1.8.17-preview.1` | `prism-ps4-1.8.17.pkg` | 40,304,640 | `44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318` |
-| Rollback, newest | `ps4-1.8.7-preview.1` | `prism-ps4-1.8.7.pkg` | 40,239,104 | `3e05f854…32ade7` |
-| Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | see its release |
+| Rollback, newest | `ps4-1.8.7-preview.1` | `prism-ps4-1.8.7.pkg` | 40,239,104 | `3e05f854668ac1c004e86023f77807839c14e01dd775ead87ac8c6965232ade7` |
+| Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
 1.8.17 was built from `b89ee73` by run
 [47335392085](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47335392085).
@@ -32,7 +33,8 @@ replace a published line.
 ## State after the maintenance pass (4 December 2026)
 
 This pass changed no feature, UI layout, network, policy or playback logic and
-did **not** cut a package or bump `VERSION` (still 1.8.17).
+published **no** package; `VERSION` is still 1.8.17. CI built a test package
+from the pushed tree (see below), but nothing was released.
 
 - **Repository hygiene.** Removed a tracked Python bytecode cache and sixteen
   screenshots that no document, workflow or note referenced. `.gitignore` now
@@ -61,8 +63,9 @@ Desktop host, not a console:
 
 - Clean `RelWithDebInfo` build with the project's SDL2/FFmpeg stack: success,
   **zero compiler warnings**.
-- **159 unit tests, 0 failed**, plus the `http_transport` CTest fixture
-  (`ctest`: 2/2 passed).
+- **161 unit tests, 0 failed**, plus the `http_transport` CTest fixture
+  (`ctest`: 2/2 passed). The two new cases pin the consolidated encoders'
+  character sets directly.
 - **Live Jellyfin client: PASS, 0 failures** against two mock servers with
   distinct tokens and names (`tools/mock_jellyfin.py` on 18096/18097), covering
   sign-in, rejection, libraries, paging, episodes, playback negotiation,
@@ -70,14 +73,21 @@ Desktop host, not a console:
 - `python3 tools/check_version.py`: version policy OK for 1.8.17.
 - The published `prism-ps4-1.8.17.pkg` was downloaded again and matched its
   published `SHA256SUMS.txt` (`sha256sum -c`: OK).
+- **CI run [47384212223](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47384212223)
+  on the pushed commit: success.** The PS4 job built a package from this tree,
+  passed `PkgTool.Core pkg_validate`, verified the title/content IDs and the
+  production-contents checks, and uploaded it as a workflow artifact. The
+  desktop job built, ran the unit tests and the live Jellyfin checks, then built
+  the developer configuration. The publish job was skipped, so nothing was
+  released. The artifact is a **test build**: it keeps `VERSION` 1.8.17 but its
+  SHA256 is not the published asset's.
 
 ## Not verified — do not claim these
 
 - **No PS4 hardware run.** Every package since 1.8.5 is console-unconfirmed.
-- **No fresh PS4 package** was built in the maintenance environment (no Docker
-  or OpenOrbis toolchain there); only the published 1.8.17 asset was re-checked.
-  String/dead-code edits since then are covered by the desktop build and tests,
-  not by a new package.
+- **No local PS4 build.** This environment has no Docker/Podman or OpenOrbis
+  toolchain, so the package validation above is CI's; that artifact has not run
+  on a console.
 - **No real Jellyfin server.** The mock covers protocol shape, not a live
   server's quirks or transcoding.
 - **No rendered UI inspection** of this commit: there is no usable X server,

@@ -11,7 +11,7 @@ The baseline was `854b7fe` (`develop`) with 1.8.17 Preview 1 published.
 |---|---|
 | Working tree | 66 MB (`du -sh .`) |
 | Tracked files | 318 |
-| `docs/screenshots/` | 41 MB, 62 PNGs |
+| `docs/screenshots/` | 41 MB, 61 PNGs |
 | `assets/` | 23 MB, 25 font files (Noto CJK is 19 MB) |
 | Untracked or ignored files | none — the checkout was already clean |
 | `.git` | a worktree pointer to shared storage; GitHub reports the repository as 147,740 KB |
@@ -30,7 +30,8 @@ sha256-pinned scripts, the OpenOrbis toolchain and OpenSSL 1.1 are pinned in
 `assets/` and `third_party/`. No dependency, lockfile or toolchain version was
 changed. There are no credential files in the tree: CI uses repository secrets,
 and `.env`/`.env.*` are now ignored so a local key cannot be committed by
-accident. Nothing outside the repository was read or modified.
+accident. Outside the checkout, only disposable build scratch under `/tmp` was
+used; no credential, environment file or secret was read, printed or written.
 
 ## Removed
 
@@ -89,8 +90,11 @@ character set:
 - `encode_unreserved` keeps `A-Z a-z 0-9 - _ . ~` (RFC 3986 unreserved).
 
 The existing `models_uri_encode`, magnet construction and Jellyfin `SearchTerm`
-tests all still pass unchanged, which is what proves the sets are preserved.
-No build-list, header dependency or link change was needed.
+tests all still pass unchanged, and two new cases in `tests/test_urls.cpp` pin
+both character sets directly. The one observable edge-case difference is an
+embedded NUL byte, which the shared helper encodes as `%00` where the old
+`models` copy passed it through; a NUL cannot occur in these URLs, so no
+request changes. No build-list, header dependency or link change was needed.
 
 Stale product strings were corrected without touching identity or behaviour:
 the startup log line, the stderr/log prefix (`[catalog_stream_ps4]` → `[prism]`),
@@ -144,7 +148,7 @@ link.
 | Branch | State | Recommendation |
 |---|---|---|
 | `develop` | default branch, current, green CI | Keep authoritative |
-| `main` | 2 commits ahead of the old fork point, 86 behind `develop`; its two commits (a version bump and the screenshot workflow) are already superseded on `develop` | Retire or fast-forward later; do not develop on it |
+| `main` | 2 commits ahead of the old fork point, 89 behind `develop` at this checkpoint; its two commits (a version bump and the screenshot workflow) are already superseded on `develop` | Retire or fast-forward later; do not develop on it |
 | `preview-2` | fully merged into `develop` | Safe to delete (kept for now) |
 | `prism-1.7.0` | fully merged into `develop` | Safe to delete (kept for now) |
 | `board-sync` | fully merged into `develop` | Safe to delete (kept for now) |
@@ -188,22 +192,25 @@ All commands were run in this checkout after the changes:
 |---|---|---|
 | Configure | `cmake -S . -B /tmp/maint-dev -DCMAKE_BUILD_TYPE=RelWithDebInfo` | success |
 | Desktop build | `cmake --build /tmp/maint-dev -j2` | success, **0 warnings** |
-| Unit tests | `/tmp/maint-dev/stremio_ps4_tests` | **159 tests, 0 failed** |
+| Unit tests | `/tmp/maint-dev/stremio_ps4_tests` | **161 tests, 0 failed** |
 | CTest suite | `ctest --test-dir /tmp/maint-dev --output-on-failure` | **2/2 passed** (unit + HTTP transport fixture) |
 | Live Jellyfin | two `mock_jellyfin.py` servers on 18096/18097, then `jellyfin_live` | **PASS, 0 failures** |
 | Version policy | `python3 tools/check_version.py` | OK: 1.8.17, APP_VER 01.08 |
 | Published asset | downloaded `prism-ps4-1.8.17.pkg` + `SHA256SUMS.txt`, `sha256sum -c` | **OK**, 40,304,640 bytes |
+| CI on the pushed tree | run [47384212223](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47384212223) at `cce982a` | **success**: PS4 package built, `pkg_validate`d, metadata-checked and uploaded as an artifact; desktop build, unit tests, live Jellyfin and dev build passed; publish skipped |
 
-**Not run:** a fresh PS4 package build and `PkgTool.Core pkg_validate` — this
-environment has no Docker/Podman and no OpenOrbis toolchain — and any rendered
-UI check (no X server/Xvfb/EGL device). The published 1.8.17 asset was verified
-instead, but that does not validate the modified tree as a package.
+**Not run locally:** a PS4 package build (no Docker/Podman or OpenOrbis
+toolchain) and any rendered UI check (no X server/Xvfb/EGL device). CI supplied
+the package build and validation above; the local checks cover the desktop
+build, tests and live Jellyfin client. Neither the CI artifact nor the published
+1.8.17 package has been run on a console.
 
 ## Remaining risks
 
-- **The tree is now ahead of the 1.8.17 binary.** The changes are string,
-  dead-code and encoder-refactor only, but no package was built from them, so
-  the next release must be treated as a normal code release with full CI.
+- **The tree is ahead of the published binary.** The changes are string,
+  dead-code and encoder-refactor only; CI built and validated a test package,
+  but nothing was published, so the next release is still a normal release with
+  its own notes and full CI.
 - **Git history keeps the removed blobs.** The checkout is smaller; the
   repository's object database and GitHub's reported size are not. Only a
   history rewrite would change that, and that is explicitly out of scope.
@@ -213,6 +220,16 @@ instead, but that does not validate the modified tree as a package.
   documented rather than rewritten.
 - **The three merged branches remain**, intentionally, pending the owner's
   decision.
+- **Release facts are repeated** in the README download block, the HANDOFF table
+  and the release index. That is convenient for readers but must be updated
+  together; `package-history.txt` remains the authoritative record.
+- **Two build files list sources separately.** A new shared `.cpp` must be added
+  to both `CMakeLists.txt` and `Makefile.ps4`, and a miss only fails the PS4
+  build. The lists currently agree on every shared file (the differences are the
+  platform backends, AvPlayer and the torrent sources CMake groups in
+  `TORRENT_SOURCES`). Generating one list, or adding a checker, is a sensible
+  follow-up; rewriting the build files in a pass that cannot exercise the PS4
+  toolchain locally was judged unsafe.
 
 ## Reproduce
 

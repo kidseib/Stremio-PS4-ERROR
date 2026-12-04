@@ -1,5 +1,6 @@
-// URL helpers for the HTTP backends: which headers may follow a redirect, and
-// how URLs appear in the log. Platform-independent (unit tested).
+// URL helpers: redirect policy and log sanitising for the HTTP backends, plus
+// the percent-encoders shared by Stremio catalog URLs, magnet tracker fields
+// and Jellyfin query values. Platform-independent (unit tested).
 #pragma once
 
 #include <string>

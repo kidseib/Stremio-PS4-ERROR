@@ -1,6 +1,6 @@
 # Prism release history
 
-This is the long-form development archive, moved out of `HANDOFF.md` so the handoff stays current. It keeps the release-by-release record from 1.5.0 onward, including what each build verified, what stayed unverified, and the defects found along the way. New entries belong in `docs/releases/<version>.md`; add only a short checkpoint note to `HANDOFF.md`.
+This is the long-form development archive, moved out of `HANDOFF.md` so the handoff stays current. It keeps the release-by-release record from 1.3.0 onward, including what each build verified, what stayed unverified, and the defects found along the way. New entries belong in `docs/releases/<version>.md`; add only a short checkpoint note to `HANDOFF.md`.
 
 Release notes and package checksums are indexed in [`releases/README.md`](releases/README.md) and [`releases/package-history.txt`](releases/package-history.txt).
 
