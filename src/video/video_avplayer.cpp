@@ -411,6 +411,7 @@ public:
 	std::string error() const override { return error_; }
 	std::string source_status() const override { return stream_ ? stream_->reader->status() : std::string(); }
 	const Texture &frame() const override { return texture_; }
+	uint64_t presented_frames() const override { return presented_; }
 
 private:
 	void fail(const std::string &message) {
@@ -539,6 +540,7 @@ private:
 			}
 		}
 		uploads_++;
+		if (texture_.valid()) presented_++;
 	}
 
 	static void *audio_entry(void *p) {
@@ -660,6 +662,7 @@ private:
 			}
 		}
 		frame_ready_ = false;
+		presented_ = 0;
 		started_ = false;
 		user_paused_ = false;
 		duration_ = 0;
@@ -692,6 +695,7 @@ private:
 	int ready_w_ = 0, ready_h_ = 0;
 	bool frame_ready_ = false;
 	uint64_t uploads_ = 0;
+	uint64_t presented_ = 0;
 	Texture texture_;
 	smart::Format detected_format_;
 

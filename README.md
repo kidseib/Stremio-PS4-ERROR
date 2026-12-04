@@ -17,15 +17,16 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.8.10 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.10-preview.1) —
-`prism-ps4-1.8.10.pkg`, title ID `PRSM00001`, APP_VER `01.08`, SHA256
-`be01d4f946d083ea8bd94c2c293d4816487fb1ab37cd926494124235af52b565`. This continues the PS4 black-picture
-recovery: the unified Home's poster cache is byte-bounded, the player releases
-artwork and suspends uploads while it owns the GPU, stale artwork callbacks
-are dropped, and texture allocations and uploads log GL errors. It adds an
-8-second no-frame watchdog: when a stream reports video but never presents a
-frame, audio is stopped, the next ranked source is tried when available, and
-the error offers a sanitized diagnostics export. The 1.8.7 catalog,
+[**PS4 1.8.11 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.11-preview.1) —
+`prism-ps4-1.8.11.pkg`, title ID `PRSM00001`, APP_VER `01.08`. This continues
+the PS4 black-picture recovery: the unified Home's poster cache is
+byte-bounded, the player releases artwork and suspends uploads while it owns
+the GPU, stale artwork callbacks are dropped, and texture allocations and
+uploads log GL errors. The 8-second watchdog now tracks a presented-frame
+count, so it detects a stream that never shows a frame **and one that freezes
+after its first frame** while audio keeps playing; it requires real clock
+progress, stops the audio, tries the next ranked source when available, and
+offers a sanitized diagnostics export from the error. The 1.8.7 catalog,
 source-list, access-policy and screensaver features are unchanged. **Not yet
 confirmed on PS4 hardware**; the release notes list the desktop evidence and
 the console test the owner needs to run.

@@ -72,6 +72,7 @@ private:
 	void show_overlay();
 	void report_time(int64_t time_ms, int64_t duration_ms, bool paused);
 	void report_stop();
+	void export_diagnostics(const char *message);
 
 	void rebuild_subtitle_options();
 	void show_language_tab(int tab);
@@ -128,6 +129,7 @@ private:
 	std::string recovery_error_;
 	smart::Format playback_format_;
 	bool playback_format_known_ = false;
+	double format_probe_at_ = 0; // retry AvPlayer metadata without a per-frame copy
 
 
 	// The Audio & subtitles panel.

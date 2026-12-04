@@ -63,6 +63,24 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.11 — mid-playback stall detection
+
+Baseline `ps4-1.8.10-preview.1`. The 1.8.10 watchdog inferred presentation
+from `player_->frame().valid()`, but both backends leave the last texture
+valid after decoding stops. A stream that showed one frame and then froze
+while audio continued therefore still produced an indefinite picture. Both
+backends now expose a monotonic `presented_frames()` count; the watchdog
+resets on a new count, requires the media clock to advance 0.5 s before it
+starts, resets after 1 s without clock progress, starts a fresh window on a
+seek, and runs in PLAYING and BUFFERING. AvPlayer metadata is sampled again
+after an empty first result. Error diagnostics record wait, presented count
+and position. **Verified:** 158 unit tests (including mid-stall, seek, frozen
+clock and exact timeout); valid native Jellyfin H.264 still presents 480 x 270
+with `GL 0x0000` and does not trip it; three repeated Home-to-player
+transitions each release and resume the artwork cache. **Not verified:** PS4
+hardware, AvPlayer/NV12, and a paced audio no-frame fixture end-to-end.
+Publication is recorded after the package build.
+
 ## 1.8.10 — no-frame playback recovery
 
 Baseline `ps4-1.8.9-preview.1`. The remaining black-picture case is a stream

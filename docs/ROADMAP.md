@@ -33,6 +33,11 @@ Nothing here is promised.
   errors. Desktop H.264 (native Jellyfin and Stremio) and HEVC playback shown;
   1.8.9 adds an epoch guard for artwork requests that outlive a player session;
   console confirmation still required.
+- **1.8.10/1.8.11 (preview, hotfix):** playback failure recovery. 1.8.10 adds
+  an 8-second no-frame watchdog, error-time diagnostics export and AvPlayer
+  video-track reporting; 1.8.11 drives it from a presented-frame count and
+  requires clock progress, so a picture that freezes after its first frame is
+  caught too. Console confirmation still required.
 - **1.8.10 (preview, recovery):** an 8-second presentation watchdog catches
   streams that report video but never present a frame, stops the audio, records
   a sanitized `video-no-frame` event, tries the next ranked source when one is

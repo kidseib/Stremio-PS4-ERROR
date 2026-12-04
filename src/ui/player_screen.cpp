@@ -154,6 +154,7 @@ void PlayerScreen::open_source(double resume) {
 	recovery_error_.clear();
 	playback_format_ = {};
 	playback_format_known_ = false;
+	format_probe_at_ = 0;
 	diagnostics::record(diagnostics::Event::PlaybackStart, static_cast<int>(args_.stream.source),
 			hardware_, static_cast<int>(args_.stream.request_headers.size()));
 	player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume);
@@ -170,6 +171,11 @@ void PlayerScreen::open_source(double resume) {
 		auto_select();
 	});
 	}
+}
+
+void PlayerScreen::export_diagnostics(const char *message) {
+	const bool saved = stremio().export_diagnostics();
+	toast_.show(saved ? message : "Could not export diagnostics", !saved);
 }
 
 bool PlayerScreen::try_fallback(bool force) {
@@ -494,22 +500,31 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 	}
 	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK) && try_fallback()) return;
 
-	// Audio can run normally while the video decoder produces no frame at all.
-	// That is the 1.8.5 black-picture shape; a backend state of PLAYING and a
-	// valid texture are not evidence enough. Bound the wait, stop the audio,
-	// record numbers, and try the next ranked source if there is one.
-	if (recovery_error_.empty() && state == VideoPlayer::PLAYING) {
-		if (!playback_format_known_) {
-			playback_format_ = player_->detected_format();
+	// Audio can run normally while the video decoder produces no frame at all,
+	// or stops producing after a first frame. That is the 1.8.5 black-picture
+	// shape; PLAYING, a valid texture, and a successful open are not evidence
+	// enough. Bound the wait, stop the audio, record numbers, and try the next
+	// ranked source if there is one. BUFFERING is included because a backend
+	// can keep its audio clock moving in that state; the watchdog itself waits
+	// for the clock to progress and resets if it stops.
+	if (recovery_error_.empty() && (state == VideoPlayer::PLAYING || state == VideoPlayer::BUFFERING)) {
+		if (!playback_format_known_ || (playback_format_.video.empty() && platform::now() >= format_probe_at_)) {
+			const smart::Format detected = player_->detected_format();
+			if (!detected.video.empty() || !playback_format_known_) playback_format_ = detected;
 			playback_format_known_ = true;
+			// AvPlayer can report PLAYING a little before its stream metadata
+			// arrives. Keep sampling an empty result without doing it every frame.
+			if (playback_format_.video.empty()) format_probe_at_ = platform::now() + 2.0;
 		}
 		const smart::Format &format = playback_format_;
-		if (video_watchdog_.update(dt, true, !format.video.empty(), player_->frame().valid())) {
+		if (video_watchdog_.update(dt, true, !format.video.empty(), player_->presented_frames(), player_->position())) {
 			const int waited = static_cast<int>(video_watchdog_.elapsed());
-			diagnostics::record(diagnostics::Event::VideoNoFrame, waited, static_cast<int>(hardware_),
-					static_cast<int>(args_.stream.source));
-			platform::log("playback: no video frame after %d s (codec %s, backend %s)", waited,
-					format.video.empty() ? "unknown" : format.video.c_str(), hardware_ ? "avplayer" : "ffmpeg");
+			const int presented = static_cast<int>(std::min<uint64_t>(player_->presented_frames(), 1000000));
+			const int position_tenths = static_cast<int>(std::max(0.0, player_->position()) * 10.0);
+			diagnostics::record(diagnostics::Event::VideoNoFrame, waited, presented, position_tenths);
+			platform::log("playback: no video frame for %d s (codec %s, backend %s, presented %d, position %.1f, source %d)",
+					waited, format.video.empty() ? "unknown" : format.video.c_str(), hardware_ ? "avplayer" : "ffmpeg",
+					presented, player_->position(), static_cast<int>(args_.stream.source));
 			player_->pause();
 			if (!outcome_recorded_) {
 				history_.record(args_.stream, hardware_, false, format);
@@ -517,28 +532,24 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			}
 			if (try_fallback(true)) return;
 			recovery_error_ = "The stream reports " + (format.video.empty() ? std::string("a video") : format.video) +
-					" video, but no video frame was decoded after " + std::to_string(waited) +
+					" video, but no new video frame was presented for " + std::to_string(waited) +
 					" s. Audio was stopped. " +
 					(args_.provider_id.empty() ? "Press Circle to choose another stream." : "Press Circle to go back.");
 		}
 	} else if (recovery_error_.empty()) {
-		video_watchdog_.reset(); // pause/buffer/opening: wait the full timeout again
+		video_watchdog_.reset(); // pause/opening: wait the full timeout again
 	}
 	if (!recovery_error_.empty()) {
 		if (pressed & platform::BUTTON_BACK) {
 			exit();
 			return;
 		}
-		if (pressed & platform::BUTTON_TRIANGLE) {
-			const bool saved = stremio().export_diagnostics();
-			toast_.show(saved ? "Sanitized diagnostics saved to the data folder" : "Could not export diagnostics", !saved);
-		}
+		if (pressed & platform::BUTTON_TRIANGLE) export_diagnostics("Sanitized diagnostics saved to the data folder");
 		toast_.update(dt);
 		return;
 	}
 	if (state == VideoPlayer::FAILED && (pressed & platform::BUTTON_TRIANGLE)) {
-		const bool saved = stremio().export_diagnostics();
-		toast_.show(saved ? "Sanitized diagnostics saved to the data folder" : "Could not export diagnostics", !saved);
+		export_diagnostics("Sanitized diagnostics saved to the data folder");
 	}
 	// Embedded tracks appear once the stream is open.
 	if (state == VideoPlayer::PLAYING || state == VideoPlayer::PAUSED || state == VideoPlayer::BUFFERING) {

@@ -346,6 +346,7 @@ public:
 	double duration() const override { return duration_; }
 	std::string error() const override { return error_; }
 	const Texture &frame() const override { return texture_; }
+	uint64_t presented_frames() const override { return presented_.load(); }
 	bool can_retry() const override { return !running_; }
 	smart::Format detected_format() const override {
 		threads::Lock lock(mutex_);
@@ -469,6 +470,7 @@ private:
 		}
 		upload_time_ += platform::now() - t0;
 		uploads_++;
+		if (texture_.valid()) presented_++;
 	}
 
 	void close() {
@@ -509,6 +511,7 @@ private:
 		opened_ = false;
 		failed_ = false;
 		state_ = IDLE;
+		presented_ = 0;
 	}
 
 	static int interrupt(void *self) { return static_cast<FfmpegPlayer *>(self)->abort_.load(); }
@@ -1004,6 +1007,7 @@ private:
 	// Timing stats.
 	double upload_time_ = 0;
 	std::atomic<int> uploads_{ 0 };
+	std::atomic<uint64_t> presented_{ 0 };
 };
 
 } // namespace
