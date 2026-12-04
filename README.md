@@ -18,8 +18,10 @@ untouched.
 ## Current preview
 
 [**PS4 1.7.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.7.0-preview.1) —
-`prism-ps4-1.7.0.pkg`, title ID `PRSM00001`, APP_VER `01.07` (the release page
-carries the size and SHA256). It fixes Jellyfin library discovery: mixed
+`prism-ps4-1.7.0.pkg` (39,845,888 bytes), title ID `PRSM00001`, APP_VER `01.07`,
+SHA256 `c7596247ae670526d20d80f97b29e0c717741535bc6be85b6895a3dc6f76325e` (built from `ad40394` by run [47262174016](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47262174016),
+which validated the package, ran 114 unit and the live Jellyfin checks, and
+re-checked the public download against that checksum). It fixes Jellyfin library discovery: mixed
 `CollectionType` libraries were fetched and then dropped, so each server looked
 like it only had its main category, and the rail swallowed L1/R1 before the
 page could change library. Each server now has a Home with a real *Continue

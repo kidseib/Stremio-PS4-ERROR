@@ -5,8 +5,11 @@ Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
 Latest preview: [ps4-1.7.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.7.0-preview.1)
-— `prism-ps4-1.7.0.pkg`, APP_VER `01.07` — built from this branch's release
-commit by the "Build" workflow. **It has not run on a PS4 or a real Jellyfin
+— `prism-ps4-1.7.0.pkg`, APP_VER `01.07`, 39,845,888 bytes, SHA256
+`c7596247ae670526d20d80f97b29e0c717741535bc6be85b6895a3dc6f76325e` — built from `ad40394` by run
+[47262174016](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47262174016) (green:
+PS4 package built and validated, desktop build with 114 unit and the live
+Jellyfin checks passed, publish job verified the public download). **It has not run on a PS4 or a real Jellyfin
 server**, so its own hardware results are unknown; the console checklist is in
 `docs/releases/1.7.0.md`. Superseded: the 1.6.3 credential-hygiene patch
 (`6dd1161e…be2f`, run 47187396903), 1.6.2 and 1.6.1.
