@@ -4,15 +4,17 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.8.6-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.6-preview.1)
-— `prism-ps4-1.8.2.pkg`, APP_VER `01.08`, 40,042,496 bytes, SHA256
-`e95f0927c1928ad57d6a44a63f5565dbb3fb8d837ea13fb5470cf7f9aeb3d776` — built from `4f14c84` by run
-[47275916783](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47275916783) (green:
-PS4 package built and validated, desktop build with 138 unit and the live
+Latest preview: [ps4-1.8.7-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.7-preview.1)
+— `prism-ps4-1.8.7.pkg`, APP_VER `01.08`, 40,239,104 bytes, SHA256
+`3e05f854668ac1c004e86023f77807839c14e01dd775ead87ac8c6965232ade7` — built from `5a4b0de` by run
+[47302118899](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47302118899) (green:
+PS4 package built and validated, desktop build with 152 unit tests and the live
 Jellyfin checks passed, publish job verified the public download; the download was
-also verified by hand with `sha256sum -c` against the published `SHA256SUMS.txt`).
+also verified by hand with `sha256sum` against the published `SHA256SUMS.txt`).
 **It has not run on a PS4 or a real Jellyfin server**, so its own hardware
-results are unknown; the console checklist is in `docs/releases/1.8.2.md`.
+results are unknown; the console checklist is in `docs/releases/1.8.7.md`.
+Rollback remains [ps4-1.8.6-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.6-preview.1)
+(`prism-ps4-1.8.6.pkg`, 40,108,032 bytes, SHA256 `7ba50ff5…34aa55cc`, run 47289709139).
 Superseded: 1.8.1 (`70fcc9c0…b405`, run 47272023621), 1.8.0 (`c1f40745…3aec`,
 run 47269439524), 1.7.0 (`c7596247…325e`, run 47262174016), the 1.6.3
 credential-hygiene patch (`6dd1161e…be2f`, run 47187396903), 1.6.2 and 1.6.1.
