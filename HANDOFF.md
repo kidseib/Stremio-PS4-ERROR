@@ -4,15 +4,18 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.8.13-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.13-preview.1)
-— `prism-ps4-1.8.13.pkg`, APP_VER `01.08`, 40,239,104 bytes, SHA256
-`b466636c87f62613eb5be353fda42ba17a999c842376f32627470214bd9bbb16` — built from `449523c` by run
-[47326452825](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47326452825) (green:
+Latest preview: [ps4-1.8.17-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.17-preview.1)
+— `prism-ps4-1.8.17.pkg`, APP_VER `01.08`, 40,304,640 bytes, SHA256
+`44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318` — built from `b89ee73` by run
+[47335392085](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47335392085) (green:
 PS4 package built and validated, desktop build with tests and the live Jellyfin
 checks passed, publish job verified the public download; the download was also
-verified by hand with `sha256sum` against the published `SHA256SUMS.txt`).
+verified by hand with `sha256sum -c SHA256SUMS.txt`).
 **It has not run on a PS4 or a real Jellyfin server**, so its own hardware
-results are unknown; the console checklist is in `docs/releases/1.8.13.md`.
+results are unknown; the console checklist is in `docs/releases/1.8.17.md`.
+The intermediate integration builds 1.8.16 (`414cf5bb…8ea8`), 1.8.15
+(`4dcb9dcc…56eb`) and 1.8.14 (`75d1a07f…7549`) remain available but are
+superseded; see their notes for what each pass did and missed.
 Rollback remains [ps4-1.8.7-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.7-preview.1)
 (`prism-ps4-1.8.7.pkg`, 40,239,104 bytes, SHA256 `3e05f854…32ade7`, run 47302118899);
 1.8.12 is `05ebb744…d28d` (run 47324004095), 1.8.11 is `e65db23d…2985`
@@ -64,6 +67,24 @@ The tested rollback is still
 [ps4-1.3.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.3.0-preview.1),
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
+
+## 1.8.17 — search and library policy closure
+
+Baseline `ps4-1.8.16-preview.1`. Server Search now applies
+`library_id_allowed` on the first page, Load more and cached rows before any
+cross-source merge, and requests `OfficialRating`; HIDDEN Stremio remains
+searchable; Home keeps native pool/Continue rows from permitted libraries while
+hiding saved entries without provenance; Library checks local Stremio ratings
+and blocked collection services; reused Home rows clamp their selection.
+**Verified:** 159 unit tests (including the `OfficialRating` URL assertion);
+desktop RelWithDebInfo build; live Jellyfin PASS 0 failures against two mock
+servers with distinct tokens/names on 18096/18097; three audits of the policy
+work, with the remaining fixes above applied. **Not verified:** PS4 hardware,
+real Jellyfin, rendered screenshots, Stremio add-on search paging, native
+collection sync; Discover aggregation and resident-search memory remain open.
+**Published:** `ps4-1.8.17-preview.1` from `b89ee73`, run 47335392085,
+40,304,640 bytes, SHA256 `44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318`;
+the downloaded package was checked against the published `SHA256SUMS.txt`.
 
 ## 1.8.13 — final watchdog cleanup
 

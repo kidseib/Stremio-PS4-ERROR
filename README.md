@@ -17,21 +17,19 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.8.13 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.13-preview.1) —
-`prism-ps4-1.8.13.pkg`, title ID `PRSM00001`, APP_VER `01.08`, SHA256
-`b466636c87f62613eb5be353fda42ba17a999c842376f32627470214bd9bbb16`. This continues
-the PS4 black-picture recovery: the unified Home's poster cache is
-byte-bounded, the player releases artwork and suspends uploads while it owns
-the GPU, stale artwork callbacks are dropped, and texture allocations and
-uploads log GL errors. The 8-second watchdog tracks only texture uploads that
-verified with `glGetError()`, so a failed upload cannot look like a presented
-frame; it detects a stream that never shows a frame **and one that freezes
-after its first frame** while audio keeps playing, requires real clock
-progress, stops the audio, tries the next ranked source when available, and
-offers a sanitized diagnostics export from the error. The 1.8.7 catalog,
-source-list, access-policy and screensaver features are unchanged. **Not yet
-confirmed on PS4 hardware**; the release notes list the desktop evidence and
-the console test the owner needs to run.
+[**PS4 1.8.17 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.17-preview.1) —
+`prism-ps4-1.8.17.pkg`, title ID `PRSM00001`, APP_VER `01.08`, 40,304,640 bytes,
+SHA256 `44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318`. This is
+the player-recovery baseline of 1.8.13 plus the 1.8.14–1.8.17 integration and
+policy work: a dedicated Stremio hub beside connected services, provider-neutral
+Discover entry tiles, one shared All sources action, progressive Jellyfin
+search, reactive cached screens, and server-search enforcement of profile
+library, service and age rules. 1.8.15 and 1.8.16 were intermediate builds and
+are superseded by 1.8.17. The 1.8.7 catalog, source-list, access-policy and
+screensaver features remain. **Not yet confirmed on PS4 hardware**; Discover is
+still a Stremio catalog grid with provider-neutral tiles rather than an
+aggregate native-library grid, and the release notes list the remaining open
+items.
 
 ## Features
 

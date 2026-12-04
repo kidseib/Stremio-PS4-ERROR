@@ -55,8 +55,10 @@ Nothing here is promised.
 - **1.8.17 (preview):** server search now enforces library ids on first page,
   Load more and cached rows; the Jellyfin request asks for `OfficialRating`;
   HIDDEN Stremio remains searchable; Home keeps permitted native rows under
-  an allowlist; Library checks local Stremio ratings. Console confirmation and
-  rendered checks still pending.
+  an allowlist; Library checks local Stremio ratings. **Published** as
+  `ps4-1.8.17-preview.1` from `b89ee73`, run 47335392085, 40,304,640 bytes,
+  SHA256 `44df33af…f318`; console confirmation and rendered checks still
+  pending.
 - **Next in 1.8:** aggregate native-library content inside Discover (not only
   entry tiles), Stremio add-on search paging where an add-on exposes `skip`,
   native collection synchronisation, a season picker, and completing the
