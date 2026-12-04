@@ -30,6 +30,7 @@ private:
 	void move(int dx, int dy);
 	std::vector<std::string> column_items(int column) const;
 	int column_active(int column) const; // the chosen item
+	void open_all_sources();
 	void open_menu();
 	void update_menu(uint32_t pressed);
 	void draw_menu(Renderer &r);
@@ -39,6 +40,7 @@ private:
 	tabs::TabBar bar_{ tabs::DISCOVER };
 	std::vector<Card> cards_;
 	int native_count_ = 0; // service / All sources tiles before catalog cards
+	std::string policy_signature_;
 	Zone zone_ = GRID;
 	bool user_moved_ = false;
 	int selected_ = 0;

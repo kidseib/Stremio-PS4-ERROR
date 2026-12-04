@@ -245,7 +245,9 @@ void open_provider(const std::string &connection_id, Fonts &fonts, Navigator &na
 }
 
 void open_stremio_hub(Fonts &fonts, Navigator &nav) {
-	if (!stremio().logged_in() || !access_policy::stremio_allowed(profile_controls::current())) {
+	// HIDDEN removes Stremio's own shortcut while its titles stay playable from
+	// the shared shelves; the hub is a shortcut, so it follows `visible`.
+	if (!stremio().logged_in() || !access_policy::stremio_visible(profile_controls::current())) {
 		platform::log("navigation: Stremio hub refused for this profile");
 		return;
 	}
@@ -259,7 +261,7 @@ std::vector<TabBar::Item> TabBar::items() const {
 	}
 	// A dedicated Stremio page only makes sense beside at least one independent
 	// service page; with no other service, Home already is the Stremio hub.
-	if (stremio().logged_in() && access_policy::stremio_allowed(profile_controls::current()) &&
+	if (stremio().logged_in() && access_policy::stremio_visible(profile_controls::current()) &&
 			!provider_shortcuts().empty())
 		out.push_back({ ITEM_STREMIO, HOME, "stremio", "Stremio", ICON_STREMIO });
 	for (const ProviderShortcut &s : provider_shortcuts())

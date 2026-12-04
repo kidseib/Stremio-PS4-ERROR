@@ -36,4 +36,9 @@ void set_library_allowed(profile_controls::Settings &settings, const std::string
 bool stremio_allowed(const profile_controls::Settings &settings);
 bool stremio_visible(const profile_controls::Settings &settings);
 
+// A compact, deterministic signature of every rule a cached screen depends on.
+// Screens compare it once in a while and rebuild when a profile edit lands, so
+// visible rows cannot outlive their permission.
+std::string fingerprint(const profile_controls::Settings &settings);
+
 } // namespace access_policy

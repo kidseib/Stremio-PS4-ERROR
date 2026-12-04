@@ -66,6 +66,7 @@ private:
 	bool finished_seeding_ = false;
 	bool status_is_error_ = false;
 	std::string status_;
+	std::string policy_signature_;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 	int generation_ = 0;
 };

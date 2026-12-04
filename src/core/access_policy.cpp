@@ -77,4 +77,18 @@ void set_library_allowed(profile_controls::Settings &settings, const std::string
 bool stremio_allowed(const profile_controls::Settings &settings) { return settings.stremio != profile_controls::Access::BLOCKED; }
 bool stremio_visible(const profile_controls::Settings &settings) { return settings.stremio == profile_controls::Access::SHOWN; }
 
+std::string fingerprint(const profile_controls::Settings &settings) {
+	std::string out = settings.profile_id;
+	out += '|' + std::to_string((int)settings.stremio);
+	out += settings.age_limit ? "|age:" + std::to_string(settings.max_age) : "|age:off";
+	out += settings.allow_unrated ? "|unrated" : "|rated";
+	out += "|d";
+	for (const auto &entry : settings.destinations) out += entry.first + ":" + std::to_string((int)entry.second) + ";";
+	out += "|s";
+	for (const auto &entry : settings.services) out += entry.first + ":" + std::to_string((int)entry.second) + ";";
+	out += "|l";
+	for (const auto &entry : settings.libraries) out += entry.first + ":" + (entry.second ? "1" : "0") + ";";
+	return out;
+}
+
 } // namespace access_policy

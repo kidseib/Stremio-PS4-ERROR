@@ -75,6 +75,21 @@ TEST(policy_fields_survive_the_settings_file) {
 	CHECK(!access_policy::library_allowed(back, access_policy::library_key("srv", "lib-movies")));
 }
 
+TEST(policy_fingerprint_changes_when_a_rule_changes) {
+	profile_controls::Settings s;
+	const std::string baseline = access_policy::fingerprint(s);
+	s.age_limit = true;
+	CHECK(access_policy::fingerprint(s) != baseline);
+	const std::string aged = access_policy::fingerprint(s);
+	s.stremio = profile_controls::Access::HIDDEN;
+	CHECK(access_policy::fingerprint(s) != aged);
+	const std::string hidden = access_policy::fingerprint(s);
+	s.stremio = profile_controls::Access::BLOCKED;
+	CHECK(access_policy::fingerprint(s) != hidden);
+	access_policy::set_library_allowed(s, "srv", "kids", false);
+	CHECK(access_policy::fingerprint(s) != hidden);
+}
+
 TEST(library_allowlists_fail_closed_when_the_library_is_unknown) {
 	profile_controls::Settings s;
 	CHECK(access_policy::library_id_allowed(s, "srv", "")); // no restrictions: anything goes

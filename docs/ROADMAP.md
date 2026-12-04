@@ -45,6 +45,10 @@ Nothing here is promised.
   one shared All sources action from service details; Jellyfin search cursors
   with Load more, so results are no longer capped at 60. Console playback
   confirmation and rendered visual checks remain pending.
+- **1.8.15 (preview):** cached Home/Discover/Search/Library/View All screens
+  rebuild when a profile's access policy changes; the hub shortcut follows
+  Stremio visibility, and hub catalog rows apply the age filter. 1.8.15
+  supersedes 1.8.14. Console confirmation and rendered checks still pending.
 - **Next in 1.8:** aggregate native-library content inside Discover (not only
   entry tiles), Stremio add-on search paging where an add-on exposes `skip`,
   native collection synchronisation, a season picker, and completing the

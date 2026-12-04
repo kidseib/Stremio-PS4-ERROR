@@ -51,6 +51,7 @@ private:
 	std::string status_; // instead of the grid: loading, error, empty
 	bool status_is_error_ = false;
 	int seen_library_rev_ = -1, seen_notifications_rev_ = -1;
+	std::string policy_signature_;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 	int seen_collections_rev_ = -1;
 	int continue_gen_ = 0;

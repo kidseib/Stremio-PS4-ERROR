@@ -53,6 +53,7 @@ private:
 	Fonts &fonts_;
 	Navigator &navigator_;
 	bool stremio_only_ = false;
+	std::string policy_signature_;
 	std::vector<CardRow> rows_;
 	tabs::TabBar bar_;
 	int focus_row_ = -1; // index into rows_, or -1 for the rail

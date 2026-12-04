@@ -52,6 +52,7 @@ LibraryScreen::LibraryScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navi
 
 void LibraryScreen::rebuild(bool keep_selection) {
 	Stremio &s = stremio();
+	policy_signature_ = access_policy::fingerprint(profile_controls::current());
 	seen_collections_rev_ = collections::revision();
 	seen_library_rev_ = s.library_rev;
 	seen_notifications_rev_ = s.notifications_rev;
@@ -416,6 +417,7 @@ void LibraryScreen::move(int dx, int dy) {
 
 void LibraryScreen::update(double dt, uint32_t pressed) {
 	Stremio &s = stremio();
+	if (access_policy::fingerprint(profile_controls::current()) != policy_signature_) rebuild(true);
 	if (s.library_rev != seen_library_rev_ || s.notifications_rev != seen_notifications_rev_) rebuild(true);
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 	// Back from the library content focuses the rail; the filter, card and

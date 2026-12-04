@@ -61,6 +61,7 @@ void DiscoverScreen::rebuild() {
 	const Discover &d = s.discover();
 	const profile_controls::Settings &rules = profile_controls::current();
 	const bool stremio_on = access_policy::stremio_allowed(rules);
+	policy_signature_ = access_policy::fingerprint(rules);
 	seen_discover_rev_ = s.discover_rev;
 	seen_library_rev_ = s.library_rev;
 	seen_notifications_rev_ = s.notifications_rev;
@@ -171,6 +172,15 @@ int DiscoverScreen::column_active(int column) const {
 
 // --- input ----------------------------------------------------------------------------
 
+void DiscoverScreen::open_all_sources() {
+	const std::string type = stremio().discover().type;
+	const ViewAllScreen::Mode mode = type == "movie" ? ViewAllScreen::Mode::Movies
+			: type == "series" ? ViewAllScreen::Mode::Shows : ViewAllScreen::Mode::Recent;
+	navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_,
+			type == "movie" ? "All sources \xC2\xB7 Movies" : type == "series" ? "All sources \xC2\xB7 Shows"
+																									: "All sources", mode)));
+}
+
 void DiscoverScreen::open_menu() {
 	if (!access_policy::stremio_allowed(profile_controls::current())) return;
 	menu_open_ = true;
@@ -236,6 +246,13 @@ void DiscoverScreen::move(int dx, int dy) {
 
 void DiscoverScreen::update(double dt, uint32_t pressed) {
 	Stremio &s = stremio();
+	const profile_controls::Settings &rules = profile_controls::current();
+	if (access_policy::fingerprint(rules) != policy_signature_) {
+		rebuild();
+		// A restriction can land between rebuild and this frame; rebuilding is
+		// the fail-closed answer, never showing the old tiles for another frame.
+		if (access_policy::fingerprint(rules) != policy_signature_) return;
+	}
 	if (s.discover_rev != seen_discover_rev_ || s.library_rev != seen_library_rev_ ||
 			s.notifications_rev != seen_notifications_rev_) {
 		rebuild();
@@ -266,12 +283,7 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		if ((pressed & platform::BUTTON_ACCEPT) && zone_ == GRID && selected_ < (int)cards_.size()) {
 			Card c = cards_[selected_];
 			if (c.type == "all-sources") {
-				const std::string type = s.discover().type;
-				const ViewAllScreen::Mode mode = type == "movie" ? ViewAllScreen::Mode::Movies
-						: type == "series" ? ViewAllScreen::Mode::Shows : ViewAllScreen::Mode::Recent;
-				navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_,
-						type == "movie" ? "All sources \xC2\xB7 Movies"
-										: type == "series" ? "All sources \xC2\xB7 Shows" : "All sources", mode)));
+				open_all_sources();
 				return;
 			}
 			if (c.type == "provider-entry") {
@@ -287,14 +299,7 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_SQUARE) open_menu();
 		// Provider-neutral browsing: one catalog across every permitted source,
 		// paged on demand, beside the add-on catalogs rather than instead of them.
-		if (pressed & platform::BUTTON_TRIANGLE) {
-			const std::string type = s.discover().type;
-			const ViewAllScreen::Mode mode = type == "movie" ? ViewAllScreen::Mode::Movies
-					: type == "series" ? ViewAllScreen::Mode::Shows : ViewAllScreen::Mode::Recent;
-			navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_,
-					type == "movie" ? "All sources \xC2\xB7 Movies" : type == "series" ? "All sources \xC2\xB7 Shows"
-																																							: "All sources", mode)));
-		}
+				if (pressed & platform::BUTTON_TRIANGLE) open_all_sources();
 	}
 	// Near the end of the grid: the next page. The service tiles at the front
 	// are not catalog items and never move the cursor.
@@ -355,13 +360,6 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 
 void DiscoverScreen::draw(Renderer &r) {
 	const Discover &d = stremio().discover();
-	if (!status_.empty()) {
-		// Keep the status in the header band: the grid now has provider-neutral
-		// tiles even when Stremio is blocked, so a line inside the grid would sit
-		// on top of the first card.
-		r.text(fonts_.small, fonts_.small.ellipsize(status_, view_w()), margin_x(), grid_top() - S(10),
-				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
-	}
 	// The focused card last, so it overlaps its neighbours.
 	for (int pass = 0; pass < 2; pass++) {
 		for (int i = 0; i < (int)cards_.size(); i++) {
@@ -391,6 +389,13 @@ void DiscoverScreen::draw(Renderer &r) {
 	r.text(fonts_.card_title, fonts_.card_title.ellipsize(shown, W - margin_x() - hints_w - S(32) - shown_x), shown_x,
 			title_baseline(), theme::BASE_CONTENT_MUTED);
 	ui::hints(r, fonts_.small, hints, W - margin_x() - hints_w, title_baseline() - S(4));
+	if (!status_.empty()) {
+		// Below the opaque band and above the first poster row: the grid now has
+		// provider-neutral tiles even when Stremio is blocked, so a status line
+		// inside the grid would sit on top of the first card.
+		r.text(fonts_.small, fonts_.small.ellipsize(status_, view_w()), margin_x(), grid_top() - S(2),
+				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+	}
 
 	if (menu_ > 0.01f) draw_menu(r);
 	bar_.draw(r, fonts_);

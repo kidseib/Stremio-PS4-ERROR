@@ -240,6 +240,7 @@ void SearchScreen::load_more(const std::string &service_id) {
 					const std::string &error) {
 				if (alive.expired() || gen != service_gen_) return;
 				service_more_loading_[service_id] = false;
+				if (!service_allowed(service_id)) return; // profile/service changed while in flight
 				CardRow *row = nullptr;
 				for (CardRow &candidate : service_rows_) {
 					if (candidate.key == "service:" + service_id) {
@@ -289,6 +290,7 @@ void SearchScreen::load_more(const std::string &service_id) {
 
 void SearchScreen::rebuild_rows() {
 	Stremio &s = stremio();
+	policy_signature_ = access_policy::fingerprint(profile_controls::current());
 	seen_search_rev_ = s.search_rev;
 	std::vector<CardRow> rows;
 	if (filter_ <= 1 && stremio_offered()) {
@@ -299,6 +301,8 @@ void SearchScreen::rebuild_rows() {
 	}
 	if (filter_ != 1) {
 		for (const CardRow &row : service_rows_) {
+			const std::string id = row.key.rfind("service:", 0) == 0 ? row.key.substr(8) : std::string();
+			if (id.empty() || !service_allowed(id)) continue; // a cached row cannot outlive permission
 			if (filter_ >= service_base() && row.key != "service:" + services_[filter_ - service_base()].id) continue;
 			rows.push_back(row);
 		}
@@ -430,6 +434,8 @@ void SearchScreen::move_results(int dx, int dy) {
 
 void SearchScreen::update(double dt, uint32_t pressed) {
 	refresh_filters();
+	const std::string policy = access_policy::fingerprint(profile_controls::current());
+	if (policy != policy_signature_) rebuild_rows();
 	if (stremio().search_rev != seen_search_rev_) rebuild_rows();
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 

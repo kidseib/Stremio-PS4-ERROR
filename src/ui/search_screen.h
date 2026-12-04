@@ -55,6 +55,7 @@ private:
 	std::vector<Service> services_;  // permitted, enabled connections
 	int filter_ = 0;                 // 0 = All sources, 1 = Stremio, 2+ = services_[filter_-2]
 	std::string filter_signature_;
+	std::string policy_signature_;
 	int service_gen_ = 0;            // stale-answer guard for server requests
 	int service_loading_ = 0;        // requests still out
 	// Per-server cursor for results beyond the first bounded page. The UI never

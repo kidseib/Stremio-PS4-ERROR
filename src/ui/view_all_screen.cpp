@@ -128,6 +128,7 @@ ViewAllScreen::Mode ViewAllScreen::mode_from_key(const std::string &key) {
 
 ViewAllScreen::ViewAllScreen(Fonts &fonts, Navigator &nav, std::string title, Mode mode)
 	: fonts_(fonts), nav_(nav), title_(std::move(title)), mode_(mode) {
+	policy_signature_ = access_policy::fingerprint(profile_controls::current());
 	seed_local();
 	if (mode_ != Mode::WatchLater && mode_ != Mode::Favorites) {
 		if (mode_ == Mode::Continue) seed_resume();
@@ -139,8 +140,11 @@ ViewAllScreen::ViewAllScreen(Fonts &fonts, Navigator &nav, std::string title, Mo
 }
 
 bool ViewAllScreen::accepts(const unified::Item &item) const {
-	if (!access_policy::rating_allowed(profile_controls::current(), item.age_rating)) return false;
-	if (item.kind == unified::Kind::STREMIO && !access_policy::stremio_allowed(profile_controls::current()))
+	const profile_controls::Settings &rules = profile_controls::current();
+	if (!access_policy::rating_allowed(rules, item.age_rating)) return false;
+	if (item.kind == unified::Kind::STREMIO && !access_policy::stremio_allowed(rules)) return false;
+	if (item.kind == unified::Kind::CONNECTION && !item.connection_id.empty() &&
+			!rules.can_open_service(item.connection_id))
 		return false;
 	if (mode_ == Mode::Movies) return movie(item);
 	if (mode_ == Mode::Shows) return show(item);
@@ -440,6 +444,14 @@ void ViewAllScreen::activate() {
 }
 
 void ViewAllScreen::update(double dt, uint32_t pressed) {
+	const profile_controls::Settings &rules = profile_controls::current();
+	if (access_policy::fingerprint(rules) != policy_signature_) {
+		policy_signature_ = access_policy::fingerprint(rules);
+		items_.erase(std::remove_if(items_.begin(), items_.end(),
+							[this](const unified::Item &item) { return !accepts(item); }),
+				items_.end());
+		rebuild_cards(true);
+	}
 	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();
 		return;

@@ -49,6 +49,18 @@ float pitch() { return row_title_h() + card_h() + poster_tile_caption_h() + row_
 // An opaque colour faded toward the canvas (PS4 text ignores fill alpha).
 Color fade(const Color &c, float alpha) { return mix(theme::BASE_100, c, alpha); }
 
+// Catalog rows arrive from an add-on before any screen policy is applied. Keep
+// a restricted profile from seeing a poster it could not open, even while the
+// row itself still loads or shows an error.
+void filter_row_age(CardRow &row, const profile_controls::Settings &rules) {
+	row.cards.erase(std::remove_if(row.cards.begin(), row.cards.end(),
+							[&rules](const Card &card) {
+								return !access_policy::rating_allowed(rules, card.age_rating);
+							}),
+			row.cards.end());
+	if (row.cards.empty() && row.status.empty()) row.status = "Nothing here matches this profile's age limit.";
+}
+
 } // namespace
 
 HomeScreen::HomeScreen(Fonts &fonts, Navigator &nav, bool stremio_only)
@@ -66,6 +78,7 @@ void HomeScreen::rebuild_rows() {
 	seen_library_rev_ = s.library_rev;
 	seen_board_rev_ = s.board_rev;
 	seen_notifications_rev_ = s.notifications_rev;
+	policy_signature_ = access_policy::fingerprint(profile_controls::current());
 	if (stremio_only_) {
 		rebuild_stremio_rows();
 		return;
@@ -139,6 +152,7 @@ void HomeScreen::rebuild_rows() {
 		}
 		CardRow row;
 		if (!CardRow::from_board(b, "Loading\xE2\x80\xA6", "Couldn't load this catalog: ", row)) continue;
+		filter_row_age(row, profile_controls::current());
 		// Rows use portrait posters; the wide artwork is kept for the backdrop.
 		for (Card &c : row.cards) c.images = poster_artwork(c.meta_id, c.poster);
 		if (old != previous.end()) carry_over(row, *old->second);
@@ -219,6 +233,7 @@ void HomeScreen::rebuild_stremio_rows() {
 		}
 		CardRow row;
 		if (!CardRow::from_board(b, "Loading\xE2\x80\xA6", "Couldn't load this catalog: ", row)) continue;
+		filter_row_age(row, profile_controls::current());
 		for (Card &c : row.cards) c.images = poster_artwork(c.meta_id, c.poster);
 		if (old != previous.end()) carry_over(row, *old->second);
 		rows.push_back(std::move(row));
@@ -716,6 +731,9 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 	unified_check_ += (float)dt;
 	if (unified_check_ >= 0.5f) {
 		unified_check_ = 0;
+		// A profile edit or a profile switch invalidates every cached row, not
+		// only the unified source selection.
+		if (access_policy::fingerprint(profile_controls::current()) != policy_signature_) rebuild_rows();
 		if (!stremio_only_) check_unified_selection();
 	}
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
