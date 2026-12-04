@@ -17,35 +17,33 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.7.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.7.0-preview.1) —
-`prism-ps4-1.7.0.pkg` (39,845,888 bytes), title ID `PRSM00001`, APP_VER `01.07`,
-SHA256 `c7596247ae670526d20d80f97b29e0c717741535bc6be85b6895a3dc6f76325e` (built from `ad40394` by run [47262174016](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47262174016),
-which validated the package, ran 114 unit and the live Jellyfin checks, and
-re-checked the public download against that checksum). It fixes Jellyfin library discovery: mixed
-`CollectionType` libraries were fetched and then dropped, so each server looked
-like it only had its main category, and the rail swallowed L1/R1 before the
-page could change library. Each server now has a Home with a real *Continue
-watching* row and a *Recently added* row per library, chips with the server's
-own library names, and a full grid from Options. The rail collapses to icons
-while browsing and expands with labels when focused (Auto/Expanded/Collapsed in
-Settings), with content bounds, columns and poster sizes following it.
-Settings → **This profile** now hides or blocks destinations and services per
-profile, enforces blocked ones, and guards the controls with a parent PIN that
-is stored only as a fingerprint. Stream failures are classified (dead torrent vs
-add-on vs peers vs decoder vs network) and the diagnostics snapshot carries the
-stage counts.
+[**PS4 1.8.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.0-preview.1) —
+`prism-ps4-1.8.0.pkg` (39,845,888 bytes), title ID `PRSM00001`, APP_VER `01.08`,
+SHA256 `c1f40745968b88d27176c763bde6c0274af58216ce9b3afea071717beea93aec` (built from `065ca61` by run [47269439524](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47269439524),
+which validated the package, ran 127 unit and the live Jellyfin checks, and
+re-checked the public download against that checksum). 1.8.0 is the first
+preview of selective unification: Settings → **This profile** has a **Unified
+Home** switch (off by default) and an opt-in row per connected server; with it
+on, Home opens with **From your services** — the Continue Watching of only
+those servers, labelled by server, playing on the server that owns the item.
+Unticked, disabled or blocked servers receive no request, and turning the switch
+off restores the old Home exactly. The parent PIN now uses a salted
+PBKDF2-HMAC-SHA256 record with throttled guesses (a 1.7 fingerprint still
+unlocks once and is upgraded). Stream failures no longer call every 404 a
+missing torrent, and Jellyfin playback labels a server remux as DirectStream
+while refusing an HLS-only transcode with an honest message instead of failing
+later.
 
+[Unified Home](docs/screenshots/unified-home.png) ·
+[Unified Home off](docs/screenshots/unified-off.png) ·
 [Provider home](docs/screenshots/provider-home.png) ·
-[Library grid](docs/screenshots/provider-grid.png) ·
-[Profile controls](docs/screenshots/profile-controls.png) ·
-[Focused rail](docs/screenshots/rail-focused.png) ·
-[130% scale](docs/screenshots/provider-home-130.png)
+[Profile controls](docs/screenshots/profile-controls.png)
 
-**1.7.0 has not run on a PS4 or a real Jellyfin server.** It is built and
-validated in CI, and the desktop build runs these screens against the mock
-server; the console checklist in the release notes is the honest next step. The
-previous hardware result stands: 1.4.0 works on a real PS4 (GoldHEN 14.02), and
-1.3.0 Preview 1 is the detailed tested rollback package.
+**1.8.0 has not run on a PS4 or a real Jellyfin server.** The desktop build
+renders these screens against two mock servers and plays a mock clip; the
+console checklist in the release notes is the honest next step. The owner
+reports **1.4.0 works on a real PS4 on GoldHEN 14.02**, and 1.3.0 Preview 1
+remains the detailed tested rollback package.
 
 The package is built and validated by GitHub Actions on every release. The
 owner reports **1.4.0 works on a real PS4 on GoldHEN 14.02**; the detailed

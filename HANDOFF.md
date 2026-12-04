@@ -4,15 +4,17 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.7.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.7.0-preview.1)
-— `prism-ps4-1.7.0.pkg`, APP_VER `01.07`, 39,845,888 bytes, SHA256
-`c7596247ae670526d20d80f97b29e0c717741535bc6be85b6895a3dc6f76325e` — built from `ad40394` by run
-[47262174016](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47262174016) (green:
-PS4 package built and validated, desktop build with 114 unit and the live
-Jellyfin checks passed, publish job verified the public download). **It has not run on a PS4 or a real Jellyfin
-server**, so its own hardware results are unknown; the console checklist is in
-`docs/releases/1.7.0.md`. Superseded: the 1.6.3 credential-hygiene patch
-(`6dd1161e…be2f`, run 47187396903), 1.6.2 and 1.6.1.
+Latest preview: [ps4-1.8.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.0-preview.1)
+— `prism-ps4-1.8.0.pkg`, APP_VER `01.08`, 39,845,888 bytes, SHA256
+`c1f40745968b88d27176c763bde6c0274af58216ce9b3afea071717beea93aec` — built from `065ca61` by run
+[47269439524](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47269439524) (green:
+PS4 package built and validated, desktop build with 127 unit and the live
+Jellyfin checks passed, publish job verified the public download; the download was
+also verified by hand with `sha256sum -c`). **It has not run on a PS4 or a real
+Jellyfin server**, so its own hardware results are unknown; the console checklist
+is in `docs/releases/1.8.0.md`. Superseded: 1.7.0 (`c7596247…325e`, run
+47262174016), the 1.6.3 credential-hygiene patch (`6dd1161e…be2f`, run
+47187396903), 1.6.2 and 1.6.1.
 
 [ps4-1.6.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
 (`70836752…56bb7`, 39,714,816 bytes, run 47125890456) has the Jellyfin bug: its
@@ -93,8 +95,9 @@ against two mock servers; headless renders of the unified row (two mocks, labels
 and progress), a provider card playing through the real player, and the same
 Home with the switch off (no unified row). **Not verified:** a PS4, a real
 Jellyfin server, HLS/transcode behaviour, Stremio aggregation, and the PIN
-upgrade on a console. Package and checksum are recorded below once the release
-run completes.
+upgrade on a console. Published as `prism-ps4-1.8.0.pkg` from `065ca61`, SHA256
+`c1f40745968b88d27176c763bde6c0274af58216ce9b3afea071717beea93aec`; the
+downloaded asset was checked against `SHA256SUMS.txt` by hand.
 
 ## 1.6.1 — Jellyfin sessions, independent data, the new keyboard
 
