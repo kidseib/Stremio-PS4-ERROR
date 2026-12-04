@@ -1,5 +1,6 @@
 #include "diagnostics.h"
 
+#include "failure.h"
 #include "../platform/platform.h"
 #include "../platform/threads.h"
 
@@ -28,6 +29,9 @@ void record(Event event, int first, int second, int third) {
 std::string snapshot() {
 	threads::Lock lock(mutex);
 	std::string out;
+	// Stage counts, never message text: a diagnostics export can be pasted into
+	// an issue without carrying URLs or tokens.
+	if (const std::string stages = failure::summary(); !stages.empty()) out += "failures " + stages + "\n";
 	for (const Entry &e : events) {
 		out += std::to_string(e.time) + " " + names[static_cast<int>(e.event)] + " " +
 				std::to_string(e.first) + " " + std::to_string(e.second) + " " + std::to_string(e.third) + "\n";

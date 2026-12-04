@@ -1,6 +1,8 @@
 #include "provider_screen.h"
 
+#include "../core/profile_controls.h"
 #include "../platform/platform.h"
+#include "../providers/provider.h"
 #include "components.h"
 #include "keyboard_screen.h"
 #include "nav_policy.h"
@@ -11,20 +13,61 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace {
 
 using theme::S;
 const int ITEMS_PER_PAGE = 120;
+const int HOME_ROW_ITEMS = 12;
+const int HOME_MAX_LIBRARY_ROWS = 4;
 using namespace poster_grid;
 
 const float W = 1920;
 float margin_x(bool standalone) { return standalone ? theme::S(96) : tabs::content_left(); }
 float view_w(bool standalone) { return standalone ? 1920 - theme::S(96) - theme::S(52) : tabs::content_right() - tabs::content_left(); }
-float title_y() { return S(72); }
-float count_y() { return S(104); }
-float grid_top() { return S(148); }
-float view_h() { return tabs::content_bottom() - grid_top(); }
+float title_y() { return S(56); }
+float count_y() { return S(98); }
+float chips_y() { return S(124); }
+float chips_h() { return S(44); }
+float content_top() { return S(198); }
+float view_bottom() { return tabs::content_bottom(); }
+float grid_view_h() { return view_bottom() - content_top(); }
+
+float home_gap() { return S(22); }
+float home_title_h() { return S(34); }
+float shelf_caption_h() { return S(82); }
+float shelf_gap() { return S(9); }
+
+// One shelf metric drives drawing *and* scrolling, so a row can never be sized
+// one way and moved another. The pitch is half the usable band, so exactly two
+// shelves are always fully visible; the poster width follows from the pitch and
+// the column count from the width, which keeps the layout sane at 100% and at
+// 130% UI scale.
+struct Shelf {
+	float card_w = 0;
+	float card_h = 0;
+	float pitch = 0;
+	int columns = 1;
+	int rows = 2; // how many shelves are fully visible at once
+};
+
+float shelf_bottom() { return view_bottom() - S(36); } // keep the footer hints clear
+
+Shelf shelf_metrics(float content_w) {
+	const float band = shelf_bottom() - content_top();
+	Shelf shelf;
+	// Try two shelves first. If the captions and posters would become too small
+	// for the current UI scale, show one large shelf at a time instead of two
+	// postage stamps: the row scroll then moves a whole shelf per press.
+	const float two_row_h = band / 2.0f - home_title_h() - shelf_caption_h() - shelf_gap();
+	shelf.rows = two_row_h >= S(150) ? 2 : 1;
+	shelf.pitch = band / shelf.rows;
+	shelf.card_h = std::max(S(140), shelf.pitch - home_title_h() - shelf_caption_h() - shelf_gap());
+	shelf.card_w = shelf.card_h / 1.5f;
+	shelf.columns = std::clamp((int)((content_w + home_gap()) / (shelf.card_w + home_gap())), 3, 12);
+	return shelf;
+}
 
 // Posters come from the server at card size; the token travels in a header.
 std::string poster_url(const providers::Connection &c, const jellyfin::Item &item) {
@@ -266,6 +309,16 @@ ProviderScreen::ProviderScreen(Fonts &fonts, Navigator &nav, std::string connect
 		error_ = "This connection is no longer saved. Add it again in Settings.";
 		return;
 	}
+	// A Blocked service is refused at the door, not merely left out of the rail:
+	// no path may open it for this profile.
+	if (!profile_controls::current().can_open_service(connection_id_)) {
+		error_ = "This profile is not allowed to open this service. A parent can change that in Settings.";
+		return;
+	}
+	if (!providers::supports(*found, providers::CAP_BROWSE)) {
+		error_ = "This service cannot be browsed by Prism yet.";
+		return;
+	}
 	connection_ = *found;
 	load_libraries();
 }
@@ -275,52 +328,123 @@ ProviderScreen::~ProviderScreen() = default;
 void ProviderScreen::load_libraries() {
 	loading_libraries_ = true;
 	status_ = "Connecting to " + connection_.label + "\xE2\x80\xA6";
+	error_.clear();
 	std::weak_ptr<int> alive = alive_;
-	jellyfin::fetch_views(connection_, [this, alive](bool ok, std::vector<jellyfin::Library> &views,
+	const int gen = ++request_gen_;
+	jellyfin::fetch_views(connection_, [this, alive, gen](bool ok, std::vector<jellyfin::Library> &views,
 			const std::string &error) {
-		if (alive.expired()) return;
+		if (alive.expired() || gen != request_gen_) return;
 		loading_libraries_ = false;
 		status_.clear();
-		error_.clear();
 		auth_error_ = false;
 		if (!ok) {
 			error_ = error;
 			auth_error_ = jellyfin::session_rejected(error);
 			return;
 		}
-		// Only libraries this client can actually browse. Showing a Music or
-		// Photos shortcut that opens an empty grid is worse than not showing it.
-		libraries_.clear();
+		// Every library this client can browse, in the server's own order, under
+		// the server's own names: Movies, TV Shows, and the mixed library that has
+		// no CollectionType at all (1.6.3 dropped that one). A Music or Photos
+		// library is not a movie/TV grid, so it is left out rather than opening
+		// empty.
+		std::vector<jellyfin::Library> browsable;
 		for (const jellyfin::Library &library : views) {
-			if (library.type == "movies" || library.type == "tvshows") libraries_.push_back(library);
+			if (library.browsable()) browsable.push_back(library);
 		}
+		libraries_.swap(browsable);
+		error_.clear();
 		if (libraries_.empty()) {
 			status_ = views.empty() ? "This account has no libraries on that server."
 									: "This server has no movie or TV libraries Prism can browse yet.";
+			chip_ = 0;
+			view_ = HOME;
 			return;
 		}
-		// Movies first when present, else the first library the account can see.
-		int first = 0;
+		// Stay on the same library across a refresh when it still exists.
+		int keep = -1;
 		for (int i = 0; i < (int)libraries_.size(); i++) {
-			if (libraries_[i].type == "movies") {
-				first = i;
-				break;
-			}
+			if (i == library_) keep = i;
 		}
-		select_library(first);
+		library_ = keep < 0 ? 0 : keep;
+		chip_ = view_ == HOME ? 0 : library_ + 1;
+		focus_on_rail_ = false;
+		load_home();
 	});
 }
 
-void ProviderScreen::select_library(int index) {
+void ProviderScreen::load_home() {
+	rows_.clear();
+	rows_scroll_ = 0;
+	row_ = 0;
+	++home_gen_;
+	HomeRow resume;
+	resume.key = "resume";
+	resume.title = "Continue watching";
+	resume.library_id.clear();
+	rows_.push_back(std::move(resume));
+	const int count = std::min((int)libraries_.size(), HOME_MAX_LIBRARY_ROWS);
+	for (int i = 0; i < count; i++) {
+		HomeRow row;
+		row.key = "library-" + libraries_[i].id;
+		row.title = libraries_[i].name + "  \xC2\xB7  Recently added";
+		row.library_id = libraries_[i].id;
+		rows_.push_back(std::move(row));
+	}
+	load_rows();
+}
+
+void ProviderScreen::load_rows() {
+	for (int i = 0; i < (int)rows_.size(); i++) refresh_home_row(i);
+}
+
+void ProviderScreen::refresh_home_row(int index) {
+	if (index < 0 || index >= (int)rows_.size()) return;
+	HomeRow &row = rows_[index];
+	row.loading = true;
+	row.error = false;
+	row.status = "Loading\xE2\x80\xA6";
+	++home_gen_;
+	const int row_gen = ++row.gen;
+	std::weak_ptr<int> alive = alive_;
+	auto done = [this, alive, row_gen, index](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
+		// Only this row's newest request may answer. A batch counter here would
+		// be bumped by every row and would leave all but the last one loading.
+		if (alive.expired() || row_gen != rows_[index].gen) return;
+		HomeRow &row = rows_[index];
+		row.loading = false;
+		if (!ok) {
+			row.error = true;
+			row.status = error;
+			return;
+		}
+		row.items = items;
+		row.cards.clear();
+		for (const jellyfin::Item &item : items) row.cards.push_back(card_for(connection_, item));
+		row.selected = std::min(row.selected, std::max(0, (int)row.cards.size() - 1));
+		row.status.clear();
+		if (items.empty()) {
+			row.status = row.library_id.empty() ? "Nothing in progress on this server."
+												: "No titles in this library yet.";
+		}
+	};
+	if (row.library_id.empty()) {
+		jellyfin::fetch_resume(connection_, HOME_ROW_ITEMS, done);
+	} else {
+		jellyfin::fetch_latest(connection_, row.library_id, HOME_ROW_ITEMS, done);
+	}
+}
+
+void ProviderScreen::select_library(int index, bool show_grid) {
 	if (libraries_.empty()) return;
 	library_ = std::clamp(index, 0, (int)libraries_.size() - 1);
+	chip_ = library_ + 1;
 	selected_ = 0;
 	scroll_ = 0;
-	// Do not leave the previous library's posters under the new header while
-	// the request is out.
 	items_.clear();
 	cards_.clear();
 	error_.clear();
+	view_ = show_grid ? GRID : HOME;
+	zone_ = CONTENT;
 	load_items();
 }
 
@@ -399,10 +523,58 @@ void ProviderScreen::move(int dx, int dy) {
 		return;
 	}
 	if (dy < 0) {
-		if (row > 0) selected_ -= cols;
+		if (row > 0) {
+			selected_ -= cols;
+		} else {
+			zone_ = CHIPS; // up from the first row reaches the categories
+		}
 	} else if (dy > 0) {
 		if (row < last) selected_ = std::min(selected_ + cols, (int)cards_.size() - 1);
 	}
+}
+
+void ProviderScreen::move_home(int dx, int dy) {
+	if (rows_.empty()) return;
+	HomeRow &row = rows_[row_];
+	if (dx != 0) {
+		if (row.cards.empty()) return;
+		row.selected = std::clamp(row.selected + dx, 0, (int)row.cards.size() - 1);
+		return;
+	}
+	if (dy < 0) {
+		if (row_ == 0) {
+			zone_ = CHIPS;
+		} else {
+			row_--;
+		}
+	} else if (dy > 0 && row_ + 1 < (int)rows_.size()) {
+		row_++;
+	}
+}
+
+void ProviderScreen::cycle_chip(int step) {
+	if (libraries_.empty()) return;
+	const int count = (int)libraries_.size() + 1;
+	chip_ = (chip_ + step + count * 2) % count;
+	if (chip_ == 0) {
+		view_ = HOME;
+		zone_ = CONTENT;
+		row_ = 0;
+		load_rows();
+	} else {
+		select_library(chip_ - 1, true);
+	}
+}
+
+bool ProviderScreen::open_chip() {
+	if (chip_ == 0) {
+		view_ = HOME;
+		zone_ = CONTENT;
+		if (rows_.empty()) load_home();
+		return true;
+	}
+	select_library(chip_ - 1, true);
+	return true;
 }
 
 // Renew the token with the account's password. The saved connection keeps its
@@ -470,101 +642,302 @@ void ProviderScreen::open_selected() {
 	nav_.push(std::unique_ptr<Screen>(new ProviderDetailsScreen(fonts_, nav_, connection_, item, standalone_)));
 }
 
+void ProviderScreen::open_home_item() {
+	if (row_ < 0 || row_ >= (int)rows_.size()) return;
+	const HomeRow &row = rows_[row_];
+	if (row.selected < 0 || row.selected >= (int)row.items.size()) return;
+	const jellyfin::Item item = row.items[row.selected];
+	nav_.push(std::unique_ptr<Screen>(new ProviderDetailsScreen(fonts_, nav_, connection_, item, standalone_)));
+}
+
 void ProviderScreen::on_show() {
-	// Resume positions changed on the server while a details page or the
-	// player covered this grid; refresh exactly the window already loaded so
-	// the selected card and scroll survive on a multi-page library.
-	if (!loading_items_ && !items_.empty()) load_items(true);
+	if (first_show_) {
+		first_show_ = false;
+		return;
+	}
+	// Resume positions changed on the server while a details page or the player
+	// covered this page. Refresh what the user is looking at, not the whole
+	// page: the grid keeps its loaded window so focus and scroll survive.
+	if (view_ == GRID && !loading_items_ && !items_.empty()) {
+		load_items(true);
+	} else if (view_ == HOME) {
+		load_rows();
+	}
 }
 
 void ProviderScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
 	if (standalone_) {
-		if (pressed & platform::BUTTON_BACK) {
+		if ((pressed & platform::BUTTON_BACK) && zone_ != CHIPS && view_ == HOME) {
 			nav_.pop();
 			return;
 		}
-	} else if (bar_.handle_shoulders(pressed, fonts_, nav_)) {
-		return;
-	}
-	const bool rail = focus_on_rail_;
-	// Back from the grid focuses this service's rail shortcut.
-	if (!standalone_ && (pressed & platform::BUTTON_BACK) && nav::focuses_rail({ rail || cards_.empty() })) {
-		focus_on_rail_ = true;
-		pressed &= ~platform::BUTTON_BACK;
 	}
 	if (focus_on_rail_) {
 		if (bar_.handle_focused(pressed, fonts_, nav_)) return;
-		if ((pressed & platform::BUTTON_RIGHT) && !cards_.empty()) {
+		if (pressed & platform::BUTTON_RIGHT) {
 			focus_on_rail_ = false;
+			zone_ = CONTENT;
 			return;
 		}
-		if ((pressed & platform::BUTTON_UP) && !cards_.empty()) {
-			// keep the rail
+		bar_.update(dt, true);
+		return;
+	}
+
+	// Back: categories are not a level; from the grid Back returns to the
+	// server home, and from the home Back focuses the rail (or pops the
+	// standalone server page).
+	if (pressed & platform::BUTTON_BACK) {
+		if (view_ == GRID) {
+			view_ = HOME;
+			zone_ = CONTENT;
+			if (rows_.empty()) load_home();
+			return;
 		}
-		if (!standalone_) bar_.update(dt, true);
+		if (standalone_) {
+			nav_.pop();
+			return;
+		}
+		if (nav::focuses_rail({ zone_ == RAIL })) {
+			focus_on_rail_ = true;
+			zone_ = RAIL;
+			return;
+		}
+	}
+
+	// L1/R1 are library keys on a provider page. This runs before the rail's
+	// tab switch; 1.6.3 handed the press to the rail, so L1/R1 never changed
+	// library and every server looked stuck on its first category.
+	if (!libraries_.empty() && (pressed & (platform::BUTTON_L1 | platform::BUTTON_R1))) {
+		cycle_chip((pressed & platform::BUTTON_R1) ? 1 : -1);
 		return;
 	}
-	if (!rail && !libraries_.empty() && (pressed & (platform::BUTTON_L1 | platform::BUTTON_R1))) {
-		select_library((library_ + ((pressed & platform::BUTTON_R1) ? 1 : -1) + (int)libraries_.size()) %
-				(int)libraries_.size());
+	if (!standalone_ && bar_.handle_shoulders(pressed, fonts_, nav_)) return;
+
+	if (zone_ == CHIPS) {
+		if (pressed & platform::BUTTON_LEFT) chip_ = std::max(0, chip_ - 1);
+		if (pressed & platform::BUTTON_RIGHT) chip_ = std::min((int)libraries_.size(), chip_ + 1);
+		if (pressed & platform::BUTTON_DOWN) {
+			zone_ = CONTENT;
+			if (chip_ > 0 || view_ == HOME) {
+				row_ = 0;
+			}
+		}
+		if (pressed & platform::BUTTON_ACCEPT) open_chip();
+		if (pressed & platform::BUTTON_TRIANGLE) {
+			if (auth_error_) begin_reauth();
+			else load_libraries();
+		}
+		for (int i = 0; i < (int)libraries_.size() + 1 && i < 24; i++) {
+			chip_focus_[i] = ui::approach(chip_focus_[i], i == chip_ ? 1.0f : 0.0f, dt);
+		}
+		if (!standalone_) bar_.update(dt, false);
 		return;
 	}
-	if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT | platform::BUTTON_UP | platform::BUTTON_DOWN)) {
-		move((pressed & platform::BUTTON_LEFT) ? -1 : (pressed & platform::BUTTON_RIGHT) ? 1 : 0,
-				(pressed & platform::BUTTON_UP) ? -1 : (pressed & platform::BUTTON_DOWN) ? 1 : 0);
-		if (!no_more_ && selected_ + 8 >= (int)items_.size()) load_more();
+
+	// Content.
+	if (view_ == HOME) {
+		if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT | platform::BUTTON_UP | platform::BUTTON_DOWN)) {
+			move_home((pressed & platform::BUTTON_LEFT) ? -1 : (pressed & platform::BUTTON_RIGHT) ? 1 : 0,
+					(pressed & platform::BUTTON_UP) ? -1 : (pressed & platform::BUTTON_DOWN) ? 1 : 0);
+		}
+		if (pressed & platform::BUTTON_ACCEPT) open_home_item();
+		if (pressed & platform::BUTTON_OPTIONS) {
+			// "All titles" for the row in focus; the resume row has no library.
+			if (row_ >= 0 && row_ < (int)rows_.size() && !rows_[row_].library_id.empty()) {
+				for (int i = 0; i < (int)libraries_.size(); i++) {
+					if (libraries_[i].id == rows_[row_].library_id) select_library(i, true);
+				}
+			}
+		}
+		if (pressed & platform::BUTTON_SQUARE) load_rows();
+		if (pressed & platform::BUTTON_TRIANGLE) {
+			if (auth_error_) begin_reauth();
+			else if (!libraries_.empty()) load_rows();
+			else load_libraries();
+		}
+	} else {
+		if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT | platform::BUTTON_UP | platform::BUTTON_DOWN)) {
+			move((pressed & platform::BUTTON_LEFT) ? -1 : (pressed & platform::BUTTON_RIGHT) ? 1 : 0,
+					(pressed & platform::BUTTON_UP) ? -1 : (pressed & platform::BUTTON_DOWN) ? 1 : 0);
+			if (!no_more_ && selected_ + 8 >= (int)items_.size()) load_more();
+		}
+		if (pressed & platform::BUTTON_ACCEPT) open_selected();
+		if (pressed & platform::BUTTON_TRIANGLE) {
+			// A refused token cannot be refreshed away; renew it instead.
+			if (auth_error_) begin_reauth();
+			else load_items();
+		}
+		if (pressed & platform::BUTTON_SQUARE) {
+			view_ = HOME;
+			zone_ = CONTENT;
+			if (rows_.empty()) load_home();
+		}
+		if (pressed & platform::BUTTON_OPTIONS) {
+			chip_ = library_ + 1;
+			zone_ = CHIPS;
+		}
 	}
-	if (pressed & platform::BUTTON_ACCEPT) open_selected();
-	if (pressed & platform::BUTTON_TRIANGLE) {
-		// A refused token cannot be refreshed away; renew it instead.
-		if (auth_error_) begin_reauth();
-		else load_items();
+
+	// Focus/scroll animation (all rows are cheap; only visible ones draw).
+	for (int i = 0; i < (int)libraries_.size() + 1 && i < 24; i++) {
+		chip_focus_[i] = ui::approach(chip_focus_[i], 0.0f, dt);
 	}
-	for (int i = 0; i < (int)cards_.size(); i++) {
-		cards_[i].focus = ui::approach(cards_[i].focus, i == selected_ ? 1.0f : 0.0f, dt);
-	}
-	if (!cards_.empty()) {
-		scroll_ = ui::follow(scroll_, (selected_ / columns()) * pitch(), cell_h(), view_h(), dt);
+	if (view_ == HOME) {
+		const float content_w = view_w(standalone_);
+		const Shelf shelf = shelf_metrics(content_w);
+		for (int r = 0; r < (int)rows_.size(); r++) {
+			HomeRow &row = rows_[r];
+			const bool focused = r == row_;
+			for (int i = 0; i < (int)row.cards.size(); i++) {
+				row.cards[i].focus = ui::approach(row.cards[i].focus, focused && i == row.selected ? 1.0f : 0.0f, dt);
+			}
+			if (focused && !row.cards.empty()) {
+				row.scroll = ui::follow(row.scroll, row.selected * (shelf.card_w + home_gap()), shelf.card_w, content_w, dt);
+			}
+		}
+		// Scroll a window of two whole shelves, never a fraction: a partially
+		// visible row cannot be drawn (no scissor) and would leave a blank band.
+		const float total = rows_.size() * shelf.pitch;
+		const float limit = std::max(0.0f, total - shelf.rows * shelf.pitch);
+		const float target = std::clamp(std::max(0, row_ - (shelf.rows - 1)) * shelf.pitch, 0.0f, limit);
+		rows_scroll_ = ui::approach(rows_scroll_, target, dt);
+	} else {
+		for (int i = 0; i < (int)cards_.size(); i++) {
+			cards_[i].focus = ui::approach(cards_[i].focus, i == selected_ ? 1.0f : 0.0f, dt);
+		}
+		if (!cards_.empty()) {
+			scroll_ = ui::follow(scroll_, (selected_ / columns()) * pitch(), cell_h(), grid_view_h(), dt);
+		}
 	}
 	if (!standalone_) bar_.update(dt, false);
 }
 
 void ProviderScreen::draw(Renderer &r) {
 	prism::empty_backdrop(r);
-	// Header: the service, the library, and how much of it is here.
-	const std::string label = libraries_.empty() ? "Jellyfin" : libraries_[library_].name;
-	r.text(fonts_.page_header, "Jellyfin", margin_x(standalone_), title_y(), theme::BASE_CONTENT);
-	const float w = fonts_.page_header.measure("Jellyfin");
-	r.text(fonts_.page_header, fonts_.page_header.ellipsize(connection_.label, S(620)), margin_x(standalone_) + w + S(22), title_y(),
+	const float x = margin_x(standalone_);
+	const float w = view_w(standalone_);
+	const std::string provider = providers::kind_name(connection_.kind);
+
+	// Header: the provider, the server, and where in it the user is.
+	r.text(fonts_.page_header, provider, x, title_y(), theme::BASE_CONTENT);
+	const float provider_w = fonts_.page_header.measure(provider);
+	r.text(fonts_.page_header, fonts_.page_header.ellipsize(connection_.label, S(620)), x + provider_w + S(22), title_y(),
 			theme::PRIMARY);
-	r.text(fonts_.small, label + "  \xC2\xB7  " + std::to_string(items_.size()) +
-					(items_.size() == 1 ? " title" : " titles"), margin_x(standalone_), count_y(),
-			theme::BASE_CONTENT_MUTED);
-
-	if (!error_.empty()) {
-		r.text(fonts_.body, fonts_.body.ellipsize(error_, view_w(standalone_)), margin_x(standalone_), grid_top() + S(60), theme::ERROR);
-	} else if (!status_.empty()) {
-		r.text(fonts_.body, status_, margin_x(standalone_), grid_top() + S(60), theme::BASE_CONTENT_MUTED);
-	} else if (cards_.empty()) {
-		r.text(fonts_.body, "This library is empty.", margin_x(standalone_), grid_top() + S(60), theme::BASE_CONTENT_MUTED);
+	std::string subtitle;
+	if (loading_libraries_) {
+		subtitle = status_;
+	} else if (!libraries_.empty()) {
+		subtitle = std::to_string(libraries_.size()) + (libraries_.size() == 1 ? " library" : " libraries");
+		if (view_ == GRID) {
+			subtitle += "  \xC2\xB7  " + libraries_[library_].name + "  \xC2\xB7  " + std::to_string(items_.size()) +
+					(items_.size() == 1 ? " title" : " titles");
+		} else {
+			subtitle += "  \xC2\xB7  Server home";
+		}
+	} else {
+		subtitle = status_;
 	}
+	r.text(fonts_.small, fonts_.small.ellipsize(subtitle, w), x, count_y(), theme::BASE_CONTENT_MUTED);
 
-	for (int pass = 0; pass < 2; pass++) {
-		for (int i = 0; i < (int)cards_.size(); i++) {
-			if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
-			const float x = margin_x(standalone_) + (i % columns()) * (card_w() + gap());
-			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
-			if (y > tabs::content_bottom() || y + cell_h() < 0) continue;
-			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
+	// Category chips: Home, then every browsable library under its real name.
+	if (!libraries_.empty()) {
+		float cx = x;
+		const float cy = chips_y();
+		const int total = (int)libraries_.size() + 1;
+		// Keep the focused chip on screen when a server has many libraries: the
+		// row scrolls horizontally by whole chips, not by clipping them.
+		const float gap = S(10);
+		for (int i = 0; i < total; i++) {
+			const std::string full = i == 0 ? "Home" : libraries_[i - 1].name;
+			float cw = ui::chip_width(fonts_.small, full);
+			const std::string label = fonts_.small.ellipsize(full, S(260));
+			cw = std::min(cw, ui::chip_width(fonts_.small, label));
+			if (cx - x + cw > w) break; // no clipping support: hide what won't fit
+			if (cx + cw >= x) {
+				const bool active = (i == 0 && view_ == HOME) || (i > 0 && view_ == GRID && library_ == i - 1);
+				ui::chip(r, fonts_.small, label, cx, cy, cw, chips_h(), active, chip_focus_[i < 24 ? i : 0],
+						theme::BASE_100);
+			}
+			cx += cw + gap;
 		}
 	}
 
-	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" },
-		auth_error_ ? ui::Hint{ "\xE2\x96\xB3", "Sign in again" } : ui::Hint{ "\xE2\x96\xB3", "Refresh" } };
-	if (libraries_.size() > 1) hints.push_back({ "\xE2\x86\xBA\xE2\x86\xBB", "Library" });
-	hints.push_back(standalone_ ? ui::Hint{ "\xE2\x97\x8B", "Back" } : ui::Hint{ "\xE2\x97\x8B", "Rail" });
-	ui::hints(r, fonts_.small, hints, margin_x(standalone_), 1080 - S(46));
+	if (!error_.empty() && libraries_.empty()) {
+		r.text(fonts_.body, fonts_.body.ellipsize(error_, w), x, content_top() + S(40), theme::ERROR);
+		const std::vector<ui::Hint> hints = { { "\xE2\x96\xB3", auth_error_ ? "Sign in again" : "Retry" },
+			{ standalone_ ? "\xE2\x97\x8B" : "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" } };
+		ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
+		if (!standalone_) bar_.draw(r, fonts_);
+		return;
+	}
+
+	if (view_ == HOME) {
+		const float content_w = w;
+		const Shelf shelf = shelf_metrics(content_w);
+		const float card_w = shelf.card_w;
+		const float card_h = shelf.card_h;
+		for (int ri = 0; ri < (int)rows_.size(); ri++) {
+			HomeRow &row = rows_[ri];
+			const float y = content_top() + ri * shelf.pitch - rows_scroll_;
+			// Without a scissor, only a shelf that sits entirely inside the band
+			// is drawn; the two-row scroll window guarantees the focused one does.
+			if (y < content_top() - S(4) || y + shelf.pitch > shelf_bottom() + S(4)) continue;
+			r.rounded_rect(x - S(14), y + S(4), S(3), S(20), S(1.5f), theme::PRIMARY);
+			r.text(fonts_.card_title, fonts_.card_title.ellipsize(row.title, content_w - S(30)), x, y + S(24),
+					theme::BASE_CONTENT);
+			if (row.cards.empty()) {
+				r.text(fonts_.small, fonts_.small.ellipsize(row.status, content_w), x, y + home_title_h() + S(28),
+						row.error ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+			} else {
+				const float cards_y = y + home_title_h() + S(8);
+				for (int pass = 0; pass < 2; pass++) {
+					for (int i = 0; i < (int)row.cards.size(); i++) {
+						if ((pass == 0) == (row.cards[i].focus > 0.5f)) continue;
+						const float cx = x + i * (card_w + home_gap()) - row.scroll;
+						// The renderer has no scissor, so a card that would cross
+						// either content edge is not drawn at all.
+						if (cx < x - S(2) || cx + card_w > tabs::content_right() + S(2)) continue;
+						draw_poster(r, fonts_, row.cards[i], cx, cards_y, card_w, card_h, true);
+					}
+				}
+			}
+		}
+	} else {
+		if (!error_.empty()) {
+			r.text(fonts_.body, fonts_.body.ellipsize(error_, w), x, content_top() + S(40), theme::ERROR);
+		} else if (!status_.empty()) {
+			r.text(fonts_.body, status_, x, content_top() + S(40), theme::BASE_CONTENT_MUTED);
+		} else if (cards_.empty()) {
+			r.text(fonts_.body, "This library is empty.", x, content_top() + S(40), theme::BASE_CONTENT_MUTED);
+		}
+		for (int pass = 0; pass < 2; pass++) {
+			for (int i = 0; i < (int)cards_.size(); i++) {
+				if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
+				const float px = x + (i % columns()) * (card_w() + gap());
+				const float py = content_top() + (i / columns()) * pitch() - scroll_;
+				if (py > view_bottom() || py + cell_h() < content_top()) continue;
+				if (px + card_w() > tabs::content_right() + S(2)) continue;
+				draw_poster(r, fonts_, cards_[i], px, py, card_w(), card_h());
+			}
+		}
+	}
+
+	// Footer hints: the library keys are L1/R1 on both views; Options is the
+	// way from a shelf to the full library grid.
+	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" } };
+	if (view_ == HOME) {
+		if (row_ >= 0 && row_ < (int)rows_.size() && !rows_[row_].library_id.empty()) {
+			hints.push_back({ "Options", "All titles" });
+		}
+		hints.push_back({ "\xE2\x96\xB3", "Refresh" });
+	} else {
+		hints.push_back({ auth_error_ ? "\xE2\x96\xB3" : "\xE2\x96\xA1", auth_error_ ? "Sign in again" : "Home" });
+	}
+	if (libraries_.size() > 1) hints.push_back({ "L1/R1", "Library" });
+	hints.push_back({ "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" });
+	ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
 	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 	if (!standalone_) bar_.draw(r, fonts_);
 }

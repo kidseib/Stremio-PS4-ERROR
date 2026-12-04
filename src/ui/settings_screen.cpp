@@ -7,6 +7,7 @@
 #include "components.h"
 #include "nav_policy.h"
 #include "connected_services_screen.h"
+#include "profile_controls_screen.h"
 #include "profile_screen.h"
 #include "theme.h"
 
@@ -258,6 +259,10 @@ void SettingsScreen::refresh_items() {
 	items.push_back({ UI_SCALE, "UI scale",
 		std::string(pct > theme::UI_SCALE_MIN ? "\xE2\x97\x80  " : "") + std::to_string(pct) + "%" +
 				(pct < theme::UI_SCALE_MAX ? "  \xE2\x96\xB6" : "") });
+	// Auto collapses the rail to icons while browsing and expands it when the
+	// rail takes the focus; the other two pin it.
+	items.push_back({ RAIL_MODE, "Navigation rail", std::string(tabs::rail_mode_name(tabs::rail_mode())) });
+	items.push_back({ PROFILE_CONTROLS, "This profile", "Shortcuts & restrictions" });
 #if defined(STREMIO_PS4)
 	items.push_back({ VIDEO_PLAYER, "Video player", avplayer_ ? "PS4 hardware (MP4 only)" : "FFmpeg (plays everything)" });
 #endif
@@ -266,6 +271,14 @@ void SettingsScreen::refresh_items() {
 }
 
 // Left / Right on "UI scale": everything resizes at once.
+void SettingsScreen::step_rail(int steps) {
+	const int next = ((int)tabs::rail_mode() + (steps > 0 ? 1 : 2)) % 3;
+	const tabs::RailMode mode = (tabs::RailMode)next;
+	tabs::set_rail_mode(mode);
+	bar_.show_toast(std::string("Navigation rail: ") + tabs::rail_mode_name(mode));
+	refresh_items();
+}
+
 void SettingsScreen::step_scale(int steps) {
 	const int before = theme::ui_scale_percent();
 	theme::set_ui_scale(before + steps * theme::UI_SCALE_STEP);
@@ -293,10 +306,14 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<PlaybackSettingsScreen>(fonts_, navigator_));
 	} else if (action == CONNECTED_SERVICES) {
 		navigator_.push(std::make_unique<ConnectedServicesScreen>(fonts_, navigator_));
+	} else if (action == PROFILE_CONTROLS) {
+		navigator_.push(std::make_unique<ProfileControlsScreen>(fonts_, navigator_));
 	} else if (action == CATALOG_SETTINGS) {
 		navigator_.push(std::make_unique<CatalogSettingsScreen>(fonts_, navigator_));
 	} else if (action == UI_SCALE) {
 		step_scale((100 - theme::ui_scale_percent()) / theme::UI_SCALE_STEP); // Cross: back to 100%
+	} else if (action == RAIL_MODE) {
+		step_rail(1);
 	} else if (action == VIDEO_PLAYER) {
 		avplayer_ = !avplayer_;
 		VideoPlayer::select_hardware(avplayer_);
@@ -328,6 +345,10 @@ void SettingsScreen::update(double dt, uint32_t pressed) {
 		if (items_[index_].action == UI_SCALE) {
 			if (pressed & platform::BUTTON_LEFT) step_scale(-1);
 			if (pressed & platform::BUTTON_RIGHT) step_scale(1);
+		}
+		if (items_[index_].action == RAIL_MODE) {
+			if (pressed & platform::BUTTON_LEFT) step_rail(-1);
+			if (pressed & platform::BUTTON_RIGHT) step_rail(1);
 		}
 		if (pressed & platform::BUTTON_ACCEPT) activate();
 	}

@@ -34,7 +34,14 @@ struct Auth {
 };
 
 struct Library {
-	std::string id, name, type; // type: "movies", "tvshows", "boxsets", ...
+	// type is the server's CollectionType: "movies", "tvshows", "mixed",
+	// "boxsets", "music", ... A library the user created as "Mixed Movies and
+	// Shows" has no CollectionType at all; parse_views calls that "mixed",
+	// because refusing it is what made 1.6.3 show only a server's first
+	// category.
+	std::string id, name, type;
+	bool browsable() const { return type.empty() || type == "movies" || type == "tvshows" || type == "mixed"; }
+	bool is_mixed() const { return type.empty() || type == "mixed"; }
 };
 
 struct Item {
@@ -86,6 +93,10 @@ bool parse_playback(const std::string &body, std::vector<MediaSource> &out);
 
 std::string views_path(const std::string &user_id);
 std::string items_path(const std::string &user_id, const std::string &library_id, int start, int limit);
+// Newest titles of one library (a server home row).
+std::string latest_path(const std::string &user_id, const std::string &library_id, int limit);
+// In-progress items across every library the account can see.
+std::string resume_path(const std::string &user_id, int limit);
 std::string episodes_path(const std::string &user_id, const std::string &series_id);
 std::string item_path(const std::string &user_id, const std::string &item_id);
 std::string image_path(const std::string &item_id, const std::string &tag, int max_width, bool backdrop);
@@ -112,6 +123,8 @@ using PlaybackDone = std::function<void(bool ok, std::vector<MediaSource> &sourc
 void login(const Connection &connection, const std::string &username, const std::string &password, AuthDone done);
 void fetch_views(const Connection &connection, ViewsDone done);
 void fetch_items(const Connection &connection, const std::string &library_id, int start, int limit, ItemsDone done);
+void fetch_latest(const Connection &connection, const std::string &library_id, int limit, ItemsDone done);
+void fetch_resume(const Connection &connection, int limit, ItemsDone done);
 void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done);
 void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done);
 void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done);

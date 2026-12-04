@@ -136,10 +136,18 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if path.endswith("/Views"):
+            # A household's usual setup: a movies library, a shows library and a
+            # mixed one. The mixed library has no CollectionType at all, exactly
+            # like Jellyfin's "Mixed Movies and Shows", which 1.6.3 dropped.
             self.send_json({"Items": [
                 {"Id": "lib-movies", "Name": "Movies", "CollectionType": "movies"},
                 {"Id": "lib-shows", "Name": "TV Shows", "CollectionType": "tvshows"},
+                {"Id": "lib-mixed", "Name": "Movies & Shows"},
             ]})
+            return
+        if path.endswith("/Items/Resume"):
+            limit = int((query.get("Limit") or ["12"])[0])
+            self.send_json({"Items": [MOVIES[0], EPISODES[1]][:limit]})
             return
         if "/Items/" in path and "/Images/" not in path:
             item_id = path.rsplit("/", 1)[-1]
@@ -151,8 +159,28 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path.endswith("/Items"):
             parent = (query.get("ParentId") or [""])[0]
-            items = MOVIES if parent != "lib-shows" else [m for m in MOVIES if m["Type"] == "Series"]
-            self.send_json({"Items": items})
+            latest = (query.get("SortBy") or [""])[0] == "DateCreated"
+            if latest:
+                # Newest first, as the server would answer for a home row.
+                items = [MOVIES[2], MOVIES[1], MOVIES[0]]
+                if parent == "lib-shows":
+                    items = [m for m in items if m["Type"] == "Series"]
+                if parent == "lib-movies":
+                    items = [m for m in items if m["Type"] == "Movie"]
+            else:
+                # Each library answers with its own item types; the mixed
+                # library keeps everything. A grid request without a ParentId
+                # is the whole server, as Jellyfin answers it.
+                if parent == "lib-movies":
+                    items = [m for m in MOVIES if m["Type"] == "Movie"]
+                elif parent == "lib-shows":
+                    items = [m for m in MOVIES if m["Type"] == "Series"]
+                elif parent == "lib-mixed":
+                    items = list(MOVIES)
+                else:
+                    items = list(MOVIES)
+            limit = int((query.get("Limit") or ["0"])[0] or 0)
+            self.send_json({"Items": items[:limit] if limit else items})
             return
         if path.endswith("/Episodes"):
             self.send_json({"Items": EPISODES})

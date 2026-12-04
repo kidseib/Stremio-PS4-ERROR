@@ -13,6 +13,7 @@
 #include "ui/login_screen.h"
 #include "ui/prism.h"
 #include "ui/profile_screen.h"
+#include "ui/tab_bar.h"
 #include "ui/theme.h"
 
 #include <algorithm>
@@ -97,6 +98,7 @@ int main() {
 	bool ok = renderer.init(WIDTH, HEIGHT);
 	platform::log("renderer init: %d", ok);
 	theme::load_ui_scale();
+	tabs::load_rail_mode();
 	ok = ok && load_fonts(fonts);
 	platform::log("fonts: %d", ok);
 	providers::load_store();

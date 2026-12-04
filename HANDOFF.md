@@ -4,27 +4,12 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.6.3-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.3-preview.1)
-— `prism-ps4-1.6.3.pkg`, APP_VER `01.06`, 39,714,816 bytes, SHA256
-`6dd1161e36161bcf35b04e95ee405782e6ddce396dd844e0bf3d0fbbc83b9e2f` — built from
-`b5c210bafbae54613af82b4802c059fb0ebd5b39` by run
-[47187396903](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47187396903)
-(green: PS4 package validated, desktop build and 106 unit + 52 live checks
-passed, publish job verified the public download against that checksum; the
-tag resolves to the same commit). **This preview has not run on a PS4 or a real
-Jellyfin server.** It is a credential-hygiene patch over 1.6.2 with the same
-APP_VER: the data folder is `0700` and its files `0600` (existing files are
-tightened at startup), and Options no longer opens a search result; the
-hardware checklist below is the owner's next step.
-
-The previous packages,
-[ps4-1.6.2-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.2-preview.1)
-(`a6df7f37…ce81`, 39,714,816 bytes, run 47183839573) and
-[ps4-1.6.1-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.1-preview.1)
-(`3e16003f…dd28`, run 47177961451), have the Jellyfin session fix, the
-independent data folder and the new keyboard; 1.6.2 put Search on that keyboard
-and carried the playback preferences, 1.6.3 supersedes both. The 1.6.2 public
-notes were corrected for their dry-run and live-check wording.
+Latest preview: [ps4-1.7.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.7.0-preview.1)
+— `prism-ps4-1.7.0.pkg`, APP_VER `01.07` — built from this branch's release
+commit by the "Build" workflow. **It has not run on a PS4 or a real Jellyfin
+server**, so its own hardware results are unknown; the console checklist is in
+`docs/releases/1.7.0.md`. Superseded: the 1.6.3 credential-hygiene patch
+(`6dd1161e…be2f`, run 47187396903), 1.6.2 and 1.6.1.
 
 [ps4-1.6.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
 (`70836752…56bb7`, 39,714,816 bytes, run 47125890456) has the Jellyfin bug: its

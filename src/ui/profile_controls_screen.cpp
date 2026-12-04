@@ -1,0 +1,253 @@
+#include "profile_controls_screen.h"
+
+#include "../core/stremio.h"
+#include "../platform/platform.h"
+#include "../providers/connection_store.h"
+#include "components.h"
+#include "keyboard_screen.h"
+#include "theme.h"
+
+#include <algorithm>
+
+namespace {
+
+using theme::S;
+
+float margin_x() { return tabs::content_left(); }
+float item_w() { return S(980); }
+float item_h() { return S(74); }
+float item_gap() { return S(12); }
+float items_top() { return S(180); }
+
+const char *DESTINATION_LABELS[] = { "Home", "Discover", "Search", "Library", "Settings" };
+
+profile_controls::Access next_access(profile_controls::Access access, int direction) {
+	const int next = ((int)access + (direction > 0 ? 1 : 2)) % 3;
+	return (profile_controls::Access)next;
+}
+
+} // namespace
+
+ProfileControlsScreen::ProfileControlsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav) {
+	settings_ = profile_controls::load(stremio().profile_id());
+	locked_ = settings_.has_parent_pin();
+	rebuild();
+}
+
+void ProfileControlsScreen::rebuild() {
+	rows_.clear();
+	for (int i = 0; i < 5; i++) {
+		Row row;
+		row.kind = DESTINATION;
+		row.key = profile_controls::destination_key(i);
+		row.label = DESTINATION_LABELS[i];
+		row.access = settings_.destination(row.key);
+		row.value = profile_controls::access_name(row.access);
+		rows_.push_back(row);
+	}
+	for (const providers::Connection &connection : providers::store().all()) {
+		Row row;
+		row.kind = SERVICE;
+		row.key = connection.id;
+		row.label = connection.label.empty() ? providers::kind_name(connection.kind) : connection.label;
+		row.access = settings_.service(connection.id);
+		row.value = profile_controls::access_name(row.access);
+		rows_.push_back(row);
+	}
+	Row pin;
+	pin.kind = PIN;
+	pin.label = "Parent PIN";
+	pin.value = settings_.has_parent_pin() ? "Set  (Triangle to change)" : "Not set";
+	rows_.push_back(pin);
+
+	Row unified;
+	unified.kind = UNIFIED;
+	unified.label = "Include in unified library";
+	unified.value = settings_.include_unified ? "On  (1.8)" : "Off  (1.8)";
+	rows_.push_back(unified);
+
+	index_ = std::clamp(index_, 0, (int)rows_.size() - 1);
+	for (size_t i = 0; i < rows_.size() && i < rows_.size(); i++) rows_[i].focus = 0;
+}
+
+void ProfileControlsScreen::save() {
+	if (!profile_controls::save(settings_)) {
+		status_ = "Could not save these controls";
+		status_error_ = true;
+	}
+}
+
+void ProfileControlsScreen::cycle(int direction) {
+	if (locked_ || rows_.empty()) return;
+	Row &row = rows_[index_];
+	if (row.kind == UNIFIED) {
+		settings_.include_unified = !settings_.include_unified;
+		row.value = settings_.include_unified ? "On  (1.8)" : "Off  (1.8)";
+		save();
+		return;
+	}
+	if (row.kind != DESTINATION && row.kind != SERVICE) return;
+	row.access = next_access(row.access, direction);
+	row.value = profile_controls::access_name(row.access);
+	if (row.kind == DESTINATION) profile_controls::set_destination(settings_, row.key, row.access);
+	else profile_controls::set_service(settings_, row.key, row.access);
+	save();
+	status_ = row.label + ": " + row.value;
+	status_error_ = false;
+}
+
+void ProfileControlsScreen::activate() {
+	if (rows_.empty()) return;
+	const Row &row = rows_[index_];
+	if (row.kind == PIN) {
+		ask_pin(true);
+		return;
+	}
+	if (locked_) {
+		ask_pin_to_unlock();
+		return;
+	}
+	cycle(1);
+}
+
+void ProfileControlsScreen::ask_pin(bool setting_new) {
+	const std::string profile = stremio().profile_id();
+	const bool had_pin = settings_.has_parent_pin();
+	std::weak_ptr<int> alive = std::make_shared<int>(0); // this screen owns no async work
+	(void)alive;
+	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_,
+			setting_new ? "Parent PIN" : "Enter parent PIN",
+			setting_new ? "Four digits. It unlocks these controls and is stored only as a fingerprint."
+						: "Four digits to change this profile's controls.",
+			std::string(), true,
+			[this, profile, setting_new, had_pin](bool accepted, const std::string &text) {
+				if (!accepted) return;
+				if (!profile_controls::valid_pin(text)) {
+					status_ = "The parent PIN must be four digits.";
+					status_error_ = true;
+					return;
+				}
+				if (setting_new) {
+					profile_controls::set_parent_pin(settings_, text);
+					locked_ = false;
+					save();
+					status_ = had_pin ? "Parent PIN changed" : "Parent PIN set; these controls now need it";
+					status_error_ = false;
+				} else if (profile_controls::pin_matches(settings_, text)) {
+					locked_ = false;
+					status_ = "Controls unlocked for this visit";
+					status_error_ = false;
+				} else {
+					status_ = "That PIN does not match";
+					status_error_ = true;
+				}
+				rebuild();
+			}));
+}
+
+void ProfileControlsScreen::ask_pin_to_unlock() {
+	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Parent PIN",
+			"Enter the four-digit PIN to change " + stremio().profile_label() + "'s controls.", std::string(), true,
+			[this](bool accepted, const std::string &text) {
+				if (!accepted) return;
+				if (profile_controls::pin_matches(settings_, text)) {
+					locked_ = false;
+					status_ = "Controls unlocked for this visit";
+					status_error_ = false;
+				} else {
+					status_ = "That PIN does not match";
+					status_error_ = true;
+				}
+			}));
+}
+
+void ProfileControlsScreen::update(double dt, uint32_t pressed) {
+	if (bar_.handle_shoulders(pressed, fonts_, nav_)) return;
+	if (pressed & platform::BUTTON_BACK) {
+		nav_.pop();
+		return;
+	}
+	if (locked_ && !asked_) {
+		asked_ = true;
+		ask_pin_to_unlock();
+	}
+	if (clear_armed_ > 0) clear_armed_ -= (int)dt;
+	if (!locked_ && (pressed & platform::BUTTON_UP)) index_ = std::max(0, index_ - 1);
+	if (!locked_ && (pressed & platform::BUTTON_DOWN)) index_ = std::min((int)rows_.size() - 1, index_ + 1);
+	if (!locked_ && (pressed & platform::BUTTON_LEFT)) cycle(-1);
+	if (!locked_ && (pressed & platform::BUTTON_RIGHT)) cycle(1);
+	if (!locked_ && (pressed & platform::BUTTON_TRIANGLE)) ask_pin(true);
+	if (!locked_ && (pressed & platform::BUTTON_SQUARE) && rows_[index_].kind == PIN) {
+		// Square removes the parent lock, but only after a second press: it is
+		// the one action here that lowers protection.
+		if (clear_armed_ > 0) {
+			profile_controls::set_parent_pin(settings_, "");
+			clear_armed_ = 0;
+			save();
+			status_ = "Parent PIN removed";
+			status_error_ = false;
+			rebuild();
+		} else {
+			clear_armed_ = 4;
+			status_ = "Press Square again to remove the parent PIN";
+			status_error_ = true;
+		}
+	}
+	if (pressed & platform::BUTTON_ACCEPT) activate();
+	for (int i = 0; i < (int)rows_.size(); i++) {
+		rows_[i].focus = ui::approach(rows_[i].focus, !locked_ && i == index_ ? 1.0f : 0.0f, dt);
+	}
+}
+
+void ProfileControlsScreen::draw(Renderer &r) {
+	r.text(fonts_.page_header, "This profile", margin_x(), S(96), theme::BASE_CONTENT);
+	const std::string who = stremio().profile_label() + "  \xC2\xB7  " + stremio().user_email();
+	r.text(fonts_.small, fonts_.small.ellipsize(who, tabs::content_right() - margin_x()), margin_x(), S(140),
+			theme::BASE_CONTENT_MUTED);
+
+	if (stremio().profile_id().empty()) {
+		r.text(fonts_.body, "Sign in to a Stremio account to set profile controls.", margin_x(), S(260),
+				theme::BASE_CONTENT_MUTED);
+		ui::hints(r, fonts_.small, { { "\xE2\x97\x8B", "Back" } }, margin_x(), 1080 - S(46));
+		bar_.draw(r, fonts_);
+		return;
+	}
+
+	const float R = theme::radius_field();
+	const float pitch = item_h() + item_gap();
+	const int visible = std::max(1, (int)((S(800) - items_top()) / pitch));
+	const int first = std::clamp(index_ - visible + 1, 0, std::max(0, (int)rows_.size() - visible));
+	for (int i = first; i < (int)rows_.size() && i < first + visible; i++) {
+		const Row &row = rows_[i];
+		const float y = items_top() + (i - first) * pitch;
+		const Color tone = row.access == profile_controls::Access::BLOCKED ? theme::ERROR : theme::PRIMARY;
+		ui::begin_focus(r, margin_x(), y, item_w(), item_h(), R, row.focus, 1.02f, tone);
+		r.rounded_rect(margin_x(), y, item_w(), item_h(), R, theme::BASE_200);
+		r.text(fonts_.card_title, row.label, margin_x() + S(26), y + item_h() / 2 + S(8), theme::BASE_CONTENT);
+		const Color value_color = row.access == profile_controls::Access::BLOCKED ? theme::ERROR
+				: row.access == profile_controls::Access::HIDDEN          ? theme::BASE_CONTENT_MUTED
+																		 : theme::ACCENT;
+		const Color shown = row.kind == DESTINATION || row.kind == SERVICE ? value_color : theme::BASE_CONTENT_MUTED;
+		const float vw = fonts_.body.measure(row.value);
+		r.text(fonts_.body, row.value, margin_x() + item_w() - S(26) - vw, y + item_h() / 2 + S(8), shown);
+		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, row.focus);
+	}
+
+	const float footer_y = items_top() + visible * pitch + S(18);
+	if (!status_.empty()) {
+		r.text(fonts_.small, fonts_.small.ellipsize(status_, item_w()), margin_x(), footer_y,
+				status_error_ ? theme::ERROR : theme::ACCENT);
+	}
+	// Say what the states actually do, in one line: nothing here claims to be
+	// more than it is.
+	const char *legend = locked_ ? "Locked by the parent PIN: enter it to change anything here."
+								 : "Shown: shortcut and page \xC2\xB7 Hidden: shortcut only \xC2\xB7 Blocked: refused even if reached.";
+	r.text(fonts_.small, fonts_.small.ellipsize(legend, item_w()), margin_x(), footer_y + S(28),
+			locked_ ? theme::WARNING : theme::BASE_CONTENT_MUTED);
+	const std::vector<ui::Hint> hints = locked_
+			? std::vector<ui::Hint>{ { "\xC3\x97", "Enter PIN" }, { "\xE2\x97\x8B", "Back" } }
+			: std::vector<ui::Hint>{ { "\xC3\x97", "Toggle" }, { "\xE2\x96\xB3", "Set PIN" },
+					  { "\xE2\x96\xA1", "Clear PIN" }, { "\xE2\x97\x8B", "Back" } };
+	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
+	bar_.draw(r, fonts_);
+}

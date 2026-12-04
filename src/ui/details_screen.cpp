@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "../core/failure.h"
 #include "../core/stremio.h"
 #include "../net/images.h"
 #include "card.h"
@@ -164,7 +165,14 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 				if (!streams.empty() && std::find(addons_.begin(), addons_.end(), streams[0].addon_name) == addons_.end()) {
 					addons_.push_back(streams[0].addon_name);
 				}
-				if (!error.empty()) provider_error_ = clean(provider) + " failed: " + clean(error);
+				if (!error.empty()) {
+					provider_error_ = clean(provider) + " failed: " + clean(error);
+					// Name the stage and the next step next to the raw message, so a
+					// dead torrent is not mistaken for a network fault.
+					const failure::Stage stage = failure::classify(error);
+					failure::note(stage);
+					if (failure::advice(stage)[0]) provider_error_ += "  \xE2\x80\x94  " + std::string(failure::advice(stage));
+				}
 				const bool hardware = VideoPlayer::hardware_selected();
 				for (StreamItem &stream : streams) {
 					assessments_.push_back(history_.assess(stream, hardware));

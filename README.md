@@ -17,20 +17,33 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.6.3 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.3-preview.1) —
-`prism-ps4-1.6.3.pkg` (39.7 MB), title ID `PRSM00001`, APP_VER `01.06`, SHA256
-`6dd1161e36161bcf35b04e95ee405782e6ddce396dd844e0bf3d0fbbc83b9e2f` (built
-from `b5c210b`, validated with `PkgTool.Core pkg_validate`, and the public
-download was re-checked against that checksum by the publishing job). It fixes
-the Jellyfin sign-in that succeeded and then failed on every library request,
-moves Prism's data to `/data/prism_ps4/` without asking for the accounts again,
-rebuilds the controller keyboard (Circle is backspace, Shift gives capitals,
-Symbols and Show/Hide are explicit keys; Search uses it too), and tightens the
-data folder to `0700` with `0600` files, requesting that the session and tokens
-not be world-readable (whether the console's `/data` mount enforces the bits is
-not hardware-verified). The
-[release notes](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.3-preview.1)
-carry the details and the console checklist.
+[**PS4 1.7.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.7.0-preview.1) —
+`prism-ps4-1.7.0.pkg`, title ID `PRSM00001`, APP_VER `01.07` (the release page
+carries the size and SHA256). It fixes Jellyfin library discovery: mixed
+`CollectionType` libraries were fetched and then dropped, so each server looked
+like it only had its main category, and the rail swallowed L1/R1 before the
+page could change library. Each server now has a Home with a real *Continue
+watching* row and a *Recently added* row per library, chips with the server's
+own library names, and a full grid from Options. The rail collapses to icons
+while browsing and expands with labels when focused (Auto/Expanded/Collapsed in
+Settings), with content bounds, columns and poster sizes following it.
+Settings → **This profile** now hides or blocks destinations and services per
+profile, enforces blocked ones, and guards the controls with a parent PIN that
+is stored only as a fingerprint. Stream failures are classified (dead torrent vs
+add-on vs peers vs decoder vs network) and the diagnostics snapshot carries the
+stage counts.
+
+[Provider home](docs/screenshots/provider-home.png) ·
+[Library grid](docs/screenshots/provider-grid.png) ·
+[Profile controls](docs/screenshots/profile-controls.png) ·
+[Focused rail](docs/screenshots/rail-focused.png) ·
+[130% scale](docs/screenshots/provider-home-130.png)
+
+**1.7.0 has not run on a PS4 or a real Jellyfin server.** It is built and
+validated in CI, and the desktop build runs these screens against the mock
+server; the console checklist in the release notes is the honest next step. The
+previous hardware result stands: 1.4.0 works on a real PS4 (GoldHEN 14.02), and
+1.3.0 Preview 1 is the detailed tested rollback package.
 
 The package is built and validated by GitHub Actions on every release. The
 owner reports **1.4.0 works on a real PS4 on GoldHEN 14.02**; the detailed

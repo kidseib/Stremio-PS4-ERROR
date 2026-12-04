@@ -3,6 +3,21 @@
 Plans for Stremio PS4 after the first release, roughly in priority order.
 Nothing here is promised.
 
+## Current milestone
+
+- **1.7.0 (preview):** Jellyfin mixed-library discovery, a real per-server home
+  with resume and recently-added rows, L1/R1 library switching, the collapsible
+  icon rail with Auto/Expanded/Collapsed, per-profile Shown/Hidden/Blocked
+  controls with a parent PIN, and stream-failure classification in the details
+  page and diagnostics. Not hardware-verified; see the release notes checklist.
+- **1.8 direction:** provider-neutral identities and capabilities already exist
+  (`src/providers/provider.h`), and the profile record has a reserved
+  `unified` flag. The next step is a read-only unified shelf that merges the
+  providers a profile includes, without changing per-server browsing, plus Plex
+  and Emby behind the same capability bits. Restricted profiles should gain real
+  content rules (ratings, libraries) rather than only destination blocks, and
+  NoTorrent needs a console diagnostics export as evidence.
+
 ## Release 1.0
 
 - **Hardware check of the rename:** the app tile shows the new icon and name,

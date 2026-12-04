@@ -1,6 +1,14 @@
-// A connected service's own home: libraries, a paged poster grid and episodes,
-// all straight from the provider (Jellyfin today). This is the independent
-// browsing path — it never touches the Stremio account and never aggregates.
+// A connected service's own home: the server's libraries as visible
+// categories, a per-server home of useful rows, and a paged poster grid.
+// Everything comes straight from the provider (Jellyfin today) and is scoped to
+// one connection: the page never touches the Stremio account and never
+// aggregates two servers.
+//
+// 1.7.0 fixes the two things that made a server look like it had one category:
+//   * mixed libraries (no CollectionType) were filtered out in load_libraries();
+//   * L1/R1 were consumed by the rail's tab switch before the library handler.
+// It also adds the category chips and the home rows, so every library the
+// account can browse is visible and reachable without guessing a gesture.
 //
 // The rail keeps the app's primary pages and shows this connection as its own
 // shortcut; Back from the content focuses that shortcut, and returning lands
@@ -28,16 +36,43 @@ public:
 	void on_show() override;
 
 private:
+	// Home is a server's landing page (resume + newest per library); Grid is one
+	// library's paged titles. The chips switch between them.
+	enum View { HOME, GRID };
+	enum Zone { CHIPS, CONTENT, RAIL };
+
+	// One row of the server home. A failed or empty row keeps its title and a
+	// readable status, so one unavailable library cannot blank the page.
+	struct HomeRow {
+		std::string key, title, library_id;
+		std::vector<jellyfin::Item> items;
+		std::vector<Card> cards;
+		std::string status;
+		bool loading = false, error = false;
+		int selected = 0;
+		float scroll = 0;
+		int gen = 0;
+	};
+
 	void load_libraries();
-	void select_library(int index);
+	void select_library(int index, bool show_grid);
 	void load_items(bool keep_window = false);
 	void load_more();
 	void rebuild_cards();
+	void load_home();
+	void refresh_home_row(int index);
+	void load_rows();
 	void open_selected();
+	void open_home_item();
 	void move(int dx, int dy);
-	// Renews this connection's token without touching its libraries or the
-	// saved connection's identity.
+	void move_home(int dx, int dy);
+	void cycle_chip(int step);
+	bool open_chip();
 	void begin_reauth();
+	int home_columns() const;
+	float home_pitch() const;
+	float home_row_height(const HomeRow &row) const;
+	void clamp_home_rows();
 
 	Fonts &fonts_;
 	Navigator &nav_;
@@ -57,12 +92,23 @@ private:
 	// Answers carry the request they belong to: switching library while a page
 	// is in flight must not let the old answer overwrite the new list.
 	int request_gen_ = 0;
+	int home_gen_ = 0;
 	bool focus_on_rail_ = false;
+	View view_ = HOME;
+	Zone zone_ = CONTENT;
+	// 0 is the home chip; 1..n map to libraries_[chip - 1].
+	int chip_ = 0;
+	int chip_offset_ = 0; // first visible chip when they don't all fit
+	std::vector<HomeRow> rows_;
+	int row_ = 0;
+	float rows_scroll_ = 0;
 	// The last failure was a refused session token, not a transport error and
 	// not "this account may not open that". Triangle then re-authenticates.
 	bool auth_error_ = false;
 	std::string status_, error_;
 	std::string pending_play_;
+	bool first_show_ = true;
+	float chip_focus_[24] = {};
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 	ui::Toast toast_;
 };

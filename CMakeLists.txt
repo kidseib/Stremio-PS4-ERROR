@@ -42,6 +42,8 @@ add_executable(stremio_ps4
     src/core/charset.cpp
     src/core/json.cpp
     src/core/models.cpp
+    src/core/failure.cpp
+    src/core/profile_controls.cpp
     src/core/diagnostics.cpp
     src/core/data_migration.cpp
     src/core/stremio.cpp
@@ -72,6 +74,7 @@ add_executable(stremio_ps4
   src/ui/provider_details_screen.cpp
     src/ui/login_screen.cpp
     src/ui/profile_screen.cpp
+    src/ui/profile_controls_screen.cpp
     src/ui/details_screen.cpp
     src/ui/player_screen.cpp
     src/video/video_ffmpeg.cpp
@@ -120,6 +123,9 @@ if(STREMIO_TESTS)
         tests/test_models.cpp
         tests/test_nav_policy.cpp
         tests/test_nv12.cpp
+        tests/test_providers.cpp
+        tests/test_profile_controls.cpp
+        tests/test_failure.cpp
         tests/test_stremio.cpp
         tests/test_stream_selection.cpp
         tests/test_subtitles.cpp
@@ -132,6 +138,8 @@ if(STREMIO_TESTS)
         src/torrent/sha1.cpp
         src/core/json.cpp
         src/core/models.cpp
+        src/core/failure.cpp
+        src/core/profile_controls.cpp
         src/core/diagnostics.cpp
         src/core/data_migration.cpp
         src/core/stremio.cpp

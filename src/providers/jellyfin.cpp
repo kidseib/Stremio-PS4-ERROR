@@ -150,6 +150,10 @@ bool parse_views(const std::string &body, std::vector<Library> &out) {
 		lib.id = v["Id"].as_string();
 		lib.name = v["Name"].as_string();
 		lib.type = v["CollectionType"].as_string();
+		// A mixed Movies+Shows library has no CollectionType. It is the library
+		// type a household is most likely to create, and 1.6.3 dropped it here,
+		// so a server appeared to have only its first category.
+		if (lib.type.empty() && !lib.name.empty()) lib.type = "mixed";
 		if (lib.id.empty() || lib.type == "playlists") continue; // folders of folders
 		out.push_back(std::move(lib));
 	}
@@ -202,6 +206,20 @@ std::string items_path(const std::string &user_id, const std::string &library_id
 			"EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=SortName&SortOrder=Ascending&StartIndex=" +
 			std::to_string(std::max(0, start)) + "&Limit=" + std::to_string(std::max(1, limit)) +
 			(library_id.empty() ? std::string() : "&ParentId=" + library_id);
+}
+
+std::string latest_path(const std::string &user_id, const std::string &library_id, int limit) {
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,"
+			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber&ImageTypeLimit=1&"
+			"EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=DateCreated&SortOrder=Descending" +
+			(library_id.empty() ? std::string() : "&ParentId=" + library_id) +
+			"&Limit=" + std::to_string(std::max(1, limit));
+}
+
+std::string resume_path(const std::string &user_id, int limit) {
+	return "/Users/" + user_id + "/Items/Resume?MediaTypes=Video&Fields=ProductionYear,Overview,"
+			"RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber&ImageTypeLimit=1&"
+			"EnableImageTypes=Primary&Limit=" + std::to_string(std::max(1, limit));
 }
 
 std::string episodes_path(const std::string &user_id, const std::string &series_id) {
@@ -370,6 +388,38 @@ void fetch_items(const Connection &connection, const std::string &library_id, in
 				}
 				if (!parse_items(res.body, items)) {
 					done(false, items, "The server's item list was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void fetch_latest(const Connection &connection, const std::string &library_id, int limit, ItemsDone done) {
+	request(connection, "GET", latest_path(connection.user_id, library_id, limit), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's recent titles were not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void fetch_resume(const Connection &connection, int limit, ItemsDone done) {
+	request(connection, "GET", resume_path(connection.user_id, limit), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's resume list was not readable");
 					return;
 				}
 				done(true, items, std::string());

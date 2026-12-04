@@ -183,6 +183,9 @@ void Stremio::start_demo() {
 	auth_key_ = "demo";
 	user_ = Json::object();
 	user_.set("email", "demo@example.com");
+	// A stable demo profile id so per-profile controls (and their screenshots)
+	// have a profile to belong to without a real account.
+	user_.set("_id", "demo-owner");
 	auth_rev++;
 	platform::log("demo mode (no account)");
 }

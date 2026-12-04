@@ -25,8 +25,13 @@ const float HERO_DELAY = 0.22f; // seconds before fetching the focused title's m
 float left() { return tabs::content_left(); }
 float footer_top() { return 1080 - S(56); }
 float view_w() { return tabs::content_right() - left(); }
-int columns() { return 7; }
 float gap() { return S(22); }
+// Seven posters at 100% with the rail open; the count follows the real content
+// width, so collapsing the rail adds a column instead of stretching posters.
+int columns() {
+	const float target = S(170);
+	return std::clamp((int)std::lround((view_w() + gap()) / (target + gap())), 5, 9);
+}
 float card_w() { return (view_w() - (columns() - 1) * gap()) / columns(); }
 float card_h() { return card_w() * 1.5f; }
 float row_title_h() { return S(38); }

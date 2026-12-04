@@ -1,5 +1,6 @@
 #include "tab_bar.h"
 
+#include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../platform/platform.h"
 #include "../providers/connection_store.h"
@@ -27,6 +28,23 @@ const int ICON_HOME = 0, ICON_DISCOVER = 1, ICON_SEARCH = 2, ICON_LIBRARY = 3, I
 const float W = 1920, H = 1080;
 
 float S(float v) { return theme::S(v); }
+
+// ~200ms to settle: a TV should react, not glide.
+float approach_rail(float current, float target, double dt) {
+	const float k = 1.0f - std::exp(-(float)dt * 3.0f / 0.20f);
+	return current + (target - current) * k;
+}
+
+RailMode g_mode = RAIL_AUTO;
+float g_width = 0;
+bool g_focused = false;
+
+float rail_target() {
+	if (g_mode == RAIL_COLLAPSED) return rail_collapsed_w();
+	if (g_mode == RAIL_EXPANDED) return g_focused ? rail_expanded_w() : rail_w();
+	// Auto: icons while browsing, full labels while the rail has the keys.
+	return g_focused ? rail_expanded_w() : rail_collapsed_w();
+}
 
 // The page's own top offset is S(148); the rail starts below the brand block.
 float items_top() { return S(178); }
@@ -76,9 +94,10 @@ void glyph(Renderer &r, float x, float cy, int which, const Color &c) {
 }
 
 // One rail row: glass fill and a lit edge while focused, a cyan accent bar for
-// the current page, and a geometric glyph.
+// the current page, and a geometric glyph. In the collapsed rail only the
+// glyph is drawn, centred; labels come back as the rail widens.
 void nav_item(Renderer &r, Font &font, const std::string &label, float x, float y, float w, bool active,
-		bool focused, float focus, int icon) {
+		bool focused, float focus, int icon, bool show_label) {
 	const float R = theme::radius_field();
 	const float h = item_h();
 	if (focused && focus > 0.02f) {
@@ -91,15 +110,57 @@ void nav_item(Renderer &r, Font &font, const std::string &label, float x, float 
 	}
 	const Color fg = focused ? theme::BASE_CONTENT : theme::BASE_CONTENT_MUTED;
 	const Color mark = focused || active ? theme::PRIMARY : theme::BASE_CONTENT_MUTED;
-	glyph(r, x + S(22), y + h / 2, icon, mark);
-	r.text(font, font.ellipsize(label, w - S(74)), x + S(52), y + h / 2 + font.size() * 0.36f, fg);
+	const float gx = show_label ? x + S(22) : x + (w - S(16)) / 2;
+	glyph(r, gx, y + h / 2, icon, mark);
+	if (show_label) r.text(font, font.ellipsize(label, w - S(74)), x + S(52), y + h / 2 + font.size() * 0.36f, fg);
 }
 
 } // namespace
 
+float rail_width() { return g_width > 0 ? g_width : rail_w(); }
+
+void rail_tick(double dt, bool focused) {
+	g_focused = focused;
+	if (g_width <= 0) g_width = rail_target(); // first frame: no slide-in
+	g_width = approach_rail(g_width, rail_target(), dt);
+}
+
+RailMode rail_mode() { return g_mode; }
+
+void set_rail_mode(RailMode mode) {
+	g_mode = mode;
+	save_rail_mode();
+}
+
+const char *rail_mode_name(RailMode mode) {
+	switch (mode) {
+		case RAIL_EXPANDED: return "Expanded";
+		case RAIL_COLLAPSED: return "Collapsed";
+		default: return "Auto";
+	}
+}
+
+void load_rail_mode() {
+	std::string value;
+	if (!platform::read_file(platform::data_dir() + "rail_mode.txt", value)) return;
+	if (value.find("expanded") != std::string::npos) g_mode = RAIL_EXPANDED;
+	else if (value.find("collapsed") != std::string::npos) g_mode = RAIL_COLLAPSED;
+	else g_mode = RAIL_AUTO;
+}
+
+void save_rail_mode() {
+	std::string value = g_mode == RAIL_EXPANDED ? "expanded" : g_mode == RAIL_COLLAPSED ? "collapsed" : "auto";
+	value += "\n";
+	platform::write_file(platform::data_dir() + "rail_mode.txt", value);
+}
+
 std::vector<ProviderShortcut> provider_shortcuts() {
 	std::vector<ProviderShortcut> out;
+	const profile_controls::Settings &controls = profile_controls::current();
 	for (const providers::Connection *c : providers::store().rail_shortcuts()) {
+		// Per-profile shortcut visibility: a hidden or blocked service keeps its
+		// saved connection and token, it just has no rail row for this profile.
+		if (controls.service(c->id) != profile_controls::Access::SHOWN) continue;
 		out.push_back({ c->id, c->label.empty() ? providers::kind_name(c->kind) : c->label });
 	}
 	// Two servers often carry the same friendly name (both default to the
@@ -147,7 +208,18 @@ std::vector<ProviderShortcut> provider_shortcuts() {
 	return out;
 }
 
+// A destination is openable for this profile only when it is Shown. Hidden and
+// Blocked are both refused here; only Blocked is presented to the user as a
+// restriction, but neither may be reached by accident.
+static bool destination_open(const char *key) {
+	return profile_controls::current().destination(key) == profile_controls::Access::SHOWN;
+}
+
 void open(Tab tab, Fonts &fonts, Navigator &nav) {
+	if (!destination_open(profile_controls::destination_key((int)tab))) {
+		platform::log("navigation: %s is not available to this profile", profile_controls::destination_key((int)tab));
+		return;
+	}
 	Screen *s = nullptr;
 	switch (tab) {
 		case HOME: s = new HomeScreen(fonts, nav); break;
@@ -160,16 +232,22 @@ void open(Tab tab, Fonts &fonts, Navigator &nav) {
 }
 
 void open_provider(const std::string &connection_id, Fonts &fonts, Navigator &nav) {
+	if (!profile_controls::current().can_open_service(connection_id)) {
+		platform::log("navigation: service refused for this profile");
+		return;
+	}
 	nav.replace_root(std::unique_ptr<Screen>(new ProviderScreen(fonts, nav, connection_id)));
 }
 
 std::vector<TabBar::Item> TabBar::items() const {
 	std::vector<Item> out;
-	for (int i = 0; i < 4; i++) out.push_back({ ITEM_TAB, i, "", LABELS[i], i });
+	for (int i = 0; i < 4; i++) {
+		if (destination_open(profile_controls::destination_key(i))) out.push_back({ ITEM_TAB, i, "", LABELS[i], i });
+	}
 	for (const ProviderShortcut &s : provider_shortcuts())
 		out.push_back({ ITEM_SERVICE, HOME, s.id, s.label, ICON_SERVER });
 	out.push_back({ ITEM_ADD, HOME, "", "Add service", ICON_ADD });
-	out.push_back({ ITEM_SETTINGS, SETTINGS, "", "Settings", ICON_SETTINGS });
+	if (destination_open("settings")) out.push_back({ ITEM_SETTINGS, SETTINGS, "", "Settings", ICON_SETTINGS });
 	return out;
 }
 
@@ -195,9 +273,17 @@ int TabBar::capacity() const {
 }
 
 float TabBar::row_y(int index) const {
-	// The services block sits below a labelled break, so it starts one gap
-	// lower than the primary pages.
-	return items_top() + (index - offset_) * item_pitch() + (index >= 4 ? S(42) : 0);
+	// A labelled break sits before the first service, so everything from there
+	// down shifts by one gap. Count it from the live list rather than from a
+	// fixed tab count: hiding a destination moves the break up with it.
+	const std::vector<Item> list = items();
+	bool gap = false;
+	// Include the row itself: the first service is the row the break belongs
+	// to, not the one after it.
+	for (int i = 0; i <= index && i < (int)list.size(); i++) {
+		if (list[i].kind != ITEM_TAB) gap = true;
+	}
+	return items_top() + (index - offset_) * item_pitch() + (gap ? S(52) : 0);
 }
 
 void TabBar::keep_visible() {
@@ -214,7 +300,19 @@ bool TabBar::handle_shoulders(uint32_t pressed, Fonts &fonts, Navigator &nav) {
 	if (pressed & platform::BUTTON_R1) step = 1;
 	if (pressed & platform::BUTTON_L1) step = -1;
 	if (step == 0) return false;
-	open((Tab)((active_ + step + COUNT) % COUNT), fonts, nav);
+	// Cycle only the destinations this profile actually shows: L1/R1 must never
+	// land on a page the rail deliberately omits.
+	std::vector<int> visible;
+	for (int i = 0; i < COUNT; i++) {
+		if (destination_open(profile_controls::destination_key(i))) visible.push_back(i);
+	}
+	if (visible.empty()) return true;
+	int at = 0;
+	for (int i = 0; i < (int)visible.size(); i++) {
+		if (visible[i] == (int)active_) at = i;
+	}
+	const int next = (at + step + (int)visible.size()) % (int)visible.size();
+	open((Tab)visible[next], fonts, nav);
 	return true;
 }
 
@@ -257,7 +355,8 @@ void TabBar::update(double dt, bool focused) {
 	}
 	const int total = std::min(MAX_ITEMS, profile_index() + 1);
 	for (int i = 0; i < total; i++) focus_[i] = ui::approach(focus_[i], (focused && i == index_) ? 1.0f : 0.0f, dt);
-	expand_ = ui::approach(expand_, focused ? 1.0f : 0.0f, dt);
+	// The rail's own width is shared with every screen's content bounds.
+	rail_tick(dt, focused);
 	toast_.update(dt);
 	// An empty rail (a service removed from another path) must not leave the
 	// focus past the end.
@@ -267,18 +366,23 @@ void TabBar::update(double dt, bool focused) {
 void TabBar::draw(Renderer &r, Fonts &fonts) {
 	// The rail is glass over the artwork: one left-to-right scrim instead of a
 	// slab, a short vertical wash behind the brand, and a single faint edge.
-	const float w = rail_w() + (rail_expanded_w() - rail_w()) * expand_;
+	const float w = rail_width();
+	const float expand_ = std::clamp((w - rail_collapsed_w()) / (rail_expanded_w() - rail_collapsed_w()), 0.0f, 1.0f);
+	const bool compact = w < S(150);
 	r.horizontal_fade(0, 0, w + S(150), H, theme::BASE_100, 0.90f + 0.05f * expand_, 0.0f);
 	r.vertical_fade(0, 0, w + S(40), S(170), theme::BASE_100, 0.60f, 0.0f);
 	r.vertical_fade(0, H - S(150), w + S(40), S(150), theme::BASE_100, 0.0f, 0.55f);
 	r.rect(w - S(1), 0, S(1), H, theme::HIGHLIGHT.with_alpha(0.05f));
 
-	// Brand: the Prism mark and wordmark, with the app's nature under it.
-	const float mx = S(20), my = S(38), msize = S(34);
+	// Brand: the Prism mark and wordmark, with the app's nature under it. In the
+	// collapsed rail only the mark remains, centred like the glyphs.
+	const float mx = compact ? (w - S(34)) / 2 : S(20), my = S(38), msize = S(34);
 	prism::mark(r, mx, my, msize);
-	prism::wordmark(r, fonts.card_title, mx + msize + S(12), my + msize * 0.5f + fonts.card_title.size() * 0.36f,
-			theme::BASE_CONTENT, 0.12f);
-	r.text(fonts.small, "UNOFFICIAL STREMIO", S(20), my + msize + S(26), theme::BASE_CONTENT_MUTED);
+	if (!compact) {
+		prism::wordmark(r, fonts.card_title, mx + msize + S(12), my + msize * 0.5f + fonts.card_title.size() * 0.36f,
+				theme::BASE_CONTENT, 0.12f);
+		r.text(fonts.small, "UNOFFICIAL STREMIO", S(20), my + msize + S(26), theme::BASE_CONTENT_MUTED);
+	}
 
 	const std::vector<Item> list = items();
 	const int total = (int)list.size() + 1; // + profile
@@ -290,8 +394,8 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 		const float y = row_y(i);
 		if (!divider_drawn && item.kind != ITEM_TAB) {
 			// A quiet break between the Stremio pages and the services.
-			r.text(fonts.small, "CONNECTED", S(24), y - S(30), theme::BASE_CONTENT_MUTED.with_alpha(0.72f));
-			r.rect(S(24), y - S(18), w - S(58), S(1), theme::HIGHLIGHT.with_alpha(0.07f));
+			if (!compact) r.text(fonts.small, "CONNECTED", S(24), y - S(30), theme::BASE_CONTENT_MUTED.with_alpha(0.72f));
+			r.rect(compact ? S(18) : S(24), y - S(18), w - (compact ? S(36) : S(58)), S(1), theme::HIGHLIGHT.with_alpha(0.07f));
 			divider_drawn = true;
 		}
 		bool active = false;
@@ -300,7 +404,7 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 		if (item.kind == ITEM_SERVICE) active = provider_root_ && item.id == provider_id_;
 		const bool focused = focused_ && index_ == i;
 		nav_item(r, item.kind == ITEM_TAB ? fonts.body : fonts.small, item.label, S(12), y, w - S(24), active,
-				focused, i < MAX_ITEMS ? focus_[i] : 0.0f, item.icon);
+				focused, i < MAX_ITEMS ? focus_[i] : 0.0f, item.icon, !compact);
 	}
 
 	// The signed-in profile, at the foot of the rail: avatar, name, and the
@@ -316,14 +420,16 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 		r.rounded_rect(px, py, pw, S(86), theme::radius_field(), theme::BASE_200.with_alpha(0.45f));
 	}
 	const float av = S(34);
-	ui::avatar(r, fonts.card_title, s.profile_label(), px + S(10), py + (S(86) - av) / 2, av);
-	const float tx = px + S(10) + av + S(10);
-	const float room = pw - (tx - px) - S(10);
-	// The rail is narrow: the name uses the small face so a longer profile name
-	// ("Account owner", a real first name) is not cut to an ellipsis.
-	r.text(fonts.small, fonts.small.ellipsize(s.profile_label(), room), tx, py + S(36), theme::BASE_CONTENT);
-	r.text(fonts.small, fonts.small.ellipsize(pfocus > 0.5f ? "Switch profile" : "Watch profile", room), tx, py + S(62),
-			pfocus > 0.5f ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);
+	ui::avatar(r, fonts.card_title, s.profile_label(), compact ? px + (pw - av) / 2 : px + S(10), py + (S(86) - av) / 2, av);
+	if (!compact) {
+		const float tx = px + S(10) + av + S(10);
+		const float room = pw - (tx - px) - S(10);
+		// The rail is narrow: the name uses the small face so a longer profile name
+		// ("Account owner", a real first name) is not cut to an ellipsis.
+		r.text(fonts.small, fonts.small.ellipsize(s.profile_label(), room), tx, py + S(36), theme::BASE_CONTENT);
+		r.text(fonts.small, fonts.small.ellipsize(pfocus > 0.5f ? "Switch profile" : "Watch profile", room), tx, py + S(62),
+				pfocus > 0.5f ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);
+	}
 
 	toast_.draw(r, fonts.body, W / 2, H - S(120));
 }

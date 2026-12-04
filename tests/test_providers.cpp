@@ -489,3 +489,40 @@ TEST(jellyfin_builds_the_static_route_when_only_direct_play_is_flagged) {
 		CHECK_EQ(sources[0].play_method, std::string("DirectPlay"));
 	}
 }
+
+// --- Library discovery -------------------------------------------------------------
+
+TEST(provider_views_keep_mixed_libraries) {
+	// Jellyfin's "Mixed Movies and Shows" library has no CollectionType. 1.6.3
+	// dropped it, so a server looked like it only had its first category.
+	const std::string body = R"({"Items":[
+		{"Id":"lib-movies","Name":"Movies","CollectionType":"movies"},
+		{"Id":"lib-shows","Name":"TV Shows","CollectionType":"tvshows"},
+		{"Id":"lib-mixed","Name":"Movies & Shows"},
+		{"Id":"lib-music","Name":"Music","CollectionType":"music"},
+		{"Id":"lib-list","Name":"Playlists","CollectionType":"playlists"}]})";
+	std::vector<jellyfin::Library> views;
+	CHECK(jellyfin::parse_views(body, views));
+	CHECK_EQ(views.size(), size_t(4)); // playlists are still skipped
+	CHECK_EQ(views[2].name, std::string("Movies & Shows"));
+	CHECK_EQ(views[2].type, std::string("mixed"));
+	CHECK(views[2].browsable());
+	CHECK(views[2].is_mixed());
+	CHECK(views[0].browsable());
+	CHECK(!views[3].browsable()); // Music is not a movie/TV grid
+}
+
+TEST(provider_home_paths_scope_to_the_library) {
+	const std::string latest = jellyfin::latest_path("u1", "lib-mixed", 12);
+	CHECK(latest.find("/Users/u1/Items?") != std::string::npos);
+	CHECK(latest.find("ParentId=lib-mixed") != std::string::npos);
+	CHECK(latest.find("SortBy=DateCreated") != std::string::npos);
+	CHECK(latest.find("IncludeItemTypes=Movie,Series") != std::string::npos);
+	CHECK(latest.find("Limit=12") != std::string::npos);
+	const std::string resume = jellyfin::resume_path("u1", 8);
+	CHECK(resume.find("/Users/u1/Items/Resume") != std::string::npos);
+	CHECK(resume.find("MediaTypes=Video") != std::string::npos);
+	CHECK(resume.find("Limit=8") != std::string::npos);
+	// The token never travels in a path.
+	CHECK(latest.find("token") == std::string::npos);
+}

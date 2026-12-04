@@ -38,17 +38,26 @@ inline float poster_caption_h() { return theme::S(84); }
 inline float poster_tile_caption_h() { return theme::S(74); }
 void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h, bool compact = false);
 
-// The poster grid of Library and Discover, between the screen margins: 8
-// columns at 100% UI scale, fewer and bigger posters at larger scales.
+// The poster grid of Library and Discover, between the screen margins. The
+// rail can collapse to an icon strip (1.7.0), so the grid asks the rail for its
+// current width every frame instead of assuming 208px: the columns, poster
+// size and right edge all follow the real content bounds.
+namespace tabs { // declared here, defined in tab_bar.h (avoids an include cycle)
+float content_left();
+float content_right();
+} // namespace tabs
+
 namespace poster_grid {
-inline int columns() { return std::clamp((int)std::lround(8 * 100.0 / theme::ui_scale_percent()), 5, 10); }
 inline float gap() { return theme::S(28); }
 inline float row_gap() { return theme::S(20); }
-	// The grid lives between the rail and the right margin (rail 208 + margin 58 +
-	// margin 52), not in a centred 1680px box: the old width pushed the last
-	// column past the right edge of the screen.
-	inline float area_w() { return 1920 - theme::S(318); }
-	inline float card_w() { return (area_w() - (columns() - 1) * gap()) / columns(); }
+inline float area_w() { return tabs::content_right() - tabs::content_left(); }
+// Bigger posters at larger UI scales and one more column when the rail is
+// collapsed; never so many that a caption becomes unreadable.
+inline int columns() {
+	const float g = gap();
+	return std::clamp((int)std::lround((area_w() + g) / (theme::S(150) + g)), 5, 10);
+}
+inline float card_w() { return (area_w() - (columns() - 1) * gap()) / columns(); }
 inline float card_h() { return card_w() * 1.5f; } // posters are 2:3
 inline float cell_h() { return card_h() + poster_caption_h(); }
 inline float pitch() { return cell_h() + row_gap(); }

@@ -22,11 +22,29 @@ namespace tabs {
 
 enum Tab { HOME, DISCOVER, SEARCH, LIBRARY, SETTINGS, COUNT };
 
-// Layout shared by the tab screens. The rail itself widens a little when it
-// has the focus; the content inset stays fixed so nothing jumps.
+// Layout shared by the tab screens.
+//
+// 1.7.0: the rail collapses to an icon strip once a destination is chosen and
+// expands again when it takes the focus. The width is animated over ~200ms and
+// every screen asks for the *current* width through content_left(), so the
+// columns, poster sizes and right edge follow the rail instead of leaving a
+// dead band behind it.
+enum RailMode { RAIL_AUTO, RAIL_EXPANDED, RAIL_COLLAPSED };
+
+inline float rail_collapsed_w() { return theme::S(92); }
 inline float rail_w() { return theme::S(208); }
 inline float rail_expanded_w() { return theme::S(252); }
-inline float content_left() { return rail_w() + theme::S(58); }
+// The animated width for this frame (0 until the first update sets it up).
+float rail_width();
+void rail_tick(double dt, bool focused);
+RailMode rail_mode();
+void set_rail_mode(RailMode mode);
+const char *rail_mode_name(RailMode mode);
+// Persisted in <data dir>/rail_mode.txt; load once at startup.
+void load_rail_mode();
+void save_rail_mode();
+
+inline float content_left() { return rail_width() + theme::S(58); }
 inline float content_right() { return 1920 - theme::S(52); }
 inline float content_bottom() { return 1080 - theme::S(52); }
 inline float item_h() { return theme::S(62); }
@@ -86,7 +104,6 @@ private:
 	bool focused_ = false;
 	static const int MAX_ITEMS = 28;
 	float focus_[MAX_ITEMS] = {};
-	float expand_ = 0; // 0..1 rail width animation
 	ui::Toast toast_;
 };
 
