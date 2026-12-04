@@ -17,29 +17,27 @@ untouched.
 
 ## Current preview
 
-[**PS4 1.8.0 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.0-preview.1) —
-`prism-ps4-1.8.0.pkg` (39,845,888 bytes), title ID `PRSM00001`, APP_VER `01.08`,
-SHA256 `c1f40745968b88d27176c763bde6c0274af58216ce9b3afea071717beea93aec` (built from `065ca61` by run [47269439524](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47269439524),
-which validated the package, ran 127 unit and the live Jellyfin checks, and
-re-checked the public download against that checksum). 1.8.0 is the first
-preview of selective unification: Settings → **This profile** has a **Unified
-Home** switch (off by default) and an opt-in row per connected server; with it
-on, Home opens with **From your services** — the Continue Watching of only
-those servers, labelled by server, playing on the server that owns the item.
-Unticked, disabled or blocked servers receive no request, and turning the switch
-off restores the old Home exactly. The parent PIN now uses a salted
-PBKDF2-HMAC-SHA256 record with throttled guesses (a 1.7 fingerprint still
-unlocks once and is upgraded). Stream failures no longer call every 404 a
-missing torrent, and Jellyfin playback labels a server remux as DirectStream
-while refusing an HLS-only transcode with an honest message instead of failing
-later.
+[**PS4 1.8.1 Preview 1**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.1-preview.1) —
+`prism-ps4-1.8.1.pkg` (39,976,960 bytes), title ID `PRSM00001`, APP_VER `01.08`,
+SHA256 `70fcc9c01d171380a198a1e993e35e86262e5cdbaf7915f5ba0e93eb597eb405` (built from `075c725` by run [47272023621](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47272023621),
+which validated the package, ran 133 unit and the live Jellyfin checks, and
+re-checked the public download against that checksum). 1.8.1 completes the
+unified experience. Search now asks each connected Jellyfin server on the server
+beside Stremio, with **All sources / Stremio / one server** chips, bounded
+requests and stale-answer protection. Unified Home can include Stremio: one card
+per confidently matched title (IMDb/TMDb id, type, and season/episode for
+episodes), with every playback source kept behind a source picker. A Stremio
+library entry whose old add-on streams are gone can resolve by IMDb id to a
+server that already holds it, without re-adding anything; when several servers
+have it, Play Best asks instead of picking one. The 1.8 parent PIN, failure
+labels and DirectStream handling are unchanged.
 
 [Unified Home](docs/screenshots/unified-home.png) ·
 [Unified Home off](docs/screenshots/unified-off.png) ·
 [Provider home](docs/screenshots/provider-home.png) ·
 [Profile controls](docs/screenshots/profile-controls.png)
 
-**1.8.0 has not run on a PS4 or a real Jellyfin server.** The desktop build
+**1.8.1 has not run on a PS4 or a real Jellyfin server.** The desktop build
 renders these screens against two mock servers and plays a mock clip; the
 console checklist in the release notes is the honest next step. The owner
 reports **1.4.0 works on a real PS4 on GoldHEN 14.02**, and 1.3.0 Preview 1

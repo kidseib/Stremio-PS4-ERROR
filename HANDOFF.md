@@ -4,16 +4,17 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.8.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.0-preview.1)
-— `prism-ps4-1.8.0.pkg`, APP_VER `01.08`, 39,845,888 bytes, SHA256
-`c1f40745968b88d27176c763bde6c0274af58216ce9b3afea071717beea93aec` — built from `065ca61` by run
-[47269439524](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47269439524) (green:
-PS4 package built and validated, desktop build with 127 unit and the live
+Latest preview: [ps4-1.8.1-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.1-preview.1)
+— `prism-ps4-1.8.1.pkg`, APP_VER `01.08`, 39,976,960 bytes, SHA256
+`70fcc9c01d171380a198a1e993e35e86262e5cdbaf7915f5ba0e93eb597eb405` — built from `075c725` by run
+[47272023621](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47272023621) (green:
+PS4 package built and validated, desktop build with 133 unit and the live
 Jellyfin checks passed, publish job verified the public download; the download was
-also verified by hand with `sha256sum -c`). **It has not run on a PS4 or a real
-Jellyfin server**, so its own hardware results are unknown; the console checklist
-is in `docs/releases/1.8.0.md`. Superseded: 1.7.0 (`c7596247…325e`, run
-47262174016), the 1.6.3 credential-hygiene patch (`6dd1161e…be2f`, run
+also verified by hand with `sha256sum -c` against the published `SHA256SUMS.txt`).
+**It has not run on a PS4 or a real Jellyfin server**, so its own hardware
+results are unknown; the console checklist is in `docs/releases/1.8.1.md`.
+Superseded: 1.8.0 (`c1f40745…3aec`, run 47269439524), 1.7.0 (`c7596247…325e`,
+run 47262174016), the 1.6.3 credential-hygiene patch (`6dd1161e…be2f`, run
 47187396903), 1.6.2 and 1.6.1.
 
 [ps4-1.6.0-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.6.0-preview.1)
@@ -95,8 +96,10 @@ picking. The Stremio library entry, favourites and progress are untouched.
 against two mock servers, including search, IMDb lookup and an unknown id
 matching nothing; headless renders of the merged row and the search chips.
 **Not verified:** a PS4, a real Jellyfin server, real-catalog matching quality,
-a two-server picker, HLS/transcoding. Package and SHA256 are recorded in the
-latest-preview block above once the release run finished.
+a two-server picker, HLS/transcoding. Published as `prism-ps4-1.8.1.pkg`
+(39,976,960 bytes, SHA256
+`70fcc9c01d171380a198a1e993e35e86262e5cdbaf7915f5ba0e93eb597eb405`) from
+`075c725`; the downloaded asset was checked against `SHA256SUMS.txt`.
 
 ## 1.8.0 — selective unification, a real PIN KDF, truthful failures
 
