@@ -356,7 +356,10 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 void DiscoverScreen::draw(Renderer &r) {
 	const Discover &d = stremio().discover();
 	if (!status_.empty()) {
-		r.text(fonts_.body, fonts_.body.ellipsize(status_, view_w()), margin_x(), grid_top() + S(40),
+		// Keep the status in the header band: the grid now has provider-neutral
+		// tiles even when Stremio is blocked, so a line inside the grid would sit
+		// on top of the first card.
+		r.text(fonts_.small, fonts_.small.ellipsize(status_, view_w()), margin_x(), grid_top() - S(10),
 				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	}
 	// The focused card last, so it overlaps its neighbours.
