@@ -61,6 +61,8 @@ TEST(urls_encode_component) {
 	CHECK_EQ(urls::encode_component("-_.!~*'()"), "-_.!~*'()");
 	CHECK_EQ(urls::encode_component("a/b?c&d"), "a%2Fb%3Fc%26d");
 	CHECK_EQ(urls::encode_component("\xC3\xA9"), "%C3%A9");
+	// High bytes stay escaped in any locale.
+	CHECK_EQ(urls::encode_component("\x7F\xFF"), "%7F%FF");
 }
 
 TEST(urls_encode_unreserved) {
@@ -69,4 +71,5 @@ TEST(urls_encode_unreserved) {
 	CHECK_EQ(urls::encode_unreserved("!*'()"), "%21%2A%27%28%29");
 	CHECK_EQ(urls::encode_unreserved("udp://t.example:80/announce"),
 			"udp%3A%2F%2Ft.example%3A80%2Fannounce");
+	CHECK_EQ(urls::encode_unreserved("\x7F\xFF"), "%7F%FF");
 }

@@ -90,8 +90,10 @@ character set:
 - `encode_unreserved` keeps `A-Z a-z 0-9 - _ . ~` (RFC 3986 unreserved).
 
 The existing `models_uri_encode`, magnet construction and Jellyfin `SearchTerm`
-tests all still pass unchanged, and two new cases in `tests/test_urls.cpp` pin
-both character sets directly. The one observable edge-case difference is an
+tests all still pass unchanged, and new cases in `tests/test_urls.cpp` pin both
+character sets directly, including high bytes. The encoder tests ASCII
+explicitly instead of using locale-dependent `isalnum()`, so a future
+`setlocale()` cannot start letting bytes ≥ 0x80 through an escape. The one observable edge-case difference is an
 embedded NUL byte, which the shared helper encodes as `%00` where the old
 `models` copy passed it through; a NUL cannot occur in these URLs, so no
 request changes. No build-list, header dependency or link change was needed.
@@ -237,19 +239,7 @@ build, tests and live Jellyfin client. Neither the CI artifact nor the published
 
 ## Reproduce
 
-```sh
-# Desktop build and tests (needs the SDL2/FFmpeg development packages)
-./build.sh desktop
-ctest --test-dir build --output-on-failure
-
-# Live Jellyfin client against two independent mock servers
-python3 tools/mock_jellyfin.py --token token-a --name alpha 18096 &
-python3 tools/mock_jellyfin.py --token token-b --name beta 18097 &
-./build/jellyfin_live http://127.0.0.1:18096 http://127.0.0.1:18097
-
-# Version and package policy
-python3 tools/check_version.py
-
-# PS4 package (Docker, or --local with OO_PS4_TOOLCHAIN); validates and hashes
-./build.sh ps4
-```
+Build and test commands are in [BUILDING.md](../BUILDING.md) and the
+[HANDOFF working rules](../HANDOFF.md#working-rules); the preflight is
+`python3 tools/check_sources.py` followed by
+`python3 tools/check_version.py`.

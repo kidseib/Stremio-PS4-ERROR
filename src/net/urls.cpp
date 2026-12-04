@@ -6,13 +6,19 @@
 namespace urls {
 namespace {
 
+// ASCII letters and digits only. isalnum() depends on the process locale, and
+// a URL escape must not change with it.
+bool ascii_alnum(unsigned char c) {
+	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+}
+
 // Shared by encode_component and encode_unreserved: `keep` lists the
 // characters that are copied through instead of percent-encoded.
 std::string percent_encode(const std::string &text, const char *keep) {
 	static const char *hex = "0123456789ABCDEF";
 	std::string out;
 	for (unsigned char c : text) {
-		if (isalnum(c) || (c != 0 && strchr(keep, c))) {
+		if (ascii_alnum(c) || (c != 0 && strchr(keep, c))) {
 			out += (char)c;
 		} else {
 			out += '%';

@@ -49,8 +49,9 @@ published; download the release above, not a branch build.
 | Search across your add-ons, with a visible state | Library: everything you saved, filtered and sorted |
 
 More screens, including Jellyfin, profiles and screensavers, are in
-[`docs/screenshots/`](docs/screenshots/); the release notes name which build
-each was rendered from.
+[`docs/screenshots/`](docs/screenshots/). They are historical documentation,
+not renders of every build; see [HANDOFF.md](HANDOFF.md) for what has been
+verified.
 
 ## Features
 

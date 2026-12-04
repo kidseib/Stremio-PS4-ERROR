@@ -53,9 +53,13 @@ def main():
             if not (ROOT / src).is_file():
                 errors.append(f"{name} lists a missing file: {src}")
 
-    tracked = subprocess.run(
-        ["git", "ls-files", "src"], cwd=ROOT, capture_output=True, text=True, check=True
-    ).stdout.split()
+    try:
+        tracked = subprocess.run(
+            ["git", "ls-files", "src"], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout.split()
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"error: git ls-files failed ({error}); run from a Git checkout")
+        return 1
     tracked = {path for path in tracked if path.endswith(".cpp")}
 
     for src in sorted(tracked - desktop - ps4):
