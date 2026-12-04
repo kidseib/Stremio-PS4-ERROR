@@ -88,8 +88,6 @@ void DiscoverScreen::rebuild() {
 		if (f != focus.end()) c.focus = f->second;
 		cards_.push_back(c);
 	}
-	if (cards_.empty() && !d.items.empty() && status_ == "Nothing in this catalog.")
-		status_ = "Nothing here matches this profile's age limit.";
 	selected_ = 0;
 	for (size_t i = 0; i < cards_.size(); i++) {
 		if (cards_[i].meta_id == selected_id) selected_ = (int)i;
@@ -114,7 +112,8 @@ void DiscoverScreen::rebuild() {
 			status_ = "Couldn't load this catalog: " + d.error;
 			status_is_error_ = true;
 		} else {
-			status_ = "Nothing in this catalog.";
+			status_ = d.items.empty() ? "Nothing in this catalog."
+									  : "Nothing here matches this profile's age limit.";
 		}
 	}
 

@@ -145,10 +145,18 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 		if (!providers::supports(connection, providers::CAP_PLAY)) continue;
 		eligible.push_back(&connection);
 	}
-	if (eligible.size() > 6) eligible.resize(6); // bounded fan-out
 	if (eligible.empty()) {
 		Outcome none;
 		none.note = "No service is permitted for this profile.";
+		done(std::move(none));
+		return;
+	}
+	if (access_policy::any_library_restricted(rules)) {
+		// A server-wide match cannot prove which library an item belongs to, so
+		// Play Best does not guess. Direct provider browsing still works and is
+		// filtered by the allowlist there.
+		Outcome none;
+		none.note = "Library restrictions are on. Open the title on your service to play it.";
 		done(std::move(none));
 		return;
 	}
@@ -225,9 +233,10 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 					return;
 				}
 				const int season = target.season, episode = target.episode;
+				const std::string series_library = item->library_id;
 				std::weak_ptr<int> guard = alive;
 				jellyfin::fetch_episodes(connection, item->id,
-						[guard, season, episode, connection, accept, finish](bool ok2,
+						[guard, series_library, season, episode, connection, accept, finish](bool ok2,
 								std::vector<jellyfin::Item> &episodes, const std::string &) {
 							if (guard.expired()) return;
 							if (ok2) {

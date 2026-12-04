@@ -129,8 +129,18 @@ void LibraryScreen::rebuild(bool keep_selection) {
 	} else if (collection) {
 		const collections::Kind kind = g_type == "@favorites" ? collections::Kind::Favorites : collections::Kind::WatchLater;
 		const profile_controls::Settings &rules = profile_controls::current();
+		bool hidden = false;
 		for (const collections::Entry &e : collections::list(kind)) {
-			if (!access_policy::rating_allowed(rules, e.rating)) continue;
+			if (!access_policy::rating_allowed(rules, e.rating)) {
+				hidden = true;
+				continue;
+			}
+			// A provider entry does not carry a trustworthy library id; with an
+			// allowlist in force, leave it out rather than guess.
+			if (access_policy::any_library_restricted(rules) && !e.provider_id.empty()) {
+				hidden = true;
+				continue;
+			}
 			Card c;
 			c.title = e.title;
 			c.type = e.type;
@@ -161,8 +171,12 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		status_is_error_ = true;
 	} else {
 		const profile_controls::Settings &rules = profile_controls::current();
+		bool hidden = false;
 		for (const LibraryItem *item : s.library(g_type, (Stremio::LibrarySort)g_sort)) {
-			if (!access_policy::rating_allowed(rules, item->certification)) continue;
+			if (!access_policy::rating_allowed(rules, item->certification)) {
+				hidden = true;
+				continue;
+			}
 			Card c;
 			c.title = item->name;
 			c.subtitle = item->episode_label();
@@ -178,7 +192,10 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			if (f != focus.end()) c.focus = f->second;
 			cards_.push_back(c);
 		}
-		if (cards_.empty()) status_ = "Your library is empty. Open a title and press \xE2\x96\xB3 to add it.";
+		if (cards_.empty()) {
+			status_ = hidden ? "Nothing here is allowed for this profile."
+							 : "Your library is empty. Open a title and press \xE2\x96\xB3 to add it.";
+		}
 	}
 	selected_ = 0;
 	for (size_t i = 0; i < cards_.size(); i++) {

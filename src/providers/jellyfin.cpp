@@ -437,7 +437,7 @@ void fetch_views(const Connection &connection, ViewsDone done) {
 
 void fetch_items(const Connection &connection, const std::string &library_id, int start, int limit, ItemsDone done) {
 	request(connection, "GET", items_path(connection.user_id, library_id, start, limit), std::string(),
-			[done](bool ok, const http::Response &res, const std::string &error) {
+			[done, library_id](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Item> items;
 				if (!ok) {
 					done(false, items, error);
@@ -447,14 +447,16 @@ void fetch_items(const Connection &connection, const std::string &library_id, in
 					done(false, items, "The server's item list was not readable");
 					return;
 				}
+				for (Item &item : items) item.library_id = library_id;
 				done(true, items, std::string());
 			});
 }
 
 void fetch_items_typed(const Connection &connection, const std::string &library_id,
 		const std::string &item_type, int start, int limit, ItemsDone done) {
+	// Items from a typed library request belong to that library by construction.
 	request(connection, "GET", items_path_typed(connection.user_id, library_id, start, limit, item_type), std::string(),
-			[done](bool ok, const http::Response &res, const std::string &error) {
+			[done, library_id](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Item> items;
 				if (!ok) {
 					done(false, items, error);
@@ -464,6 +466,7 @@ void fetch_items_typed(const Connection &connection, const std::string &library_
 					done(false, items, "The server's item list was not readable");
 					return;
 				}
+				for (Item &item : items) item.library_id = library_id;
 				done(true, items, std::string());
 			});
 }

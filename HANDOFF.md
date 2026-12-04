@@ -67,11 +67,15 @@ server queued three at a time and 60 results each, and one Details source list
 (native copies + add-on streams) with four actions. Central `access_policy` adds
 Stremio access, age limits with fail-closed unknown ratings, unrated choice and
 per-library allowlists, all behind the parent PIN and enforced in Home, View all,
-Discover, Library, Details and screensaver artwork. Screensaver takes artwork from
-every permitted provider, has Preview, and "While paused" now works. **Open:** a
-dedicated Stremio hub; provider artwork loaded visibly in the saver/grid during
-the harness run; ratings absent from some items are unrated by design; paused
-activation and library-row edits not exercised. 152 tests pass. NoTorrent
+Discover, Library, Search, collections, Details, provider pages, playback and
+screensaver artwork. Provider items carry the library that served them, series
+episodes inherit their series' library, and a restricted profile fails closed
+when a shared query cannot prove provenance. Screensaver takes artwork from every
+permitted provider, has Preview, and "While paused" now works. **Open:** a
+dedicated Stremio hub; provider search caps each service at 60 results; a native
+item's own details page still uses the shared playback path but not the shared
+resolver; provider artwork loaded visibly in the saver during the harness run;
+paused activation and library-row edits not exercised. 152 tests pass. NoTorrent
 playback still unresolved.
 
 ## 1.8.6 — focus, all libraries, cinematic screensaver
