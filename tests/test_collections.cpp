@@ -39,6 +39,24 @@ TEST(collections_save_any_provider_and_reload) {
 	CHECK(!collections::contains(collections::Kind::WatchLater, entry("", "srv-b", "jf-7")));
 }
 
+TEST(collections_remain_reachable_after_sign_out) {
+	const std::string path = "/tmp/prism-collections-test3.json";
+	std::remove(path.c_str());
+	collections::set_store_path_for_tests(path);
+	use_profile("owner");
+	collections::add(collections::Kind::WatchLater, entry("", "srv-a", "jf-7"));
+	// Signing out switches to the local profile. Its first visit inherits the
+	// last signed-in store instead of showing an empty shelf.
+	use_profile("local");
+	CHECK(collections::list(collections::Kind::WatchLater).size() == 1);
+	// A local edit becomes authoritative; removing the inherited title must
+	// not resurrect it on the next load.
+	collections::remove(collections::Kind::WatchLater, entry("", "srv-a", "jf-7"));
+	CHECK(collections::list(collections::Kind::WatchLater).empty());
+	collections::clear_for_tests();
+	CHECK(collections::list(collections::Kind::WatchLater).empty());
+}
+
 TEST(collections_are_per_profile) {
 	const std::string path = "/tmp/prism-collections-test2.json";
 	std::remove(path.c_str());

@@ -100,8 +100,23 @@ void load() {
 	if (!profiles.is_object()) return;
 	Json mine = profiles[profile];
 	// 1.8.x used "default" for the no-Stremio case; the local profile keeps
-	// those saved titles rather than starting empty.
-	if (!mine.is_object() && profile == "local") mine = profiles["default"];
+	// those saved titles rather than starting empty. A household that only
+	// used Prism while signed in also keeps the last account's collections
+	// visible after sign-out; the next local save makes the local store
+	// authoritative, so removing one of those titles cannot bring it back.
+	if (!mine.is_object() && profile == "local") {
+		mine = profiles["default"];
+		if (!mine.is_object()) {
+			std::string source = root["last_profile"].as_string("");
+			// Files written before 1.9.0 have no marker. A single saved profile
+			// is unambiguous, so a signing-out household keeps that store; with
+			// several accounts we never borrow another person's list.
+			if (source.empty() && profiles.is_object() && profiles.size() == 1) {
+				for (const auto &entry : profiles.items()) source = entry.first;
+			}
+			if (!source.empty() && source != "local") mine = profiles[source];
+		}
+	}
 	if (!mine.is_object()) return;
 	for (const char *k : { "watch_later", "favorites" }) {
 		const Json &list = mine[k];
@@ -123,10 +138,15 @@ bool save() {
 	root.set("version", 1);
 	Json profiles = Json::object();
 	std::string text;
+	std::string last_profile;
 	if (platform::read_file(store_path(), text)) {
 		const Json existing = Json::parse(text);
-		if (existing.is_object() && existing["profiles"].is_object()) profiles = existing["profiles"];
+		if (existing.is_object()) {
+			if (existing["profiles"].is_object()) profiles = existing["profiles"];
+			last_profile = existing["last_profile"].as_string("");
+		}
 	}
+	if (profile_id() != "local") last_profile = profile_id();
 	Json mine = profiles[profile_id()];
 	if (!mine.is_object()) mine = Json::object();
 	for (const char *k : { "watch_later", "favorites" }) {
@@ -139,6 +159,7 @@ bool save() {
 	}
 	profiles.set(profile_id(), mine);
 	root.set("profiles", profiles);
+	if (!last_profile.empty()) root.set("last_profile", last_profile);
 	const std::string path = store_path();
 	if (!platform::write_file(path + ".tmp", root.dump())) return false;
 	if (std::rename((path + ".tmp").c_str(), path.c_str()) != 0) platform::write_file(path, root.dump());

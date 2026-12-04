@@ -10,6 +10,7 @@
 #include "discover_screen.h"
 #include "home_screen.h"
 #include "library_screen.h"
+#include "profile_controls_screen.h"
 #include "profile_screen.h"
 #include "provider_screen.h"
 #include "prism.h"
@@ -357,7 +358,13 @@ bool TabBar::handle_focused(uint32_t pressed, Fonts &fonts, Navigator &nav) {
 	}
 	if (pressed & platform::BUTTON_ACCEPT) {
 		if (index_ == last) {
-			nav.push(std::unique_ptr<Screen>(new ProfileScreen(fonts, nav, false)));
+			// The avatar is Prism's profile entry. With no Stremio account there
+			// is no roster to switch, so it opens the local profile's controls
+			// instead of an empty "Loading profiles" screen.
+			if (stremio().logged_in())
+				nav.push(std::unique_ptr<Screen>(new ProfileScreen(fonts, nav, false)));
+			else
+				nav.push(std::unique_ptr<Screen>(new ProfileControlsScreen(fonts, nav)));
 			return true;
 		}
 		if (index_ < 0 || index_ >= last) return true;

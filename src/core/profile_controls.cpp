@@ -352,6 +352,37 @@ std::string active_profile_id() {
 	return id.empty() ? "local" : id;
 }
 
+void merge_stricter(Settings &into, const Settings &from) {
+	auto strictest = [](Access a, Access b) { return (int)a > (int)b ? a : b; };
+	for (const auto &entry : from.destinations)
+		into.destinations[entry.first] = strictest(into.destination(entry.first), entry.second);
+	for (const auto &entry : from.services)
+		into.services[entry.first] = strictest(into.service(entry.first), entry.second);
+	into.stremio = strictest(into.stremio, from.stremio);
+	if (from.age_limit && (!into.age_limit || from.max_age < into.max_age)) {
+		into.age_limit = true;
+		into.max_age = from.max_age;
+	}
+	if (into.age_limit && from.age_limit) into.allow_unrated = into.allow_unrated && from.allow_unrated;
+	for (const auto &entry : from.libraries)
+		if (!entry.second) into.libraries[entry.first] = false;
+	if (!into.has_parent_pin() && from.has_parent_pin()) {
+		into.parent_pin = from.parent_pin;
+		into.pin_failures = from.pin_failures;
+		into.pin_lock_until = from.pin_lock_until;
+	}
+	if (!from.home_rows.empty()) into.home_rows = from.home_rows;
+}
+
+void preserve_active_for_local() {
+	const std::string active = stremio().profile_id();
+	if (active.empty() || active == "local") return;
+	Settings local = load("local");
+	local.profile_id = "local";
+	merge_stricter(local, load(active));
+	save(local);
+}
+
 namespace {
 unsigned g_saved = 0; // bumped by save(), so current() reloads exactly once
 

@@ -97,6 +97,16 @@ const Settings &current();
 // profile, which is why a Jellyfin-only install still has persistent settings.
 std::string active_profile_id();
 
+// Signing out must not hand a restricted profile the local defaults. Before
+// the Stremio session is cleared, merge the active profile's restrictions
+// (and its parent PIN, if local has none) into the local profile. The merge is
+// conservative: whichever rule is stricter wins, so local rules never relax.
+void preserve_active_for_local();
+// Merge `from` into `into` conservatively: stricter access, lower age limit,
+// fail-closed unrated titles, blocked libraries, and a PIN only when `into`
+// has none. Used by preserve_active_for_local and unit-tested directly.
+void merge_stricter(Settings &into, const Settings &from);
+
 void set_destination(Settings &settings, const std::string &key, Access access);
 void set_service(Settings &settings, const std::string &connection_id, Access access);
 

@@ -115,6 +115,7 @@ std::string views_path(const std::string &user_id);
 std::string items_path(const std::string &user_id, const std::string &library_id, int start, int limit);
 // Newest titles of one library (a server home row).
 std::string latest_path(const std::string &user_id, const std::string &library_id, int limit);
+std::string latest_path(const std::string &user_id, const std::string &library_id, int start, int limit);
 // In-progress items across every library the account can see.
 std::string resume_path(const std::string &user_id, int limit);
 std::string episodes_path(const std::string &user_id, const std::string &series_id);
@@ -158,6 +159,10 @@ void fetch_items(const Connection &connection, const std::string &library_id, in
 void fetch_items_typed(const Connection &connection, const std::string &library_id,
 		const std::string &item_type, int start, int limit, ItemsDone done);
 void fetch_latest(const Connection &connection, const std::string &library_id, int limit, ItemsDone done);
+// The same DateCreated-descending list, paged: the only correct source for a
+// "Recently Added" shelf larger than one page.
+void fetch_latest_page(const Connection &connection, const std::string &library_id, int start, int limit,
+		ItemsDone done);
 void fetch_resume(const Connection &connection, int limit, ItemsDone done);
 void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done);
 void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done);

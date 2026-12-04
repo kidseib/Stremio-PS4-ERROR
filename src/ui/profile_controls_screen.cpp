@@ -32,7 +32,9 @@ profile_controls::Access next_access(profile_controls::Access access, int direct
 } // namespace
 
 ProfileControlsScreen::ProfileControlsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav) {
-	settings_ = profile_controls::load(stremio().profile_id());
+	// Prism owns this profile: a signed-out household still has the local
+	// profile key, so restrictions remain editable without a Stremio account.
+	settings_ = profile_controls::load(profile_controls::active_profile_id());
 	locked_ = settings_.has_parent_pin();
 	rebuild();
 }
@@ -231,7 +233,7 @@ void ProfileControlsScreen::activate() {
 }
 
 void ProfileControlsScreen::ask_pin(bool setting_new) {
-	const std::string profile = stremio().profile_id();
+	const std::string profile = profile_controls::active_profile_id();
 	const bool had_pin = settings_.has_parent_pin();
 	std::weak_ptr<int> alive = std::make_shared<int>(0); // this screen owns no async work
 	(void)alive;
@@ -276,7 +278,9 @@ void ProfileControlsScreen::ask_pin(bool setting_new) {
 
 void ProfileControlsScreen::ask_pin_to_unlock() {
 	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Parent PIN",
-			"Enter the four-digit PIN to change " + stremio().profile_label() + "'s controls.", std::string(), true,
+			"Enter the four-digit PIN to change " +
+					(stremio().logged_in() ? stremio().profile_label() : std::string("this profile")) + "'s controls.",
+			std::string(), true,
 			[this](bool accepted, const std::string &text) {
 				if (!accepted) return;
 				const profile_controls::PinResult result = profile_controls::pin_check(settings_, text);
@@ -337,17 +341,10 @@ void ProfileControlsScreen::update(double dt, uint32_t pressed) {
 
 void ProfileControlsScreen::draw(Renderer &r) {
 	r.text(fonts_.page_header, "This profile", margin_x(), S(96), theme::BASE_CONTENT);
-	const std::string who = stremio().profile_label() + "  \xC2\xB7  " + stremio().user_email();
+	const std::string who = (stremio().logged_in() ? stremio().profile_label() : std::string("Local profile")) +
+			"  \xC2\xB7  " + (stremio().logged_in() ? stremio().user_email() : std::string("signed out"));
 	r.text(fonts_.small, fonts_.small.ellipsize(who, tabs::content_right() - margin_x()), margin_x(), S(140),
 			theme::BASE_CONTENT_MUTED);
-
-	if (stremio().profile_id().empty()) {
-		r.text(fonts_.body, "Sign in to a Stremio account to set profile controls.", margin_x(), S(260),
-				theme::BASE_CONTENT_MUTED);
-		ui::hints(r, fonts_.small, { { "\xE2\x97\x8B", "Back" } }, margin_x(), 1080 - S(46));
-		bar_.draw(r, fonts_);
-		return;
-	}
 
 	const float R = theme::radius_field();
 	const float pitch = item_h() + item_gap();

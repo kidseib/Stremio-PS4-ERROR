@@ -41,6 +41,38 @@ TEST(profile_controls_states_round_trip_and_stay_separate) {
 	CHECK(other.can_open_service("server-1"));
 }
 
+TEST(profile_controls_sign_out_merges_the_stricter_rules) {
+	profile_controls::Settings local;
+	local.profile_id = "local";
+	local.allow_unrated = true;
+	profile_controls::Settings child;
+	child.profile_id = "child";
+	profile_controls::set_destination(child, "search", profile_controls::Access::BLOCKED);
+	profile_controls::set_service(child, "server-1", profile_controls::Access::HIDDEN);
+	child.age_limit = true;
+	child.max_age = 12;
+	child.allow_unrated = false;
+	profile_controls::set_parent_pin(child, "2468");
+	profile_controls::merge_stricter(local, child);
+	CHECK(local.destination("search") == profile_controls::Access::BLOCKED);
+	CHECK(local.service("server-1") == profile_controls::Access::HIDDEN);
+	CHECK(local.age_limit);
+	CHECK_EQ(local.max_age, 12);
+	CHECK(!local.allow_unrated);
+	CHECK(local.has_parent_pin());
+	CHECK(profile_controls::pin_matches(local, "2468"));
+
+	// An already stricter local profile keeps its lower age limit and PIN.
+	profile_controls::Settings strict_local;
+	strict_local.profile_id = "local";
+	strict_local.age_limit = true;
+	strict_local.max_age = 7;
+	profile_controls::set_parent_pin(strict_local, "1357");
+	profile_controls::merge_stricter(strict_local, child);
+	CHECK_EQ(strict_local.max_age, 7);
+	CHECK(profile_controls::pin_matches(strict_local, "1357"));
+}
+
 TEST(profile_controls_parent_pin_uses_pbkdf2_and_upgrades_a_1_7_record) {
 	profile_controls::Settings settings;
 	settings.profile_id = "p1";

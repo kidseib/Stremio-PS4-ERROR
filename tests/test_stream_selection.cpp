@@ -108,6 +108,23 @@ TEST(stream_selection_local_history_and_preferences) {
 	CHECK(smart::preferred(good1080, good720, 1080));
 }
 
+TEST(stream_selection_history_keeps_swarm_health) {
+	fake::reset();
+	StreamItem stream;
+	stream.source = StreamItem::TORRENT;
+	stream.info_hash = "0123456789abcdef0123456789abcdef01234567";
+	stream.url = "https://media.example/one-seeder";
+	stream.seeders = 1;
+	stream.description = "1080p x264 AAC MP4";
+	smart::History history;
+	const smart::Format mp4{ "h264", "aac", "mp4", 1080, 24, 5000, false, false };
+	history.record(stream, false, true, mp4);
+	const smart::Assessment played = history.assess(stream, false);
+	CHECK_EQ(played.history, 3);
+	CHECK_EQ(played.availability, -1);
+	CHECK(played.reason.find("only one seeder") != std::string::npos);
+}
+
 TEST(stream_selection_prefers_known_healthy_sources) {
 	using smart::Rating;
 	// A one-seeder torrent may advertise a better format, but Play Best must

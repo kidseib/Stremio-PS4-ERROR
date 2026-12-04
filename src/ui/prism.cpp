@@ -104,8 +104,9 @@ void glass(Renderer &r, float x, float y, float w, float h, float radius, float 
 	r.vertical_fade(x + inset, y + 1, std::max(0.0f, w - 2 * inset), h * 0.42f, theme::HIGHLIGHT, 0.06f + 0.06f * tint, 0.0f);
 }
 
-bool backdrop(Renderer &r, const std::vector<std::string> &images, float left, float strength) {
-	const Texture &art = images::first(images);
+bool backdrop(Renderer &r, const std::vector<std::string> &images, float left, float strength,
+		const std::vector<std::string> &headers) {
+	const Texture &art = images::first(images, headers);
 	if (!art.valid()) {
 		empty_backdrop(r);
 		return false;

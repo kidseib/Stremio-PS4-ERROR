@@ -34,7 +34,8 @@ void glass(Renderer &r, float x, float y, float w, float h, float radius, float 
 // keep text and rows readable. `left` is the content's left inset, used for the
 // left-to-right scrim. Returns false when there is no artwork (the caller can
 // then draw a generated backdrop).
-bool backdrop(Renderer &r, const std::vector<std::string> &images, float left, float strength = 1.0f);
+bool backdrop(Renderer &r, const std::vector<std::string> &images, float left, float strength = 1.0f,
+		const std::vector<std::string> &headers = {});
 
 // The generated fallback backdrop: ink with two soft light washes.
 void empty_backdrop(Renderer &r);

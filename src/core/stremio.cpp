@@ -1,4 +1,6 @@
 #include "stremio.h"
+
+#include "profile_controls.h"
 #include "diagnostics.h"
 
 #include "../net/http.h"
@@ -320,6 +322,10 @@ void Stremio::reset_account_data() {
 }
 
 void Stremio::logout() {
+	// Keep parental restrictions in force after the session ends: the local
+	// profile inherits the active profile's stricter rules before the id is
+	// cleared. This also covers a revoked key, not only the visible buttons.
+	profile_controls::preserve_active_for_local();
 	stop_link_login();
 	if (logged_in() && !demo_) {
 		Json body = Json::object(); // best effort: invalidate the key server-side

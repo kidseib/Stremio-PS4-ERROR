@@ -39,17 +39,20 @@ DEFAULT_TOKEN = "mock-jellyfin-token"
 
 MOVIES = [
     {"Id": "m1", "Name": "Dune: Part Two", "Type": "Movie", "ProductionYear": 2024, "OfficialRating": "PG-13",
+     "DateCreated": "2024-01-05T12:00:00.0000000Z",
      "RunTimeTicks": 99600000000, "ImageTags": {"Primary": "t-m1"},
      "ProviderIds": {"Imdb": "tt15239678", "Tmdb": "693134"},
      "BackdropImageTags": ["b-m1"],
      "Overview": "Paul Atreides unites with the Fremen to wage war against the House Harkonnen.",
      "UserData": {"PlaybackPositionTicks": 45600000000}},
     {"Id": "m2", "Name": "The Bear", "Type": "Series", "ProductionYear": 2022,
+     "DateCreated": "2024-02-10T12:00:00.0000000Z",
      "ImageTags": {"Primary": "t-m2"}, "BackdropImageTags": ["b-m2"],
      "ProviderIds": {"Imdb": "tt14452776", "Tmdb": "136315"},
      "Overview": "A young chef joins her brother's sandwich shop and fights to make it her own.",
      "UserData": {}},
     {"Id": "m3", "Name": "Blade Runner 2049", "Type": "Movie", "ProductionYear": 2017,
+     "DateCreated": "2024-03-20T12:00:00.0000000Z",
      "RunTimeTicks": 98400000000, "ImageTags": {"Primary": "t-m3"},
      "ProviderIds": {"Imdb": "tt1856101", "Tmdb": "335984"}, "UserData": {}},
 ]
@@ -58,6 +61,7 @@ MOVIES = [
 # the fixture artwork; the owner's real server has its own.
 for _i in range(1, 61):
     MOVIES.append({"Id": f"mx{_i}", "Name": f"Catalog Test {_i:02d}", "Type": "Movie" if _i % 3 else "Series",
+                   "DateCreated": f"2023-01-01T12:00:00.{(62 - _i):07d}Z",
                    "ProductionYear": 1990 + (_i % 30), "OfficialRating": "R" if _i % 5 == 0 else "PG",
                    "RunTimeTicks": 54000000000, "ImageTags": {"Primary": "t-m1"},
                    "ProviderIds": {"Imdb": f"tt99{_i:06d}"},
@@ -201,8 +205,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             latest = (query.get("SortBy") or [""])[0] == "DateCreated"
             if latest:
-                # Newest first, as the server would answer for a home row.
-                items = [MOVIES[2], MOVIES[1], MOVIES[0]]
+                # Newest first by the same DateCreated field the client requests.
+                items = sorted(MOVIES, key=lambda m: m.get("DateCreated", ""), reverse=True)
                 if parent == "lib-shows":
                     items = [m for m in items if m["Type"] == "Series"]
                 if parent == "lib-movies":

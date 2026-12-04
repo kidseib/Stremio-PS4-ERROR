@@ -30,6 +30,7 @@ struct Card {
 	std::vector<std::string> images; // artwork URLs, best first
 	std::vector<std::string> image_headers; // sent with artwork requests (provider tokens)
 	std::vector<std::string> backdrop; // wide artwork for the Home panel
+	std::vector<std::string> backdrop_headers; // auth for that server's backdrop
 	std::string meta_id, type;       // what the card opens
 	std::string imdb_id;             // the id the shared resolver matches on, when known
 	// Sources that can play this card (the unified shelf). Empty for an

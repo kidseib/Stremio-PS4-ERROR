@@ -285,9 +285,8 @@ void ViewAllScreen::request_page(int feed_index) {
 	const int gen = generation_;
 	const std::string type = mode_ == Mode::Movies ? "Movie" : mode_ == Mode::Shows ? "Series" : "";
 	const int offset = feed.offset;
-	jellyfin::fetch_items_typed(feed.connection, feed.view_id, type, offset, PAGE,
-			[this, weak, gen, feed_index, offset](bool ok, std::vector<jellyfin::Item> &items,
-					const std::string &error) {
+	auto finish = [this, weak, gen, feed_index, offset](bool ok, std::vector<jellyfin::Item> &items,
+			const std::string &error) {
 				inflight_ = std::max(0, inflight_ - 1);
 				if (weak.expired() || gen != generation_) return;
 				if (feed_index >= (int)feeds_.size()) return;
@@ -317,7 +316,15 @@ void ViewAllScreen::request_page(int feed_index) {
 					demand_ = false;
 					pump();
 				}
-			});
+		};
+	// Recently Added must page in addition-date order. Every other mode keeps
+	// the server's stable title order so Continue Watching and Browse do not
+	// reshuffle between pages.
+	if (mode_ == Mode::Recent) {
+		jellyfin::fetch_latest_page(feed.connection, feed.view_id, offset, PAGE, finish);
+		return;
+	}
+	jellyfin::fetch_items_typed(feed.connection, feed.view_id, type, offset, PAGE, finish);
 }
 
 void ViewAllScreen::pump() {
@@ -372,12 +379,21 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 	}
 	card.meta_id = group.primary.meta_id;
 	std::string backdrop_url = group.primary.backdrop_url, overview = group.primary.overview;
+	std::string art_connection = group.primary.connection_id;
 	for (const unified::Item &source : group.sources) {
-		if (backdrop_url.empty()) backdrop_url = source.backdrop_url;
+		if (backdrop_url.empty() && !source.backdrop_url.empty()) {
+			backdrop_url = source.backdrop_url;
+			art_connection = source.connection_id;
+		}
 		if (overview.empty()) overview = source.overview;
 		if (card.meta_id.empty()) card.meta_id = source.meta_id;
 	}
-	if (!backdrop_url.empty()) card.backdrop.push_back(backdrop_url);
+	if (!backdrop_url.empty()) {
+		card.backdrop.push_back(backdrop_url);
+		if (const providers::Connection *c = providers::store().find(art_connection)) {
+			card.backdrop_headers = jellyfin::auth_headers(*c);
+		}
+	}
 	card.overview = overview;
 	card.type = group.primary.type;
 	card.poster = group.primary.image_url;
@@ -398,8 +414,11 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 
 void ViewAllScreen::rebuild_cards(bool keep_selection) {
 	if (mode_ == Mode::Recent) {
-		// The same real addition dates as Home, newest first; unknown dates are
-		// left at the end rather than stamped with an invented time.
+		// The same contract as Home: real addition dates only, newest first.
+		// Undated entries are omitted rather than stamped with an invented
+		// time or pushed into a shelf that claims to be chronological.
+		items_.erase(std::remove_if(items_.begin(), items_.end(),
+				[](const unified::Item &item) { return item.added_at <= 0; }), items_.end());
 		std::stable_sort(items_.begin(), items_.end(), [](const unified::Item &a, const unified::Item &b) {
 			if ((a.added_at > 0) != (b.added_at > 0)) return a.added_at > 0;
 			if (a.added_at != b.added_at) return a.added_at > b.added_at;

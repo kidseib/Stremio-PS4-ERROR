@@ -242,12 +242,14 @@ TEST(jellyfin_parses_items_with_progress) {
 	std::vector<jellyfin::Item> items;
 	CHECK(jellyfin::parse_items(
 			R"({"Items":[{"Id":"i1","Name":"Dune","Type":"Movie","ProductionYear":2021,")"
-			R"(RunTimeTicks":3600000000,"ImageTags":{"Primary":"tag1"},"UserData":{"PlaybackPositionTicks":900000000}}]})",
+			R"(DateCreated":"2024-05-01T12:34:56.0000000Z",)"
+			R"("RunTimeTicks":3600000000,"ImageTags":{"Primary":"tag1"},"UserData":{"PlaybackPositionTicks":900000000}}]})",
 			items));
 	CHECK_EQ(items.size(), size_t(1));
 	if (items.size() == 1) {
 		CHECK_EQ(items[0].name, std::string("Dune"));
 		CHECK_EQ(items[0].year, 2021);
+		CHECK_EQ(items[0].date_created, int64_t(1714566896));
 		CHECK_EQ(items[0].image_tag, std::string("tag1"));
 		CHECK_NEAR(items[0].progress(), 0.25, 0.001);
 		CHECK_EQ(items[0].minutes_left(), 4);
@@ -550,8 +552,13 @@ TEST(provider_home_paths_scope_to_the_library) {
 	CHECK(latest.find("/Users/u1/Items?") != std::string::npos);
 	CHECK(latest.find("ParentId=lib-mixed") != std::string::npos);
 	CHECK(latest.find("SortBy=DateCreated") != std::string::npos);
+	CHECK(latest.find("Fields=") != std::string::npos);
+	CHECK(latest.find("DateCreated,") != std::string::npos);
 	CHECK(latest.find("IncludeItemTypes=Movie,Series") != std::string::npos);
 	CHECK(latest.find("Limit=12") != std::string::npos);
+	const std::string paged = jellyfin::latest_path("u1", "lib-mixed", 24, 24);
+	CHECK(paged.find("StartIndex=24") != std::string::npos);
+	CHECK(paged.find("Limit=24") != std::string::npos);
 	const std::string resume = jellyfin::resume_path("u1", 8);
 	CHECK(resume.find("/Users/u1/Items/Resume") != std::string::npos);
 	CHECK(resume.find("MediaTypes=Video") != std::string::npos);

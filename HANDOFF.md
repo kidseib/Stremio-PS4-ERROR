@@ -18,15 +18,15 @@ build (SDL2) used only for development and regression testing.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current | `ps4-1.9.0-preview.1` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `ca314e062057c94e977a624123becd3fe682e9feebabdfeea64125f172234c2e` |
+| Current | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | see release page | see release page / `SHA256SUMS.txt` |
 | Rollback, newest | `ps4-1.8.17-preview.1` | `prism-ps4-1.8.17.pkg` | 40,304,640 | `44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
 1.9.0 is the independent-media-center release: Stremio is optional, Home has
-four built-in rows, and sources are resolution-first. It was published by run
-[47395238253](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47395238253)
-from `b226c90`; the public download was re-checked against `SHA256SUMS.txt`
-(`ca314e06…`). 1.8.17 was built from `b89ee73` by run
+four built-in rows, and sources are resolution-first. Preview 1 was published
+by run [47395238253](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47395238253)
+from `b226c90`; Preview 2 is the audited build of the same version and replaces
+it for installation. 1.8.17 was built from `b89ee73` by run
 [47335392085](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47335392085).
 1.8.14, 1.8.15 and 1.8.16 are intermediate integration builds, still available
 and explicitly superseded by 1.8.17. Published tags, packages, release bodies
@@ -92,10 +92,10 @@ Desktop host, not a console:
 
 - Clean `RelWithDebInfo` build with the project's SDL2/FFmpeg stack: success,
   **zero compiler warnings**.
-- **164 unit tests, 0 failed**, plus the `http_transport` CTest fixture
-  (`ctest`: 2/2 passed). The new cases cover real Jellyfin creation dates,
-  availability-aware ranking (including dead and one-seeder swarms) and
-  per-profile Home rows.
+- **167 unit tests, 0 failed**, plus the `http_transport` CTest fixture
+  (`ctest`: 2/2 passed). The cases cover Jellyfin creation-date parsing and
+  paging paths, availability-aware ranking (including dead and one-seeder
+  swarms), sign-out rule merging and per-profile Home rows.
 - **Live Jellyfin client: PASS, 0 failures** against two mock servers with
   distinct tokens and names (`tools/mock_jellyfin.py` on 18096/18097), covering
   sign-in, rejection, libraries, paging, episodes, playback negotiation,

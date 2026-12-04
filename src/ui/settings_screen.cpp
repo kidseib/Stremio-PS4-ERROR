@@ -306,9 +306,13 @@ SettingsScreen::SettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), na
 void SettingsScreen::refresh_items() {
 	std::vector<Item> items;
 	const bool armed = sign_out_armed_ > 0;
-	items.push_back({ PROFILE, "Switch profile", stremio().profile_label() });
-	items.push_back({ REMEMBER_PROFILE, "Remember last profile", stremio().remember_profile() ? "On" : "Off" });
-	items.push_back({ SIGN_OUT, armed ? "Press \xC3\x97 again to sign out" : "Sign out", stremio().user_email(), armed });
+	// These act on a Stremio session. A local-only household sees Connected
+	// services instead of dead profile rows that would sign nobody out.
+	if (stremio().logged_in()) {
+		items.push_back({ PROFILE, "Switch profile", stremio().profile_label() });
+		items.push_back({ REMEMBER_PROFILE, "Remember last profile", stremio().remember_profile() ? "On" : "Off" });
+		items.push_back({ SIGN_OUT, armed ? "Press \xC3\x97 again to sign out" : "Sign out", stremio().user_email(), armed });
+	}
 	// "◀ 110% ▶", with an arrow only where there's further to go.
 	const int pct = theme::ui_scale_percent();
 	items.push_back({ CATALOG_SETTINGS, "Add-ons & Catalogs", "" });

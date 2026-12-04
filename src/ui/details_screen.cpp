@@ -797,8 +797,14 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 	if (addons_.size() > 1) {
 		const std::string addon = "Add-on: " + (addon_filter_ == 0 ? std::string("All")
 																			: clean(addons_[addon_filter_ - 1]));
-		r.text(fonts_.small, fonts_.small.ellipsize(addon, S(360)), x + box_w + caps_w() + S(30), hy,
-				theme::BASE_CONTENT_MUTED);
+		// The L1/R1 keys are the focus indicator for this secondary row. Cap
+		// the label to the space the keys leave, so it never runs off-screen.
+		const float note_x = kx + caps_w() + S(20);
+		const float note_w = x + w - note_x;
+		if (note_w > S(80)) {
+			r.text(fonts_.small, fonts_.small.ellipsize(addon, note_w), note_x, hy,
+					theme::BASE_CONTENT_MUTED);
+		}
 	}
 }
 

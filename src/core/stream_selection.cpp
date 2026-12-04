@@ -217,9 +217,9 @@ Assessment History::assess(const StreamItem &stream, bool hardware) const {
 	const Format advertised = advertised_format(stream);
 	const std::string family = format_key(advertised);
 	Assessment result = assess_format(stream, hardware);
-	result.availability = availability_of(stream);
-	if (result.availability == -1) result.reason += " | only one seeder";
-	else if (result.availability == -2) result.reason += " | no seeders reported";
+	// Format correction from history replaces the assessment, so keep swarm
+	// health in its own variable and restore it after the replacement.
+	const int availability = availability_of(stream);
 	bool checked = false;
 	for (const Json &item : recent_) {
 		if (item["hardware"].as_bool() != hardware) continue;
@@ -235,6 +235,9 @@ Assessment History::assess(const StreamItem &stream, bool hardware) const {
 			result.history = 1;
 		}
 	}
+	result.availability = availability;
+	if (result.availability == -1) result.reason += " | only one seeder";
+	else if (result.availability == -2) result.reason += " | no seeders reported";
 	return result;
 }
 

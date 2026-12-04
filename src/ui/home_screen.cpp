@@ -427,16 +427,20 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 	// the shared routing id, and the first real wide artwork/synopsis wins, so
 	// the entry point never decides whether details or the hero are available.
 	std::string backdrop_url = group.primary.backdrop_url, overview = group.primary.overview;
+	std::string art_connection = group.primary.connection_id;
 	card.meta_id = group.primary.meta_id;
 	for (const unified::Item &source : group.sources) {
-		if (backdrop_url.empty()) backdrop_url = source.backdrop_url;
+		if (backdrop_url.empty() && !source.backdrop_url.empty()) {
+			backdrop_url = source.backdrop_url;
+			art_connection = source.connection_id;
+		}
 		if (overview.empty()) overview = source.overview;
 		if (card.meta_id.empty()) card.meta_id = source.meta_id;
 	}
 	if (!backdrop_url.empty()) {
 		card.backdrop.push_back(backdrop_url);
-		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
-			card.image_headers = jellyfin::auth_headers(*c);
+		if (const providers::Connection *c = providers::store().find(art_connection)) {
+			card.backdrop_headers = jellyfin::auth_headers(*c);
 		}
 	}
 	card.overview = overview;
@@ -533,7 +537,9 @@ void HomeScreen::fetch_source_pool(const providers::Connection &connection, int 
 						rebuild_prism_rows();
 						return;
 					}
-					jellyfin::fetch_items(connection, view_ids[index], 0, 12,
+					// DateCreated-descending, not an alphabetical slice: the pool's
+					// newest titles must really be the newest on the server.
+					jellyfin::fetch_latest(connection, view_ids[index], 12,
 							[this, alive2, gen, connection, step, index](bool ok2, std::vector<jellyfin::Item> &items,
 									const std::string &) {
 								if (alive2.expired() || gen != unified_gen_) return;
@@ -627,7 +633,16 @@ void HomeScreen::refresh_unified() {
 						for (const jellyfin::Item &item : items) entries.push_back(jellyfin_entry(connection, item));
 					}
 					cw_by_source_[connection.id] = entries;
-					pool_by_source_[connection.id] = std::move(entries);
+					// Resume and the DateCreated pool arrive independently. Merge
+					// instead of replacing, so a late resume answer cannot wipe the
+					// newest-titles pages that already landed.
+					std::vector<unified::Item> &pool = pool_by_source_[connection.id];
+					for (const unified::Item &entry : entries) {
+						bool seen = false;
+						for (const unified::Item &existing : pool)
+							seen = seen || (existing.item_id == entry.item_id && existing.video_id == entry.video_id);
+						if (!seen) pool.push_back(entry);
+					}
 					bool loading = false, any_ok = false;
 					for (const UnifiedSource &source : unified_sources_) {
 						loading = loading || source.loading;
@@ -973,7 +988,7 @@ void HomeScreen::draw(Renderer &r) {
 	// Artwork behind everything: the focused title's own backdrop, edge to edge
 	// behind the rail, hero and rows, with scrims that keep text legible.
 	if (card && !card->backdrop.empty()) {
-		prism::backdrop(r, card->backdrop, x, 0.78f + 0.22f * collapse);
+		prism::backdrop(r, card->backdrop, x, 0.78f + 0.22f * collapse, card->backdrop_headers);
 	} else {
 		prism::empty_backdrop(r);
 	}

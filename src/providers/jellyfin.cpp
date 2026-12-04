@@ -240,7 +240,7 @@ std::string items_path_typed(const std::string &user_id, const std::string &libr
 		const std::string &item_type) {
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=" +
 			(item_type == "Movie" || item_type == "Series" ? item_type : std::string("Movie,Series")) +
-			"&Fields=ProductionYear,Overview,OfficialRating,"
+			"&Fields=ProductionYear,Overview,OfficialRating,DateCreated,"
 			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
 			"ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=SortName&SortOrder=Ascending&StartIndex=" +
 			std::to_string(std::max(0, start)) + "&Limit=" + std::to_string(std::max(1, limit)) +
@@ -252,10 +252,15 @@ std::string items_path(const std::string &user_id, const std::string &library_id
 }
 
 std::string latest_path(const std::string &user_id, const std::string &library_id, int limit) {
-	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,OfficialRating,"
+	return latest_path(user_id, library_id, 0, limit);
+}
+
+std::string latest_path(const std::string &user_id, const std::string &library_id, int start, int limit) {
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,OfficialRating,DateCreated,"
 			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
 			"ImageTypeLimit=1&EnableImageTypes=Primary&CollapseBoxSetItems=false&SortBy=DateCreated&SortOrder=Descending" +
 			(library_id.empty() ? std::string() : "&ParentId=" + library_id) +
+			"&StartIndex=" + std::to_string(std::max(0, start)) +
 			"&Limit=" + std::to_string(std::max(1, limit));
 }
 
@@ -484,8 +489,13 @@ void fetch_items_typed(const Connection &connection, const std::string &library_
 }
 
 void fetch_latest(const Connection &connection, const std::string &library_id, int limit, ItemsDone done) {
-	request(connection, "GET", latest_path(connection.user_id, library_id, limit), std::string(),
-			[done](bool ok, const http::Response &res, const std::string &error) {
+	fetch_latest_page(connection, library_id, 0, limit, std::move(done));
+}
+
+void fetch_latest_page(const Connection &connection, const std::string &library_id, int start, int limit,
+		ItemsDone done) {
+	request(connection, "GET", latest_path(connection.user_id, library_id, start, limit), std::string(),
+			[done, library_id](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Item> items;
 				if (!ok) {
 					done(false, items, error);
@@ -495,6 +505,7 @@ void fetch_latest(const Connection &connection, const std::string &library_id, i
 					done(false, items, "The server's recent titles were not readable");
 					return;
 				}
+				for (Item &item : items) item.library_id = library_id;
 				done(true, items, std::string());
 			});
 }
