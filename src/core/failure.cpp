@@ -7,7 +7,7 @@
 namespace failure {
 namespace {
 
-int g_counts[9];
+int g_counts[(int)Stage::Count];
 
 std::string lower(const std::string &text) {
 	std::string out = text;
@@ -24,6 +24,7 @@ const char *stage_name(Stage stage) {
 		case Stage::Addon: return "add-on";
 		case Stage::Auth: return "authorisation";
 		case Stage::TorrentMissing: return "torrent missing";
+		case Stage::ResourceMissing: return "resource missing";
 		case Stage::Peers: return "no peers";
 		case Stage::Buffering: return "buffering";
 		case Stage::Decoder: return "decoder";
@@ -37,7 +38,8 @@ const char *advice(Stage stage) {
 	switch (stage) {
 		case Stage::Addon: return "The add-on failed, not Prism: try another stream or refresh that add-on.";
 		case Stage::Auth: return "Sign in to this add-on again; its token was refused.";
-		case Stage::TorrentMissing: return "This stream's torrent is gone (NoTorrent 404). Pick a different stream.";
+		case Stage::TorrentMissing: return "The add-on says this stream's torrent is gone. Pick a different stream.";
+		case Stage::ResourceMissing: return "A request answered 404, so something at that address is gone. That alone does not prove the torrent is missing; pick another stream and export diagnostics if it repeats.";
 		case Stage::Peers: return "Nobody is sharing this torrent right now. Try a more popular stream.";
 		case Stage::Buffering: return "The stream stalled mid-playback; try a lower quality or another stream.";
 		case Stage::Decoder: return "This codec is not supported here; try another stream or the FFmpeg player.";
@@ -51,12 +53,22 @@ Stage classify(const std::string &message) {
 	const std::string text = lower(message);
 	if (text.empty()) return Stage::Unknown;
 
-	// The console's NoTorrent signature comes first: the add-on pointed at a
-	// torrent the indexer no longer has, which is a dead stream, not a network
-	// fault and not a decoder fault.
-	if (has(text, "0x80951d78") || has(text, "notorrent") || has(text, "no torrent") ||
-			(has(text, "404") && (has(text, "torrent") || has(text, "stream")))) {
+	// TorrentMissing requires the message to name a missing torrent. 404 and
+	// 0x80951D78 are evidence about one request, not proof of a torrent cause,
+	// so neither is sufficient alone.
+	const bool torrent_word = has(text, "torrent");
+	if (has(text, "notorrent") || has(text, "no torrent") || has(text, "torrent not found") ||
+			has(text, "torrent missing") || has(text, "torrent is gone")) {
 		return Stage::TorrentMissing;
+	}
+	if (torrent_word && (has(text, "not found") || has(text, "missing") || has(text, "gone"))) {
+		return Stage::TorrentMissing;
+	}
+	if (has(text, "0x80951d78") && torrent_word) return Stage::TorrentMissing;
+	if (has(text, "404") || has(text, "410") || has(text, "not found")) {
+		// A resource request failed. Whether that is a removed torrent, an
+		// expired add-on URL or a wrong base path is not knowable here.
+		return Stage::ResourceMissing;
 	}
 	if (has(text, "decoder") || has(text, "codec") || has(text, "avcodec") || has(text, "unsupported video")) {
 		return Stage::Decoder;
@@ -79,11 +91,14 @@ Stage classify(const std::string &message) {
 	return Stage::Unknown;
 }
 
-void note(Stage stage) { g_counts[(int)stage]++; }
+void note(Stage stage) {
+	const int index = (int)stage;
+	if (index > 0 && index < (int)Stage::Count) g_counts[index]++;
+}
 
 std::string summary() {
 	std::string out;
-	for (int i = 1; i < 9; i++) {
+	for (int i = 1; i < (int)Stage::Count; i++) {
 		if (g_counts[i] == 0) continue;
 		char part[48];
 		snprintf(part, sizeof(part), "%s=%d ", stage_name((Stage)i), g_counts[i]);

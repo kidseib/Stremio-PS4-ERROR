@@ -66,7 +66,11 @@ struct MediaSource {
 	std::string play_method;         // "DirectPlay", "DirectStream", "Transcode"
 	int64_t runtime_ticks = 0;
 	bool supports_direct_play = false;
+	bool supports_direct_stream = false;
 	bool has_direct_url() const { return !direct_url.empty(); }
+	// Only a transcode (HLS) route is left. The byte reader cannot open a
+	// playlist/segment stream, so the UI must say so instead of failing later.
+	bool transcode_only() const { return play_method == "Transcode"; }
 };
 
 // --- pure helpers (unit tested) ---------------------------------------------------
@@ -136,7 +140,9 @@ void test_connection(const Connection &connection, std::function<void(bool ok, c
 // Playback session lifecycle (fire and forget). `event` is "start", "progress"
 // or "stop"; failures are logged at most once per call and never interrupt
 // playback.
+// `play_method` is what actually served the bytes (DirectPlay/DirectStream), so
+// the server's dashboard shows the truth rather than always DirectPlay.
 void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
-		int64_t position_ms, bool paused, const char *event);
+		int64_t position_ms, bool paused, const char *event, const std::string &play_method = "DirectPlay");
 
 } // namespace jellyfin

@@ -131,7 +131,7 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 		resume_ = args_.resume_seconds;
 		if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
 			jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id,
-					(int64_t)(resume_ * 1000), false, "start");
+					(int64_t)(resume_ * 1000), false, "start", args_.media_play_method);
 		}
 	}
 	open_source(resume_);
@@ -218,7 +218,7 @@ void PlayerScreen::report_time(int64_t time_ms, int64_t duration_ms, bool paused
 	}
 	if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
 		jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id, time_ms, paused,
-				"progress");
+				"progress", args_.media_play_method);
 	}
 }
 
@@ -230,7 +230,7 @@ void PlayerScreen::report_stop() {
 	if (player_->position() <= 0.0) return;
 	if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
 		jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id,
-				(int64_t)(player_->position() * 1000), false, "stop");
+				(int64_t)(player_->position() * 1000), false, "stop", args_.media_play_method);
 	}
 }
 

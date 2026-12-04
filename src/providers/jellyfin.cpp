@@ -191,7 +191,15 @@ bool parse_playback(const std::string &body, std::vector<MediaSource> &out) {
 		m.transcoding_url = s["TranscodingUrl"].as_string();
 		m.runtime_ticks = s["RunTimeTicks"].as_int(0);
 		m.supports_direct_play = s["SupportsDirectPlay"].as_bool(false);
-		m.play_method = m.supports_direct_play && !m.direct_url.empty() ? "DirectPlay" : "Transcode";
+		m.supports_direct_stream = s["SupportsDirectStream"].as_bool(false);
+		// DirectPlay is untouched bytes; DirectStream is the server remuxing the
+		// container/protocol (still ordinary HTTP bytes, still seekable). A
+		// Transcode URL is HLS, which the byte reader cannot read, so it is
+		// labelled honestly rather than treated as a playable route.
+		if (m.supports_direct_play) m.play_method = "DirectPlay";
+		else if (m.supports_direct_stream) m.play_method = "DirectStream";
+		else m.play_method = "Transcode";
+		if (m.play_method == "Transcode") m.direct_url.clear();
 		// A source is only usable when it says how to reach the bytes.
 		out.push_back(std::move(m));
 	}
@@ -516,13 +524,13 @@ void test_connection(const Connection &connection, std::function<void(bool ok, c
 }
 
 void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
-		int64_t position_ms, bool paused, const char *event) {
+		int64_t position_ms, bool paused, const char *event, const std::string &play_method) {
 	if (item_id.empty()) return;
 	const std::string path = std::string(event) == "start" ? "/Sessions/Playing"
 			: std::string(event) == "stop"                 ? "/Sessions/Playing/Stopped"
 														   : "/Sessions/Playing/Progress";
-	const std::string body = progress_body(item_id, media_source_id, position_ms * 10000, paused,
-			std::string(event) == "stop" ? "DirectPlay" : "DirectPlay");
+	const std::string method = play_method == "DirectStream" ? "DirectStream" : "DirectPlay";
+	const std::string body = progress_body(item_id, media_source_id, position_ms * 10000, paused, method);
 	http::Request r;
 	r.method = "POST";
 	r.url = connection.base_url + path;

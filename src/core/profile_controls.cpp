@@ -2,15 +2,22 @@
 
 #include "../platform/platform.h"
 #include "json.h"
+#include "sha256.h"
 #include "stremio.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <ctime>
+#include <random>
 
 namespace profile_controls {
 namespace {
 
 const char *FILE_NAME = "profile-controls.json";
-const int FILE_VERSION = 1;
+const int FILE_VERSION = 2;
+const int PIN_ITERATIONS = 60000;
+const int PIN_FREE_ATTEMPTS = 5;
+const char *PIN_PREFIX = "pbkdf2-sha256$";
 
 const char *DESTINATIONS[] = { "home", "discover", "search", "library", "settings" };
 
@@ -43,7 +50,14 @@ Json settings_json(const Settings &settings) {
 	}
 	j.set("destinations", destinations);
 	j.set("services", services);
-	j.set("unified", settings.include_unified);
+	j.set("unified_home", settings.unified_home);
+	Json unified_services = Json::object();
+	for (const auto &entry : settings.unified_services) {
+		if (entry.second) unified_services.set(entry.first, true);
+	}
+	j.set("unified_services", unified_services);
+	if (settings.pin_failures > 0) j.set("pin_failures", settings.pin_failures);
+	if (settings.pin_lock_until > 0) j.set("pin_lock_until", settings.pin_lock_until);
 	return j;
 }
 
@@ -61,7 +75,18 @@ void read_settings(const Json &j, Settings &settings) {
 			settings.services[entry.first] = parse_access(entry.second.as_string());
 		}
 	}
-	settings.include_unified = j["unified"].as_bool(true);
+	// Deliberately not read from the 1.7 "unified" key: that flag was stored
+	// while nothing consumed it, and opt-in aggregation must never be inferred
+	// from it.
+	settings.unified_home = j["unified_home"].as_bool(false);
+	settings.unified_services.clear();
+	if (j["unified_services"].is_object()) {
+		for (const auto &entry : j["unified_services"].items()) {
+			if (entry.second.as_bool(false)) settings.unified_services[entry.first] = true;
+		}
+	}
+	settings.pin_failures = (int)j["pin_failures"].as_int(0);
+	settings.pin_lock_until = j["pin_lock_until"].as_int(0);
 }
 
 Json read_root() {
@@ -104,6 +129,47 @@ void set_service(Settings &settings, const std::string &connection_id, Access ac
 	else settings.services[connection_id] = access;
 }
 
+namespace {
+
+std::string random_salt_hex() {
+	// A salt need not be secret, only unique. random_device is the primary
+	// source; the clock and a counter keep two records from sharing a salt even
+	// on a platform whose random_device is deterministic.
+	static unsigned counter = 0;
+	uint8_t bytes[16];
+	std::random_device device;
+	for (int i = 0; i < 8; i++) {
+		const unsigned value = device();
+		bytes[i * 2] = (uint8_t)(value >> 8);
+		bytes[i * 2 + 1] = (uint8_t)value;
+	}
+	const int64_t now = platform::unix_time();
+	std::string entropy = std::to_string(now) + ":" + std::to_string(++counter) + ":" +
+			sha256::to_hex(bytes, sizeof(bytes));
+	const std::string mixed = sha256::digest_hex(entropy);
+	return mixed.substr(0, 32);
+}
+
+bool hex_value(char c, uint8_t &out) {
+	if (c >= '0' && c <= '9') out = (uint8_t)(c - '0');
+	else if (c >= 'a' && c <= 'f') out = (uint8_t)(c - 'a' + 10);
+	else if (c >= 'A' && c <= 'F') out = (uint8_t)(c - 'A' + 10);
+	else return false;
+	return true;
+}
+
+bool decode_hex(const std::string &text, uint8_t *out, size_t size) {
+	if (text.size() != size * 2) return false;
+	for (size_t i = 0; i < size; i++) {
+		uint8_t hi = 0, lo = 0;
+		if (!hex_value(text[i * 2], hi) || !hex_value(text[i * 2 + 1], lo)) return false;
+		out[i] = (uint8_t)((hi << 4) | lo);
+	}
+	return true;
+}
+
+} // namespace
+
 std::string hash_pin(const std::string &profile_id, const std::string &pin) {
 	// FNV-1a, with the profile id as salt so two profiles may share a PIN
 	// without sharing a fingerprint.
@@ -126,14 +192,90 @@ bool valid_pin(const std::string &pin) {
 	return true;
 }
 
+std::string derive_pin(const std::string &pin) {
+	const std::string salt = random_salt_hex();
+	uint8_t derived[32];
+	sha256::pbkdf2(pin, salt, PIN_ITERATIONS, derived);
+	return std::string(PIN_PREFIX) + std::to_string(PIN_ITERATIONS) + "$" + salt + "$" +
+			sha256::to_hex(derived, sizeof(derived));
+}
+
+bool pin_record_is_current(const std::string &record) {
+	return record.rfind(PIN_PREFIX, 0) == 0;
+}
+
+namespace {
+
+bool pbkdf2_record_matches(const std::string &profile_id, const std::string &record, const std::string &pin) {
+	// pbkdf2-sha256$<iterations>$<salt>$<hash>. The profile id is not part of
+	// the derivation any more: the salt already separates profiles.
+	(void)profile_id;
+	const std::string prefix = PIN_PREFIX;
+	if (record.rfind(prefix, 0) != 0) return false;
+	const size_t a = record.find('$', prefix.size());
+	if (a == std::string::npos) return false;
+	const size_t b = record.find('$', a + 1);
+	if (b == std::string::npos) return false;
+	const std::string iterations_text = record.substr(prefix.size(), a - prefix.size());
+	const std::string salt = record.substr(a + 1, b - a - 1);
+	const std::string expected = record.substr(b + 1);
+	int iterations = 0;
+	for (char c : iterations_text) {
+		if (c < '0' || c > '9') return false;
+		iterations = iterations * 10 + (c - '0');
+		if (iterations > 10000000) return false; // a corrupt field must not hang the app
+	}
+	if (iterations < 1 || salt.empty()) return false;
+	uint8_t derived[32];
+	sha256::pbkdf2(pin, salt, iterations, derived);
+	return sha256::to_hex(derived, sizeof(derived)) == expected;
+}
+
+} // namespace
+
 bool pin_matches(const Settings &settings, const std::string &pin) {
 	if (!settings.has_parent_pin()) return true; // no lock: nothing to ask
 	if (!valid_pin(pin)) return false;
+	if (pin_record_is_current(settings.parent_pin)) return pbkdf2_record_matches(settings.profile_id, settings.parent_pin, pin);
 	return hash_pin(settings.profile_id, pin) == settings.parent_pin;
 }
 
+int pin_retry_after(const Settings &settings, int64_t now) {
+	if (settings.pin_lock_until <= 0) return 0;
+	if (now <= 0) now = platform::unix_time();
+	if (now >= settings.pin_lock_until) return 0;
+	return (int)(settings.pin_lock_until - now);
+}
+
+PinResult pin_check(Settings &settings, const std::string &pin, int64_t now) {
+	if (!settings.has_parent_pin()) return PinResult::NoPin;
+	if (pin_retry_after(settings, now) > 0) return PinResult::Throttled;
+	if (!valid_pin(pin) || !pin_matches(settings, pin)) {
+		settings.pin_failures++;
+		if (settings.pin_failures >= PIN_FREE_ATTEMPTS) {
+			// Five free guesses, then 30 s; every further five add a minute, up
+			// to five minutes. Persisted, so relaunching does not skip the wait.
+			const int rounds = settings.pin_failures / PIN_FREE_ATTEMPTS;
+			const int wait = 30 + (rounds - 1) * 60;
+			if (now <= 0) now = platform::unix_time();
+			settings.pin_lock_until = now + std::min(wait, 300);
+		}
+		return PinResult::Wrong;
+	}
+	settings.pin_failures = 0;
+	settings.pin_lock_until = 0;
+	if (!pin_record_is_current(settings.parent_pin)) {
+		// Upgrade in place, only after the old fingerprint proved correct. The
+		// caller saves; a failure to save leaves the old record valid.
+		settings.parent_pin = derive_pin(pin);
+	}
+	return PinResult::Ok;
+}
+
 void set_parent_pin(Settings &settings, const std::string &pin) {
-	settings.parent_pin = pin.empty() ? std::string() : hash_pin(settings.profile_id, pin);
+	settings.parent_pin = pin.empty() ? std::string() : derive_pin(pin);
+	settings.pin_failures = 0;
+	settings.pin_lock_until = 0;
 }
 
 std::string to_json(const Settings &settings) {

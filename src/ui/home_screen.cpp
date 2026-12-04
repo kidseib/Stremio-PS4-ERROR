@@ -1,11 +1,15 @@
 #include "home_screen.h"
 
+#include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
+#include "../providers/jellyfin.h"
+#include "../providers/provider.h"
 #include "components.h"
 #include "nav_policy.h"
 #include "prism.h"
+#include "provider_play.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -62,7 +66,43 @@ void HomeScreen::rebuild_rows() {
 	std::map<std::string, CardRow *> previous;
 	for (CardRow &row : rows_) previous.emplace(row.key, &row);
 	std::vector<CardRow> rows;
-	rows.reserve(s.board().size() + 2);
+	rows.reserve(s.board().size() + 3);
+
+	// The opt-in unified shelf goes first: it is the profile's own selection of
+	// connected services, and it is absent entirely (no row, no requests) while
+	// the master switch is off. Each card keeps its source's label and token.
+	const profile_controls::Settings settings = profile_controls::current();
+	if (settings.unified_home && !unified::selected(providers::store(), settings).empty()) {
+		CardRow unified_row;
+		unified_row.key = "unified";
+		unified_row.title = "From your services";
+		for (const unified::Entry &entry : unified_entries_) {
+			Card card;
+			card.title = entry.title;
+			card.subtitle = entry.subtitle.empty() ? entry.connection_label
+														 : entry.connection_label + "  \xC2\xB7  " + entry.subtitle;
+			card.progress = entry.progress;
+			if (!entry.image_url.empty()) {
+				card.images.push_back(entry.image_url);
+				if (const providers::Connection *c = providers::store().find(entry.connection_id)) {
+					card.image_headers = jellyfin::auth_headers(*c);
+				}
+			}
+			card.type = entry.type;
+			card.provider_id = entry.connection_id;
+			card.provider_item_id = entry.item_id;
+			card.resume_ticks = entry.position_ticks;
+			unified_row.cards.push_back(std::move(card));
+		}
+		if (!provider_error_.empty()) {
+			unified_row.status = provider_error_;
+			unified_row.status_is_error = true;
+		} else if (unified_row.cards.empty()) {
+			unified_row.status = unified_status_;
+		}
+		if (auto old = previous.find(unified_row.key); old != previous.end()) carry_over(unified_row, *old->second);
+		rows.push_back(std::move(unified_row));
+	}
 	CardRow cw;
 	cw.key = "continue-watching";
 	cw.title = "Continue watching";
@@ -132,6 +172,105 @@ void HomeScreen::rebuild_rows() {
 		}
 	}
 	if (focus_row_ < 0 && !was_on_rail) focus_row_ = next_row_with_cards(rows_, -1, 1);
+}
+
+// --- selective unification ---------------------------------------------------------
+
+void HomeScreen::check_unified_selection() {
+	const profile_controls::Settings settings = profile_controls::current();
+	const std::string wanted = unified::signature(unified::selected(providers::store(), settings));
+	if (!unified_checked_ || wanted != unified_signature_) {
+		unified_checked_ = true;
+		refresh_unified();
+	}
+}
+
+void HomeScreen::refresh_unified() {
+	const profile_controls::Settings settings = profile_controls::current();
+	std::vector<const providers::Connection *> chosen = unified::selected(providers::store(), settings);
+	unified_signature_ = unified::signature(chosen);
+	unified_entries_.clear();
+	unified_by_source_.clear();
+	unified_sources_.clear();
+	unified_status_.clear();
+	provider_error_.clear();
+	const int gen = ++unified_gen_;
+	if (chosen.empty()) {
+		rebuild_rows(); // OFF drops the row immediately and makes no requests
+		return;
+	}
+	for (const providers::Connection *c : chosen) unified_sources_.push_back({ c->id, c->label, true, false, {} });
+	unified_status_ = "Asking " + std::to_string(chosen.size()) +
+			(chosen.size() == 1 ? " service\xE2\x80\xA6" : " services\xE2\x80\xA6");
+	rebuild_rows();
+	for (const providers::Connection *c : chosen) {
+		const providers::Connection connection = *c;
+		std::weak_ptr<int> alive = alive_;
+		jellyfin::fetch_resume(connection, 8,
+				[this, alive, gen, connection](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
+					if (alive.expired() || gen != unified_gen_) return; // stale answer
+					for (UnifiedSource &source : unified_sources_) {
+						if (source.id != connection.id) continue;
+						source.loading = false;
+						source.error = !ok;
+						source.message = error;
+					}
+					std::vector<unified::Entry> entries;
+					if (ok) {
+						for (const jellyfin::Item &item : items) {
+							unified::Entry entry;
+							entry.connection_id = connection.id;
+							entry.connection_label = connection.label;
+							entry.item_id = item.id;
+							entry.title = item.name;
+							entry.subtitle = item.episode_label();
+							entry.type = item.type;
+							entry.progress = (float)item.progress();
+							entry.position_ticks = item.position_ticks;
+							entry.runtime_ticks = item.runtime_ticks;
+							if (!item.image_tag.empty()) {
+								entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480,
+										false, connection.id);
+							}
+							entries.push_back(std::move(entry));
+						}
+					}
+					unified_by_source_[connection.id] = std::move(entries);
+					std::vector<std::vector<unified::Entry>> all;
+					bool loading = false, any_ok = false;
+					for (const UnifiedSource &source : unified_sources_) {
+						loading = loading || source.loading;
+						any_ok = any_ok || !source.error;
+						all.push_back(unified_by_source_[source.id]);
+					}
+					unified_entries_ = unified::merge(all, 20);
+					if (unified_entries_.empty() && !loading) {
+						unified_status_ = any_ok ? "Nothing is in progress on the included services."
+												 : "None of the included services answered.";
+					} else if (!unified_entries_.empty()) {
+						unified_status_.clear();
+					}
+					rebuild_rows();
+				});
+	}
+}
+
+void HomeScreen::play_provider_card(const Card &c) {
+	const providers::Connection *connection = providers::store().find(c.provider_id);
+	if (!connection) {
+		provider_error_ = "That service is no longer connected. Remove the card or reconnect it.";
+		rebuild_rows();
+		return;
+	}
+	jellyfin::Item item;
+	item.id = c.provider_item_id;
+	item.name = c.title;
+	item.type = c.type;
+	item.position_ticks = c.resume_ticks;
+	provider_play::play(fonts_, navigator_, *connection, item, alive_, [] {}, [this](const std::string &error) {
+		provider_error_ = error;
+		rebuild_rows();
+	});
 }
 
 // --- layout -----------------------------------------------------------------------
@@ -248,6 +387,14 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 			s.notifications_rev != seen_notifications_rev_) {
 		rebuild_rows();
 	}
+	// The selection is re-read a few times a second, not every frame: a profile
+	// switch, an opt-in or a block must take effect promptly without rebuilding
+	// strings on every draw.
+	unified_check_ += (float)dt;
+	if (unified_check_ >= 0.5f) {
+		unified_check_ = 0;
+		check_unified_selection();
+	}
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 	// Back hands the focus to the rail. The rows keep their catalog, card and
 	// scroll position, so accepting Home again returns to exactly this spot.
@@ -292,15 +439,24 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 		}
 		if ((pressed & platform::BUTTON_ACCEPT) && focused_card()) {
 			Card c = *focused_card();
-			if (!c.backdrop.empty()) c.images = c.backdrop; // details wants wide artwork
-			open_details(c, fonts_, navigator_);
+			if (!c.provider_id.empty()) {
+				play_provider_card(c);
+			} else {
+				if (!c.backdrop.empty()) c.images = c.backdrop; // details wants wide artwork
+				open_details(c, fonts_, navigator_);
+			}
 		}
 		// Triangle is the one-click path: open the title and play its best
-		// compatible source as soon as the add-ons answer.
+		// compatible source as soon as the add-ons answer. A service card has no
+		// Stremio sources, so it plays on its own server.
 		if ((pressed & platform::BUTTON_TRIANGLE) && focused_card()) {
 			Card c = *focused_card();
-			if (!c.backdrop.empty()) c.images = c.backdrop;
-			open_details(c, fonts_, navigator_, true);
+			if (!c.provider_id.empty()) {
+				play_provider_card(c);
+			} else {
+				if (!c.backdrop.empty()) c.images = c.backdrop;
+				open_details(c, fonts_, navigator_, true);
+			}
 		}
 	}
 	if (pressed & platform::BUTTON_SQUARE) s.refresh_catalogs();
@@ -308,23 +464,28 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 	// The featured panel follows the selected card; its details are fetched
 	// once the selection has settled, so browsing quickly doesn't spam add-ons.
 	if (const Card *c = focused_card()) {
-		if (c->meta_id != pending_hero_id_) {
-			pending_hero_id_ = c->meta_id;
-			pending_hero_time_ = HERO_DELAY;
-			hero_retry_ = 0;
-		}
-		if (pending_hero_time_ > 0) {
-			pending_hero_time_ -= (float)dt;
-			if (pending_hero_time_ <= 0) request_hero_meta(*c);
-		}
-		// A request made before the add-ons arrived (or one that failed) is
-		// retried, a little less often each time, so the panel fills in.
-		hero_retry_ += (float)dt;
-		auto cached = hero_cache_.find(c->meta_id);
-		if (pending_hero_time_ <= 0 && cached != hero_cache_.end() && !cached->second.loaded &&
-				!cached->second.pending && s.addons_loaded() && hero_retry_ > 2.0f) {
-			hero_retry_ = 0;
-			request_hero_meta(*c);
+		// A service card's id is local to its server: asking a Stremio add-on for
+		// it would either miss or return an unrelated title, so the panel uses
+		// only what the card itself already carries.
+		if (c->provider_id.empty()) {
+			if (c->meta_id != pending_hero_id_) {
+				pending_hero_id_ = c->meta_id;
+				pending_hero_time_ = HERO_DELAY;
+				hero_retry_ = 0;
+			}
+			if (pending_hero_time_ > 0) {
+				pending_hero_time_ -= (float)dt;
+				if (pending_hero_time_ <= 0) request_hero_meta(*c);
+			}
+			// A request made before the add-ons arrived (or one that failed) is
+			// retried, a little less often each time, so the panel fills in.
+			hero_retry_ += (float)dt;
+			auto cached = hero_cache_.find(c->meta_id);
+			if (pending_hero_time_ <= 0 && cached != hero_cache_.end() && !cached->second.loaded &&
+					!cached->second.pending && s.addons_loaded() && hero_retry_ > 2.0f) {
+				hero_retry_ = 0;
+				request_hero_meta(*c);
+			}
 		}
 	}
 	// The panel gives way to the rows as the user browses deeper; while the rail
@@ -409,7 +570,9 @@ void HomeScreen::draw(Renderer &r) {
 			bottom = label_y - S(36);
 		}
 		std::string description = m.description;
-		if (description.empty()) description = card->subtitle;
+		// A resume card's subtitle is "service · episode" (or a position), not a
+		// synopsis: printing it here would duplicate the progress label above.
+		if (description.empty() && card->progress <= 0) description = card->subtitle;
 		const std::vector<std::string> lines = description.empty() ? std::vector<std::string>()
 			: fonts_.body.wrap(description, S(880), 2);
 		const float line_h = S(32);
@@ -423,6 +586,9 @@ void HomeScreen::draw(Renderer &r) {
 		std::string meta = m.info_line();
 		if (meta.empty()) meta = card->release_info;
 		if (meta.empty() && card->progress <= 0) meta = card->subtitle;
+		// A resume card already prints its subtitle above the progress bar;
+		// printing it again underneath reads as a duplicated line.
+		if (card->progress > 0 && meta == card->subtitle) meta.clear();
 		const float meta_y = synopsis_top - (lines.empty() ? S(18) : S(44));
 		if (!meta.empty()) {
 			r.text(fonts_.body, fonts_.body.ellipsize(meta, w - S(160)), x, meta_y, theme::BASE_CONTENT_MUTED);

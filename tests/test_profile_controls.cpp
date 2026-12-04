@@ -41,6 +41,69 @@ TEST(profile_controls_states_round_trip_and_stay_separate) {
 	CHECK(other.can_open_service("server-1"));
 }
 
+TEST(profile_controls_parent_pin_uses_pbkdf2_and_upgrades_a_1_7_record) {
+	profile_controls::Settings settings;
+	settings.profile_id = "p1";
+	profile_controls::set_parent_pin(settings, "2468");
+	CHECK(profile_controls::pin_record_is_current(settings.parent_pin));
+	CHECK(settings.parent_pin.find("pbkdf2-sha256$60000$") == 0);
+	CHECK(settings.parent_pin.find("2468") == std::string::npos);
+
+	profile_controls::Settings second;
+	second.profile_id = "p2";
+	profile_controls::set_parent_pin(second, "2468");
+	CHECK(second.parent_pin != settings.parent_pin); // random salt per record
+
+	// A 1.7 FNV fingerprint still unlocks, and is replaced on success.
+	profile_controls::Settings old;
+	old.profile_id = "p1";
+	old.parent_pin = profile_controls::hash_pin("p1", "2468");
+	CHECK(!profile_controls::pin_record_is_current(old.parent_pin));
+	CHECK(profile_controls::pin_matches(old, "2468"));
+	CHECK(profile_controls::pin_check(old, "2468", 1000) == profile_controls::PinResult::Ok);
+	CHECK(profile_controls::pin_record_is_current(old.parent_pin));
+	CHECK(profile_controls::pin_matches(old, "2468"));
+	CHECK(!profile_controls::pin_matches(old, "2469"));
+}
+
+TEST(profile_controls_pin_guesses_are_throttled_and_persisted) {
+	profile_controls::Settings settings;
+	settings.profile_id = "p1";
+	profile_controls::set_parent_pin(settings, "2468");
+	for (int i = 0; i < 5; i++) {
+		CHECK(profile_controls::pin_check(settings, "1111", 1000) == profile_controls::PinResult::Wrong);
+	}
+	CHECK(settings.pin_failures == 5);
+	CHECK(profile_controls::pin_retry_after(settings, 1000) > 0);
+	// While locked, even the right PIN is not checked.
+	CHECK(profile_controls::pin_check(settings, "2468", 1000) == profile_controls::PinResult::Throttled);
+	CHECK(profile_controls::pin_retry_after(settings, 5000) == 0);
+	CHECK(profile_controls::pin_check(settings, "2468", 5000) == profile_controls::PinResult::Ok);
+	CHECK(settings.pin_failures == 0);
+	CHECK(settings.pin_lock_until == 0);
+	// The counters survive a save/load, so a relaunch does not reset them.
+	settings.pin_failures = 4;
+	profile_controls::Settings back;
+	back.profile_id = "p1";
+	CHECK(profile_controls::from_json(profile_controls::to_json(settings), back));
+	CHECK(back.pin_failures == 4);
+}
+
+TEST(profile_controls_unified_home_is_opt_in_and_never_inferred) {
+	profile_controls::Settings settings;
+	settings.profile_id = "p1";
+	CHECK(!settings.unified_home);
+	// A 1.7 file stored "unified": true while nothing consumed it; reading it
+	// must not silently switch a household into aggregation.
+	profile_controls::Settings back;
+	back.profile_id = "p1";
+	const std::string legacy = "{\"version\":1,\"profiles\":{\"p1\":{\"unified\":true}}}";
+	CHECK(profile_controls::from_json(legacy, back));
+	CHECK(!back.unified_home);
+	settings.unified_home = true;
+	CHECK(profile_controls::to_json(settings).find("\"unified_home\":true") != std::string::npos);
+}
+
 TEST(profile_controls_parent_pin_is_hashed_and_salted) {
 	profile_controls::Settings settings;
 	settings.profile_id = "p1";

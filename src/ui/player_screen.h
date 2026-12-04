@@ -31,6 +31,9 @@ public:
 		// Native provider playback: progress is reported to this connection,
 		// never to Stremio. Empty provider_id means a Stremio stream.
 		std::string provider_id, provider_item_id, media_source_id;
+		// What the server actually sends (DirectPlay or a DirectStream remux),
+		// reported back so progress is labelled truthfully.
+		std::string media_play_method = "DirectPlay";
 		double resume_seconds = 0;
 	};
 	PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args);

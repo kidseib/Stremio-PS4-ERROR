@@ -5,18 +5,16 @@ Nothing here is promised.
 
 ## Current milestone
 
-- **1.7.0 (preview):** Jellyfin mixed-library discovery, a real per-server home
-  with resume and recently-added rows, L1/R1 library switching, the collapsible
-  icon rail with Auto/Expanded/Collapsed, per-profile Shown/Hidden/Blocked
-  controls with a parent PIN, and stream-failure classification in the details
-  page and diagnostics. Not hardware-verified; see the release notes checklist.
-- **1.8 direction:** provider-neutral identities and capabilities already exist
-  (`src/providers/provider.h`), and the profile record has a reserved
-  `unified` flag. The next step is a read-only unified shelf that merges the
-  providers a profile includes, without changing per-server browsing, plus Plex
-  and Emby behind the same capability bits. Restricted profiles should gain real
-  content rules (ratings, libraries) rather than only destination blocks, and
-  NoTorrent needs a console diagnostics export as evidence.
+- **1.8.0 (preview):** an opt-in **Unified Home** shelf per profile (master
+  switch plus per-connection opt-in), a PBKDF2 parent PIN with attempt
+  throttling and a 1.7 upgrade path, failure labels that no longer call every
+  404 a missing torrent, and Jellyfin DirectStream/transcode negotiation. Not
+  hardware-verified; see the release notes checklist.
+- **Next in 1.8:** merge Stremio's own Continue watching into the opt-in shelf
+  with one card per title (a provider-neutral route for Stremio is the missing
+  piece), add a season picker, and give restricted profiles content rules
+  (libraries/ratings) rather than only destination blocks. Plex/Emby are not
+  scheduled here. NoTorrent still needs a console diagnostics export.
 
 ## Release 1.0
 

@@ -5,6 +5,7 @@
 // not unrelated featured content.
 #pragma once
 
+#include "../core/unified.h"
 #include "card.h"
 #include "screen.h"
 #include "tab_bar.h"
@@ -35,6 +36,11 @@ private:
 	const Card *shown_card() const;
 	const Hero &hero_for(const Card &c);
 	void request_hero_meta(const Card &c);
+	// Selective unification: fetch the included connections' continue-watching
+	// rows and merge them. Nothing here runs while the master switch is off.
+	void refresh_unified();
+	void check_unified_selection();
+	void play_provider_card(const Card &c);
 
 	Fonts &fonts_;
 	Navigator &navigator_;
@@ -59,6 +65,22 @@ private:
 	float hero_retry_ = 0;
 	int hero_gen_ = 0;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0); // guards async callbacks
+
+	// Unified shelf state. `unified_sources_` is the selection the current
+	// requests belong to; an answer from an older generation is dropped.
+	struct UnifiedSource {
+		std::string id, label;
+		bool loading = false, error = false;
+		std::string message;
+	};
+	std::vector<UnifiedSource> unified_sources_;
+	std::map<std::string, std::vector<unified::Entry>> unified_by_source_;
+	std::vector<unified::Entry> unified_entries_;
+	std::string unified_signature_, unified_status_, provider_error_;
+	int unified_gen_ = 0;
+	float unified_check_ = 0;
+	bool unified_checked_ = false; // first pass must run even with an empty signature
+
 #if defined(STREMIO_DEV)
 	double fps_time_ = 0;
 	int fps_frames_ = 0, fps_ = 0;

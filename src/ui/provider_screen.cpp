@@ -8,6 +8,7 @@
 #include "nav_policy.h"
 #include "player_screen.h"
 #include "provider_details_screen.h"
+#include "provider_play.h"
 #include "prism.h"
 #include "theme.h"
 
@@ -97,47 +98,6 @@ Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
 	return card;
 }
 
-// Negotiates a direct source and opens the existing player with it. Provider
-// playback never reports to Stremio: the player is told which connection and
-// item it belongs to and reports progress there.
-void play_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
-		std::weak_ptr<int> alive, std::function<void()> opened, std::function<void(const std::string &error)> failed) {
-	jellyfin::fetch_playback(connection, item.id,
-			[&fonts, &nav, connection, item, alive, opened, failed](bool ok, std::vector<jellyfin::MediaSource> &sources,
-					const std::string &error) {
-				if (alive.expired()) return; // the screen that asked is gone
-				if (!ok) {
-					failed(error);
-					return;
-				}
-				const jellyfin::MediaSource *best = nullptr;
-				for (const jellyfin::MediaSource &s : sources) {
-					if (s.has_direct_url()) {
-						best = &s;
-						break;
-					}
-				}
-				if (!best) {
-					failed("This server offered no directly playable source");
-					return;
-				}
-				PlayerScreen::Args args;
-				args.stream.source = StreamItem::URL;
-				args.stream.url = best->direct_url;
-				args.stream.request_headers = jellyfin::auth_headers(connection);
-				args.stream.name = item.name;
-				args.title = item.name;
-				args.subtitle = item.episode_label();
-				args.type = item.is_series() ? "series" : "movie";
-				args.provider_id = connection.id;
-				args.provider_item_id = item.id;
-				args.media_source_id = best->id;
-				args.resume_seconds = (double)item.position_ticks / 10000000.0;
-				nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
-				opened();
-			});
-}
-
 // The episode list of one show: a pushed screen, so Back pops to the grid.
 class EpisodesScreen final : public Screen {
 public:
@@ -198,7 +158,7 @@ public:
 			if (pending_ >= 0) return;
 			pending_ = selected_;
 			refresh_in_ = 0.8f;
-			play_item(fonts_, nav_, connection_, episode, alive_, [this] { pending_ = -1; },
+			provider_play::play(fonts_, nav_, connection_, episode, alive_, [this] { pending_ = -1; },
 					[this](const std::string &error) {
 						pending_ = -1;
 						toast_.show(error, true);
@@ -291,7 +251,7 @@ private:
 void play_provider_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection,
 		const jellyfin::Item &item, std::weak_ptr<int> alive, std::function<void()> opened,
 		std::function<void(const std::string &error)> failed) {
-	play_item(fonts, nav, connection, item, alive, std::move(opened), std::move(failed));
+	provider_play::play(fonts, nav, connection, item, alive, std::move(opened), std::move(failed));
 }
 
 void open_provider_episodes(Fonts &fonts, Navigator &nav, const providers::Connection &connection,

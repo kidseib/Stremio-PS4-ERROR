@@ -20,6 +20,11 @@ struct Card {
 	std::vector<std::string> image_headers; // sent with artwork requests (provider tokens)
 	std::vector<std::string> backdrop; // wide artwork for the Home panel
 	std::string meta_id, type;       // what the card opens
+	// A card from a connected service (the unified Home shelf). When
+	// provider_id is set the card plays on that connection, not through
+	// Stremio, and its id is local to that server.
+	std::string provider_id, provider_item_id;
+	int64_t resume_ticks = 0;
 	std::string poster, release_info;
 	float focus = 0;                 // animated 0..1
 

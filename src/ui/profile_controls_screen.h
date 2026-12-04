@@ -21,7 +21,7 @@ public:
 	void draw(Renderer &r) override;
 
 private:
-	enum Kind { DESTINATION, SERVICE, PIN, UNIFIED };
+	enum Kind { DESTINATION, SERVICE, INCLUDE, PIN, UNIFIED };
 	struct Row {
 		Kind kind = DESTINATION;
 		std::string key; // destination key or connection id

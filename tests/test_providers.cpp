@@ -282,6 +282,39 @@ TEST(jellyfin_parses_playback_sources) {
 	CHECK(jellyfin::items_path("u1", "lib", 0, 60).find("secret") == std::string::npos);
 }
 
+TEST(jellyfin_playback_prefers_direct_play_then_remux) {
+	// A server that must remux (container/protocol) still sends ordinary HTTP
+	// bytes: DirectStream is a usable route, but it is labelled as such.
+	std::vector<jellyfin::MediaSource> sources;
+	CHECK(jellyfin::parse_playback(
+			R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":false,"SupportsDirectStream":true,)"
+			R"("DirectStreamUrl":"/Videos/i1/stream?static=true&mediaSourceId=s1",)"
+			R"("TranscodingUrl":"/videos/i1/master.m3u8"}]})",
+			sources));
+	CHECK_EQ(sources.size(), size_t(1));
+	if (sources.size() == 1) {
+		CHECK_EQ(sources[0].play_method, std::string("DirectStream"));
+		CHECK(sources[0].has_direct_url());
+		CHECK(!sources[0].transcode_only());
+	}
+}
+
+TEST(jellyfin_playback_does_not_pretend_a_transcode_is_direct) {
+	std::vector<jellyfin::MediaSource> sources;
+	CHECK(jellyfin::parse_playback(
+			R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":false,"SupportsDirectStream":false,)"
+			R"("DirectStreamUrl":"/Videos/i1/stream?static=true",)"
+			R"("TranscodingUrl":"/videos/i1/master.m3u8?api_key=should-not-be-used"}]})",
+			sources));
+	CHECK_EQ(sources.size(), size_t(1));
+	if (sources.size() == 1) {
+		// The HLS playlist is not a byte range: the byte reader cannot open it,
+		// so it must not be offered as a direct URL.
+		CHECK(sources[0].transcode_only());
+		CHECK(!sources[0].has_direct_url());
+	}
+}
+
 TEST(jellyfin_progress_body_is_scoped_to_the_item) {
 	const std::string body = jellyfin::progress_body("i1", "s1", 1234, true, "DirectPlay");
 	CHECK(body.find("\"ItemId\":\"i1\"") != std::string::npos);

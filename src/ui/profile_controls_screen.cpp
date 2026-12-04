@@ -53,6 +53,15 @@ void ProfileControlsScreen::rebuild() {
 		row.access = settings_.service(connection.id);
 		row.value = profile_controls::access_name(row.access);
 		rows_.push_back(row);
+
+		// Independent of whether the shortcut is shown or blocked: this is
+		// whether the service's own progress may join the combined Home shelf.
+		Row include;
+		include.kind = INCLUDE;
+		include.key = connection.id;
+		include.label = "  \xE2\x86\xB3  Include " + row.label + " in Unified Home";
+		include.value = settings_.unified_service(connection.id) ? "On" : "Off";
+		rows_.push_back(include);
 	}
 	Row pin;
 	pin.kind = PIN;
@@ -62,8 +71,8 @@ void ProfileControlsScreen::rebuild() {
 
 	Row unified;
 	unified.kind = UNIFIED;
-	unified.label = "Include in unified library";
-	unified.value = settings_.include_unified ? "On  (1.8)" : "Off  (1.8)";
+	unified.label = "Unified Home";
+	unified.value = settings_.unified_home ? "On" : "Off";
 	rows_.push_back(unified);
 
 	index_ = std::clamp(index_, 0, (int)rows_.size() - 1);
@@ -80,10 +89,24 @@ void ProfileControlsScreen::save() {
 void ProfileControlsScreen::cycle(int direction) {
 	if (locked_ || rows_.empty()) return;
 	Row &row = rows_[index_];
-	if (row.kind == UNIFIED) {
-		settings_.include_unified = !settings_.include_unified;
-		row.value = settings_.include_unified ? "On  (1.8)" : "Off  (1.8)";
+	if (row.kind == INCLUDE) {
+		const bool now_on = !settings_.unified_service(row.key);
+		settings_.unified_services[row.key] = now_on;
+		row.value = now_on ? "On" : "Off";
 		save();
+		status_ = now_on ? "That service may join Unified Home when it is on"
+						 : "That service stays independent";
+		status_error_ = false;
+		return;
+	}
+	if (row.kind == UNIFIED) {
+		settings_.unified_home = !settings_.unified_home;
+		row.value = settings_.unified_home ? "On" : "Off";
+		save();
+		status_ = settings_.unified_home
+				? "Unified Home is on for included services; each server's own page is unchanged"
+				: "Unified Home is off; every service keeps its own page only";
+		status_error_ = false;
 		return;
 	}
 	if (row.kind != DESTINATION && row.kind != SERVICE) return;
@@ -133,13 +156,22 @@ void ProfileControlsScreen::ask_pin(bool setting_new) {
 					save();
 					status_ = had_pin ? "Parent PIN changed" : "Parent PIN set; these controls now need it";
 					status_error_ = false;
-				} else if (profile_controls::pin_matches(settings_, text)) {
-					locked_ = false;
-					status_ = "Controls unlocked for this visit";
-					status_error_ = false;
 				} else {
-					status_ = "That PIN does not match";
-					status_error_ = true;
+					const profile_controls::PinResult result = profile_controls::pin_check(settings_, text);
+					if (result == profile_controls::PinResult::Ok) {
+						locked_ = false;
+						status_ = "Controls unlocked for this visit";
+						status_error_ = false;
+						save(); // upgrades an old fingerprint and clears the counters
+					} else if (result == profile_controls::PinResult::Throttled) {
+						status_ = "Too many wrong PINs. Try again in " +
+								std::to_string(profile_controls::pin_retry_after(settings_)) + "s.";
+						status_error_ = true;
+					} else {
+						status_ = "That PIN does not match";
+						status_error_ = true;
+						save(); // persist the attempt count and any lockout
+					}
 				}
 				rebuild();
 			}));
@@ -150,13 +182,20 @@ void ProfileControlsScreen::ask_pin_to_unlock() {
 			"Enter the four-digit PIN to change " + stremio().profile_label() + "'s controls.", std::string(), true,
 			[this](bool accepted, const std::string &text) {
 				if (!accepted) return;
-				if (profile_controls::pin_matches(settings_, text)) {
+				const profile_controls::PinResult result = profile_controls::pin_check(settings_, text);
+				if (result == profile_controls::PinResult::Ok) {
 					locked_ = false;
 					status_ = "Controls unlocked for this visit";
 					status_error_ = false;
+					save();
+				} else if (result == profile_controls::PinResult::Throttled) {
+					status_ = "Too many wrong PINs. Try again in " +
+							std::to_string(profile_controls::pin_retry_after(settings_)) + "s.";
+					status_error_ = true;
 				} else {
 					status_ = "That PIN does not match";
 					status_error_ = true;
+					save();
 				}
 			}));
 }

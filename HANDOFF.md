@@ -54,6 +54,48 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.0 — selective unification, a real PIN KDF, truthful failures
+
+Baseline: `ps4-1.7.0-preview.1` (`ad40394`). 1.8.0 is the first preview of the
+1.8 line; **no physical result exists for it** and none is claimed.
+
+**Selective unification (opt-in).** Settings → This profile has a **Unified
+Home** master switch (default off) and an **Include … in Unified Home** row per
+connected service, both stored per Stremio profile (`profile-controls.json`
+version 2). With it on, Home starts with **From your services**: the Continue
+Watching of exactly the included connections, interleaved as each answers. Each
+card carries its service name and token, plays on that server through the shared
+`src/ui/provider_play.*` helper, and reports progress there. A disabled, blocked
+or un-ticked service gets no request; OFF removes the row and sends nothing. The
+1.7 `unified` flag and the connection store's `include_unified` are migration
+inputs only and never opt anyone in. Scope: media servers only — Stremio's own
+Continue watching is not merged (no provider-neutral route for its cards).
+
+**Parent PIN.** `pbkdf2-sha256$60000$<salt>$<hash>` with a random salt replaces
+the 1.7 FNV fingerprint; wrong guesses are throttled (5 free, then 30 s growing
+to 5 min, persisted). A 1.7 record unlocks once and is upgraded on success, so
+nobody is locked out. Self-contained SHA-256/HMAC/PBKDF2 in `src/core/sha256.*`,
+checked against FIPS/RFC vectors. Still a local household control, not
+filesystem tamper-proofing.
+
+**Failures.** 404 and `0x80951D78` alone no longer mean "torrent missing"; that
+label now requires the message to name a missing torrent, and a bare 404 reads
+"resource missing" with an explicit does-not-prove sentence. Diagnostics counts
+follow the same rule.
+
+**Jellyfin playback.** DirectPlay preferred, DirectStream (server remux) labelled
+and played, transcode-only (HLS) refused with an honest sentence instead of being
+fed to the byte reader. Progress reports carry the real method. Transcoding is
+still not implemented.
+
+**Verified here:** 127 unit tests, 0 failed; `jellyfin_live` PASS (0 failures)
+against two mock servers; headless renders of the unified row (two mocks, labels
+and progress), a provider card playing through the real player, and the same
+Home with the switch off (no unified row). **Not verified:** a PS4, a real
+Jellyfin server, HLS/transcode behaviour, Stremio aggregation, and the PIN
+upgrade on a console. Package and checksum are recorded below once the release
+run completes.
+
 ## 1.6.1 — Jellyfin sessions, independent data, the new keyboard
 
 Baseline: `ps4-1.6.0-preview.1` (source `157175a`). The owner's report: servers

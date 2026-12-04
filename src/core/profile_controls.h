@@ -15,11 +15,16 @@
 // Only BLOCKED is enforced. Calling HIDDEN parental security would be a lie,
 // so the UI says exactly what each state does.
 //
-// This is not yet the full local-profile system (which stays on the 1.8
-// roadmap): it is the smallest honest set of controls the current app can
-// enforce, sharing a stable id with the Stremio profile.
+// The parent PIN is stored as a PBKDF2-HMAC-SHA256 record with a random salt
+// (`pbkdf2-sha256$iterations$salt$hash`), not as the 1.7 FNV fingerprint. A
+// 1.7 record is still accepted so upgrading cannot lock a household out; it is
+// rewritten as a PBKDF2 record the first time the correct PIN is entered.
+// Wrong guesses are throttled (five free attempts, then a growing wait). This
+// is a local household control, not tamper-proof security: anyone who can read
+// the data folder can delete the file.
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <string>
 
@@ -33,14 +38,25 @@ const char *access_name(Access access); // "Shown", "Hidden", "Blocked"
 // "library", "settings".
 struct Settings {
 	std::string profile_id;
-	// Salted hash of the four-digit parent PIN; empty means no parent lock.
+	// PBKDF2 record (or a 1.7 FNV fingerprint, upgraded on next success);
+	// empty means no parent lock.
 	std::string parent_pin;
 	std::map<std::string, Access> destinations;
 	std::map<std::string, Access> services; // keyed by connection id
-	// Reserved for 1.8 unified browsing: whether this profile's view may merge
-	// this provider. Stored now so the setting has a stable home; nothing reads
-	// it as an access rule.
-	bool include_unified = true;
+	// Master switch for the combined Home shelf. Off by default: unification is
+	// opt-in per profile, and a stored 1.7 "unified" value never turns it on.
+	bool unified_home = false;
+	// Per-profile opt-in per connection. Default false; the connection store's
+	// own 1.7 `include_unified` field is a migration input only and is never
+	// read as consent.
+	std::map<std::string, bool> unified_services;
+	bool unified_service(const std::string &connection_id) const {
+		const auto it = unified_services.find(connection_id);
+		return it != unified_services.end() && it->second;
+	}
+	// Wrong-PIN throttling, persisted so a restart does not reset the wait.
+	int pin_failures = 0;
+	int64_t pin_lock_until = 0;
 
 	Access destination(const std::string &key) const;
 	Access service(const std::string &connection_id) const;
@@ -59,13 +75,22 @@ const Settings &current();
 void set_destination(Settings &settings, const std::string &key, Access access);
 void set_service(Settings &settings, const std::string &connection_id, Access access);
 
-// A stable, non-reversible fingerprint of the PIN (FNV-1a over the profile id
-// and the digits). The PIN itself is never stored: a four-digit number is not
-// cryptography, and this file sits beside the token store, so keeping the
-// digits out of it is the only honest protection available.
+// The 1.7 fingerprint, kept only to verify and then upgrade an old record.
 std::string hash_pin(const std::string &profile_id, const std::string &pin);
+// A fresh PBKDF2 record with a random salt. Called on set and on upgrade.
+std::string derive_pin(const std::string &pin);
+bool pin_record_is_current(const std::string &record);
 bool valid_pin(const std::string &pin);
+// Pure verification. True when there is no lock (nothing to ask) or the PIN
+// matches the stored record. Does not upgrade or count attempts; use pin_check
+// from a screen.
 bool pin_matches(const Settings &settings, const std::string &pin);
+
+enum class PinResult { NoPin, Ok, Wrong, Throttled };
+// Verifies, upgrades a 1.7 record on success, and throttles wrong guesses.
+// Throttled means "too many wrong guesses; do not check this one yet".
+PinResult pin_check(Settings &settings, const std::string &pin, int64_t now = 0);
+int pin_retry_after(const Settings &settings, int64_t now = 0); // seconds, 0 when not locked
 void set_parent_pin(Settings &settings, const std::string &pin); // "" removes it
 
 // JSON form, exposed for tests and diagnostics. Never includes the PIN digits.
