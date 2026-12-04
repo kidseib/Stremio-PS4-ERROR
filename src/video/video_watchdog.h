@@ -20,14 +20,8 @@ public:
 	static constexpr double STALLED_CLOCK_SECONDS = 1.0;
 
 	void reset() {
-		elapsed_ = 0;
+		clear_gate();
 		fired_ = false;
-		have_previous_ = false;
-		counting_ = false;
-		presented_ = 0;
-		last_position_ = 0;
-		reference_position_ = 0;
-		stalled_clock_ = 0;
 	}
 
 	// Call once per displayed frame. `presented_frames` must increase when a
@@ -37,7 +31,7 @@ public:
 	// clears the gate.
 	bool update(double dt, bool playing, bool has_video_track, uint64_t presented_frames, double position) {
 		if (!playing || !has_video_track) {
-			reset();
+			clear_gate();
 			return false;
 		}
 		if (fired_) return false;
@@ -49,7 +43,7 @@ public:
 			return false;
 		}
 		if (presented_frames != presented_) {
-			reset();
+			clear_gate();
 			have_previous_ = true;
 			presented_ = presented_frames;
 			last_position_ = position;
@@ -90,6 +84,16 @@ public:
 	double elapsed() const { return elapsed_; }
 
 private:
+	void clear_gate() {
+		elapsed_ = 0;
+		have_previous_ = false;
+		counting_ = false;
+		presented_ = 0;
+		last_position_ = 0;
+		reference_position_ = 0;
+		stalled_clock_ = 0;
+	}
+
 	double elapsed_ = 0;
 	bool fired_ = false;
 	bool have_previous_ = false;

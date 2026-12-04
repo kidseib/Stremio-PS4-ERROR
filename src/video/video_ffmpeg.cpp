@@ -463,7 +463,10 @@ private:
 		const GLenum error = glGetError();
 		const bool ok = texture_.valid() && error == GL_NO_ERROR;
 		if (!ok) failed_uploads_++;
-		if (probe || !ok) {
+		// Report a persistent failure at the first frame and then every 30,
+		// not once per frame: a failed upload can repeat at video rate.
+		const bool report = probe || failed_uploads_ == 1 || (failed_uploads_ > 0 && failed_uploads_ % 30 == 0);
+		if (report) {
 			platform::log("playback: RGBA upload %dx%d (picture %d), texture %s, GL 0x%04X, upload %d, failed %d", f.width,
 					f.height, f.shown_width, ok ? "ready" : "FAILED", error, n, failed_uploads_);
 			diagnostics::record(diagnostics::Event::VideoUpload, f.width, f.height, (int)error);

@@ -64,6 +64,18 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.13 — final watchdog cleanup
+
+Baseline `ps4-1.8.12-preview.1`. The fired state is preserved across a pause or
+stream change and is cleared only by an explicit reset/new playback; repeated
+upload-failure logs are emitted at the first failure and every 30th instead of
+once per frame. Diagnostic field meanings are documented by the enum.
+**Verified:** 158 unit tests including the fired-state pause case; native
+Jellyfin H.264 480 x 270 upload verifies with `GL 0x0000, failed 0` and the
+watchdog stays quiet; artwork release/resume unchanged. **Not verified:** PS4
+hardware, AvPlayer/NV12, paced no-frame fixture, per-frame GL cost. Publication
+is recorded after the package build.
+
 ## 1.8.12 — verified frame presentation
 
 Baseline `ps4-1.8.11-preview.1`. 1.8.11's presented count advanced after an

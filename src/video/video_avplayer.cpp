@@ -531,7 +531,8 @@ private:
 		const GLenum error = glGetError();
 		const bool ok = texture_.valid() && error == GL_NO_ERROR;
 		if (!ok) failed_uploads_++;
-		if (probe || !ok) {
+		const bool report = probe || failed_uploads_ == 1 || (failed_uploads_ > 0 && failed_uploads_ % 30 == 0);
+		if (report) {
 			platform::log("avplayer: RGBA upload %dx%d, texture %s, GL 0x%04X, upload %llu, failed %d", w, h,
 					ok ? "ready" : "FAILED", error, (unsigned long long)uploads_, failed_uploads_);
 			diagnostics::record(diagnostics::Event::VideoUpload, w, h, (int)error);

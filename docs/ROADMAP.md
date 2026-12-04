@@ -38,7 +38,8 @@ Nothing here is promised.
   video-track reporting; 1.8.11 drives it from a presented-frame count and
   requires clock progress, so a picture that freezes after its first frame is
   caught too. 1.8.12 counts only verified texture uploads and records numeric
-  codec evidence in the export. Console confirmation still required.
+  codec evidence in the export. 1.8.13 keeps the fired state across a pause and
+  rate-limits repeated upload-failure logs. Console confirmation still required.
 - **1.8.10 (preview, recovery):** an 8-second presentation watchdog catches
   streams that report video but never present a frame, stops the audio, records
   a sanitized `video-no-frame` event, tries the next ranked source when one is
