@@ -130,6 +130,7 @@ private:
 	smart::Format playback_format_;
 	bool playback_format_known_ = false;
 	double format_probe_at_ = 0; // retry AvPlayer metadata without a per-frame copy
+	bool format_recorded_ = false;
 
 
 	// The Audio & subtitles panel.

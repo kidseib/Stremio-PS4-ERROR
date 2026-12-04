@@ -520,7 +520,7 @@ private:
 			h = ready_h_;
 		}
 		const bool probe = uploads_ == 0 || uploads_ % 300 == 0; // first frame and every ~10 s
-		if (probe) for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
+		for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {} // clear earlier draw errors
 		if (texture_.valid() && texture_.width == w && texture_.height == h) {
 			glBindTexture(GL_TEXTURE_2D, texture_.id);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buffers_[front_]);
@@ -528,19 +528,21 @@ private:
 			if (texture_.valid()) glDeleteTextures(1, &texture_.id);
 			texture_ = make_texture(w, h, buffers_[front_]);
 		}
-		if (probe) {
-			const GLenum error = glGetError();
-			const bool ok = texture_.valid() && error == GL_NO_ERROR;
-			platform::log("avplayer: RGBA upload %dx%d, texture %s, GL 0x%04X, upload %llu", w, h,
-					ok ? "ready" : "FAILED", error, (unsigned long long)uploads_);
+		const GLenum error = glGetError();
+		const bool ok = texture_.valid() && error == GL_NO_ERROR;
+		if (!ok) failed_uploads_++;
+		if (probe || !ok) {
+			platform::log("avplayer: RGBA upload %dx%d, texture %s, GL 0x%04X, upload %llu, failed %d", w, h,
+					ok ? "ready" : "FAILED", error, (unsigned long long)uploads_, failed_uploads_);
 			diagnostics::record(diagnostics::Event::VideoUpload, w, h, (int)error);
-			if (!ok && texture_.valid()) { // recreate on the next due frame
-				glDeleteTextures(1, &texture_.id);
-				texture_ = Texture();
-			}
+		}
+		if (ok) {
+			presented_++;
+		} else if (texture_.valid()) { // recreate on the next due frame
+			glDeleteTextures(1, &texture_.id);
+			texture_ = Texture();
 		}
 		uploads_++;
-		if (texture_.valid()) presented_++;
 	}
 
 	static void *audio_entry(void *p) {
@@ -663,6 +665,7 @@ private:
 		}
 		frame_ready_ = false;
 		presented_ = 0;
+		failed_uploads_ = 0;
 		started_ = false;
 		user_paused_ = false;
 		duration_ = 0;
@@ -696,6 +699,7 @@ private:
 	bool frame_ready_ = false;
 	uint64_t uploads_ = 0;
 	uint64_t presented_ = 0;
+	int failed_uploads_ = 0;
 	Texture texture_;
 	smart::Format detected_format_;
 

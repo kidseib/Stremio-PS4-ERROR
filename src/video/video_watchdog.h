@@ -36,10 +36,11 @@ public:
 	// seek, a stream without a video track, or a clock that is not advancing
 	// clears the gate.
 	bool update(double dt, bool playing, bool has_video_track, uint64_t presented_frames, double position) {
-		if (!playing || !has_video_track || fired_) {
+		if (!playing || !has_video_track) {
 			reset();
 			return false;
 		}
+		if (fired_) return false;
 		if (!have_previous_) {
 			have_previous_ = true;
 			presented_ = presented_frames;

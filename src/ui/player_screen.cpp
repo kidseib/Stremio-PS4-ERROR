@@ -27,6 +27,16 @@ const double SEEK_APPLY_DELAY = 0.6; // wait for more presses before seeking
 const double OVERLAY_HIDE = 4.0;
 const double REPORT_EVERY = 1.0;
 
+// Numeric codec identity for the sanitized export: 1 H.264, 2 HEVC, 3 AV1,
+// 4 VP9, 5 other. The human-readable codec stays in the platform log.
+int codec_id(const std::string &codec) {
+	if (codec == "h264" || codec == "avc1") return 1;
+	if (codec == "hevc" || codec == "h265") return 2;
+	if (codec == "av1") return 3;
+	if (codec == "vp9") return 4;
+	return 5;
+}
+
 // Panel layout (right side).
 float panel_w() { return S(900); }
 float panel_x() { return W - panel_w(); }
@@ -155,6 +165,7 @@ void PlayerScreen::open_source(double resume) {
 	playback_format_ = {};
 	playback_format_known_ = false;
 	format_probe_at_ = 0;
+	format_recorded_ = false;
 	diagnostics::record(diagnostics::Event::PlaybackStart, static_cast<int>(args_.stream.source),
 			hardware_, static_cast<int>(args_.stream.request_headers.size()));
 	player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume);
@@ -515,6 +526,11 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			// AvPlayer can report PLAYING a little before its stream metadata
 			// arrives. Keep sampling an empty result without doing it every frame.
 			if (playback_format_.video.empty()) format_probe_at_ = platform::now() + 2.0;
+		}
+		if (!format_recorded_ && !playback_format_.video.empty()) {
+			diagnostics::record(diagnostics::Event::VideoFormat, codec_id(playback_format_.video),
+					playback_format_.height, hardware_);
+			format_recorded_ = true;
 		}
 		const smart::Format &format = playback_format_;
 		if (video_watchdog_.update(dt, true, !format.video.empty(), player_->presented_frames(), player_->position())) {

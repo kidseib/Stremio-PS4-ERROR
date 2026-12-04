@@ -52,9 +52,10 @@ public:
 	virtual std::string error() const = 0;
 	// Metadata discovered as part of normal asynchronous media opening.
 	virtual smart::Format detected_format() const { return {}; }
-	// Monotonic count of frames handed to the renderer. The watchdog uses
-	// this rather than `frame().valid()`: the last texture stays valid when a
-	// decoder stops producing frames mid-playback.
+	// Monotonic count of frames whose texture upload was verified successful.
+	// The watchdog uses this rather than `frame().valid()`: the last texture
+	// stays valid when a decoder stops producing frames mid-playback, and a
+	// failed glTexSubImage2D on that texture must not look like a new frame.
 	virtual uint64_t presented_frames() const { return 0; }
 	virtual bool can_retry() const { return true; }
 	virtual const Texture &frame() const = 0; // invalid until the first frame

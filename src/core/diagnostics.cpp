@@ -27,7 +27,7 @@ constexpr size_t MaxAttempts = 40;
 constexpr size_t MaxEvents = 240;
 const char *const names[] = { "board", "user-http", "addons-http", "profile-http", "stream-http",
 	"stream-result", "range-probe", "range-failure", "playback-start", "playback-state", "playback-end",
-	"image-cache", "video-upload", "video-no-frame" };
+	"image-cache", "video-upload", "video-format", "video-no-frame" };
 } // namespace
 
 namespace {

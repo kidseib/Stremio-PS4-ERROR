@@ -64,6 +64,20 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.12 — verified frame presentation
+
+Baseline `ps4-1.8.11-preview.1`. 1.8.11's presented count advanced after an
+upload attempt, so a failed `glTexSubImage2D()` on an existing texture could
+still look like a new frame. Both backends now drain earlier GL errors, upload,
+and check `glGetError()` on every frame; only verified uploads advance the
+count, and a failed texture is discarded. Persistent failures are logged and
+recorded. The export also gets a `video-format` event (codec id 1 H.264, 2 HEVC,
+3 AV1, 4 VP9, 5 other; height; backend). **Verified:** 158 unit tests; native
+Jellyfin H.264 480 x 270 logs `GL 0x0000, failed 0` and does not trip the
+watchdog; three repeated Home-to-player transitions release and resume the
+artwork cache. **Not verified:** PS4 hardware, AvPlayer/NV12, paced no-frame
+fixture end-to-end. Publication is recorded after the package build.
+
 ## 1.8.11 — mid-playback stall detection
 
 Baseline `ps4-1.8.10-preview.1`. The 1.8.10 watchdog inferred presentation

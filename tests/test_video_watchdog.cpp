@@ -21,7 +21,8 @@ TEST(video_watchdog_requires_the_full_timeout_after_clock_progress) {
 	for (int i = 1; i <= 30; i++) CHECK(!w.update(0.25, true, true, 0, 0.6 + i * 0.25));
 	CHECK(w.update(0.25, true, true, 0, 8.1)); // exactly 8 s of counting
 	CHECK(w.fired());
-	CHECK(!w.update(100.0, true, true, 0, 9.0)); // reports once
+	CHECK(!w.update(100.0, true, true, 0, 9.0)); // reports once, stays fired
+	CHECK(w.fired());
 }
 
 TEST(video_watchdog_detects_a_stall_after_the_first_frame) {

@@ -448,7 +448,10 @@ private:
 		const double t0 = platform::now();
 		const int n = uploads_.load();
 		const bool probe = n == 0 || n % 300 == 0; // first frame and every ~10 s
-		if (probe) for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
+		// Clear any earlier renderer error so the probe below attributes only
+		// this frame's allocation/upload. A failed upload must not count as a
+		// presented frame: the old texture may still be allocated and visible.
+		for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
 		if (texture_.valid() && texture_.width == f.width && texture_.height == f.height) {
 			glBindTexture(GL_TEXTURE_2D, texture_.id);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, f.width, f.height, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
@@ -457,20 +460,22 @@ private:
 			texture_ = make_texture(f.width, f.height, f.rgba.data());
 		}
 		texture_.shown_width = f.shown_width;
-		if (probe) {
-			const GLenum error = glGetError();
-			const bool ok = texture_.valid() && error == GL_NO_ERROR;
-			platform::log("playback: RGBA upload %dx%d (picture %d), texture %s, GL 0x%04X, upload %d", f.width, f.height,
-					f.shown_width, ok ? "ready" : "FAILED", error, n);
+		const GLenum error = glGetError();
+		const bool ok = texture_.valid() && error == GL_NO_ERROR;
+		if (!ok) failed_uploads_++;
+		if (probe || !ok) {
+			platform::log("playback: RGBA upload %dx%d (picture %d), texture %s, GL 0x%04X, upload %d, failed %d", f.width,
+					f.height, f.shown_width, ok ? "ready" : "FAILED", error, n, failed_uploads_);
 			diagnostics::record(diagnostics::Event::VideoUpload, f.width, f.height, (int)error);
-			if (!ok && texture_.valid()) { // recreate on the next due frame
-				glDeleteTextures(1, &texture_.id);
-				texture_ = Texture();
-			}
+		}
+		if (ok) {
+			presented_++;
+		} else if (texture_.valid()) { // recreate on the next due frame
+			glDeleteTextures(1, &texture_.id);
+			texture_ = Texture();
 		}
 		upload_time_ += platform::now() - t0;
 		uploads_++;
-		if (texture_.valid()) presented_++;
 	}
 
 	void close() {
@@ -512,6 +517,7 @@ private:
 		failed_ = false;
 		state_ = IDLE;
 		presented_ = 0;
+		failed_uploads_ = 0;
 	}
 
 	static int interrupt(void *self) { return static_cast<FfmpegPlayer *>(self)->abort_.load(); }
@@ -1008,6 +1014,7 @@ private:
 	double upload_time_ = 0;
 	std::atomic<int> uploads_{ 0 };
 	std::atomic<uint64_t> presented_{ 0 };
+	int failed_uploads_ = 0;
 };
 
 } // namespace
