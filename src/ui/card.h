@@ -31,6 +31,7 @@ struct Card {
 	std::vector<std::string> image_headers; // sent with artwork requests (provider tokens)
 	std::vector<std::string> backdrop; // wide artwork for the Home panel
 	std::string meta_id, type;       // what the card opens
+	std::string imdb_id;             // the id the shared resolver matches on, when known
 	// Sources that can play this card (the unified shelf). Empty for an
 	// ordinary Stremio catalog card, which opens its details page instead.
 	std::vector<CardSource> sources;

@@ -49,6 +49,19 @@ const char *advice(Stage stage) {
 	}
 }
 
+int http_status(const std::string &message) {
+	for (size_t i = 0; i + 3 <= message.size(); i++) {
+		if (!std::isdigit((unsigned char)message[i])) continue;
+		const bool boundary = i == 0 || !std::isdigit((unsigned char)message[i - 1]);
+		if (!boundary || i + 3 > message.size()) continue;
+		if (!std::isdigit((unsigned char)message[i + 1]) || !std::isdigit((unsigned char)message[i + 2])) continue;
+		if (i + 3 < message.size() && std::isdigit((unsigned char)message[i + 3])) continue;
+		const int code = std::stoi(message.substr(i, 3));
+		if (code >= 100 && code <= 599) return code;
+	}
+	return 0;
+}
+
 Stage classify(const std::string &message) {
 	const std::string text = lower(message);
 	if (text.empty()) return Stage::Unknown;

@@ -1,5 +1,7 @@
 #include "details_screen.h"
 
+#include "../core/diagnostics.h"
+#include "../core/media_resolver.h"
 #include "../core/profile_controls.h"
 #include "../providers/connection_store.h"
 #include "../providers/provider.h"
@@ -199,6 +201,10 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 					// dead torrent is not mistaken for a network fault.
 					const failure::Stage stage = failure::classify(error);
 					failure::note(stage);
+					// One sanitized line per failed source: attribution, stage, HTTP
+					// status. The label is sanitized by diagnostics; nothing else is
+					// copied from the message.
+					diagnostics::record_attempt(provider, (int)stage, failure::http_status(error), 0);
 					if (failure::advice(stage)[0]) provider_error_ += "  \xE2\x80\x94  " + std::string(failure::advice(stage));
 				}
 				const bool hardware = VideoPlayer::hardware_selected();
@@ -288,42 +294,44 @@ void DetailsScreen::resolve_native() {
 	native_sources_.clear();
 	native_card_ = Card();
 	native_loading_ = false;
-	// Only an identified title can be matched confidently; a title without an
-	// IMDb id is left to the add-ons rather than guessed across servers.
-	if (meta_.id.rfind("tt", 0) != 0) return;
-	const std::string imdb = meta_.id;
-	const int season = id_part(video_id_, 1);
-	const int number = id_part(video_id_, 2);
-	const profile_controls::Settings &rules = profile_controls::current();
-	std::vector<const providers::Connection *> permitted;
-	for (const providers::Connection &connection : providers::store().all()) {
-		if (!connection.enabled) continue;
-		if (!rules.can_open_service(connection.id)) continue;
-		if (!providers::supports(connection, providers::CAP_PLAY)) continue;
-		permitted.push_back(&connection);
+	native_title_only_ = 0;
+	native_note_.clear();
+	// One shared resolver answers for every permitted provider, whatever the
+	// title's origin: an IMDb id when there is one, otherwise the strict
+	// legacy fallback the resolver applies (exact title, type and known year).
+	media_resolver::Target target;
+	target.meta_id = meta_.id.empty() ? target_.meta_id : meta_.id;
+	target.imdb_id = meta_.id.rfind("tt", 0) == 0 ? meta_.id : "";
+	target.title = meta_.name.empty() ? target_.name : meta_.name;
+	target.type = target_.type;
+	target.year = media_resolver::year_from_text(meta_.release_info);
+	if (target.year == 0) target.year = media_resolver::year_from_text(meta_.released);
+	target.season = id_part(video_id_, 1);
+	target.episode = id_part(video_id_, 2);
+	if (const LibraryItem *item = stremio().library_item(target_.meta_id)) {
+		// A saved position (milliseconds) travels to a confidently matched
+		// version, so an entry whose add-on is gone resumes where it stopped.
+		target.resume_ticks = item->time_offset * 10000;
+		if (target.title.empty()) target.title = item->name;
 	}
-	if (permitted.size() > 6) permitted.resize(6); // bounded fan-out
-	if (permitted.empty()) return;
-	native_loading_ = true;
 	std::weak_ptr<int> alive = alive_;
-	auto remaining = std::make_shared<int>((int)permitted.size());
-	auto add = [this](const providers::Connection &connection, const jellyfin::Item &item) {
-		CardSource source;
-		source.provider_id = connection.id;
-		source.item_id = item.id;
-		source.label = connection.label.empty() ? "Server" : connection.label;
-		source.type = item.is_episode() ? "episode" : item.is_series() ? "series" : "movie";
-		source.meta_id = item.id;
-		source.resume_ticks = item.position_ticks;
-		native_sources_.push_back(std::move(source));
-	};
-	auto done = [this, remaining, gen, alive]() {
-		if (alive.expired() || gen != native_gen_) return;
-		if (--*remaining > 0) return;
+	native_loading_ = true;
+	media_resolver::resolve(target, alive, [this, gen, alive](media_resolver::Outcome outcome) {
+		if (alive.expired() || gen != native_gen_) return; // stale answer
 		native_loading_ = false;
+		native_note_ = outcome.note;
+		for (const media_resolver::Source &source : outcome.sources) {
+			CardSource converted;
+			converted.provider_id = source.connection_id;
+			converted.item_id = source.item_id;
+			converted.label = source.label;
+			converted.type = source.type;
+			converted.meta_id = source.item_id;
+			converted.resume_ticks = source.resume_ticks;
+			native_sources_.push_back(std::move(converted));
+			if (source.confidence == media_resolver::Confidence::TITLE_ONLY) native_title_only_++;
+		}
 		if (native_sources_.empty()) return;
-		std::stable_sort(native_sources_.begin(), native_sources_.end(),
-				[](const CardSource &a, const CardSource &b) { return a.label < b.label; });
 		native_card_ = Card();
 		native_card_.title = target_.name;
 		native_card_.subtitle = meta_.release_info;
@@ -331,59 +339,16 @@ void DetailsScreen::resolve_native() {
 		native_card_.meta_id = target_.meta_id;
 		if (!target_.images.empty()) native_card_.images.push_back(target_.images.front());
 		native_card_.sources = native_sources_;
-		toast_.show(native_sources_.size() == 1
-				? "Already on " + native_sources_[0].label
-				: "Already on " + std::to_string(native_sources_.size()) + " of your servers");
-	};
-	for (const providers::Connection *c : permitted) {
-		const providers::Connection connection = *c;
-		jellyfin::find_by_imdb(connection, imdb,
-				[this, alive, gen, connection, season, number, add, done](bool ok, std::vector<jellyfin::Item> &items,
-						const std::string &) {
-					if (alive.expired() || gen != native_gen_) return; // stale
-					if (!ok || items.empty()) {
-						done();
-						return;
-					}
-					const jellyfin::Item *match = nullptr;
-					for (const jellyfin::Item &item : items) {
-						if (item.is_series()) {
-							match = &item;
-							break;
-						}
-						if (!match && !item.is_episode()) match = &item;
-					}
-					if (!match) {
-						done();
-						return;
-					}
-					if (!match->is_series()) {
-						add(connection, *match);
-						done();
-						return;
-					}
-					if (season < 0) {
-						done(); // a series page with no chosen episode has nothing to play
-						return;
-					}
-					// The series is on this server: find the same episode.
-					const std::string series_id = match->id;
-					jellyfin::fetch_episodes(connection, series_id,
-							[this, alive, gen, connection, season, number, add, done](bool ok2,
-									std::vector<jellyfin::Item> &episodes, const std::string &) {
-								if (alive.expired() || gen != native_gen_) return;
-								if (ok2) {
-									for (const jellyfin::Item &episode : episodes) {
-										if (episode.season == season && episode.episode == number) {
-											add(connection, episode);
-											break;
-										}
-									}
-								}
-								done();
-							});
-				});
-	}
+		if (native_title_only_ == (int)native_sources_.size()) {
+			toast_.show(native_sources_.size() == 1
+					? "Possible match on " + native_sources_[0].label + " \xE2\x80\x94 confirm it before playing"
+					: "Possible matches on " + std::to_string(native_sources_.size()) + " servers \xE2\x80\x94 confirm one",
+					true);
+		} else {
+			toast_.show(native_sources_.size() == 1 ? "Already on " + native_sources_[0].label
+															: media_resolver::describe(outcome));
+		}
+	});
 }
 
 void DetailsScreen::open_native_sources() {
@@ -398,9 +363,13 @@ void DetailsScreen::open_native_sources() {
 
 bool DetailsScreen::try_native() {
 	if (native_sources_.empty()) return false;
-	if (native_sources_.size() > 1) {
-		// Never pick one server for the owner when several hold the episode.
-		toast_.show(std::to_string(native_sources_.size()) + " servers have this. Choose Servers to pick one.", true);
+	const bool uncertain = native_title_only_ == (int)native_sources_.size();
+	if (native_sources_.size() > 1 || uncertain) {
+		// Never pick one server for the owner when several hold the episode, and
+		// never auto-play a title-year match without asking.
+		toast_.show(uncertain ? "Matched by title only. Choose Servers to confirm the right copy."
+														: std::to_string(native_sources_.size()) + " servers have this. Choose Servers to pick one.",
+				true);
 		actions_focused_ = true;
 		action_ = 2;
 		return true;

@@ -1,5 +1,7 @@
 #include "settings_screen.h"
 
+#include "about_screen.h"
+
 #include "../core/stremio.h"
 #include "../providers/connection_store.h"
 #include "../platform/platform.h"
@@ -266,6 +268,7 @@ void SettingsScreen::refresh_items() {
 #if defined(STREMIO_PS4)
 	items.push_back({ VIDEO_PLAYER, "Video player", avplayer_ ? "PS4 hardware (MP4 only)" : "FFmpeg (plays everything)" });
 #endif
+	items.push_back({ ABOUT, "About & Credits", "1.8.2" });
 	for (size_t i = 0; i < items.size() && i < items_.size(); i++) items[i].focus = items_[i].focus;
 	items_.swap(items);
 }
@@ -308,6 +311,8 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<ConnectedServicesScreen>(fonts_, navigator_));
 	} else if (action == PROFILE_CONTROLS) {
 		navigator_.push(std::make_unique<ProfileControlsScreen>(fonts_, navigator_));
+	} else if (action == ABOUT) {
+		navigator_.push(std::make_unique<AboutScreen>(fonts_, navigator_));
 	} else if (action == CATALOG_SETTINGS) {
 		navigator_.push(std::make_unique<CatalogSettingsScreen>(fonts_, navigator_));
 	} else if (action == UI_SCALE) {

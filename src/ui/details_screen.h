@@ -107,7 +107,9 @@ private:
 	std::vector<CardSource> native_sources_;
 	Card native_card_;
 	int native_gen_ = 0;
+	int native_title_only_ = 0; // sources matched by title/year, not by an id
 	bool native_loading_ = false;
+	std::string native_note_;
 
 	ListState episodes_list_, streams_list_;
 	int column_ = 1; // 0 = episodes, 1 = streams

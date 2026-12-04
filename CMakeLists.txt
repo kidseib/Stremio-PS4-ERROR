@@ -41,7 +41,8 @@ add_executable(stremio_ps4
     src/render/bidi.cpp
     src/core/charset.cpp
     src/core/json.cpp
-    src/core/models.cpp
+    src/core/media_resolver.cpp
+  src/core/models.cpp
     src/core/failure.cpp
     src/core/sha256.cpp
     src/core/unified.cpp
@@ -62,7 +63,8 @@ add_executable(stremio_ps4
     ${TORRENT_SOURCES}
     src/ui/home_screen.cpp
     src/ui/discover_screen.cpp
-    src/ui/card.cpp
+    src/ui/about_screen.cpp
+  src/ui/card.cpp
     src/ui/components.cpp
     src/ui/tab_bar.cpp
     src/ui/prism.cpp
@@ -128,6 +130,7 @@ if(STREMIO_TESTS)
         tests/test_nav_policy.cpp
         tests/test_nv12.cpp
         tests/test_providers.cpp
+        tests/test_resolver.cpp
         tests/test_profile_controls.cpp
         tests/test_failure.cpp
         tests/test_sha256.cpp
@@ -146,6 +149,7 @@ if(STREMIO_TESTS)
         src/core/unified.cpp
         src/core/json.cpp
         src/core/models.cpp
+        src/core/media_resolver.cpp
         src/core/failure.cpp
         src/core/profile_controls.cpp
         src/core/diagnostics.cpp

@@ -1,5 +1,7 @@
 #include "provider_play.h"
 
+#include "../core/diagnostics.h"
+#include "../core/failure.h"
 #include "../core/profile_controls.h"
 #include "../providers/provider.h"
 #include "player_screen.h"
@@ -50,6 +52,8 @@ void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection,
 					const std::string &error) {
 				if (alive.expired()) return; // the screen that asked is gone
 				if (!ok) {
+					diagnostics::record_attempt(connection.label, (int)failure::classify(error),
+							failure::http_status(error), 0);
 					failed(error);
 					return;
 				}

@@ -5,15 +5,16 @@ Nothing here is promised.
 
 ## Current milestone
 
-- **1.8.1 (preview):** universal search across Stremio and the connected
-  Jellyfin servers with per-source filters, Unified Home including Stremio with
-  IMDb/TMDb identity matching and a source picker, and Watch Later recovery for
-  Stremio entries that a permitted server already holds. Not hardware-verified;
-  see the release notes checklist.
-- **Next in 1.8:** a season picker, content-level profile restrictions
-  (libraries/ratings) rather than only destination blocks, and completing the
-  still-unstarted connectivity and download work. Plex/Emby are not scheduled
-  here. NoTorrent still needs a console diagnostics export.
+- **1.8.2 (preview):** one shared media resolver on every screen, legacy
+  custom-ID recovery with strict title/type/year matching and resume transfer,
+  unified Search "Best matches" and Library Continue, sanitized per-attempt
+  diagnostics, and Settings → About & Credits. Not hardware-verified; see the
+  release notes checklist.
+- **Next in 1.8:** unified Discover and Watch Later/Favourites collections, a
+  season picker, content-level profile restrictions (libraries/ratings) rather
+  than only destination blocks, and completing the still-unstarted connectivity
+  and download work. Plex/Emby are not scheduled here. NoTorrent still needs a
+  console diagnostics export.
 
 ## Release 1.0
 

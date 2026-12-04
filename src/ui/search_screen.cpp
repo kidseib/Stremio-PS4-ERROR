@@ -1,6 +1,8 @@
 #include "search_screen.h"
 
+#include "../core/media_resolver.h"
 #include "../core/profile_controls.h"
+#include "../core/unified.h"
 #include "../core/stremio.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
@@ -10,6 +12,7 @@
 #include "keyboard_screen.h"
 #include "nav_policy.h"
 #include "provider_play.h"
+#include "source_picker.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -39,6 +42,7 @@ Card card_for(const providers::Connection &connection, const jellyfin::Item &ite
 	if (item.is_series()) card.subtitle = item.year > 0 ? std::to_string(item.year) : "Series";
 	card.type = item.is_series() ? "series" : "movie";
 	card.meta_id = item.id;
+	card.imdb_id = item.imdb_id;
 	if (!item.image_tag.empty()) {
 		card.images.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id));
 		card.image_headers = jellyfin::auth_headers(connection);
@@ -182,6 +186,89 @@ void SearchScreen::rebuild_rows() {
 			rows.push_back(row);
 		}
 	}
+	// Unified search (filter "All sources"): one row of confidently matched
+	// titles that both Stremio and a server returned, keeping every source.
+	if (filter_ == 0 && !rows.empty()) {
+		std::vector<unified::Item> items;
+		std::vector<const Card *> by_item;
+		for (const CardRow &row : rows) {
+			if (row.key.rfind("service:", 0) != 0) {
+				for (const Card &card : row.cards) {
+					unified::Item entry;
+					entry.kind = unified::Kind::STREMIO;
+					entry.item_id = card.meta_id;
+					entry.meta_id = card.meta_id;
+					entry.title = card.title;
+					entry.type = card.type;
+					entry.year = media_resolver::year_from_text(card.release_info.empty() ? card.subtitle : card.release_info);
+					if (card.imdb_id.rfind("tt", 0) == 0) entry.imdb_id = card.imdb_id;
+					else if (card.meta_id.rfind("tt", 0) == 0) entry.imdb_id = card.meta_id;
+					items.push_back(entry);
+					by_item.push_back(&card);
+				}
+			} else if (!row.cards.empty()) {
+				// A server row holds every match from that server; each card is one
+				// candidate for a merged "Best matches" card.
+				for (const Card &card : row.cards) {
+					unified::Item entry;
+					entry.kind = unified::Kind::CONNECTION;
+					entry.connection_id = card.sources.empty() ? "" : card.sources[0].provider_id;
+					entry.connection_label = row.title;
+					entry.item_id = card.meta_id;
+					entry.title = card.title;
+					entry.type = card.type;
+					entry.imdb_id = card.imdb_id;
+					entry.year = media_resolver::year_from_text(card.release_info.empty() ? card.subtitle : card.release_info);
+					items.push_back(entry);
+					by_item.push_back(&card);
+				}
+			}
+		}
+		std::vector<Card> merged;
+		for (const unified::Group &group : unified::group(items, items.size())) {
+			bool has_stremio = false, has_server = false;
+			for (const unified::Item &member : group.sources) {
+				has_stremio = has_stremio || member.kind == unified::Kind::STREMIO;
+				has_server = has_server || member.kind == unified::Kind::CONNECTION;
+			}
+			if (!has_stremio || !has_server) continue;
+			Card card;
+			card.title = group.primary.title;
+			card.type = group.primary.type;
+			card.meta_id = group.primary.item_id;
+			card.imdb_id = group.primary.imdb_id;
+			card.badge = std::to_string(group.sources.size()) + " sources";
+			for (size_t i = 0; i < items.size() && i < by_item.size(); i++) {
+				bool member = false;
+				for (const unified::Item &candidate : group.sources) {
+					member = member || (candidate.item_id == items[i].item_id &&
+							candidate.connection_id == items[i].connection_id);
+				}
+				if (!member) continue;
+				const Card &source_card = *by_item[i];
+				if (card.images.empty()) card.images = source_card.images;
+				if (card.image_headers.empty()) card.image_headers = source_card.image_headers;
+				if (source_card.sources.empty()) {
+					CardSource stremio;
+					stremio.meta_id = source_card.meta_id;
+					stremio.item_id = source_card.meta_id;
+					stremio.type = source_card.type;
+					stremio.label = "Stremio";
+					card.sources.push_back(std::move(stremio));
+				} else {
+					for (const CardSource &source : source_card.sources) card.sources.push_back(source);
+				}
+			}
+			if (!card.sources.empty()) merged.push_back(std::move(card));
+		}
+		if (!merged.empty()) {
+			CardRow row;
+			row.key = "unified-search";
+			row.title = "Best matches";
+			row.cards = std::move(merged);
+			rows.insert(rows.begin(), std::move(row));
+		}
+	}
 	carry_over(rows, rows_);
 	rows_.swap(rows);
 	const int first = next_row_with_cards(rows_, -1, 1);
@@ -266,7 +353,9 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		if ((pressed & platform::BUTTON_ACCEPT) && area_ == RESULTS) {
 			if (row_ < (int)rows_.size() && !rows_[row_].cards.empty()) {
 				const Card &card = rows_[row_].cards[rows_[row_].selected];
-				if (!card.sources.empty()) {
+				if (card.sources.size() > 1) {
+					navigator_.push(std::make_unique<SourcePickerScreen>(fonts_, navigator_, card.title, card, card.sources));
+				} else if (!card.sources.empty()) {
 					Card copy = card;
 					const CardSource source = card.sources[0];
 					if (!service_allowed(source.provider_id)) {

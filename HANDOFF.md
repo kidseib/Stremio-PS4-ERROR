@@ -57,6 +57,53 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.2 — one media ecosystem
+
+Baseline: `ps4-1.8.1-preview.1` (`a16e5e8`). 1.8.2 makes the resolver shared and
+provider-neutral, recovers legacy custom-ID entries from native servers, and
+extends Search and Library beyond separated results.
+
+**One resolver.** `src/core/media_resolver.*` answers "where can this play?" for
+Home, Search, Library, Details, Continue Watching and Play Best: a shared
+IMDb/TMDb id + media type (and series/season/episode for episodes) is confident;
+one-sided ids never merge; without ids only an exact title, the same kind and a
+known equal year counts and is marked *matched by title*, which never
+auto-plays. Max six permitted connections, one lookup or one bounded
+server-side search each, provider-neutral ranking (identified, then saved
+position, then label).
+
+**Legacy recovery.** A Stremio entry with a custom id is searched by title on
+the permitted servers and accepted only by the strict rule above; its saved
+position travels to a confident match, and the Stremio entry, favourites and
+history are untouched. Title-only matches are offered as *Possible match* with
+confirmation.
+
+**Unification.** Search gains a **Best matches** row (filter: All sources) whose
+cards carry Stremio plus every matching server behind the existing picker;
+Library gains a **Continue** chip merging Stremio and permitted servers' resume
+lists, source-aware (labels, artwork tokens, resume ticks). Per-profile access
+is re-checked at chips, rows, picker and playback.
+
+**Reliability.** `failure::http_status()` extracts a numeric status; diagnostics
+now keep up to 40 sanitized per-attempt lines (sanitized source label + stage +
+HTTP status + transport code, never URLs/tokens/payloads), recorded for stream
+and playback-negotiation failures. NoTorrent remains a source name, not a
+diagnosis.
+
+**About & Credits.** Settings → About & Credits shows version/package/build,
+maintainer kidseib, original upstream developer Navinas3460, contributors,
+GPL-3.0 with original notices, dependency/licence acknowledgements, GitHub, the
+diagnostics location and this run's failure counts.
+
+**Verified here:** 138 unit tests, 0 failed; `jellyfin_live` PASS against one and
+two mock servers; real controller input through the headless harness typed
+"dune", showed Search **Best matches** with 3 sources, opened the 3-source
+picker, merged Library **Continue** across Stremio and both servers, and
+rendered About & Credits. Playback negotiation reached PlaybackInfo
+successfully, but the decoded player frame was not confirmed (the headless run
+returned to the picker). **Not verified:** PS4, real Jellyfin server, real
+custom-ID legacy recovery, real-catalog matching quality.
+
 ## 1.8.1 — universal search, complete unification, Watch Later recovery
 
 Baseline: `ps4-1.8.0-preview.1` (`065ca61`). 1.8.1 closes the three gaps the

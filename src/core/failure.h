@@ -35,6 +35,9 @@ const char *stage_name(Stage stage);
 // One short, actionable sentence; empty string for Unknown.
 const char *advice(Stage stage);
 Stage classify(const std::string &message);
+// The HTTP status named in a message ("HTTP 404", "status 503"), or 0. Numeric
+// only: messages are otherwise never copied anywhere.
+int http_status(const std::string &message);
 
 // Counts by stage for the diagnostics snapshot: numbers only, no message text.
 void note(Stage stage);

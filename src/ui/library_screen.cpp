@@ -1,9 +1,16 @@
 #include "library_screen.h"
 
+#include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../core/unified.h"
+#include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
+#include "../providers/provider.h"
 #include "../platform/platform.h"
 #include "components.h"
 #include "nav_policy.h"
+#include "provider_play.h"
+#include "source_picker.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -47,9 +54,14 @@ void LibraryScreen::rebuild(bool keep_selection) {
 
 	// Chips: "All", one per type in the library, then the sort orders.
 	const std::vector<std::string> types = s.library_types();
-	if (std::find(types.begin(), types.end(), g_type) == types.end()) g_type.clear();
+	if (g_type == "@continue") {
+		// The unified row is a chip of its own, not a Stremio library type.
+	} else if (std::find(types.begin(), types.end(), g_type) == types.end()) {
+		g_type.clear();
+	}
 	std::vector<Chip> chips;
 	chips.push_back({ "All", "" });
+	chips.push_back({ "Continue", "@continue" });
 	for (const std::string &t : types) chips.push_back({ type_label(t), t });
 	for (int i = 0; i < 3; i++) {
 		Chip c;
@@ -88,7 +100,16 @@ void LibraryScreen::rebuild(bool keep_selection) {
 	cards_.clear();
 	status_.clear();
 	status_is_error_ = false;
-	if (!s.library_loaded()) {
+	if (g_type == "@continue") {
+		if (!continue_loaded_) {
+			status_ = "Gathering Continue Watching\xE2\x80\xA6";
+			load_continue();
+		} else if (continue_cards_.empty()) {
+			status_ = continue_note_.empty() ? "Nothing is in progress on your sources." : continue_note_;
+		} else {
+			cards_ = continue_cards_;
+		}
+	} else if (!s.library_loaded()) {
 		status_ = "Loading your library\xE2\x80\xA6";
 	} else if (!s.library_error().empty()) {
 		status_ = "Couldn't load your library: " + s.library_error();
@@ -119,6 +140,162 @@ void LibraryScreen::rebuild(bool keep_selection) {
 	// Before the user has moved, focus starts on the grid once it has cards.
 	if (!user_moved_) zone_ = cards_.empty() ? FILTERS : GRID;
 	if (zone_ == GRID && cards_.empty()) zone_ = FILTERS;
+}
+
+void LibraryScreen::load_continue() {
+	if (continue_loading_) return;
+	const int gen = ++continue_gen_;
+	continue_loading_ = true;
+	continue_loaded_ = false;
+	continue_cards_.clear();
+	continue_note_.clear();
+	continue_by_source_.clear();
+	continue_local_.clear();
+	const profile_controls::Settings &rules = profile_controls::current();
+	std::vector<const providers::Connection *> permitted;
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled || !rules.can_open_service(connection.id)) continue;
+		if (!providers::supports(connection, providers::CAP_PROGRESS)) continue;
+		permitted.push_back(&connection);
+	}
+	if (permitted.size() > 6) permitted.resize(6);
+	std::weak_ptr<int> alive = alive_;
+	// The local Stremio items need no request.
+	std::vector<unified::Item> &local = continue_local_;
+	for (const LibraryItem *item : stremio().continue_watching()) {
+		unified::Item entry;
+		entry.kind = unified::Kind::STREMIO;
+		entry.item_id = item->id;
+		entry.meta_id = item->id;
+		entry.video_id = item->resume_video_id();
+		entry.title = item->name;
+		entry.subtitle = item->episode_label();
+		entry.type = item->type;
+		entry.progress = item->progress();
+		if (item->id.rfind("tt", 0) == 0) entry.imdb_id = item->id;
+		const std::vector<std::string> images = item->poster_images();
+		if (!images.empty()) entry.image_url = images.front();
+		local.push_back(std::move(entry));
+	}
+	auto remaining = std::make_shared<int>((int)permitted.size());
+	auto rebuild_merged = [this, local, remaining, gen, alive]() {
+		if (alive.expired() || gen != continue_gen_) return;
+		build_continue();
+	};
+	build_continue(); // Stremio first, servers as they answer
+	for (const providers::Connection *c : permitted) {
+		const providers::Connection connection = *c;
+		jellyfin::fetch_resume(connection, 8,
+				[this, alive, gen, connection, remaining, rebuild_merged](bool ok, std::vector<jellyfin::Item> &items,
+						const std::string &) {
+					if (alive.expired() || gen != continue_gen_) return;
+					if (ok) {
+						std::vector<unified::Item> &entries = continue_by_source_[connection.id];
+						entries.clear();
+						for (const jellyfin::Item &item : items) {
+							unified::Item entry;
+							entry.kind = unified::Kind::CONNECTION;
+							entry.connection_id = connection.id;
+							entry.connection_label = connection.label;
+							entry.item_id = item.id;
+							entry.title = item.name;
+							entry.subtitle = item.episode_label();
+							entry.type = item.is_episode() ? "episode" : item.is_series() ? "series" : "movie";
+							entry.imdb_id = item.imdb_id;
+							entry.tmdb_id = item.tmdb_id;
+							entry.series_imdb_id = item.series_imdb_id;
+							entry.season = item.season;
+							entry.episode = item.episode;
+							entry.year = item.year;
+							entry.progress = (float)item.progress();
+							entry.position_ticks = item.position_ticks;
+							if (!item.image_tag.empty()) {
+								entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480,
+										false, connection.id);
+							}
+							entries.push_back(std::move(entry));
+						}
+					}
+					if (--*remaining <= 0) continue_loading_ = false;
+					rebuild_merged();
+				});
+	}
+	if (permitted.empty()) continue_loading_ = false;
+}
+
+void LibraryScreen::build_continue() {
+	// Interleave the sources so the grid does not show one provider first.
+	std::vector<std::vector<unified::Item> *> lists;
+	lists.push_back(&continue_local_);
+	std::vector<std::string> order;
+	for (const auto &entry : continue_by_source_) order.push_back(entry.first);
+	std::sort(order.begin(), order.end());
+	for (const std::string &id : order) lists.push_back(&continue_by_source_[id]);
+	size_t longest = 0;
+	for (auto *list : lists) longest = std::max(longest, list->size());
+	std::vector<unified::Item> all;
+	for (size_t i = 0; i < longest; i++) {
+		for (auto *list : lists) {
+			if (i < list->size()) all.push_back((*list)[i]);
+		}
+	}
+	continue_cards_.clear();
+	for (const unified::Group &group : unified::group(all, 20)) {
+		Card card;
+		card.title = group.primary.title;
+		card.subtitle = group.primary.subtitle;
+		card.type = group.primary.type;
+		card.meta_id = group.primary.kind == unified::Kind::STREMIO ? group.primary.item_id : group.primary.meta_id;
+		card.imdb_id = group.primary.imdb_id;
+		card.progress = group.primary.progress;
+		if (!group.primary.image_url.empty()) card.images.push_back(group.primary.image_url);
+		for (const unified::Item &member : group.sources) {
+			CardSource source;
+			source.provider_id = member.connection_id;
+			source.item_id = member.kind == unified::Kind::STREMIO ? member.video_id : member.item_id;
+			source.label = member.kind == unified::Kind::STREMIO ? "Stremio" : member.connection_label;
+			source.type = member.type;
+			source.meta_id = member.meta_id;
+			source.video_id = member.video_id;
+			source.resume_ticks = member.position_ticks;
+			card.sources.push_back(std::move(source));
+			if (member.kind == unified::Kind::CONNECTION && !member.image_url.empty()) {
+				// Server artwork needs that server's token; a merged card may show a
+				// Stremio poster, but any server fallback must still authenticate.
+				if (const providers::Connection *connection = providers::store().find(member.connection_id)) {
+					card.image_headers = jellyfin::auth_headers(*connection);
+				}
+				if (card.images.empty()) card.images.push_back(member.image_url);
+			}
+			if (card.images.empty() && !member.image_url.empty()) card.images.push_back(member.image_url);
+		}
+		if (group.sources.size() > 1) card.badge = std::to_string(group.sources.size()) + " sources";
+		continue_cards_.push_back(std::move(card));
+	}
+	continue_loaded_ = true;
+	if (g_type == "@continue") {
+		// The screen may have rendered "Gathering…" before this answer arrived.
+		cards_ = continue_cards_;
+		status_.clear();
+		status_is_error_ = false;
+		if (selected_ >= (int)cards_.size()) selected_ = 0;
+	}
+	scroll_ = 0;
+}
+
+void LibraryScreen::open_card(const Card &card) {
+	if (card.sources.size() > 1) {
+		navigator_.push(std::make_unique<SourcePickerScreen>(fonts_, navigator_, card.title, card, card.sources));
+		return;
+	}
+	if (!card.sources.empty()) {
+		provider_play::open(fonts_, navigator_, card, card.sources[0],
+				[this](const std::string &error) { status_ = error; status_is_error_ = true; });
+		return;
+	}
+	Card copy = card;
+	if (const LibraryItem *item = stremio().library_item(copy.meta_id)) copy.images = item->landscape_images();
+	open_details(copy, fonts_, navigator_);
 }
 
 bool LibraryScreen::chip_active(const Chip &c) const {
@@ -194,10 +371,7 @@ void LibraryScreen::update(double dt, uint32_t pressed) {
 		if (zone_ == FILTERS) {
 			activate_chip();
 		} else if (zone_ == GRID) {
-			Card c = cards_[selected_];
-			// The details backdrop is landscape artwork, not the poster.
-			if (const LibraryItem *item = s.library_item(c.meta_id)) c.images = item->landscape_images();
-			open_details(c, fonts_, navigator_);
+			open_card(cards_[selected_]);
 		}
 	}
 

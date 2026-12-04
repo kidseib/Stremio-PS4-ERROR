@@ -3,10 +3,13 @@
 // and sorted by last watched, name or times watched.
 #pragma once
 
+#include "../core/unified.h"
 #include "card.h"
 #include "screen.h"
 #include "tab_bar.h"
 
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -30,6 +33,11 @@ private:
 	void move(int dx, int dy);
 	void activate_chip();
 	bool chip_active(const Chip &c) const;
+	// Unified "Continue" chip (1.8.2): Stremio and the permitted servers'
+	// in-progress titles, one card per confidently matched title.
+	void load_continue();
+	void build_continue();
+	void open_card(const Card &card);
 
 	Fonts &fonts_;
 	Navigator &navigator_;
@@ -43,4 +51,11 @@ private:
 	std::string status_; // instead of the grid: loading, error, empty
 	bool status_is_error_ = false;
 	int seen_library_rev_ = -1, seen_notifications_rev_ = -1;
+	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
+	int continue_gen_ = 0;
+	bool continue_loaded_ = false, continue_loading_ = false;
+	std::string continue_note_;
+	std::vector<Card> continue_cards_;
+	std::vector<unified::Item> continue_local_;
+	std::map<std::string, std::vector<unified::Item>> continue_by_source_;
 };
