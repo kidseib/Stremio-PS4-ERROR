@@ -1,5 +1,8 @@
 #include "provider_play.h"
 
+#include "../core/access_policy.h"
+#include "../core/profile_controls.h"
+
 #include "../core/diagnostics.h"
 #include "../core/failure.h"
 #include "../core/profile_controls.h"

@@ -1,6 +1,7 @@
 #include "search_screen.h"
 
 #include "../core/media_resolver.h"
+#include "../core/access_policy.h"
 #include "../core/profile_controls.h"
 #include "../core/unified.h"
 #include "../core/stremio.h"
@@ -77,11 +78,17 @@ void SearchScreen::refresh_filters() {
 	}
 	std::string signature;
 	for (const Service &service : next) signature += service.id + ";";
-	if (signature != filter_signature_) {
+	if (signature != filter_signature_ || (filter_ == 1 && !stremio_offered())) {
 		filter_signature_ = signature;
 		services_ = std::move(next);
-		if (filter_ >= 2 && filter_ - 2 >= (int)services_.size()) filter_ = 0;
+		if (filter_ >= service_base() && filter_ - service_base() >= (int)services_.size()) filter_ = 0;
+		if (filter_ == 1 && !stremio_offered()) filter_ = 0;
 	}
+}
+
+bool SearchScreen::stremio_offered() const {
+	const profile_controls::Settings &rules = profile_controls::current();
+	return access_policy::stremio_allowed(rules) && access_policy::stremio_visible(rules);
 }
 
 bool SearchScreen::service_allowed(const std::string &id) const {
@@ -91,7 +98,7 @@ bool SearchScreen::service_allowed(const std::string &id) const {
 }
 
 void SearchScreen::cycle_filter(int step) {
-	const int count = 2 + (int)services_.size();
+	const int count = (stremio_offered() ? 2 : 1) + (int)services_.size();
 	if (count <= 1) return;
 	filter_ = (filter_ + step + count) % count;
 	run_search();
@@ -116,7 +123,7 @@ void SearchScreen::run_search() {
 	service_loading_ = 0;
 	// Stremio is asked when it is part of the selected sources. Its own search
 	// covers the catalogs of the signed-in account.
-	const bool want_stremio = filter_ <= 1;
+	const bool want_stremio = stremio_offered() && filter_ <= 1;
 	if (want_stremio) {
 		if (query_ != stremio().search_query()) stremio().search(query_);
 	} else {
@@ -129,8 +136,8 @@ void SearchScreen::run_search() {
 	std::vector<Service> asked;
 	if (filter_ == 0) {
 		asked.assign(services_.begin(), services_.end());
-	} else if (filter_ >= 2) {
-		const int index = filter_ - 2;
+	} else if (filter_ >= service_base()) {
+		const int index = filter_ - service_base();
 		if (index >= 0 && index < (int)services_.size()) asked.push_back(services_[index]);
 	}
 	// Every permitted server is searched, not the first six. Three requests are
@@ -171,7 +178,10 @@ void SearchScreen::run_search() {
 							row.status = error.empty() ? "This server did not answer" : error;
 							row.status_is_error = true;
 						} else {
-							for (const jellyfin::Item &item : items) row.cards.push_back(card_for(copy, item));
+							for (const jellyfin::Item &item : items) {
+							if (!access_policy::rating_allowed(profile_controls::current(), item.official_rating)) continue;
+							row.cards.push_back(card_for(copy, item));
+						}
 							if (row.cards.empty()) row.status = "No matches on this server.";
 						}
 						bool replaced = false;
@@ -196,7 +206,7 @@ void SearchScreen::rebuild_rows() {
 	Stremio &s = stremio();
 	seen_search_rev_ = s.search_rev;
 	std::vector<CardRow> rows;
-	if (filter_ <= 1) {
+	if (filter_ <= 1 && stremio_offered()) {
 		for (const BoardRow &b : s.search_results()) {
 			CardRow row;
 			if (CardRow::from_board(b, "Searching\xE2\x80\xA6", "Couldn't search this catalog: ", row)) rows.push_back(row);
@@ -204,7 +214,7 @@ void SearchScreen::rebuild_rows() {
 	}
 	if (filter_ != 1) {
 		for (const CardRow &row : service_rows_) {
-			if (filter_ >= 2 && row.key != "service:" + services_[filter_ - 2].id) continue;
+			if (filter_ >= service_base() && row.key != "service:" + services_[filter_ - service_base()].id) continue;
 			rows.push_back(row);
 		}
 	}
@@ -288,6 +298,15 @@ void SearchScreen::rebuild_rows() {
 			row.cards = std::move(merged);
 			rows.insert(rows.begin(), std::move(row));
 		}
+	}
+	// Age policy applies to every row this screen built, not only to Home.
+	for (CardRow &row : rows) {
+		const profile_controls::Settings &rules = profile_controls::current();
+		row.cards.erase(std::remove_if(row.cards.begin(), row.cards.end(),
+								[&rules](const Card &card) {
+									return !access_policy::rating_allowed(rules, card.age_rating);
+								}),
+				row.cards.end());
 	}
 	carry_over(rows, rows_);
 	rows_.swap(rows);
@@ -417,7 +436,8 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 	if (query_.empty()) {
 		title = "Search everything you can watch";
 		lead = "Press \xC3\x97 on the field above to type with the controller keyboard.";
-		hint = "Square switches between Stremio, a server, or all sources.";
+		hint = stremio_offered() ? "Square switches between Stremio, a server, or all sources."
+															 : "Square switches between a service and all sources.";
 	} else if (searching) {
 		title = "Searching" + std::string(1 + (int)(cursor_time_ * 2.0f) % 3, '.');
 		lead = "Asking the selected sources for \"" + query_ + "\".";
@@ -466,7 +486,8 @@ void SearchScreen::draw(Renderer &r) {
 	}
 
 	// Source chips. The selected one is clear; the rest are quiet.
-	std::vector<std::string> labels{ "All sources", "Stremio" };
+	std::vector<std::string> labels{ "All sources" };
+	if (stremio_offered()) labels.push_back("Stremio");
 	for (const Service &service : services_) labels.push_back(service.label);
 	float cx = margin_x();
 	const float cy = filter_y();

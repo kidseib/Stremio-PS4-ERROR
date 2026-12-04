@@ -352,6 +352,7 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 	card.type = group.primary.type;
 	card.meta_id = group.primary.meta_id;
 	card.poster = group.primary.image_url;
+	card.age_rating = group.primary.age_rating;
 	for (const unified::Item &source : group.sources) {
 		CardSource entry;
 		entry.provider_id = source.connection_id;

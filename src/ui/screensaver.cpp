@@ -96,8 +96,14 @@ const std::vector<Art> &posters() {
 	std::vector<Art> &list = posters_mutable();
 	static bool built = false, asked_providers = false;
 	static std::string pool_profile;
-	const std::string profile = profile_controls::current().profile_id;
-	if (pool_profile != profile) { // a profile switch must not leak artwork
+	const profile_controls::Settings &live = profile_controls::current();
+	std::string profile = live.profile_id;
+	profile += (char)live.stremio;
+	profile += live.age_limit ? '1' : '0';
+	profile += live.allow_unrated ? '1' : '0';
+	profile += std::to_string(live.max_age);
+	for (const auto &entry : live.libraries) profile += entry.first + (entry.second ? '+' : '-');
+	if (pool_profile != profile) { // a profile switch or policy edit must not leak artwork
 		pool_profile = profile;
 		list.clear();
 		built = false;
@@ -115,7 +121,10 @@ const std::vector<Art> &posters() {
 			const std::vector<std::string> images = item->poster_images();
 			if (images.empty()) continue;
 			list.push_back({ images.front(), {} });
-			if (list.size() == 16) break;
+			// Leave room for every provider's artwork: the Stremio library alone
+			// could otherwise fill the bounded pool and the other sources would
+			// never be represented.
+			if (list.size() == 10) break;
 		}
 	}
 	if (list.size() < 16 && !asked_providers) {

@@ -38,6 +38,8 @@ private:
 	void run_search();
 	void cycle_filter(int step);
 	bool service_allowed(const std::string &id) const;
+	bool stremio_offered() const; // Stremio is not hidden or blocked for this profile
+	int service_base() const { return stremio_offered() ? 2 : 1; }
 	CardRow row_for_service(const Service &service) const;
 
 	Fonts &fonts_;

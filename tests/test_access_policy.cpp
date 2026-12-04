@@ -56,3 +56,21 @@ TEST(library_allowlists_default_to_allowed) {
 	access_policy::set_library_allowed(s, "server", "movies", true);
 	CHECK(access_policy::library_allowed(s, access_policy::library_key("server", "movies")));
 }
+
+TEST(policy_fields_survive_the_settings_file) {
+	profile_controls::Settings s;
+	s.profile_id = "kid";
+	s.stremio = profile_controls::Access::BLOCKED;
+	s.age_limit = true;
+	s.max_age = 13;
+	s.allow_unrated = true;
+	access_policy::set_library_allowed(s, "srv", "lib-movies", false);
+	profile_controls::Settings back;
+	back.profile_id = "kid";
+	CHECK(profile_controls::from_json(profile_controls::to_json(s), back));
+	CHECK(back.stremio == profile_controls::Access::BLOCKED);
+	CHECK(back.age_limit);
+	CHECK(back.max_age == 13);
+	CHECK(back.allow_unrated);
+	CHECK(!access_policy::library_allowed(back, access_policy::library_key("srv", "lib-movies")));
+}

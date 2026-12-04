@@ -169,6 +169,7 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			c.meta_id = item->id;
 			c.type = item->type;
 			c.poster = item->poster;
+			c.age_rating = item->certification;
 			auto f = focus.find(c.meta_id);
 			if (f != focus.end()) c.focus = f->second;
 			cards_.push_back(c);

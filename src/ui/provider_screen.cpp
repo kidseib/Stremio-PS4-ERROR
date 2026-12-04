@@ -3,6 +3,7 @@
 #include "../core/profile_controls.h"
 #include "../platform/platform.h"
 #include "../providers/provider.h"
+#include "../core/access_policy.h"
 #include "components.h"
 #include "keyboard_screen.h"
 #include "nav_policy.h"
@@ -95,6 +96,7 @@ Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
 	}
 	card.meta_id = item.id;
 	card.type = item.type;
+	card.age_rating = item.official_rating;
 	return card;
 }
 
@@ -116,7 +118,11 @@ public:
 						self->error_ = error;
 						return;
 					}
-					self->episodes_ = items;
+					self->episodes_.clear();
+					for (const jellyfin::Item &item : items) {
+						if (access_policy::rating_allowed(profile_controls::current(), item.official_rating))
+							self->episodes_.push_back(item);
+					}
 					self->status_.clear();
 					if (items.empty()) self->status_ = "This show has no episodes on this server.";
 				});
@@ -136,7 +142,13 @@ public:
 						[alive, self](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
 							if (alive.expired()) return;
 							self->loading_ = false;
-							if (ok) self->episodes_ = items;
+							if (ok) {
+						self->episodes_.clear();
+						for (const jellyfin::Item &item : items) {
+							if (access_policy::rating_allowed(profile_controls::current(), item.official_rating))
+								self->episodes_.push_back(item);
+						}
+					}
 							self->status_.clear();
 						});
 			}
@@ -174,7 +186,13 @@ public:
 					[alive, self](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
 						if (alive.expired()) return;
 						self->loading_ = false;
-						if (ok) self->episodes_ = items;
+						if (ok) {
+						self->episodes_.clear();
+						for (const jellyfin::Item &item : items) {
+							if (access_policy::rating_allowed(profile_controls::current(), item.official_rating))
+								self->episodes_.push_back(item);
+						}
+					}
 						else self->error_ = error;
 						self->status_.clear();
 					});
@@ -308,8 +326,11 @@ void ProviderScreen::load_libraries() {
 		// library is not a movie/TV grid, so it is left out rather than opening
 		// empty.
 		std::vector<jellyfin::Library> browsable;
+		const profile_controls::Settings &rules = profile_controls::current();
 		for (const jellyfin::Library &library : views) {
-			if (library.browsable()) browsable.push_back(library);
+			if (!library.browsable()) continue;
+			if (!access_policy::library_allowed(rules, access_policy::library_key(connection_.id, library.id))) continue;
+			browsable.push_back(library);
 		}
 		libraries_.swap(browsable);
 		error_.clear();
@@ -377,9 +398,13 @@ void ProviderScreen::refresh_home_row(int index) {
 			row.status = error;
 			return;
 		}
-		row.items = items;
+		row.items.clear();
+		for (const jellyfin::Item &item : items) {
+			if (access_policy::rating_allowed(profile_controls::current(), item.official_rating))
+				row.items.push_back(item);
+		}
 		row.cards.clear();
-		for (const jellyfin::Item &item : items) row.cards.push_back(card_for(connection_, item));
+		for (const jellyfin::Item &item : row.items) row.cards.push_back(card_for(connection_, item));
 		row.selected = std::min(row.selected, std::max(0, (int)row.cards.size() - 1));
 		row.status.clear();
 		if (items.empty()) {
@@ -434,6 +459,12 @@ void ProviderScreen::load_items(bool keep_window) {
 				error_.clear();
 				auth_error_ = false;
 				items_ = items;
+				const profile_controls::Settings &rules = profile_controls::current();
+				items_.erase(std::remove_if(items_.begin(), items_.end(),
+									 [&rules](const jellyfin::Item &item) {
+										 return !access_policy::rating_allowed(rules, item.official_rating);
+									 }),
+						items_.end());
 				no_more_ = items.size() < limit;
 				selected_ = 0;
 				for (int i = 0; i < (int)items_.size(); i++) {
@@ -460,7 +491,10 @@ void ProviderScreen::load_more() {
 					return;
 				}
 				no_more_ = items.size() < ITEMS_PER_PAGE;
-				items_.insert(items_.end(), items.begin(), items.end());
+				const profile_controls::Settings &rules = profile_controls::current();
+				for (const jellyfin::Item &item : items) {
+					if (access_policy::rating_allowed(rules, item.official_rating)) items_.push_back(item);
+				}
 				rebuild_cards();
 			});
 }

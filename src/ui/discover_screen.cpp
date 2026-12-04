@@ -146,12 +146,17 @@ int DiscoverScreen::column_active(int column) const {
 // --- input ----------------------------------------------------------------------------
 
 void DiscoverScreen::open_menu() {
+	if (!access_policy::stremio_allowed(profile_controls::current())) return;
 	menu_open_ = true;
 	menu_column_ = TYPE;
 	for (int c = 0; c < COLUMNS; c++) columns_[c].selected = std::max(0, column_active(c));
 }
 
 void DiscoverScreen::update_menu(uint32_t pressed) {
+	if (!access_policy::stremio_allowed(profile_controls::current())) {
+		menu_open_ = false;
+		return;
+	}
 	const int count = (int)column_items(menu_column_).size();
 	Column &col = columns_[menu_column_];
 	if (pressed & platform::BUTTON_UP) col.selected = std::max(0, col.selected - 1);
