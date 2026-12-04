@@ -57,6 +57,20 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.3 — provider-neutral Play Best
+
+Baseline: `ps4-1.8.2-preview.1` (`4f14c84`). Play Best no longer starts with
+Stremio and falls back to servers only when nothing is credible. It now prefers
+a confidently matched native source **with a saved position** over an add-on
+stream that is not Recommended (Best Match), keeps a Recommended add-on stream
+first, and still asks through the Servers action when several servers hold the
+title or the only match is title/year. Unknown/stuttering streams were and are
+offered, never auto-launched. **Verified:** 138 unit tests, live Jellyfin mocks,
+and the 1.8.2 UI pass for Search Best matches, the 3-source picker, Library
+Continue and the Servers action. **Not verified:** the decoded native Play Best
+picture, PS4, real server, real add-on ranking. Unified Discover and Watch
+Later/Favourites collections remain explicitly unshipped.
+
 ## 1.8.2 — one media ecosystem
 
 Baseline: `ps4-1.8.1-preview.1` (`a16e5e8`). 1.8.2 makes the resolver shared and

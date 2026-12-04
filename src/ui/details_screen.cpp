@@ -266,6 +266,22 @@ int DetailsScreen::best_index() const {
 	return pick < 0 ? -1 : visible_[pick];
 }
 
+int DetailsScreen::native_best() const {
+	// The resolver ranks identified sources first, then a saved position.
+	const int identified = (int)native_sources_.size() - native_title_only_;
+	return identified > 0 ? 0 : -1;
+}
+
+bool DetailsScreen::prefer_native(int stream_index) const {
+	const int best = native_best();
+	if (best < 0) return false;
+	if (stream_index < 0) return true; // no credible add-on stream at all
+	// A Recommended stream is the add-on's own top pick; otherwise the owner's
+	// saved position on a server is the stronger preference, and Stremio is not
+	// preferred merely for being Stremio.
+	return native_sources_[best].resume_ticks > 0 && assessments_[stream_index].rating != smart::Rating::Recommended;
+}
+
 void DetailsScreen::play_best() {
 	if (streams_loading_) {
 		toast_.show("Finding the best source\xE2\x80\xA6");
@@ -277,6 +293,9 @@ void DetailsScreen::play_best() {
 		return;
 	}
 	const int pick = best_index();
+	if (prefer_native(pick)) {
+		if (try_native()) return;
+	}
 	if (pick < 0) {
 		play_best_note_ = "No confidently compatible source. The list is ranked; choose one to try.";
 		toast_.show(play_best_note_, true);
@@ -383,6 +402,7 @@ void DetailsScreen::maybe_autoplay() {
 	if (!play_best_pending_ || !streams_done_) return;
 	play_best_pending_ = false;
 	const int pick = best_index();
+	if (prefer_native(pick) && try_native()) return;
 	if (pick >= 0) {
 		play(static_cast<size_t>(pick));
 		return;

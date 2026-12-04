@@ -44,6 +44,10 @@ private:
 	void resolve_native();
 	void open_native_sources();
 	bool try_native(); // true when it played one, or told the owner to choose
+	// Provider-neutral Play Best: a confident native source resumes the owner's
+	// position unless the add-on offers a Recommended stream.
+	int native_best() const;
+	bool prefer_native(int stream_index) const;
 	int action_count() const { return native_sources_.empty() ? 2 : 3; }
 	int best_index() const;
 	void toggle_library();

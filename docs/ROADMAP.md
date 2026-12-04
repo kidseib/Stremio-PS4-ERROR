@@ -10,6 +10,9 @@ Nothing here is promised.
   unified Search "Best matches" and Library Continue, sanitized per-attempt
   diagnostics, and Settings → About & Credits. Not hardware-verified; see the
   release notes checklist.
+- **1.8.3 (preview):** provider-neutral Play Best (a saved native position
+  outranks a non-Recommended add-on stream; Recommended still wins; ambiguous
+  matches still ask).
 - **Next in 1.8:** unified Discover and Watch Later/Favourites collections, a
   season picker, content-level profile restrictions (libraries/ratings) rather
   than only destination blocks, and completing the still-unstarted connectivity
