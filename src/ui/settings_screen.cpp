@@ -1,6 +1,7 @@
 #include "settings_screen.h"
 
 #include "about_screen.h"
+#include "display_settings_screen.h"
 
 #include "../core/stremio.h"
 #include "../providers/connection_store.h"
@@ -265,10 +266,11 @@ void SettingsScreen::refresh_items() {
 	// rail takes the focus; the other two pin it.
 	items.push_back({ RAIL_MODE, "Navigation rail", std::string(tabs::rail_mode_name(tabs::rail_mode())) });
 	items.push_back({ PROFILE_CONTROLS, "This profile", "Shortcuts & restrictions" });
+	items.push_back({ DISPLAY, "Display & Screensaver", screensaver::mode_name(screensaver::load().mode) });
 #if defined(STREMIO_PS4)
 	items.push_back({ VIDEO_PLAYER, "Video player", avplayer_ ? "PS4 hardware (MP4 only)" : "FFmpeg (plays everything)" });
 #endif
-	items.push_back({ ABOUT, "About & Credits", "1.8.2" });
+	items.push_back({ ABOUT, "About & Credits", APP_VERSION });
 	for (size_t i = 0; i < items.size() && i < items_.size(); i++) items[i].focus = items_[i].focus;
 	items_.swap(items);
 }
@@ -311,6 +313,8 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<ConnectedServicesScreen>(fonts_, navigator_));
 	} else if (action == PROFILE_CONTROLS) {
 		navigator_.push(std::make_unique<ProfileControlsScreen>(fonts_, navigator_));
+	} else if (action == DISPLAY) {
+		navigator_.push(std::make_unique<DisplaySettingsScreen>(fonts_, navigator_));
 	} else if (action == ABOUT) {
 		navigator_.push(std::make_unique<AboutScreen>(fonts_, navigator_));
 	} else if (action == CATALOG_SETTINGS) {

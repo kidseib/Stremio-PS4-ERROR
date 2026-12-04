@@ -12,7 +12,9 @@
 #include "ui/home_screen.h"
 #include "ui/login_screen.h"
 #include "ui/prism.h"
+#include "ui/player_screen.h"
 #include "ui/profile_screen.h"
+#include "ui/screensaver.h"
 #include "ui/tab_bar.h"
 #include "ui/theme.h"
 
@@ -161,6 +163,13 @@ int main() {
 	// out. It also covers the first profile/catalog requests.
 	double splash_left = 1.7;
 	InputRepeater input;
+	// 1.8.6 screensaver: idle time is counted only away from playback. Any
+	// controller input dismisses it and is consumed, so waking never also
+	// activates the control under the cursor; the screen stack is untouched, so
+	// the exact focus comes back.
+	screensaver::Settings saver = screensaver::load();
+	double saver_reload = 0, idle_seconds = 0, saver_since = 0;
+	bool saver_active = false;
 	double last = platform::now();
 	uint32_t held = 0;
 	while (platform::poll(held) && !platform::should_quit()) {
@@ -192,9 +201,37 @@ int main() {
 		}
 
 		Screen &top = *stack.screens.back();
-		top.update(dt, input.update(held, now, top.wants_back_repeat()));
+		uint32_t pressed = input.update(held, now, top.wants_back_repeat());
+		if (held != 0) idle_seconds = 0;
+		else idle_seconds += dt;
+		saver_reload -= dt;
+		if (saver_reload <= 0) { // settings changed elsewhere are picked up
+			saver = screensaver::load();
+			saver_reload = 2.0;
+		}
+		const bool in_player = dynamic_cast<PlayerScreen *>(&top) != nullptr;
+		if (saver_active && (pressed != 0 || held != 0)) {
+			saver_active = false; // consumed: the press only wakes Prism
+			pressed = 0;
+			idle_seconds = 0;
+		}
+		double saver_wait = saver.timeout_minutes * 60.0;
+#if defined(STREMIO_DEV)
+		// The desktop harness can shorten the wait to prove activation/wake.
+		if (const char *fast = getenv("STREMIO_PS4_SAVER_SECONDS")) saver_wait = std::max(0.5, atof(fast));
+#endif
+		if (!saver_active && saver.mode != screensaver::Mode::Disabled && !in_player && !s.playing() &&
+				splash_left <= 0 && idle_seconds >= saver_wait) {
+			saver_active = true;
+			saver_since = now;
+		}
+		top.update(dt, pressed);
 		renderer.begin_frame(theme::BASE_100);
 		top.draw(renderer);
+		if (saver_active) {
+			const float fade = (float)std::min(1.0, (now - saver_since) / 0.6);
+			screensaver::draw(renderer, fonts, saver, now - saver_since, fade);
+		}
 		if (splash_left > 0) {
 			const float t = (float)(splash_left / 1.7);
 			const float alpha = std::min(1.0f, t / 0.32f); // hold, then fade

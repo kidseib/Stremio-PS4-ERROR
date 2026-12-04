@@ -19,6 +19,9 @@ Nothing here is promised.
 - **1.8.5 (preview):** Home rebuilt into Prism categories across providers,
   matching and merging confident duplicates; access policy is the only
   inclusion gate; focused-tile motion.
+- **1.8.6 (preview):** all Details actions show focus; every permitted library on
+  Home through bounded progressive pages; Display & Screensaver with six animated
+  modes, persisted defaults, focus-preserving wake and no playback interruption.
 - **Next in 1.8:** unified Discover and Watch Later/Favourites collections, a
   season picker, content-level profile restrictions (libraries/ratings) rather
   than only destination blocks, and completing the still-unstarted connectivity

@@ -641,7 +641,7 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		const float view = c == 1 && has_filter() ? list_h() - filter_space() : list_h();
 		l.scroll = ui::follow(l.scroll, l.selected * (row_h() + row_gap()), row_h(), view, dt);
 	}
-	for (int i = 0; i < 2; i++) {
+	for (int i = 0; i < action_count(); i++) {
 		action_focus_[i] = ui::approach(action_focus_[i], actions_focused_ && i == action_ ? 1.0f : 0.0f, dt);
 	}
 	filter_focus_.resize(filters, 0.0f);
@@ -902,7 +902,7 @@ void DetailsScreen::draw(Renderer &r) {
 
 	const bool saved = stremio().in_library(target_.meta_id);
 	ui::hints(r, fonts_.small,
-			{ { "\xC3\x97", actions_focused_ ? action_label(0) : column_ == 0 ? "Episode" : "Play" },
+			{ { "\xC3\x97", actions_focused_ ? action_label(action_) : column_ == 0 ? "Episode" : "Play" },
 				{ "\xE2\x96\xA1", show_unsupported_ ? "Hide unsupported" : "Show all" },
 				{ "\xE2\x96\xA3", saved ? "Remove from library" : "Add to library" },
 				{ "\xE2\x97\x8B", "Back" } },

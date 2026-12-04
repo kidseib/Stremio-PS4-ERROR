@@ -57,6 +57,23 @@ The tested rollback is still
 built from `6217ae3bde41df252c70c776b29d48cdcfdbbaf7` by run
 [47048657525](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47048657525).
 
+## 1.8.6 — focus, all libraries, cinematic screensaver
+
+Baseline: `ps4-1.8.5-preview.1` (`2cdec06`). **P0:** Details' five action
+highlights all animate (the easing loop covered two); the hint names the focused
+action. **P1 partial:** Home walks up to four browsable libraries per server in
+12-title pages and updates progressively; merged categories and the 1.8.5 tile
+motion remain. Not done: dedicated Stremio hub and a single universal source list
+(Servers + All Sources remain). **P3:** Settings → Display & Screensaver with
+Poster Drift, Cinema, Minimal, Shuffle, dimming, black and disabled; 5/10/15/30
+minute timeout, brightness, speed, clock and paused activation, persisted in
+`screensaver.json`; cached posters only, silent, never over the player, wake
+consumes the press and preserves focus. Demonstrated in the desktop harness
+(Poster Drift, clock, wake without action). **Open:** full library/age-rating/
+unrated policy with PIN-protected edits; dedicated Stremio hub; universal source
+list; NoTorrent playback. 145 tests pass. NoTorrent naming fix is not a playback
+fix.
+
 ## 1.8.5 — Home belongs to Prism
 
 Baseline: `ps4-1.8.4-preview.1` (`6fefd41`). Removed the additive "From your

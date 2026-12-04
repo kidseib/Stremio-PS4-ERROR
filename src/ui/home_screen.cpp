@@ -336,33 +336,47 @@ void HomeScreen::rebuild_prism_rows() {
 
 void HomeScreen::fetch_source_pool(const providers::Connection &connection, int gen) {
 	std::weak_ptr<int> alive = alive_;
-	// Bounded: resume row, one views request, then the first view's first page.
+	// 1.8.6: every permitted library on the server, progressively. Views are
+	// bounded to four and each page to 12 titles, so a large server never turns
+	// into a whole-library download; each answer updates Home immediately.
 	jellyfin::fetch_views(connection,
 			[this, alive, gen, connection](bool ok, std::vector<jellyfin::Library> &views, const std::string &) {
 				if (alive.expired() || gen != unified_gen_) return;
-				if (!ok || views.empty()) {
-					pool_by_source_[connection.id] = cw_by_source_[connection.id];
-					rebuild_prism_rows();
-					return;
+				std::vector<std::string> view_ids;
+				if (ok) {
+					for (const jellyfin::Library &view : views) {
+						if (!view.browsable()) continue;
+						view_ids.push_back(view.id);
+						if (view_ids.size() == 4) break;
+					}
 				}
-				const std::string view_id = views.front().id;
 				std::weak_ptr<int> alive2 = alive;
-				jellyfin::fetch_items(connection, view_id, 0, 24,
-						[this, alive2, gen, connection](bool ok2, std::vector<jellyfin::Item> &items, const std::string &) {
-							if (alive2.expired() || gen != unified_gen_) return;
-							std::vector<unified::Item> &pool = pool_by_source_[connection.id];
-							const std::vector<unified::Item> resume = cw_by_source_[connection.id];
-							pool = resume;
-							if (ok2) {
-								for (const jellyfin::Item &item : items) {
-									if (item.is_episode()) continue;
-									bool seen = false;
-									for (const unified::Item &existing : pool) seen = seen || existing.item_id == item.id;
-									if (!seen) pool.push_back(jellyfin_entry(connection, item));
+				auto step = std::make_shared<std::function<void(size_t)>>();
+				*step = [this, alive2, gen, connection, view_ids, step](size_t index) {
+					if (alive2.expired() || gen != unified_gen_) return;
+					if (index >= view_ids.size()) {
+						rebuild_prism_rows();
+						return;
+					}
+					jellyfin::fetch_items(connection, view_ids[index], 0, 12,
+							[this, alive2, gen, connection, step, index](bool ok2, std::vector<jellyfin::Item> &items,
+									const std::string &) {
+								if (alive2.expired() || gen != unified_gen_) return;
+								std::vector<unified::Item> &pool = pool_by_source_[connection.id];
+								if (pool.empty()) pool = cw_by_source_[connection.id];
+								if (ok2) {
+									for (const jellyfin::Item &item : items) {
+										if (item.is_episode()) continue;
+										bool seen = false;
+										for (const unified::Item &existing : pool) seen = seen || existing.item_id == item.id;
+										if (!seen) pool.push_back(jellyfin_entry(connection, item));
+									}
 								}
-							}
-							rebuild_prism_rows();
-						});
+								rebuild_prism_rows();
+								(*step)(index + 1);
+							});
+				};
+				(*step)(0);
 			});
 }
 
