@@ -4,21 +4,22 @@ Repository: https://github.com/kidseib/Stremio-PS4-ERROR
 Active branch: `develop`. `git rev-parse HEAD` on this branch is the exact
 current handoff commit.
 
-Latest preview: [ps4-1.8.10-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.10-preview.1)
-— `prism-ps4-1.8.10.pkg`, APP_VER `01.08`, 40,239,104 bytes, SHA256
-`be01d4f946d083ea8bd94c2c293d4816487fb1ab37cd926494124235af52b565` — built from `f5eb7bc` by run
-[47317539476](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47317539476) (green:
+Latest preview: [ps4-1.8.11-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.11-preview.1)
+— `prism-ps4-1.8.11.pkg`, APP_VER `01.08`, 40,239,104 bytes, SHA256
+`e65db23d48b16a6695a5cc995b4c06cada5ccfc22c52d84f123127eef1102985` — built from `4d9737c` by run
+[47320737169](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47320737169) (green:
 PS4 package built and validated, desktop build with tests and the live Jellyfin
 checks passed, publish job verified the public download; the download was also
 verified by hand with `sha256sum` against the published `SHA256SUMS.txt`).
 **It has not run on a PS4 or a real Jellyfin server**, so its own hardware
-results are unknown; the console checklist is in `docs/releases/1.8.10.md`.
+results are unknown; the console checklist is in `docs/releases/1.8.11.md`.
 Rollback remains [ps4-1.8.7-preview.1](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.8.7-preview.1)
 (`prism-ps4-1.8.7.pkg`, 40,239,104 bytes, SHA256 `3e05f854…32ade7`, run 47302118899);
-1.8.9 is `11e7ddaa…90cd5` (run 47311969828), and 1.8.6 is `7ba50ff5…34aa55cc`
-(40,108,032 bytes, run 47289709139). The superseded 1.8.8 (`4633042c…c82d64`,
-run 47308851841) is available but is not the recommended rollback; 1.8.4 is
-the last package the owner reported working for playback.
+1.8.10 is `be01d4f9…b565` (run 47317539476), 1.8.9 is `11e7ddaa…90cd5`
+(run 47311969828), and 1.8.6 is `7ba50ff5…34aa55cc` (40,108,032 bytes, run
+47289709139). The superseded 1.8.8 (`4633042c…c82d64`, run 47308851841) is
+available but is not the recommended rollback; 1.8.4 is the last package the
+owner reported working for playback.
 Superseded: 1.8.1 (`70fcc9c0…b405`, run 47272023621), 1.8.0 (`c1f40745…3aec`,
 run 47269439524), 1.7.0 (`c7596247…325e`, run 47262174016), the 1.6.3
 credential-hygiene patch (`6dd1161e…be2f`, run 47187396903), 1.6.2 and 1.6.1.
@@ -79,7 +80,9 @@ clock and exact timeout); valid native Jellyfin H.264 still presents 480 x 270
 with `GL 0x0000` and does not trip it; three repeated Home-to-player
 transitions each release and resume the artwork cache. **Not verified:** PS4
 hardware, AvPlayer/NV12, and a paced audio no-frame fixture end-to-end.
-Publication is recorded after the package build.
+**Published:** `ps4-1.8.11-preview.1` from `4d9737c`, run 47320737169,
+40,239,104 bytes, SHA256 `e65db23d48b16a6695a5cc995b4c06cada5ccfc22c52d84f123127eef1102985`;
+the downloaded package was checked against the published `SHA256SUMS.txt`.
 
 ## 1.8.10 — no-frame playback recovery
 
