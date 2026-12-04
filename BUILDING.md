@@ -44,6 +44,10 @@ export OO_PS4_TOOLCHAIN=/path/to/OpenOrbis/PS4Toolchain
 ./build.sh ps4 --local
 ```
 
+`tools/check_sources.py` runs in CI before both builds and fails if
+`CMakeLists.txt` and `Makefile.ps4` disagree about a shared source file; run it
+yourself after adding a `.cpp`.
+
 This runs `tools/build_ffmpeg_ps4.sh` and `tools/build_harfbuzz_ps4.sh` once,
 then `make -f Makefile.ps4`. It finishes by validating the package with the
 toolchain's own `PkgTool.Core pkg_validate` and writing

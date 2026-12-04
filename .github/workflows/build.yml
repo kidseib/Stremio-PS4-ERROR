@@ -72,6 +72,11 @@ jobs:
       - name: Version policy
         run: python3 tools/check_version.py
 
+      # The desktop and PS4 builds keep separate source lists; fail before the
+      # expensive package build if a shared source was added to only one.
+      - name: Source lists agree
+        run: python3 tools/check_sources.py
+
       # FFmpeg and HarfBuzz take most of the build time and only change with
       # their scripts or the build image.
       - name: Cache FFmpeg
@@ -146,6 +151,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends cmake g++ pkg-config libsdl2-dev libgles-dev \
             libfreetype-dev libharfbuzz-dev libcurl4-openssl-dev libavformat-dev libavcodec-dev libswscale-dev \
             libswresample-dev libavutil-dev
+      - name: Source lists agree
+        run: python3 tools/check_sources.py
       - name: Build
         run: ./build.sh desktop
       - name: Unit tests

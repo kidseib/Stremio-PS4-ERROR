@@ -12,7 +12,8 @@
 int64_t parse_time(const Json &v);
 std::string format_time(int64_t unix_seconds);
 
-// Percent-encodes like stremio-core's URI_COMPONENT_ENCODE_SET.
+// Percent-encodes like stremio-core's URI_COMPONENT_ENCODE_SET. Kept as the
+// public/test seam; the implementation is urls::encode_component.
 std::string uri_encode(const std::string &s);
 
 std::vector<std::string> wide_artwork(const std::string &id, const std::string &background, const std::string &poster);

@@ -6,8 +6,7 @@ build (SDL2) used only for development and regression testing.
 
 - **Repository:** https://github.com/kidseib/Stremio-PS4-ERROR
 - **Authoritative branch:** `develop`, also the repository's default branch.
-  `main` is an old mirror, 89 commits behind at this checkpoint; do not start
-  work there.
+  `main` is an old mirror, about 90 commits behind; do not start work there.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
 - **Current package:** 1.8.17 Preview 1 — see below.
@@ -36,7 +35,7 @@ This pass changed no feature, UI layout, network, policy or playback logic and
 published **no** package; `VERSION` is still 1.8.17. CI built a test package
 from the pushed tree (see below), but nothing was released.
 
-- **Repository hygiene.** Removed a tracked Python bytecode cache and sixteen
+- **Repository hygiene.** Removed a tracked Python bytecode cache and fifteen
   screenshots that no document, workflow or note referenced. `.gitignore` now
   covers desktop/PS4 build output, bundled FFmpeg/HarfBuzz, packages, checksums,
   Python caches, demo sessions, rendered screenshots and logs.
@@ -73,14 +72,15 @@ Desktop host, not a console:
 - `python3 tools/check_version.py`: version policy OK for 1.8.17.
 - The published `prism-ps4-1.8.17.pkg` was downloaded again and matched its
   published `SHA256SUMS.txt` (`sha256sum -c`: OK).
-- **CI run [47384212223](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47384212223)
-  on the pushed commit: success.** The PS4 job built a package from this tree,
-  passed `PkgTool.Core pkg_validate`, verified the title/content IDs and the
-  production-contents checks, and uploaded it as a workflow artifact. The
-  desktop job built, ran the unit tests and the live Jellyfin checks, then built
-  the developer configuration. The publish job was skipped, so nothing was
-  released. The artifact is a **test build**: it keeps `VERSION` 1.8.17 but its
-  SHA256 is not the published asset's.
+- **CI on every maintenance push: success.** Run
+  [47386484715](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47386484715)
+  built and `pkg_validate`d a package from this series, verified the
+  title/content IDs and production contents, and uploaded it as a workflow
+  artifact; the desktop job built, ran the unit tests and live Jellyfin checks,
+  then built the developer configuration. The publish job was skipped. Check the
+  latest green **Build** run on `develop` for the current commit; the artifact is
+  always a **test build**, keeping `VERSION` 1.8.17 but not matching the
+  published asset's SHA256.
 
 ## Not verified — do not claim these
 

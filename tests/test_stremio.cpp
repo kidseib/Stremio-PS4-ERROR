@@ -551,6 +551,7 @@ TEST(stremio_board_mixed_manifest_order_and_absent_capability_flag) {
 	CHECK_EQ(board_requests(), size_t(1));
 	CHECK(s.export_diagnostics());
 	const auto &report = fake::files.at("/fake/diagnostics.txt");
+	CHECK(report.compare(0, 6, "Prism ") == 0);
 	CHECK(report.find("PRIVATE") == std::string::npos);
 	CHECK(report.find("meta.example") == std::string::npos);
 	CHECK(report.find("Weekend") == std::string::npos);

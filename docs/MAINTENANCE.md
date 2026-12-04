@@ -63,7 +63,7 @@ in Git history (`git checkout 854b7fe -- <path>` restores one), so removing them
 shrinks the checkout, not the repository's historical objects.
 
 **After:** working tree **54 MB**, so 12.7 MB were reclaimed (about 19% of the
-checkout). The only large content left is required: the Noto CJK font (19 MB,
+checkout at this checkpoint). The only large content left is required: the Noto CJK font (19 MB,
 bundled into the package) and the referenced screenshots (28 MB).
 
 ## Repository consolidation
@@ -148,7 +148,7 @@ link.
 | Branch | State | Recommendation |
 |---|---|---|
 | `develop` | default branch, current, green CI | Keep authoritative |
-| `main` | 2 commits ahead of the old fork point, 89 behind `develop` at this checkpoint; its two commits (a version bump and the screenshot workflow) are already superseded on `develop` | Retire or fast-forward later; do not develop on it |
+| `main` | 2 commits ahead of the old fork point, about 90 behind `develop` at this checkpoint; its two commits (a version bump and the screenshot workflow) are already superseded on `develop` | Retire or fast-forward later; do not develop on it |
 | `preview-2` | fully merged into `develop` | Safe to delete (kept for now) |
 | `prism-1.7.0` | fully merged into `develop` | Safe to delete (kept for now) |
 | `board-sync` | fully merged into `develop` | Safe to delete (kept for now) |
@@ -176,10 +176,12 @@ which. `package-history.txt` is still the authoritative checksum record.
   `freebuff/**`, `v*` tags and pull requests; the `freebuff/**` entry was added
   on purpose so agent branches produce a testable package. This costs CI time
   but is documented policy, so it was left alone.
-- **Change made:** `screenshots.yml` now has a per-ref concurrency group. Two
-  manual runs on the same ref queue instead of repeating the same 45-minute
-  Xvfb/Mesa render in parallel. Nothing else in either workflow changed; the
-  release gate, pinned toolchain, caches and checksum verification are intact.
+- **Changes made:** `screenshots.yml` now has a per-ref concurrency group, so
+  two manual runs on the same ref queue instead of repeating the same 45-minute
+  Xvfb/Mesa render in parallel. Both `build.yml` jobs now run
+  `tools/check_sources.py` before building, which fails if the desktop and PS4
+  source lists disagree about a shared file. Nothing else changed; the release
+  gate, pinned toolchain, caches and checksum verification are intact.
 - **Version policy:** `tools/check_version.py` passes on the unchanged 1.8.17
   tree (`Rebuilding the published version … allowed for a re-run`), so a
   maintenance push does not turn `develop` red.
@@ -197,7 +199,7 @@ All commands were run in this checkout after the changes:
 | Live Jellyfin | two `mock_jellyfin.py` servers on 18096/18097, then `jellyfin_live` | **PASS, 0 failures** |
 | Version policy | `python3 tools/check_version.py` | OK: 1.8.17, APP_VER 01.08 |
 | Published asset | downloaded `prism-ps4-1.8.17.pkg` + `SHA256SUMS.txt`, `sha256sum -c` | **OK**, 40,304,640 bytes |
-| CI on the pushed tree | run [47384212223](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47384212223) at `cce982a` | **success**: PS4 package built, `pkg_validate`d, metadata-checked and uploaded as an artifact; desktop build, unit tests, live Jellyfin and dev build passed; publish skipped |
+| CI on the pushed tree | run [47386484715](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47386484715) in this series | **success**: PS4 package built, `pkg_validate`d, metadata-checked and uploaded as an artifact; desktop build, unit tests, live Jellyfin and dev build passed; publish skipped. Each later push runs the same pipeline; the latest green Build run on `develop` is the current evidence. |
 
 **Not run locally:** a PS4 package build (no Docker/Podman or OpenOrbis
 toolchain) and any rendered UI check (no X server/Xvfb/EGL device). CI supplied
@@ -223,13 +225,15 @@ build, tests and live Jellyfin client. Neither the CI artifact nor the published
 - **Release facts are repeated** in the README download block, the HANDOFF table
   and the release index. That is convenient for readers but must be updated
   together; `package-history.txt` remains the authoritative record.
-- **Two build files list sources separately.** A new shared `.cpp` must be added
-  to both `CMakeLists.txt` and `Makefile.ps4`, and a miss only fails the PS4
-  build. The lists currently agree on every shared file (the differences are the
-  platform backends, AvPlayer and the torrent sources CMake groups in
-  `TORRENT_SOURCES`). Generating one list, or adding a checker, is a sensible
-  follow-up; rewriting the build files in a pass that cannot exercise the PS4
-  toolchain locally was judged unsafe.
+- **Two build files still list sources separately.** `tools/check_sources.py`
+  now runs in both CI jobs and fails if a shared source is missing from either
+  list, a listed file does not exist, or a tracked `src/**/*.cpp` is built
+  nowhere. The lists agree today (the intentional differences are the platform
+  backends, AvPlayer and the torrent sources CMake groups in
+  `TORRENT_SOURCES`). Generating one list would remove the duplication entirely,
+  but rewriting both build files in a pass that cannot exercise the PS4
+  toolchain locally was judged unsafe; the guard closes the silent-breakage
+  risk without changing packaging.
 
 ## Reproduce
 

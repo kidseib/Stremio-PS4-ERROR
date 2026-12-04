@@ -27,6 +27,11 @@ SSE2, because there is no YUV shader.
 | `src/ui/` | Screens: sign-in, Home, Search, Library, Settings, details, player; theme tokens and shared components (docs/DESIGN.md) | same |
 | `src/video/` | FFmpeg player (default) and AvPlayer hardware player | FFmpeg player |
 
+Shared helpers stay platform-independent: `src/net/urls.*` holds the redirect
+policy, log sanitising and the percent-encoders used by core, torrent and
+provider code, so those layers may include it on both targets. It contains no
+networking implementation and no platform headers.
+
 ## Identity and storage
 
 - **Package identity:** title `PRSM00001`, content

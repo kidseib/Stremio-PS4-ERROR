@@ -112,7 +112,8 @@ each was rendered from.
 ## Requirements
 
 - A PS4 or PS4 Pro running [GoldHEN](https://github.com/GoldHEN/GoldHEN).
-  Tested on a PS4 Slim with FW 11.02.
+  Originally developed and tested on a PS4 Slim with FW 11.02; the 1.8.x line
+  still needs console re-verification (see [HANDOFF.md](HANDOFF.md)).
 - A Stremio account with add-ons that provide **torrent streams** (e.g.
   Torrentio) or **direct (HTTP/HTTPS) streams** (e.g. a debrid service), or a
   Jellyfin server you can reach from the console.
