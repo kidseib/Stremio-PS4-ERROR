@@ -16,6 +16,11 @@
 #include <string>
 #include <vector>
 
+// A failed connection/transfer may be transient; a protocol answer that can
+// never become valid (bad Content-Range, changed size, short body) must fail
+// promptly instead of waiting out the network grace.
+bool retryable_connection_error(const std::string &error);
+
 class RangeReader : public ByteSource {
 public:
 	RangeReader(const std::string &url, const std::vector<std::string> &headers);

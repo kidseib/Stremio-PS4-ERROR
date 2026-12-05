@@ -22,6 +22,12 @@ const int RETRIES = 3;
 const double NETWORK_GRACE = 15.0;
 } // namespace
 
+bool retryable_connection_error(const std::string &error) {
+	return error.find("invalid Content-Range") == std::string::npos &&
+			error.find("changed the video length") == std::string::npos &&
+			error.find("short byte range") == std::string::npos;
+}
+
 RangeReader::RangeReader(const std::string &url, const std::vector<std::string> &headers)
 	: url_(url), headers_(headers) {
 	for (int i = 0; i < WORKERS; i++) {
@@ -227,9 +233,9 @@ void RangeReader::download_loop(Worker &w) {
 			}
 			// A dropped connection (server restart, Wi-Fi hiccup) is usually
 			// transient: allow the source time to come back instead of failing
-			// the stream while the read-ahead still has frames. HTTP answers
-			// stay bounded so a broken provider still errors promptly.
-			const bool transient = got < 0;
+			// the stream while the read-ahead still has frames. A malformed
+			// range or changed size is not a connection problem and stays bounded.
+			const bool transient = got < 0 && retryable_connection_error(err);
 			if (transient) {
 				if (outage_from == 0) outage_from = platform::now();
 				if (platform::now() - outage_from > NETWORK_GRACE) {

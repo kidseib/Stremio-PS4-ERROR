@@ -67,3 +67,14 @@ TEST(http_range_reader_rejects_changed_file_size) {
 	CHECK_EQ(reader.read(0, buffer, sizeof(buffer)), -1);
 	CHECK(reader.error().find("changed the video length") != std::string::npos);
 }
+
+TEST(range_network_errors_are_retryable_but_protocol_errors_are_not) {
+	// A dropped or timed-out connection can recover; a malformed range answer
+	// or changed file size cannot, and must not wait out the 15 s grace.
+	CHECK(retryable_connection_error("Couldn't connect to server"));
+	CHECK(retryable_connection_error("Connection reset by peer"));
+	CHECK(retryable_connection_error("Operation timed out"));
+	CHECK(!retryable_connection_error("Provider returned an invalid Content-Range"));
+	CHECK(!retryable_connection_error("Provider returned a short byte range"));
+	CHECK(!retryable_connection_error("Provider changed the video length during playback"));
+}
