@@ -276,7 +276,8 @@ bool PlayerScreen::advance() {
 			[this](const std::string &error) {
 				advancing_ = false;
 				toast_.show(error, true);
-			});
+			},
+			args_.series_meta_id);
 	return true;
 }
 

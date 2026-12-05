@@ -38,6 +38,7 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
 // end of the show ("This was the last episode.") so the caller can simply exit.
 void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const std::string &series_id,
 		const std::string &series_name, int season, int episode, std::weak_ptr<int> alive,
-		std::function<void()> opened, std::function<void(const std::string &error)> failed);
+		std::function<void()> opened, std::function<void(const std::string &error)> failed,
+		const std::string &series_meta_id = "");
 
 } // namespace provider_play

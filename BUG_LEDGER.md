@@ -82,3 +82,20 @@ S3 degraded behaviour or edge case; S4 cosmetic.
 - **Fix:** The provider client now requires `tt` + 7-10 digits, matching the
   resolver. A malformed id makes no request.
 - **Regression test:** `jellyfin_never_sends_an_episode_id_as_an_imdb_lookup`.
+
+### PRISM-123-06 — Autoplay stayed on the server that just finished (S2, playback)
+
+- **Symptom:** At the end of a Jellyfin episode, the next episode was only
+  negotiated on that same server, even when a better copy or a Stremio source
+  existed elsewhere. If that server had no playable copy, autoplay stopped.
+- **Root cause:** `provider_play::play_next()` fetched the server's episode list
+  and immediately negotiated the next item on the same connection. The card's
+  shared series id was never carried into the player.
+- **Fix:** `PlayerScreen::Args` now carries the series' shared meta id when the
+  card had one. `play_next()` still uses the server's own episode order, then
+  opens the universal Details screen for the next `S/E` with Play Best, so every
+  eligible provider is evaluated. A server-only show keeps the old same-server
+  path because it has no shared id to resolve.
+- **Verification:** desktop build and full unit/CTest suite. The screen flow is
+  compiled but not rendered in this environment (no X server); console test
+  still required.

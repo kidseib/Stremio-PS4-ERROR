@@ -40,6 +40,10 @@ public:
 		// The show this video belongs to, when it is an episode. Autoplay at
 		// the end uses it to continue with the next episode's best source.
 		std::string series_id, series_name;
+		// The show's shared Stremio meta id, when the card had one. Autoplay uses
+		// it to reopen the universal details screen, so the next episode can play
+		// from any provider instead of only the one that just finished.
+		std::string series_meta_id;
 		int season = -1, episode = -1;
 	};
 	PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args);
