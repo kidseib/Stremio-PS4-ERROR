@@ -339,6 +339,10 @@ void ProviderScreen::load_libraries() {
 			browsable.push_back(library);
 		}
 		libraries_.swap(browsable);
+		// The chip row is keyed by library id, so the layout is rebuilt wherever
+		// the list changes, not by comparing counts: a server can rename or
+		// reorder libraries without changing how many there are.
+		rebuild_chip_layout();
 		error_.clear();
 		if (libraries_.empty()) {
 			status_ = views.empty() ? "This account has no libraries on that server."
@@ -680,8 +684,10 @@ void ProviderScreen::rebuild_chip_layout() {
 
 void ProviderScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
-	if (chip_scale_ != theme::ui_scale_percent() || chip_labels_.size() != libraries_.size() + 1)
-		rebuild_chip_layout();
+	// The UI scale can change while this screen is mounted (Settings), so the
+	// measured widths are refreshed here; the library list itself rebuilds the
+	// layout where it is assigned.
+	if (chip_scale_ != theme::ui_scale_percent()) rebuild_chip_layout();
 	if (standalone_) {
 		if ((pressed & platform::BUTTON_BACK) && zone_ != CHIPS && view_ == HOME) {
 			nav_.pop();
@@ -865,15 +871,14 @@ void ProviderScreen::draw(Renderer &r) {
 	// Category chips: Home, then every browsable library under its real name.
 	if (!libraries_.empty()) {
 		const float cy = chips_y();
-		const int total = (int)libraries_.size() + 1;
 		// Keep the focused chip on screen when a server has many libraries: the
 		// row scrolls horizontally by whole chips (ui::chip_window), never by
 		// clipping a pill or leaving the focused library off-screen.
 		const float gap = S(10);
-		// Drawn from the cached layout; a library reload or scale change rebuilds
-		// it in update(). If a frame ever drew before that, fall back to nothing
-		// rather than an out-of-range index.
-		if ((int)chip_labels_.size() == total) {
+		// Drawn from the cached layout; the library callback and a UI-scale change
+		// rebuild it. The size check is a belt-and-braces guard against an
+		// out-of-range index, not the invalidation itself.
+		if ((int)chip_labels_.size() == (int)libraries_.size() + 1) {
 			const ui::ChipWindow window = ui::chip_window(chip_widths_, gap, w, chip_);
 			float cx = x;
 			for (int i = window.first; i <= window.last; i++) {

@@ -10,7 +10,8 @@ PS4 console; the gaps are listed in [Not verified](#not-verified).
 
 - **Baseline:** 1.9.0 Preview 2 (`c757426`).
 - **Compared:** 1.8.17 (`b89ee73`), 1.9.0 (`c757426`), the 1.9.1 playback change
-  (`cbd7968`), the audit fixes (`07aa89c`, `bfe7fb2`).
+  (`cbd7968`) and the audit fixes (`07aa89c`). `bfe7fb2` is a later refactor
+  that renders byte-identical frames and was not benchmarked.
 - **Environment:** Ubuntu 24.04 x86-64, SDL2 2.30, Mesa 25.2 (llvmpipe),
   960x540 window, software GLES, FFmpeg 60.31.
 - **Fixtures:** local H.264 720p/90 MB (`sustained.mp4`), HEVC 1080p/88 MB
@@ -31,7 +32,7 @@ build played the same 70-second stream on the same machine:
 
 Both 1.9.x builds decode in real time: the position tracks wall clock within
 0.5 s over 70 s and neither stalls. Frame time is identical (the software
-renderer, not the player, sets the floor). 1.9.1's longest progress gap is five
+renderer, not the player, sets the floor). 1.9.1's longest progress gap is 4.6
 times shorter in this trial; that figure is jitter-sensitive and should be read
 as "no regression", not as a speed-up. Memory growth is comparable (6.5 vs
 9.1 MiB over the minute, peak 2.6 MiB lower on 1.9.1). The 30 ms first-frame
@@ -62,7 +63,7 @@ choice, buffering policy. No measurement justified touching them.
 | Case | Result |
 |---|---|
 | H.264 720p, 70 s, seek to 65 s at half time | 0 stalls, longest gap 0.079 s, position 100.03 s after the 70 s window, frame p95 17.0 ms, RSS 229 MiB |
-| H.264 720p, five open/close cycles (0, 5, 10, 15, 20 s offsets) | first frame 0.072–0.290 s, 0 stalls in every cycle, RSS 218 → 223 MiB (no growth across cycles) |
+| H.264 720p, five open/close cycles (0, 5, 10, 15, 20 s offsets) | first frame 0.072–0.290 s, 0 stalls in every cycle, RSS 218 → 223 MiB with a 228 MiB peak; no monotonic climb across the five opens |
 | HEVC 1080p, 60 s | opened in 1.0 s, 0 stalls, position 58.82 s, longest gap 0.050 s, frame p95 17.4 ms, 1200 texture uploads with 0 failures, RSS 301 MiB |
 | H.264 720p over a jittered server (8–40 ms sleep per 64 KiB) | 0 stalls, position 59.05 s of 60, longest gap 0.073 s, frame p95 17.0 ms, RSS 224 MiB |
 
@@ -140,7 +141,10 @@ could be off-screen. It now windows by whole chips (`src/ui/chip_window.h`,
 unit-tested), and the labels are measured once per library list and UI scale
 rather than every frame. Rendered check: nine libraries at 130 % scale, focus
 moved to the ninth — the row scrolled to `Movies … Foreign` with the focused
-pill fully visible and nothing clipped.
+pill fully visible and nothing clipped. A server that renamed its three
+libraries without changing how many there are was reproduced too: after a
+refresh the chips and the row title showed the new names instead of the old
+labels.
 
 ## Regression coverage added
 
