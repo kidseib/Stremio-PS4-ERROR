@@ -87,8 +87,11 @@ can be tested without a device has a regression test:
 - Subtitles: an SRT `\N` and an HTML/WebVTT `<br>` are kept as line breaks.
 - Audit follow-ups: a server-only title is gated on the rating the server
   reported (it used to be blocked as unrated because its Stremio meta has no
-  certification); Portugal's `M/12`-style ratings are no longer split at the
-  slash; a forward timestamp jump no longer fast-forwards the clock.
+  certification); the play path re-checks the chosen copy's rating and, when
+  known, its library, so a rule changed while a screen is open still applies;
+  Details re-resolves on a policy change; Portugal's `M/12`-style ratings are
+  no longer split at the slash; a forward timestamp jump no longer
+  fast-forwards the clock.
 
 The full bug ledger, reproductions and per-item verification status are in
 [QA.md](docs/QA.md).

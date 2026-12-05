@@ -43,6 +43,9 @@ private:
 	// without changing the Stremio library entry.
 	void resolve_native();
 	void open_native_sources();
+	// Policy fingerprint the native source list was built under; a change while
+	// this screen is open re-resolves, so a rule cannot be outlived by a list.
+	std::string policy_signature_;
 	// 1.8.7: one source list. Native sources sit at the top of the same list as
 	// the add-on streams, with their server, compatibility and resume state;
 	// both are chosen from the same column and Play Best ranks both.

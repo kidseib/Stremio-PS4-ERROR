@@ -35,6 +35,15 @@ void negotiate(Fonts &fonts, Navigator &nav, const providers::Connection &connec
 		failed("Blocked by this profile's age rating limit.");
 		return;
 	}
+	// A library rule may have changed while the source list was open; the
+	// resolver checked it when the list was built, not now. Only a source that
+	// knows its library can be checked here: cards from Home/Library predate that
+	// provenance and are filtered when their rows are built instead.
+	if (!item.library_id.empty() &&
+			!access_policy::library_id_allowed(profile_controls::current(), connection.id, item.library_id)) {
+		failed("This library is hidden for this profile.");
+		return;
+	}
 	jellyfin::fetch_playback(connection, item.id,
 			[lifetime, guard, &fonts, &nav, connection, item, opened, failed](bool ok,
 					std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
@@ -108,7 +117,10 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
 	item.name = card.title;
 	item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
 	item.position_ticks = source.resume_ticks;
-	item.official_rating = card.age_rating;
+	// The rating and library of the copy being played, not of whichever copy
+	// happened to be summarised on the card.
+	item.official_rating = source.rating.empty() ? card.age_rating : source.rating;
+	item.library_id = source.library_id.empty() ? card.library_id : source.library_id;
 	auto lifetime = std::make_shared<int>(0); // owned by the request until it answers
 	negotiate(fonts, nav, *connection, item, lifetime, guard, [] {}, failed);
 }

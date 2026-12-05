@@ -51,6 +51,7 @@ void add_source(const providers::Connection &connection, const jellyfin::Item &i
 	source.label = connection.label.empty() ? "Server" : connection.label;
 	source.item_id = item.id;
 	source.rating = item.official_rating;
+	source.library_id = item.library_id;
 	source.type = item_kind(item);
 	source.matched_by = matched_by;
 	source.season = item.season;
@@ -241,7 +242,11 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 							if (ok2) {
 								for (const jellyfin::Item &candidate : episodes) {
 									if (candidate.season == season && candidate.episode == episode) {
-										accept(connection, candidate, "series", Confidence::IDENTIFIED);
+										jellyfin::Item chosen = candidate;
+										// An episode's ParentId is its season, not its library:
+										// carry the series' library so an allowlist still applies.
+										chosen.library_id = series_library;
+										accept(connection, chosen, "series", Confidence::IDENTIFIED);
 										return;
 									}
 								}

@@ -390,6 +390,7 @@ void DetailsScreen::resolve_native() {
 			converted.type = source.type;
 			converted.meta_id = source.item_id;
 			converted.rating = source.rating;
+			converted.library_id = source.library_id;
 			converted.resume_ticks = source.resume_ticks;
 			native_sources_.push_back(std::move(converted));
 			if (source.confidence != media_resolver::Confidence::IDENTIFIED) native_title_only_++;
@@ -599,6 +600,15 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();
 		return;
+	}
+	{
+		const std::string policy = access_policy::fingerprint(profile_controls::current());
+		if (policy_signature_.empty()) {
+			policy_signature_ = policy;
+		} else if (policy != policy_signature_) {
+			policy_signature_ = policy;
+			resolve_native(); // servers only: Stremio streams carry no per-copy rule
+		}
 	}
 	if (pressed & platform::BUTTON_TRIANGLE) play_best();
 	if (pressed & platform::BUTTON_OPTIONS) {

@@ -30,6 +30,9 @@ result; the PS4-specific gaps are listed at the end of this section.
 | 12 | A/V sync (P1) | A forward timestamp jump (a concatenated/remuxed file) fast-forwarded the master clock, so every picture waited until media time caught up | Audio pts jumps from 30 s to 100 s | Only backward discontinuities were handled | A forward jump over 10 s is treated like a backward one when the clock is already running; a container's own starting offset is still accepted | Added to `tests/test_audio_timing.cpp` |
 | 13 | Kids Mode (P0) | A title that exists only on a server was gated on the Stremio meta's certification, which is empty; Play Best and Servers refused a `G`-rated Jellyfin title while “Unrated titles” was blocked | Jellyfin-only title with `OfficialRating = G`, age limit on | `DetailsScreen::playable_rating` used `meta_.certification` only, and the resolver discarded the rating it had checked | The resolver carries the server rating through `CardSource`; the play gate falls back to it when the meta has none | Compile + 198 checks; no live Jellyfin server in this pass |
 | 14 | Diagnostics (P2) | When every server match was hidden by the profile's rules, Play Best said “None of your services has this title” | Age limit or library allowlist blocks the only match | The resolver had no state for a policy-filtered match | The note now says the match exists but this profile's rules hide it | Compile + review |
+| 15 | Library bypass (P0) | A library blocked after the title's source list was built could still be played from that list | Open a title, block its library in Profile controls, return and play | The play path re-checked service and rating, not the library | The resolver carries `library_id` (the series' library for an episode) into `CardSource`, and `provider_play::negotiate` re-checks it when known | Compile + 198 tests; no live server |
+| 16 | Per-copy rating (P1) | Duplicate versions of a title with different ratings were gated on the card's summary rating, not the copy being played | Strict rules, two copies with different ratings | `provider_play::open` copied `card.age_rating` | It uses the chosen source's rating, falling back to the card | Compile |
+| 17 | Stale policy (P1) | The native source list on Details outlived a rules change made while it was open | Change a rating/library rule with Details open | No fingerprint check, unlike Home/Search/Library/Discover | Details re-resolves when the policy fingerprint changes | Compile |
 
 ### What changed, and what did not
 
@@ -39,7 +42,9 @@ limit is on, and the profile's "Unrated titles" switch remains the only way to
 allow them. Play Best still refuses an item whose library cannot be proven; it
 only stopped refusing every server on the household's behalf. A server-only
 title is now gated on the rating the server reported, so a correctly rated
-`G`/`TV-Y` title plays while an unrated one is still refused. No new provider,
+`G`/`TV-Y` title plays while an unrated one is still refused. The play path
+also re-checks the chosen copy's rating and its library when the source knows
+it, so a rule changed while a screen is open still applies. No new provider,
 screen, setting or dependency was added.
 
 ### Retest

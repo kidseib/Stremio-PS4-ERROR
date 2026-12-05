@@ -47,6 +47,10 @@ struct Source {
 	// play time, so a server-only title without a Stremio meta is still gated on
 	// the rating the server actually reported.
 	std::string rating;
+	// The library this source was admitted from (for an episode, its series').
+	// The play path re-checks it, so a rule changed while a screen is open still
+	// applies to a source that was listed under the old rules.
+	std::string library_id;
 	int season = -1, episode = -1;
 	int64_t resume_ticks = 0;
 	Confidence confidence = Confidence::IDENTIFIED;

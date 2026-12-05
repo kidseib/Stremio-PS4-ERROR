@@ -22,6 +22,7 @@ struct CardSource {
 	std::string label;       // server name, or "Stremio"
 	std::string meta_id, video_id, type; // Stremio routing
 	std::string rating;      // certification the server reported for this copy
+	std::string library_id;  // library this copy came from (re-checked at play time)
 	int64_t resume_ticks = 0;
 };
 
