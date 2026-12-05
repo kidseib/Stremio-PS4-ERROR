@@ -67,3 +67,6 @@
 
 # 1.9.2 QA Preview 7 (ps4-1.9.2-preview.7) — final phase-3 build from c6ad51d (all-screen ratings, demo selected flag)
 1.9.2 01.09  prism-ps4-1.9.2.pkg  fb134f79607d3a909b89229b8481c4a4432f3881629cc3779696159af96ea9ac
+
+# 1.9.2 QA Preview 8 (ps4-1.9.2-preview.8) — final phase-3 build from dc4a05f (Home merged rows, prewarmed certifications)
+1.9.2 01.09  prism-ps4-1.9.2.pkg  a5f81cd36732262003afdcc7c344286419490c30c6fb3d070f6fa47e202af955
