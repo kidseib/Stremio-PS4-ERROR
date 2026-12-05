@@ -514,5 +514,7 @@ void LibraryScreen::draw(Renderer &r) {
 		}
 	}
 
+	menu_.draw(r, fonts_);
+	toast_.draw(r, fonts_.body, W / 2, 1080 - S(110));
 	bar_.draw(r, fonts_);
 }
