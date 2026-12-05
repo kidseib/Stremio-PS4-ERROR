@@ -31,8 +31,9 @@ was replaced the same hour by Preview 2 (from `07aa89c`, run
 which carries the audit fixes — server category chips that scroll instead of
 hiding the focused library, theme, artwork-path and date tests — and a corrected
 release note. Preview 1 stays downloadable; install Preview 2. The later
-commits (`bfe7fb2` chip-layout refactor, the documentation commit) change no
-behaviour and are in no package.
+commits (`bfe7fb2` chip-layout cache, `38b3653` its invalidation fix, and the
+documentation commit) are in no package and change nothing the package does:
+Preview 2 measures the chip row every frame.
 
 1.9.0 is the independent-media-center release: Stremio is optional, Home has
 four built-in rows, and sources are resolution-first. Preview 1 was published

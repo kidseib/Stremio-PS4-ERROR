@@ -170,8 +170,11 @@ Two 1.9.1 previews were published from this pass; the checksum record lives in
 table in [`../HANDOFF.md`](../HANDOFF.md). Preview 1 (`83a8cba`) was superseded
 within the hour by Preview 2 (`07aa89c`), which carries the audit fixes and the
 corrected release note. Both are 40,304,640 bytes with APP_VER `01.09` and title
-`PRSM00001`. The later `bfe7fb2` refactor changes no pixels (the rendered frame
-is byte-identical) and is not in either package.
+`PRSM00001`. Two later commits are in neither package: `bfe7fb2` caches the
+chip layout (its rendered frame is byte-identical) and `38b3653` moves that
+cache's invalidation to the library callback after a same-count rename was
+reproduced as stale. Because the package measures every frame, neither commit
+changes what it does.
 
 CI builds and validates the package with `PkgTool.Core pkg_validate` before
 publishing; each release job re-checks the public download against its checksum.
