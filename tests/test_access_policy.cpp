@@ -164,6 +164,29 @@ TEST(policy_fingerprint_changes_when_a_rule_changes) {
 	CHECK(access_policy::fingerprint(s) != hidden);
 }
 
+TEST(certification_cache_is_bounded_and_prefers_the_titles_own_rating) {
+	access_policy::clear_certification_cache();
+	CHECK(access_policy::cached_certification("tt1").empty());
+	CHECK(access_policy::effective_certification("tt1", "R") == "R");
+	access_policy::remember_certification("tt1", "PG-13");
+	CHECK(access_policy::cached_certification("tt1") == "PG-13");
+	CHECK(access_policy::effective_certification("tt1", "") == "PG-13");
+	// A fresh value from the title always wins over the remembered one.
+	CHECK(access_policy::effective_certification("tt1", "TV-MA") == "TV-MA");
+	access_policy::remember_certification("tt1", "R");
+	CHECK(access_policy::cached_certification("tt1") == "R");
+	access_policy::remember_certification("", "R");
+	access_policy::remember_certification("tt2", "");
+	CHECK(access_policy::cached_certification("").empty());
+	CHECK(access_policy::cached_certification("tt2").empty());
+	// Bounded: the oldest entry is evicted instead of growing without limit.
+	for (int i = 0; i < 300; i++) access_policy::remember_certification("c" + std::to_string(i), "G");
+	CHECK(access_policy::cached_certification("tt1").empty());
+	CHECK(access_policy::cached_certification("c299") == "G");
+	access_policy::clear_certification_cache();
+	CHECK(access_policy::cached_certification("c299").empty());
+}
+
 TEST(library_allowlists_fail_closed_when_the_library_is_unknown) {
 	profile_controls::Settings s;
 	CHECK(access_policy::library_id_allowed(s, "srv", "")); // no restrictions: anything goes

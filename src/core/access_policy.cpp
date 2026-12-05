@@ -1,6 +1,7 @@
 #include "access_policy.h"
 
 #include <cctype>
+#include <deque>
 #include <map>
 #include <vector>
 
@@ -76,7 +77,48 @@ int token_age(const std::string &token) {
 	return -1;
 }
 
+// Certifications seen per meta id this run. FIFO, so a long browse cannot
+// grow it without bound. Only the UI thread reads and writes it.
+constexpr size_t CERTIFICATION_CACHE_LIMIT = 256;
+std::map<std::string, std::string> &certification_cache() {
+	static std::map<std::string, std::string> cache;
+	return cache;
+}
+std::deque<std::string> &certification_order() {
+	static std::deque<std::string> order;
+	return order;
+}
+
 } // namespace
+
+void remember_certification(const std::string &meta_id, const std::string &certification) {
+	if (meta_id.empty() || certification.empty()) return;
+	auto &cache = certification_cache();
+	auto &order = certification_order();
+	if (cache.find(meta_id) == cache.end()) {
+		order.push_back(meta_id);
+		if (cache.size() >= CERTIFICATION_CACHE_LIMIT) {
+			cache.erase(order.front());
+			order.pop_front();
+		}
+	}
+	cache[meta_id] = certification;
+}
+
+std::string cached_certification(const std::string &meta_id) {
+	const auto &cache = certification_cache();
+	const auto it = cache.find(meta_id);
+	return it == cache.end() ? std::string() : it->second;
+}
+
+std::string effective_certification(const std::string &meta_id, const std::string &certification) {
+	return certification.empty() ? cached_certification(meta_id) : certification;
+}
+
+void clear_certification_cache() {
+	certification_cache().clear();
+	certification_order().clear();
+}
 
 int rating_age(const std::string &certification) {
 	// A source may report several certifications together ("TV-14, TV-MA").

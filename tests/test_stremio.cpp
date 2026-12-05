@@ -3,6 +3,7 @@
 // watching, search, and the player's watch-progress rules (stremio-core's
 // player.rs: watched at 70%, past the credits at 90%, saved every 90 s).
 #include "../src/core/stremio.h"
+#include "../src/core/profile_board.h"
 #include "fakes.h"
 #include "test.h"
 
@@ -680,6 +681,114 @@ TEST(stremio_profile_switch_uses_child_auth_and_checks_pin_response) {
 	CHECK_EQ(s.board().at(0).title, "Popular - Series");
 	CHECK(s.library("", Stremio::LibrarySort::LAST_WATCHED).empty());
 	CHECK(fake::files.at("/fake/session.json").find("1234") == std::string::npos);
+}
+
+TEST(stremio_profile_switch_a_b_a_restores_each_board_and_survives_restart) {
+	fake::reset();
+	fake::unix_time = NOW;
+	board_session();
+	int switches = 0;
+	fake::handler = [&](const http::Request &r) {
+		const Json body = Json::parse(r.body);
+		if (ends_with(r.url, "/authenticateProfile")) {
+			switches++;
+			const std::string id = body["profileId"].as_string();
+			if (id == "child") {
+				return fake::api_result(R"({"authKey":"child-key","user":{"_id":"child","parent_id":"me","premiumPrefs":{"catalogWeights":{"board":[-1,2]}}}})");
+			}
+			return fake::api_result(R"({"authKey":"key","user":{"_id":"me","premiumPrefs":{"userProfiles":{"child":{"name":"Child","hasPin":true}},"catalogWeights":{"board":[1,-2]}}}})");
+		}
+		const bool child = body["authKey"].as_string() == "child-key";
+		if (ends_with(r.url, "/getUser")) {
+			return fake::api_result(child ? R"({"_id":"child","parent_id":"me","premiumPrefs":{"catalogWeights":{"board":[-1,2]}}})"
+										 : R"({"_id":"me","premiumPrefs":{"userProfiles":{"child":{"name":"Child","hasPin":true}},"catalogWeights":{"board":[1,-2]}}})");
+		}
+		if (ends_with(r.url, "/datastoreGet")) return fake::api_result(LIBRARY);
+		if (ends_with(r.url, "/addonCollectionGet")) return fake::api_result(ADDONS);
+		return answer(r);
+	};
+	Stremio s;
+	s.init();
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(s.board().size(), (size_t)1);
+	CHECK_EQ(s.board()[0].title, "Popular - Movie");
+
+	s.switch_profile("child", "1234");
+	fake::settle();
+	CHECK_EQ(switches, 1);
+	CHECK_EQ(s.profile_label(), "Child");
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(s.board().size(), (size_t)1);
+	CHECK_EQ(s.board()[0].title, "Popular - Series");
+	CHECK_EQ(s.library("", Stremio::LibrarySort::LAST_WATCHED).size(), (size_t)2);
+
+	// A restart must come back as the child, not as the owner's cached Board.
+	Stremio restarted;
+	restarted.init();
+	CHECK_EQ(restarted.profile_label(), "Child");
+	CHECK_EQ(restarted.profile_id(), "child");
+	restarted.refresh();
+	fake::settle();
+	CHECK_EQ(restarted.board().at(0).title, "Popular - Series");
+
+	s.switch_profile("me", "");
+	fake::settle();
+	CHECK_EQ(switches, 2);
+	CHECK_EQ(s.profile_label(), "Account owner");
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(s.board().at(0).title, "Popular - Movie");
+}
+
+TEST(stremio_delayed_profile_response_after_logout_is_dropped) {
+	fake::reset();
+	fake::unix_time = NOW;
+	board_session();
+	fake::handler = [](const http::Request &r) {
+		const Json body = Json::parse(r.body);
+		if (ends_with(r.url, "/authenticateProfile"))
+			return fake::api_result(R"({"authKey":"child-key","user":{"_id":"child","parent_id":"me"}})");
+		if (ends_with(r.url, "/getUser"))
+			return fake::api_result(R"({"_id":"me","premiumPrefs":{"userProfiles":{"child":{"name":"Child"}},"catalogWeights":{"board":[1,-2]}}})");
+		if (ends_with(r.url, "/addonCollectionGet")) return fake::api_result(ADDONS);
+		if (ends_with(r.url, "/datastoreGet")) return fake::api_result(LIBRARY);
+		return answer(r);
+	};
+	Stremio s;
+	s.init();
+	s.refresh();
+	fake::settle();
+	s.switch_profile("child", "1234");
+	// The authenticate answer is still in flight when the session ends.
+	s.logout();
+	fake::settle();
+	CHECK(!s.logged_in());
+	CHECK_EQ(s.profile_id(), "");
+	CHECK(s.board().empty());
+	CHECK(fake::files.find("/fake/session.json") == fake::files.end());
+}
+
+TEST(demo_profiles_have_distinct_board_order_visibility_and_names) {
+	const Json owner = profile_board::demo_weights(3, "demo-owner");
+	CHECK_EQ(owner.size(), (size_t)3);
+	CHECK_EQ(owner[0].as_int(), int64_t(1));
+	CHECK_EQ(owner[2].as_int(), int64_t(3));
+	const Json alex = profile_board::demo_weights(3, "demo-alex");
+	CHECK_EQ(alex.size(), (size_t)3);
+	// Reverse order, the manifest's first catalog hidden, the last renamed.
+	CHECK_EQ(alex[0][0].as_int(), int64_t(3));
+	CHECK_EQ(alex[0][1].as_string(), "Alex Picks");
+	CHECK_EQ(alex[1].as_int(), int64_t(2));
+	CHECK_EQ(alex[2].as_int(), int64_t(-1));
+	const Json kids = profile_board::demo_weights(3, "demo-kids");
+	CHECK_EQ(kids[0].as_int(), int64_t(1));
+	CHECK_EQ(kids[1].as_int(), int64_t(-2));
+	CHECK_EQ(kids[2].as_int(), int64_t(-3));
+	CHECK(profile_board::demo_profile("demo-alex"));
+	CHECK(!profile_board::demo_profile("someone-else"));
+	CHECK(profile_board::demo_weights(0, "demo-alex").elements().empty());
 }
 
 TEST(stremio_board_duplicate_id_uses_first_manifest_declaration) {

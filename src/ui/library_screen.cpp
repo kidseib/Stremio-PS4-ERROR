@@ -170,7 +170,7 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		const profile_controls::Settings &rules = profile_controls::current();
 		bool hidden = false;
 		for (const LibraryItem *item : s.library(g_type, (Stremio::LibrarySort)g_sort)) {
-			if (!access_policy::rating_allowed(rules, item->certification)) {
+			if (!access_policy::rating_allowed(rules, access_policy::effective_certification(item->id, item->certification))) {
 				hidden = true;
 				continue;
 			}
@@ -184,7 +184,7 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			c.meta_id = item->id;
 			c.type = item->type;
 			c.poster = item->poster;
-			c.age_rating = item->certification;
+			c.age_rating = access_policy::effective_certification(item->id, item->certification);
 			auto f = focus.find(c.meta_id);
 			if (f != focus.end()) c.focus = f->second;
 			cards_.push_back(c);
@@ -227,10 +227,10 @@ void LibraryScreen::load_continue() {
 	std::vector<unified::Item> &local = continue_local_;
 	if (access_policy::stremio_allowed(rules))
 	for (const LibraryItem *item : stremio().continue_watching()) {
-		if (!access_policy::rating_allowed(rules, item->certification)) continue;
+		if (!access_policy::rating_allowed(rules, access_policy::effective_certification(item->id, item->certification))) continue;
 		unified::Item entry;
 		entry.kind = unified::Kind::STREMIO;
-		entry.age_rating = item->certification;
+		entry.age_rating = access_policy::effective_certification(item->id, item->certification);
 		entry.item_id = item->id;
 		entry.meta_id = item->id;
 		entry.video_id = item->resume_video_id();

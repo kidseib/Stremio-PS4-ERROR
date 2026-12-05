@@ -158,6 +158,9 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 void DetailsScreen::on_meta(const MetaItem &meta) {
 	has_meta_ = true;
 	meta_ = meta;
+	// The meta fetch is where most titles first reveal a certification; the
+	// library and row caches can then judge them without another request.
+	access_policy::remember_certification(meta.id.empty() ? target_.meta_id : meta.id, meta.certification);
 	description_ = clean(meta.description);
 	if (!meta.name.empty()) target_.name = meta.name;
 	if (!meta.release_info.empty()) target_.release_info = meta.release_info;
@@ -190,7 +193,8 @@ bool DetailsScreen::playable_rating() const {
 	// of the server copy the resolver already checked against this profile.
 	std::string rating = has_meta_ ? meta_.certification : std::string();
 	if (rating.empty()) rating = native_card_.age_rating;
-	return access_policy::rating_allowed(profile_controls::current(), rating);
+	const std::string id = has_meta_ && !meta_.id.empty() ? meta_.id : target_.meta_id;
+	return access_policy::rating_allowed(profile_controls::current(), access_policy::effective_certification(id, rating));
 }
 
 void DetailsScreen::load_streams(const std::string &video_id) {

@@ -206,7 +206,7 @@ void HomeScreen::rebuild_stremio_rows() {
 	watching.title = "Continue watching";
 	if (stremio_on) {
 		for (const LibraryItem *item : s.continue_watching()) {
-			if (!item || !access_policy::rating_allowed(policy, item->certification)) continue;
+			if (!item || !access_policy::rating_allowed(policy, access_policy::effective_certification(item->id, item->certification))) continue;
 			Card card;
 			card.meta_id = item->id;
 			card.type = item->type;
@@ -216,7 +216,7 @@ void HomeScreen::rebuild_stremio_rows() {
 			card.poster = item->poster;
 			card.images = item->poster_images();
 			card.backdrop = item->landscape_images();
-			card.age_rating = item->certification;
+			card.age_rating = access_policy::effective_certification(item->id, item->certification);
 			if (s.notification_count(item->id) > 0) card.badge = "New";
 			watching.cards.push_back(std::move(card));
 		}
@@ -318,7 +318,7 @@ unified::Item stremio_entry(const LibraryItem &item) {
 	entry.subtitle = item.episode_label();
 	entry.type = item.type;
 	entry.progress = item.progress();
-	entry.age_rating = item.certification;
+	entry.age_rating = access_policy::effective_certification(item.id, item.certification);
 	if (item.id.rfind("tt", 0) == 0) entry.imdb_id = item.id;
 	if (item.type == "series" && !entry.video_id.empty()) {
 		entry.season = video_part(entry.video_id, 1);

@@ -1,5 +1,7 @@
 #include "stremio.h"
 
+#include "profile_board.h"
+
 #include "profile_controls.h"
 #include "diagnostics.h"
 
@@ -230,6 +232,12 @@ void Stremio::request_startup_profile() {
 void Stremio::start_demo_profiles() {
 	demo_profiles_ = true;
 	startup_profile_pending_ = true;
+	demo_active_profile_ = "demo-owner";
+	master_id_ = "demo-owner";
+	profile_roster_ = Json::object();
+	profile_roster_.set("demo-owner", Json::object().set("name", "Account owner"));
+	profile_roster_.set("demo-alex", Json::object().set("name", "Alex"));
+	profile_roster_.set("demo-kids", Json::object().set("name", "Kids").set("hasPin", true));
 }
 #endif
 
@@ -254,6 +262,31 @@ std::vector<AccountProfile> Stremio::profiles() const {
 }
 
 void Stremio::switch_profile(const std::string &id, const std::string &pin) {
+#if defined(STREMIO_DEV)
+	if (demo_profiles_) {
+		// A demo switch must actually change what Home shows, otherwise the
+		// layout fixture hides a broken switcher. The demo PIN is documented in
+		// docs/QA.md; Kids Mode still fails closed on a wrong or missing PIN.
+		if (switching_profile_) return;
+		const auto choices = profiles();
+		if (std::none_of(choices.begin(), choices.end(), [&](const AccountProfile &p) { return p.id == id; })) return;
+		if (id == user_["_id"].as_string()) return;
+		if (id == "demo-kids" && pin != "1234") {
+			profile_error_ = pin.empty() ? "That profile needs a PIN" : "Wrong PIN";
+			return;
+		}
+		profile_error_.clear();
+		demo_active_profile_ = id;
+		user_.set("_id", id);
+		reset_account_data();
+		profile_switch_rev++;
+		startup_profile_pending_ = false;
+		remembered_profile_ = id;
+		auth_rev++;
+		refresh();
+		return;
+	}
+#endif
 	if (!logged_in() || demo_ || switching_profile_ || id == user_["_id"].as_string()) return;
 	const auto choices = profiles();
 	if (std::none_of(choices.begin(), choices.end(), [&](const AccountProfile &p) { return p.id == id; })) return;
@@ -807,7 +840,12 @@ void Stremio::load_board() {
 
 	const bool same_inventory = board_cache_["inventory"].is_array() &&
 			inventory.dump() == board_cache_["inventory"].dump();
-	const Json &live = user_["premiumPrefs"]["catalogWeights"]["board"];
+	const Json account_live = user_["premiumPrefs"]["catalogWeights"]["board"];
+	// Demo profiles have their own Board data; a real account always uses the
+	// server's weights. Keeping this pure helper separate is what makes the
+	// ordering and hidden-row rules testable without a session.
+	const Json demo_live = demo_profiles_ ? profile_board::demo_weights(catalogs.size(), demo_active_profile_) : Json();
+	const Json &live = demo_profiles_ ? demo_live : account_live;
 	const Json &saved = board_cache_["weights"];
 	const Json *weights = nullptr;
 	const bool session_matches = !user_["_id"].as_string().empty() &&
@@ -831,7 +869,7 @@ void Stremio::load_board() {
 
 	board_status_.source = "Fallback";
 	std::string reason = board_error_;
-	const bool available = user_sync_ok_ && live.is_array() && !live.elements().empty() && !malformed;
+	const bool available = (user_sync_ok_ || demo_) && live.is_array() && !live.elements().empty() && !malformed;
 	const bool same_profile = !profile_mismatch_;
 	bool hold = !addons_error_.empty() || !same_profile || stale || malformed || (!user_sync_ok_ && !demo_);
 	if (!addons_error_.empty()) {
@@ -903,7 +941,7 @@ void Stremio::load_board() {
 		row.status_index = entry.report;
 		board_.push_back(std::move(row));
 	}
-	if (weights == &live && (current_complete || legacy_complete)) {
+	if (!demo_ && weights == &live && (current_complete || legacy_complete)) {
 		const auto time = platform::unix_time();
 		Json cache = Json::object();
 		cache.set("profile", user_["_id"]).set("time", time).set("weights", live).set("inventory", inventory);

@@ -119,7 +119,7 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
 	item.position_ticks = source.resume_ticks;
 	// The rating and library of the copy being played, not of whichever copy
 	// happened to be summarised on the card.
-	item.official_rating = source.rating.empty() ? card.age_rating : source.rating;
+	item.official_rating = access_policy::effective_certification(card.meta_id, source.rating.empty() ? card.age_rating : source.rating);
 	item.library_id = source.library_id.empty() ? card.library_id : source.library_id;
 	auto lifetime = std::make_shared<int>(0); // owned by the request until it answers
 	negotiate(fonts, nav, *connection, item, lifetime, guard, [] {}, failed);

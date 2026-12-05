@@ -36,6 +36,16 @@ void set_library_allowed(profile_controls::Settings &settings, const std::string
 bool stremio_allowed(const profile_controls::Settings &settings);
 bool stremio_visible(const profile_controls::Settings &settings);
 
+// Stremio's library items often carry no certification even when the title's
+// meta does, which made a restricted profile hide titles it had already
+// fetched. These remember the certification seen for a meta id this session,
+// bounded so a huge catalog cannot grow the map without limit.
+void remember_certification(const std::string &meta_id, const std::string &certification);
+std::string cached_certification(const std::string &meta_id);
+// The title's own value when it has one, otherwise the remembered one.
+std::string effective_certification(const std::string &meta_id, const std::string &certification);
+void clear_certification_cache();
+
 // A compact, deterministic signature of every rule a cached screen depends on.
 // Screens compare it once in a while and rebuild when a profile edit lands, so
 // visible rows cannot outlive their permission.
