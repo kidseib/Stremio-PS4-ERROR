@@ -108,6 +108,12 @@ private:
 	std::string pending_play_;
 	bool first_show_ = true;
 	std::vector<float> chip_focus_; // one animation value per chip (Home + libraries)
+	// Chip labels and widths, measured once per library list and UI scale
+	// instead of every frame: shaping a label is not free.
+	std::vector<std::string> chip_labels_;
+	std::vector<float> chip_widths_;
+	int chip_scale_ = 0;
+	void rebuild_chip_layout();
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 	ui::Toast toast_;
 };

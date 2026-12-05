@@ -665,8 +665,23 @@ void ProviderScreen::on_show() {
 	}
 }
 
+// The chip row depends on the library list and the UI scale only; measuring it
+// per frame would shape every label 60 times a second for nothing.
+void ProviderScreen::rebuild_chip_layout() {
+	chip_labels_.clear();
+	chip_widths_.clear();
+	for (int i = 0; i < (int)libraries_.size() + 1; i++) {
+		const std::string full = i == 0 ? "Home" : libraries_[i - 1].name;
+		chip_labels_.push_back(fonts_.small.ellipsize(full, S(260)));
+		chip_widths_.push_back(std::min(ui::chip_width(fonts_.small, full), ui::chip_width(fonts_.small, chip_labels_.back())));
+	}
+	chip_scale_ = theme::ui_scale_percent();
+}
+
 void ProviderScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
+	if (chip_scale_ != theme::ui_scale_percent() || chip_labels_.size() != libraries_.size() + 1)
+		rebuild_chip_layout();
 	if (standalone_) {
 		if ((pressed & platform::BUTTON_BACK) && zone_ != CHIPS && view_ == HOME) {
 			nav_.pop();
@@ -728,7 +743,7 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 			if (auth_error_) begin_reauth();
 			else load_libraries();
 		}
-		if (chip_focus_.size() != libraries_.size() + 1) chip_focus_.resize(libraries_.size() + 1, 0.0f);
+		if (chip_focus_.size() != chip_labels_.size()) chip_focus_.resize(chip_labels_.size(), 0.0f);
 		for (int i = 0; i < (int)chip_focus_.size(); i++) {
 			chip_focus_[i] = ui::approach(chip_focus_[i], i == chip_ ? 1.0f : 0.0f, dt);
 		}
@@ -781,7 +796,7 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 	}
 
 	// Focus/scroll animation (all rows are cheap; only visible ones draw).
-	if (chip_focus_.size() != libraries_.size() + 1) chip_focus_.resize(libraries_.size() + 1, 0.0f);
+	if (chip_focus_.size() != chip_labels_.size()) chip_focus_.resize(chip_labels_.size(), 0.0f);
 	for (float &focus : chip_focus_) focus = ui::approach(focus, 0.0f, dt);
 	if (view_ == HOME) {
 		const float content_w = view_w(standalone_);
@@ -855,23 +870,19 @@ void ProviderScreen::draw(Renderer &r) {
 		// row scrolls horizontally by whole chips (ui::chip_window), never by
 		// clipping a pill or leaving the focused library off-screen.
 		const float gap = S(10);
-		std::vector<std::string> labels;
-		std::vector<float> widths;
-		labels.reserve(total);
-		widths.reserve(total);
-		for (int i = 0; i < total; i++) {
-			const std::string full = i == 0 ? "Home" : libraries_[i - 1].name;
-			labels.push_back(fonts_.small.ellipsize(full, S(260)));
-			widths.push_back(std::min(ui::chip_width(fonts_.small, full), ui::chip_width(fonts_.small, labels.back())));
-		}
-		const int first = ui::chip_window(widths, gap, w, chip_);
-		float cx = x;
-		for (int i = first; i < total; i++) {
-			if (i > first && cx - x + gap + widths[i] > w + 0.5f) break;
-			const bool active = (i == 0 && view_ == HOME) || (i > 0 && view_ == GRID && library_ == i - 1);
-			ui::chip(r, fonts_.small, labels[i], cx, cy, widths[i], chips_h(), active, chip_focus_[i],
-					theme::BASE_100);
-			cx += widths[i] + gap;
+		// Drawn from the cached layout; a library reload or scale change rebuilds
+		// it in update(). If a frame ever drew before that, fall back to nothing
+		// rather than an out-of-range index.
+		if ((int)chip_labels_.size() == total) {
+			const ui::ChipWindow window = ui::chip_window(chip_widths_, gap, w, chip_);
+			float cx = x;
+			for (int i = window.first; i <= window.last; i++) {
+				const bool active = (i == 0 && view_ == HOME) || (i > 0 && view_ == GRID && library_ == i - 1);
+				const float focus = i < (int)chip_focus_.size() ? chip_focus_[i] : 0.0f;
+				ui::chip(r, fonts_.small, chip_labels_[i], cx, cy, chip_widths_[i], chips_h(), active, focus,
+						theme::BASE_100);
+				cx += chip_widths_[i] + gap;
+			}
 		}
 	}
 
