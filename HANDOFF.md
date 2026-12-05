@@ -10,7 +10,7 @@ build (SDL2) used only for development and regression testing.
   and retired; release tags are the version checkpoints and rollback points.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.2 QA Preview 10 — see below.
+- **Current package:** 1.9.2 QA Preview 11 — see below.
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
   [docs/releases/package-history.txt](docs/releases/package-history.txt).
@@ -36,9 +36,9 @@ afterwards. History is not rewritten and nothing is force-pushed.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current | `ps4-1.9.2-preview.10` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `e6764167e5fef38735628776727e01184966615f2ece71dc08a501f9fd353f07` |
-| Rollback, previous 1.9.2 | `ps4-1.9.2-preview.9` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `ca19680302d8ff94b2ac93a8b1cba06d42be42ab33c82c1dd9fb2d5565215101` |
-| Rollback, older 1.9.2 | `ps4-1.9.2-preview.8` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `a5f81cd36732262003afdcc7c344286419490c30c6fb3d070f6fa47e202af955` |
+| Current | `ps4-1.9.2-preview.11` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `89769605496c6988f43ada153abe325bf71422c6b21e447602bb4a13752ecfa1` |
+| Rollback, previous 1.9.2 | `ps4-1.9.2-preview.10` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `e6764167e5fef38735628776727e01184966615f2ece71dc08a501f9fd353f07` |
+| Rollback, older 1.9.2 | `ps4-1.9.2-preview.9` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `ca19680302d8ff94b2ac93a8b1cba06d42be42ab33c82c1dd9fb2d5565215101` |
 | Rollback, newest | `ps4-1.9.1-preview.2` | `prism-ps4-1.9.1.pkg` | 40,304,640 | `320bec7b4f0b4024bd059fc881dc43284e9bd9fbac158936910746e571eacb64` |
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
@@ -54,21 +54,21 @@ published, so it has no package or tag. Preview 3 (from `7d752bb`) did publish
 [47472053066](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47472053066))
 published `d87dce2f…`.
 
-**Install Preview 10.** It is built from `ece5477` (run
-[47496485618](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47496485618)):
+**Install Preview 11.** It is built from `9a95f9d` (run
+[47497886807](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47497886807)):
 every step passed, including the published-download verification, and an
 independent download is 40,370,176 bytes with SHA256
-`e6764167e5fef38735628776727e01184966615f2ece71dc08a501f9fd353f07`, matching the
-published `SHA256SUMS.txt`. Preview 9 (`ca196803…`, from `bdfeccc`) and
-Preview 8 (`a5f81cd3…`, from `dc4a05f`) remain rollback packages. Preview 8
-prewarms certifications on every library sync (so enabling Kids Mode needs no
-extra sync) and applies the remembered rating to Home's merged rows. Preview 9
-lets a dropped byte-range connection retry for up to 15 s instead of failing
-after sub-second attempts, and names the Board weight source in diagnostics so
-a server default is distinguishable from a manifest fallback. Preview 10 adds
-the other half: a source that dies after the read-ahead drains now reports
-FAILED with its error and offers the next source, instead of ENDED dropping the
-viewer back as if the film had finished.
+`89769605496c6988f43ada153abe325bf71422c6b21e447602bb4a13752ecfa1`, matching the
+published `SHA256SUMS.txt`. Preview 10 (`e6764167…`, from `ece5477`) and
+Preview 9 (`ca196803…`, from `bdfeccc`) remain rollback packages; both are
+intermediate phase-4 builds. Preview 8 prewarms certifications on every
+library sync (so enabling Kids Mode needs no extra sync) and applies the
+remembered rating to Home's merged rows. Preview 9 lets a dropped byte-range
+connection retry for up to 15 s instead of failing after sub-second attempts,
+and names the Board weight source in diagnostics. Preview 10 reports a source
+that dies after the read-ahead drains as FAILED with its error instead of
+ENDED. Preview 11 keeps malformed range answers on the bounded failure path
+rather than the network grace.
 
 1.9.1 is a quality-control pass: it fixes the reported hardware bugs and
 measures playback instead of rewriting it. Preview 1 (from `83a8cba`, run
@@ -151,7 +151,7 @@ affected account's sanitized diagnostics.
 The full bug ledger, reproductions and per-item verification status are in
 [QA.md](docs/QA.md).
 
-**Checks.** 208 unit checks, 2/2 CTest fixtures, zero-warning desktop build, and
+**Checks.** 209 unit checks, 2/2 CTest fixtures, zero-warning desktop build, and
 `check_version.py` / `check_sources.py` pass. Rendered sessions run again under
 Mesa **softpipe**: the earlier SIGILL was this VM's llvmpipe LLVM 20 JIT, not the
 app. Home, Details, Discover, Search, Settings (100 % and 130 %), Library, the

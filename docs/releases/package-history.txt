@@ -76,3 +76,6 @@
 
 # 1.9.2 QA Preview 10 (ps4-1.9.2-preview.10) — phase-4 build from ece5477 (interrupted source reports FAILED, not ENDED)
 1.9.2 01.09  prism-ps4-1.9.2.pkg  e6764167e5fef38735628776727e01184966615f2ece71dc08a501f9fd353f07
+
+# 1.9.2 QA Preview 11 (ps4-1.9.2-preview.11) — phase-4 delivery from 9a95f9d (network grace excludes protocol errors)
+1.9.2 01.09  prism-ps4-1.9.2.pkg  89769605496c6988f43ada153abe325bf71422c6b21e447602bb4a13752ecfa1

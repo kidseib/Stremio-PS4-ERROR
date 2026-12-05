@@ -4,14 +4,17 @@
 
 Scope: find, reproduce, fix and prevent playback, synchronization, parental
 control and general usability defects without adding features or providers.
-Five cycles were completed; each one found the cause before changing code, added
-a regression test, and re-ran the whole suite. Everything below is a desktop
-result; the PS4-specific gaps are listed at the end of this section.
+Phases 2 and 3 completed five cycles each, and phase 4 added eight findings;
+each one found the cause before changing code. Code-level decisions gained a
+regression test, while the two network timing paths (recovery after a cut and
+the EOF/FAILED distinction) are exercised by the ignored benchmark as well.
+Everything below is a desktop result; the PS4-specific gaps are listed at the
+end of this section.
 
 - **Baseline:** phase 2 started at `b6e6ace`; phase 3 at `8cbf27c`; phase 4 at
   the Preview 8 commit `dc4a05f`.
 - **Environment:** Ubuntu 24.04 x86-64, RelWithDebInfo, zero-warning build;
-  208 unit checks, 2/2 CTest fixtures after phase 4.
+  209 unit checks, 2/2 CTest fixtures after phase 4.
 
 ### Bug ledger
 
@@ -89,16 +92,16 @@ which is a harness artifact, not a player hang).
 
 ### Package
 
-`ps4-1.9.2-preview.10` from `ece5477` (run 47496485618) published
+`ps4-1.9.2-preview.11` from `9a95f9d` (run 47497886807) published
 `prism-ps4-1.9.2.pkg`: 40,370,176 bytes, SHA256
-`e6764167e5fef38735628776727e01184966615f2ece71dc08a501f9fd353f07`. The
+`89769605496c6988f43ada153abe325bf71422c6b21e447602bb4a13752ecfa1`. The
 run's own published-download verification passed, and an independent download
-was hashed against the published `SHA256SUMS.txt`. Preview 9 (`ca196803…`,
-from `bdfeccc`) and Preview 8 (`a5f81cd3…`, from `dc4a05f`) are retained for
-rollback; Preview 7 (`fb134f79…`), Preview 6 (`6655620d…`), Preview 5
-(`9dbb11de…`), Preview 4 (`d87dce2f…`), Preview 3 (`4cf1346a…`) and Preview 1
-(`d08a1406…`) were also published and superseded; Preview 2 was cancelled. See
-[package-history.txt](releases/package-history.txt).
+was hashed against the published `SHA256SUMS.txt`. Previews 10 (`e6764167…`)
+and 9 (`ca196803…`) are retained as intermediate rollback packages; Preview 8
+(`a5f81cd3…`) remains rollback too. Preview 7 (`fb134f79…`), Preview 6
+(`6655620d…`), Preview 5 (`9dbb11de…`), Preview 4 (`d87dce2f…`), Preview 3
+(`4cf1346a…`) and Preview 1 (`d08a1406…`) were also published and superseded;
+Preview 2 was cancelled. See [package-history.txt](releases/package-history.txt).
 
 ### Phase 3 — five more cycles (Preview 6)
 
@@ -143,7 +146,7 @@ sharing the CPU, which is a software-decoder contention result, not a console
 prediction. The 130 % Settings render and Library render are in the phase-3
 artefact set; no PS4 frame-rate claim is made from either.
 
-### Phase 4 — continuous playback, outages and Kids Mode breadth (Preview 10)
+### Phase 4 — continuous playback, outages and Kids Mode breadth (Preview 11)
 
 Phase 4 started from Preview 8 (`dc4a05f`). Every run below used one decoder at a
 time, Mesa softpipe, the same 12-minute H.264 720p and HEVC 1080p files over
@@ -161,6 +164,7 @@ re-encoded, so the picture content and audio are unchanged from phase 3.
 | 39 | Kids Mode (P0) | The 24-per-sync certification fetch does reach later titles across syncs even when the first 24 never return a rating; a known all-ages title becomes allowed when its rating arrives and an unknown one stays blocked in the policy (the rendered Home/Library row was not captured) | 30-item fake library whose first 24 metas have no certification and whose last 6 return `G`; two `refresh()` calls | The per-session request set skips ids already asked about, so the next sync starts after them; the 24-per-sync cap only bounds one pass | No code change; regression test added | First pass: 24 meta requests, item 1 and item 25 unrated. Second pass: 30 requests, item 25 `G`, item 1 still empty; `rating_allowed(kid, "G")` true, `rating_allowed(kid, "")` false |
 | 40 | Memory (P2) | RSS after close does not grow monotonically across cycles; the working set varies with driver/allocator state and HEVC is higher than H.264 | `bench2 memcycles`: H.264 3x60 s, HEVC 5x45 s, RSS sampled during playback and immediately after `player.reset()` | Each cycle allocates a decoder, frame pool and softpipe textures; not all pages are returned to the OS immediately, so post-close RSS is an upper bound, not a leak proof | No leak fix claimed | H.264 closed 199.7 → 206.9 → 221.0 MB (pre-fix phase-4 baseline: 203.4 → 213.9 → 218.1); play 262.2 → 279.1 MB. HEVC 5 cycles closed 299.3, 312.2, 310.2, 339.0, 321.3 MB; play 358.8, 372.9, 386.1, 396.0, 378.3 MB — the fifth cycle was lower than the fourth, so no sustained per-cycle growth was proven |
 | 41 | Interrupted source end state (P1) | When the range reader failed after buffered data ran out, the player reported ENDED rather than FAILED: the viewer was dropped back as if the film finished, with no error and no fallback prompt | Kill the server mid-playback, let the 24-block read-ahead drain, then inspect the player state; `bench2 fallbackmid` | The demuxer surfaced the failed read as EOF. The decode loop treated any EOF as the real end of the file before checking `reader_->error()`, so a network death became `eof_` and then ENDED | In the EOF branch, fail with the reader's error when the reader has one; only a clean EOF ends the stream | Before: `state=5` (ENDED), empty error, position 71.22 s; the second source was only opened because the harness did it. After: `state=6` (FAILED), `Stream interrupted: Couldn't connect to server`, position 65.73 s; second source opened at 65.73 and played to 70.69 |
+| 42 | Error classification (P2) | A malformed Content-Range answer was returned as `-1` like a dropped connection, so the new 15 s grace delayed a permanent protocol error | A provider answering 206 with the wrong range, or a short body | `RangeConnection::fetch` reports both transport failures and protocol violations as -1; the reader treated every negative result as recoverable | Added `retryable_connection_error`: connection/timeout messages retry, while invalid Content-Range, changed size and short range fail promptly; unit-tested | Before the classifier, an invalid range could wait the whole 15 s grace. After, the protocol errors take the bounded three-attempt path (about 0.9 s); the exact path is covered by `range_network_errors_are_retryable_but_protocol_errors_are_not` |
 
 **Phase 4 limits.** The interruption test covers a connection-level outage that
 lasts 10 s, not a hung server, DNS failure, HTTP 5xx or retry time beyond the
