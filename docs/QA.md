@@ -10,7 +10,7 @@ result; the PS4-specific gaps are listed at the end of this section.
 
 - **Baseline:** `b6e6ace` before the first fix; branch `main`.
 - **Environment:** Ubuntu 24.04 x86-64, RelWithDebInfo, zero-warning build;
-  198 unit checks, 2/2 CTest fixtures.
+  199 unit checks, 2/2 CTest fixtures.
 
 ### Bug ledger
 
@@ -27,7 +27,9 @@ result; the PS4-specific gaps are listed at the end of this section.
 | 9 | Play Best (P1) | Sources named by frame size (`1920x1080`, `3840x2160`) instead of `1080p`/`2160p` were Unknown and never offered | `advertised_format` on such a name | Only `NNNp` tags and `4k` were recognised | Plausible `WxH` pair read as height; `UHD` counts as 2160p | `stream_selection_reads_frame_dimensions_from_release_names` |
 | 10 | Subtitles (P2) | An SRT `\N` and a WebVTT/HTML `<br>` were dropped, joining two lines into one run-on line | Subtitle with `First\NSecond` or `One<br>Two` | Tag stripping removed every `<…>` and left `\N` as literal text | `\N`/`\n` and `<br…>` become a newline; styling tags and entities behave as before | `tests/test_subtitles_markup.cpp` (3 checks) |
 | 11 | Regression, parental controls (P0) | The first fix split `M/12` on the slash and read `M` as 15, over-restricting Portuguese ratings | `rating_age("M/12")` returned 15 | A slash was treated as a list separator everywhere | A slash separates values only between two numbers (`12/16`, `FSK 12/16`); `M/12` stays one value | `national_ratings_with_a_slash_are_one_value` |
-| 12 | A/V sync (P1) | A forward timestamp jump (a concatenated/remuxed file) fast-forwarded the master clock, so every picture waited until media time caught up | Audio pts jumps from 30 s to 100 s | Only backward discontinuities were handled | A forward jump over 10 s is treated like a backward one when the clock is already running; a container's own starting offset is still accepted | Added to `tests/test_audio_timing.cpp` |
+| 12 | A/V sync (P1, review) | A forward timestamp jump is followed rather than clamped. Clamping was tried and rejected: video frames keep their original pts, so holding the clock back queues every picture until media time catches up (a freeze). | Audio pts jumps from 30 s to 100 s | Only a backward jump is a continuity error; a forward one is a gap in the delivered media | Keep the backward clamp, document the forward case and test it | `audio_clock_follows_a_forward_gap` |
+| 18 | Kids Mode bypass (P0) | A confirmed (or title-searched) episode was checked against its season's ParentId, so an episode of a blocked library could play; the confirmed mapping was also shared by every profile | Confirm an episode, block its library, play it, or switch profile | Episodes carry a season parent, and remembered matches had no library, rating or profile | The series' library and rating travel with the episode in both paths; confirmed mappings store provenance and are ignored by another profile | Compile + 199 checks; no live server |
+| 19 | Safety (P0) | `Rated M` was read as Australia's M (15) after the `RATED` prefix was stripped; ESRB Mature is 17+ | `rating_age("Rated M")` | Single-letter ESRB labels were not distinguished from national ones | A `RATED` prefix selects ESRB ages (E 0, E10 10, T 13, M 17, AO 18); bare `M` stays 15 | `rated_prefix_uses_esrb_ages` |
 | 13 | Kids Mode (P0) | A title that exists only on a server was gated on the Stremio meta's certification, which is empty; Play Best and Servers refused a `G`-rated Jellyfin title while “Unrated titles” was blocked | Jellyfin-only title with `OfficialRating = G`, age limit on | `DetailsScreen::playable_rating` used `meta_.certification` only, and the resolver discarded the rating it had checked | The resolver carries the server rating through `CardSource`; the play gate falls back to it when the meta has none | Compile + 198 checks; no live Jellyfin server in this pass |
 | 14 | Diagnostics (P2) | When every server match was hidden by the profile's rules, Play Best said “None of your services has this title” | Age limit or library allowlist blocks the only match | The resolver had no state for a policy-filtered match | The note now says the match exists but this profile's rules hide it | Compile + review |
 | 15 | Library bypass (P0) | A library blocked after the title's source list was built could still be played from that list | Open a title, block its library in Profile controls, return and play | The play path re-checked service and rating, not the library | The resolver carries `library_id` (the series' library for an episode) into `CardSource`, and `provider_play::negotiate` re-checks it when known | Compile + 198 tests; no live server |
@@ -49,7 +51,7 @@ screen, setting or dependency was added.
 
 ### Retest
 
-`cmake --build` with zero warnings, 198 unit checks and 2/2 CTest fixtures after
+`cmake --build` with zero warnings, 199 unit checks and 2/2 CTest fixtures after
 the last change; `tools/check_version.py` and `tools/check_sources.py` pass with
 `VERSION` = 1.9.2. The rendered controller checks could not run in this session:
 the restored VM's software-GL path terminates the app with SIGILL immediately

@@ -8,7 +8,8 @@
 // a candidate.
 //
 // The store is device-level metadata, not viewing history: it holds provider
-// ids and a display title only, never a token or a playback position.
+// ids, a display title and the confirming profile's id, never a token or a
+// playback position.
 #pragma once
 
 #include <string>
@@ -24,6 +25,13 @@ struct Match {
 	int episode = -1;
 	std::string title; // for the diagnostics and the owner's own confidence
 	int year = 0;
+	// The provenance the copy was confirmed with, so a later resolve re-checks
+	// the same library and rating instead of trusting an episode's season id.
+	std::string library_id;
+	std::string rating;
+	// The profile that confirmed it. A mapping is a profile's decision, not the
+	// household's: another profile must not inherit it.
+	std::string profile_id;
 };
 
 // Records (or replaces) the match for one meta id on one connection.

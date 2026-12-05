@@ -90,13 +90,14 @@ can be tested without a device has a regression test:
   certification); the play path re-checks the chosen copy's rating and, when
   known, its library, so a rule changed while a screen is open still applies;
   Details re-resolves on a policy change; Portugal's `M/12`-style ratings are
-  no longer split at the slash; a forward timestamp jump no longer
-  fast-forwards the clock.
+  no longer split at the slash; `Rated M` is ESRB Mature (17+) rather than
+  Australia's M; a confirmed mapping carries the series' library and rating for
+  an episode and is scoped to the profile that confirmed it.
 
 The full bug ledger, reproductions and per-item verification status are in
 [QA.md](docs/QA.md).
 
-**Checks.** 198 unit checks (up from 182), 2/2 CTest fixtures, zero-warning
+**Checks.** 199 unit checks (up from 182), 2/2 CTest fixtures, zero-warning
 desktop build, and `check_version.py` / `check_sources.py` pass. The rendered
 controller checks could not run in this environment: the software-GL path
 terminates the app with SIGILL just after "ready", on a freshly built tree as

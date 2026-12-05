@@ -22,9 +22,22 @@ int token_age(const std::string &token) {
 	std::string s = compact_label(token);
 	if (s.empty()) return -1;
 	// Some sources write the whole phrase: "Rated PG-13", "Rating: TV-14".
-	if (s.rfind("RATED", 0) == 0) s = s.substr(5);
+	bool esrb = false;
+	if (s.rfind("RATED", 0) == 0) {
+		s = s.substr(5);
+		esrb = s == "E" || s == "E10" || s == "T" || s == "M" || s == "AO" || s == "RP";
+	}
 	if (s.rfind("RATING", 0) == 0) s = s.substr(6);
 	if (s.empty()) return -1;
+	if (esrb) {
+		// "Rated M" is ESRB Mature (17+), not Australia's M (15). The prefix is
+		// what tells them apart.
+		static const std::map<std::string, int> esrb_ages = {
+			{ "E", 0 }, { "E10", 10 }, { "T", 13 }, { "M", 17 }, { "AO", 18 },
+		};
+		const auto e = esrb_ages.find(s);
+		return e == esrb_ages.end() ? -1 : e->second;
+	}
 
 	// Certifications that mean "for everyone". These used to be unknown, which
 	// made a restricted profile hide every all-ages title that used one.

@@ -26,14 +26,11 @@ inline AudioAdvance advance_audio_clock(double pts, int samples, int rate, doubl
 	} else {
 		out.end = pts + duration;
 		// A jump back of more than half a second is a timestamp discontinuity,
-		// not a resampler delay. A forward jump of more than ten seconds is a
-		// discontinuity too, not a real gap: taking either would let video wait
-		// for (or skip to) a position the queued audio never reaches. The
-		// previous_end > 0 guard keeps a container that honestly starts at an
-		// offset (previous_end is 0 before the first frame) on its own clock.
-		if (out.end < previous_end - 0.5 || (previous_end > 0 && out.end > previous_end + 10.0)) {
-			out.end = previous_end + duration;
-		}
+		// not a resampler delay: keep the clock moving forward. A forward jump is
+		// followed: it is a gap in the delivered media (a splice or dropped
+		// packets), and holding the clock back without rebasing the video
+		// timeline would leave every picture queued until media time caught up.
+		if (out.end < previous_end - 0.5) out.end = previous_end + duration;
 	}
 	out.dropped = pts >= 0 && out.end < skip_until;
 	return out;

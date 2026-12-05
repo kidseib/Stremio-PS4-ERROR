@@ -422,6 +422,9 @@ void DetailsScreen::remember_native(const CardSource &source) {
 	confirmed_matches::Match match;
 	match.connection_id = source.provider_id;
 	match.item_id = source.item_id;
+	match.library_id = source.library_id;
+	match.rating = source.rating;
+	match.profile_id = profile_controls::current().profile_id;
 	match.type = source.type;
 	match.title = target_.name;
 	match.year = media_resolver::year_from_text(meta_.release_info);

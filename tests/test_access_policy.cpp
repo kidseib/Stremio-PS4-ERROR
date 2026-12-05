@@ -41,6 +41,16 @@ TEST(named_labels_beat_digit_extraction) {
 	CHECK(access_policy::rating_age("M") == 15);
 }
 
+TEST(rated_prefix_uses_esrb_ages) {
+	// "Rated M" is ESRB Mature (17+); bare "M" is Australia's M (15).
+	CHECK(access_policy::rating_age("Rated M") == 17);
+	CHECK(access_policy::rating_age("RATED M") == 17);
+	CHECK(access_policy::rating_age("Rated T") == 13);
+	CHECK(access_policy::rating_age("Rated E") == 0);
+	CHECK(access_policy::rating_age("Rated AO") == 18);
+	CHECK(access_policy::rating_age("M") == 15);
+}
+
 TEST(national_ratings_with_a_slash_are_one_value) {
 	// Portugal writes M/12, M/14, M/16 and M/18. Splitting on the slash would
 	// read the "M" (15) and ignore the number.

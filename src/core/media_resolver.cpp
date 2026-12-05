@@ -234,9 +234,10 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 				}
 				const int season = target.season, episode = target.episode;
 				const std::string series_library = item->library_id;
+				const std::string series_rating = item->official_rating;
 				std::weak_ptr<int> guard = alive;
 				jellyfin::fetch_episodes(connection, item->id,
-						[guard, series_library, season, episode, connection, accept, finish](bool ok2,
+						[guard, series_library, series_rating, season, episode, connection, accept, finish](bool ok2,
 								std::vector<jellyfin::Item> &episodes, const std::string &) {
 							if (guard.expired()) return;
 							if (ok2) {
@@ -244,8 +245,10 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 									if (candidate.season == season && candidate.episode == episode) {
 										jellyfin::Item chosen = candidate;
 										// An episode's ParentId is its season, not its library:
-										// carry the series' library so an allowlist still applies.
+										// carry the series' provenance so the allowlist and the
+										// rating limit still apply to it.
 										chosen.library_id = series_library;
+										if (chosen.official_rating.empty()) chosen.official_rating = series_rating;
 										accept(connection, chosen, "series", Confidence::IDENTIFIED);
 										return;
 									}
@@ -258,11 +261,16 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 			accept(connection, *item, "imdb", Confidence::IDENTIFIED);
 		};
 		const confirmed_matches::Match *confirmed = confirmed_matches::find(target.meta_id, connection.id);
-		if (confirmed) {
-			// The owner already chose this copy: ask for that exact item.
+		// A mapping belongs to the profile that confirmed it: never substitute it
+		// for another profile (a Kids profile in particular).
+		const std::string viewer = profile_controls::current().profile_id;
+		const bool confirmed_here = confirmed && (confirmed->profile_id.empty() || confirmed->profile_id == viewer);
+		if (confirmed_here) {
+			// The owner already chose this copy: ask for that exact item. The
+			// remembered provenance wins over an episode's season-level ParentId.
 			const confirmed_matches::Match mapping = *confirmed;
 			jellyfin::fetch_item(connection, mapping.item_id,
-					[pending, target, alive, finish, connection, accept](bool ok, jellyfin::Item &item,
+					[pending, target, alive, finish, connection, accept, mapping](bool ok, jellyfin::Item &item,
 							const std::string &error) {
 						if (alive.expired()) return;
 						if (!ok) {
@@ -270,6 +278,8 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 							finish();
 							return;
 						}
+						if (!mapping.library_id.empty()) item.library_id = mapping.library_id;
+						if (item.official_rating.empty() && !mapping.rating.empty()) item.official_rating = mapping.rating;
 						accept(connection, item, "confirmed", Confidence::IDENTIFIED);
 					});
 			continue;
@@ -294,15 +304,20 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 								series_target.type = "series";
 								if (!title_only_match(series_target, item.name, "series", item.year)) continue;
 								const int season = target.season, episode = target.episode;
+								const std::string series_library = item.library_id;
+								const std::string series_rating = item.official_rating;
 								std::weak_ptr<int> guard = alive;
 								jellyfin::fetch_episodes(connection, item.id,
-										[guard, season, episode, connection, accept, finish](bool ok2,
+										[guard, series_library, series_rating, season, episode, connection, accept, finish](bool ok2,
 												std::vector<jellyfin::Item> &episodes, const std::string &) {
 											if (guard.expired()) return;
 											if (ok2) {
 												for (const jellyfin::Item &candidate : episodes) {
 													if (candidate.season == season && candidate.episode == episode) {
-														accept(connection, candidate, "title", Confidence::TITLE_ONLY);
+														jellyfin::Item chosen = candidate;
+														chosen.library_id = series_library;
+														if (chosen.official_rating.empty()) chosen.official_rating = series_rating;
+														accept(connection, chosen, "title", Confidence::TITLE_ONLY);
 														return;
 													}
 												}

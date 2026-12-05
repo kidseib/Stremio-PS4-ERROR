@@ -34,6 +34,9 @@ Json encode(const Match &m) {
 	o.set("episode", m.episode);
 	o.set("title", m.title);
 	o.set("year", m.year);
+	o.set("library_id", m.library_id);
+	o.set("rating", m.rating);
+	o.set("profile_id", m.profile_id);
 	return o;
 }
 
@@ -46,6 +49,9 @@ Match decode(const Json &v) {
 	m.episode = (int)v["episode"].as_int(-1);
 	m.title = v["title"].as_string("");
 	m.year = (int)v["year"].as_int(0);
+	m.library_id = v["library_id"].as_string("");
+	m.rating = v["rating"].as_string("");
+	m.profile_id = v["profile_id"].as_string("");
 	return m;
 }
 
