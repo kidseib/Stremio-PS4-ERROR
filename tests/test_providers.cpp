@@ -823,3 +823,22 @@ TEST(jellyfin_choose_source_transcodes_av1_and_incompatible_audio) {
         choice = jellyfin::choose_source(dts_only, true);
         CHECK(choice.source == nullptr);
 }
+
+TEST(jellyfin_never_sends_an_episode_id_as_an_imdb_lookup) {
+        fake::reset();
+        fake::handler = [](const http::Request &) {
+                return fake::json(R"({"Items":[{"Id":"i1","Name":"Dune","Type":"Movie"}]})");
+        };
+        std::vector<jellyfin::Item> found;
+        bool ok = false;
+        jellyfin::find_by_imdb(jellyfin_connection(), "tt1234567:1:2",
+                        [&](bool done, std::vector<jellyfin::Item> &items, const std::string &) {
+                                ok = done;
+                                found = items;
+                        });
+        fake::settle();
+        CHECK(ok);
+        CHECK(found.empty());
+        CHECK(fake::requests.empty()); // no malformed key reached the server
+        fake::reset();
+}

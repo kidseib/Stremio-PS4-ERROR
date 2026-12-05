@@ -98,3 +98,27 @@ TEST(collections_library_watched_and_hidden_are_independent) {
         CHECK(collections::list(collections::Kind::Watched).empty());
         CHECK(collections::list(collections::Kind::HiddenProgress).empty());
 }
+
+TEST(collections_match_the_same_title_across_providers) {
+        const std::string path = "/tmp/prism-collections-test5.json";
+        std::remove(path.c_str());
+        collections::set_store_path_for_tests(path);
+        use_profile("owner");
+        // The same IMDb title saved from server A is the same saved title on
+        // server B, and adding it there re-points the entry at the live copy.
+        CHECK(collections::add(collections::Kind::WatchLater, entry("tt777", "srv-a", "item-a")));
+        CHECK(collections::contains(collections::Kind::WatchLater, entry("tt777", "srv-b", "item-b")));
+        CHECK(collections::add(collections::Kind::WatchLater, entry("tt777", "srv-b", "item-b")));
+        CHECK(collections::list(collections::Kind::WatchLater).size() == 1);
+        collections::clear_for_tests();
+        const std::vector<collections::Entry> saved = collections::list(collections::Kind::WatchLater);
+        CHECK(saved.size() == 1);
+        if (saved.size() == 1) {
+                CHECK_EQ(saved[0].provider_id, std::string("srv-b"));
+                CHECK_EQ(saved[0].item_id, std::string("item-b"));
+        }
+        // A provider-only entry still does not match an unrelated id on another
+        // server: without a shared external id there is nothing safe to merge on.
+        CHECK(collections::add(collections::Kind::Favorites, entry("", "srv-a", "local-1")));
+        CHECK(!collections::contains(collections::Kind::Favorites, entry("", "srv-b", "local-1")));
+}

@@ -127,7 +127,9 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		const profile_controls::Settings &rules = profile_controls::current();
 		for (const collections::Entry &e : collections::list(kind)) {
 			if (!access_policy::rating_allowed(rules, e.rating)) continue;
-			if (!e.provider_id.empty() && !rules.can_open_service(e.provider_id)) continue;
+			// A removed server must not hide a title that still has a Stremio id
+			// to open through.
+			if (!e.provider_id.empty() && !rules.can_open_service(e.provider_id) && e.meta_id.empty()) continue;
 			// A provider entry does not carry a trustworthy library id; with an
 			// allowlist in force, leave it out rather than guess.
 			if (access_policy::any_library_restricted(rules) && !e.provider_id.empty()) continue;
@@ -138,7 +140,7 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			c.subtitle = e.year > 0 ? std::to_string(e.year) : "";
 			if (!e.poster.empty()) c.images.push_back(e.poster);
 			for (const std::string &header : e.poster_headers) c.image_headers.push_back(header);
-			if (!e.provider_id.empty()) {
+			if (!e.provider_id.empty() && providers::store().find(e.provider_id)) {
 				CardSource source;
 				source.provider_id = e.provider_id;
 				source.item_id = e.item_id;

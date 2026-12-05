@@ -88,10 +88,14 @@ Entry decode(const Json &v) {
 }
 
 bool same(const Entry &a, const Entry &b) {
+	// A shared external id identifies the title across services. This keeps one
+	// saved movie "saved" when it is opened from another server, and lets the
+	// entry re-point at whichever server is reachable now.
+	if (!a.meta_id.empty() && a.meta_id == b.meta_id) return true;
 	if (!a.provider_id.empty() || !b.provider_id.empty()) {
 		return a.provider_id == b.provider_id && a.item_id == b.item_id;
 	}
-	return !a.meta_id.empty() && a.meta_id == b.meta_id;
+	return false;
 }
 
 void load() {

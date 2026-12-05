@@ -611,7 +611,11 @@ void search_page(const Connection &connection, const std::string &term, int star
 
 void find_by_imdb(const Connection &connection, const std::string &imdb_id, ItemsDone done) {
 	std::vector<Item> none;
-	if (imdb_id.rfind("tt", 0) != 0) {
+	// Only a bare IMDb id is a lookup key. An episode meta id such as
+	// "tt1234567:1:2" contains "tt" but is not an id the server knows.
+	bool valid = imdb_id.size() >= 9 && imdb_id.size() <= 12 && imdb_id[0] == 't' && imdb_id[1] == 't';
+	for (size_t i = 2; valid && i < imdb_id.size(); i++) valid = std::isdigit((unsigned char)imdb_id[i]) != 0;
+	if (!valid) {
 		done(true, none, std::string());
 		return;
 	}

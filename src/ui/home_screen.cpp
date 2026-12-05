@@ -398,6 +398,10 @@ unified::Item saved_entry(const collections::Entry &e) {
 		item.connection_label = "Server";
 		item.item_id = e.item_id;
 	}
+	// Keep the shared external id even on a server entry: it is how a saved
+	// title still opens after its server is removed, and how live copies merge.
+	item.meta_id = e.meta_id;
+	if (e.meta_id.rfind("tt", 0) == 0) item.imdb_id = e.meta_id;
 	item.title = e.title;
 	item.type = e.type;
 	item.year = e.year;

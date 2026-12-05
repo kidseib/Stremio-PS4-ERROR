@@ -60,3 +60,25 @@ S3 degraded behaviour or edge case; S4 cosmetic.
   libavformat using the same `headers` option: 2 streams, 213 packets, segment
   request carried the header. This is a desktop transport check, not a PS4
   playback verification.
+
+### PRISM-123-04 — Saved titles split by server and lost on removal (S2, collections)
+
+- **Symptom:** The same movie saved on server A did not show as saved on
+  server B; a saved server title disappeared from Library when its server was
+  removed, even when a Stremio id could still open it.
+- **Root cause:** `collections::same()` compared provider + item id before the
+  shared external id. Home's `saved_entry()` also dropped `meta_id` for server
+  entries, and Library hid a saved entry whose server was unavailable.
+- **Fix:** A shared non-empty external id now identifies the same saved title
+  across providers; adding it from another server re-points the entry at the
+  live copy. Home keeps the external id on server entries, and Library keeps a
+  title visible (without the dead server route) when it still has a Stremio id.
+- **Regression test:** `collections_match_the_same_title_across_providers`.
+
+### PRISM-123-05 — Jellyfin id lookup still accepted episode ids (S3, identity)
+
+- **Symptom:** Defense in depth gap: the resolver validated ids, but
+  `jellyfin::find_by_imdb()` itself only checked the "tt" prefix.
+- **Fix:** The provider client now requires `tt` + 7-10 digits, matching the
+  resolver. A malformed id makes no request.
+- **Regression test:** `jellyfin_never_sends_an_episode_id_as_an_imdb_lookup`.
