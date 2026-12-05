@@ -185,7 +185,11 @@ void DetailsScreen::on_meta(const MetaItem &meta) {
 }
 
 bool DetailsScreen::playable_rating() const {
-	const std::string rating = has_meta_ ? meta_.certification : std::string();
+	// The title's own certification is the strongest evidence. A title that
+	// only exists on a server has none in its Stremio meta, so use the rating
+	// of the server copy the resolver already checked against this profile.
+	std::string rating = has_meta_ ? meta_.certification : std::string();
+	if (rating.empty()) rating = native_card_.age_rating;
 	return access_policy::rating_allowed(profile_controls::current(), rating);
 }
 
@@ -385,6 +389,7 @@ void DetailsScreen::resolve_native() {
 			converted.label = source.label;
 			converted.type = source.type;
 			converted.meta_id = source.item_id;
+			converted.rating = source.rating;
 			converted.resume_ticks = source.resume_ticks;
 			native_sources_.push_back(std::move(converted));
 			if (source.confidence != media_resolver::Confidence::IDENTIFIED) native_title_only_++;
@@ -395,6 +400,9 @@ void DetailsScreen::resolve_native() {
 		native_card_.subtitle = meta_.release_info;
 		native_card_.type = target_.type;
 		native_card_.meta_id = target_.meta_id;
+		for (const CardSource &source : native_sources_) {
+			if (!source.rating.empty()) native_card_.age_rating = source.rating;
+		}
 		if (!target_.images.empty()) native_card_.images.push_back(target_.images.front());
 		native_card_.sources = native_sources_;
 		if (native_title_only_ == (int)native_sources_.size()) {

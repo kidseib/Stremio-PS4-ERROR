@@ -23,6 +23,19 @@ TEST(audio_clock_ignores_a_timestamp_restart) {
 	CHECK(a.end > 120.009 && a.end < 120.011);
 }
 
+TEST(audio_clock_ignores_a_forward_timestamp_jump) {
+	// A 70-second forward jump would fast-forward the master clock and make
+	// every picture wait until media time catches up.
+	const auto a = video::advance_audio_clock(100.0, 480, 48000, 30.0, 0);
+	CHECK(a.end > 30.009 && a.end < 30.011);
+	// A short gap is real content and is kept.
+	const auto gap = video::advance_audio_clock(35.0, 480, 48000, 30.0, 0);
+	CHECK(gap.end > 35.009 && gap.end < 35.011);
+	// Before the first frame the container's own offset is accepted.
+	const auto first = video::advance_audio_clock(3600.0, 480, 48000, 0.0, 0);
+	CHECK(first.end > 3600.009 && first.end < 3600.011);
+}
+
 TEST(audio_clock_accepts_a_small_backward_delay) {
 	// Resampler delay can make a timestamp a few milliseconds early; that is
 	// not a discontinuity and must not stretch the clock.

@@ -43,6 +43,10 @@ struct Target {
 
 struct Source {
 	std::string connection_id, label, item_id, type, matched_by; // "imdb", "tmdb", "title"
+	// The certification this source was admitted with. The UI re-checks it at
+	// play time, so a server-only title without a Stremio meta is still gated on
+	// the rating the server actually reported.
+	std::string rating;
 	int season = -1, episode = -1;
 	int64_t resume_ticks = 0;
 	Confidence confidence = Confidence::IDENTIFIED;

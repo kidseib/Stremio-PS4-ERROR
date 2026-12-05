@@ -41,6 +41,7 @@ struct Pending {
 	int left = 0;
 	Outcome outcome;
 	bool finished = false;
+	bool filtered = false; // a match existed but this profile's rules hid it
 };
 
 void add_source(const providers::Connection &connection, const jellyfin::Item &item, const char *matched_by,
@@ -49,6 +50,7 @@ void add_source(const providers::Connection &connection, const jellyfin::Item &i
 	source.connection_id = connection.id;
 	source.label = connection.label.empty() ? "Server" : connection.label;
 	source.item_id = item.id;
+	source.rating = item.official_rating;
 	source.type = item_kind(item);
 	source.matched_by = matched_by;
 	source.season = item.season;
@@ -173,7 +175,9 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 		pending->finished = true;
 		rank(pending->outcome);
 		if (pending->outcome.sources.empty() && pending->outcome.note.empty()) {
-			pending->outcome.note = "None of your services has this title.";
+			pending->outcome.note = pending->filtered
+					? "A match exists, but this profile's rules hide it."
+					: "None of your services has this title.";
 		}
 		done(std::move(pending->outcome));
 	};
@@ -182,11 +186,9 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 			const jellyfin::Item &item, const char *matched_by, Confidence confidence) {
 		if (alive.expired()) return;
 		const profile_controls::Settings &rules = profile_controls::current();
-		if (!access_policy::rating_allowed(rules, item.official_rating)) {
-			finish();
-			return;
-		}
-		if (!access_policy::library_id_allowed(rules, connection.id, item.library_id)) {
+		if (!access_policy::rating_allowed(rules, item.official_rating) ||
+				!access_policy::library_id_allowed(rules, connection.id, item.library_id)) {
+			pending->filtered = true;
 			finish();
 			return;
 		}
@@ -220,6 +222,7 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 			if (!access_policy::library_id_allowed(rules, connection.id, item->library_id) ||
 					(!item->official_rating.empty() &&
 							!access_policy::rating_allowed(rules, item->official_rating))) {
+				pending->filtered = true;
 				finish();
 				return;
 			}

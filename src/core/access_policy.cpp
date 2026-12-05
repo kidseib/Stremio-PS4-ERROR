@@ -65,14 +65,22 @@ int token_age(const std::string &token) {
 } // namespace
 
 int rating_age(const std::string &certification) {
-	// A source may report several certifications together ("TV-14, TV-MA",
-	// "FSK 12/16"). The strictest recognized one decides: taking the first or
-	// the lowest could admit a title the other value forbids.
+	// A source may report several certifications together ("TV-14, TV-MA").
+	// The strictest recognized one decides: taking the first or the lowest
+	// could admit a title the other value forbids. A slash only separates two
+	// numbers ("FSK 12/16"); systems such as Portugal's "M/12" use it inside
+	// one value, and splitting there would read "M" (15) instead of 12.
+	std::string text = certification;
+	for (size_t i = 1; i + 1 < text.size(); i++) {
+		if (text[i] == '/' && std::isdigit((unsigned char)text[i - 1]) && std::isdigit((unsigned char)text[i + 1])) {
+			text[i] = ',';
+		}
+	}
 	int strictest = -1;
 	size_t start = 0;
-	while (start <= certification.size()) {
-		const size_t comma = certification.find_first_of(",;|/", start);
-		const std::string token = certification.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+	while (start <= text.size()) {
+		const size_t comma = text.find_first_of(",;|", start);
+		const std::string token = text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
 		const int age = token_age(token);
 		if (age > strictest) strictest = age;
 		if (comma == std::string::npos) break;

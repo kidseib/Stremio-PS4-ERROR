@@ -67,8 +67,8 @@ replace a published line.
 ## State after 1.9.2 (5 December 2026)
 
 **Operation Bug Hunt.** A bug-hunt pass with no new providers, screens or
-settings. Five cycles, each reproduced, root-caused, fixed and covered by a
-regression test:
+settings. Five cycles, each reproduced, root-caused and fixed; behaviour that
+can be tested without a device has a regression test:
 
 - Certification parsing: an overlong digit field threw `std::out_of_range`
   inside every rating filter; `NC-17` was read as 17; `All`, `E`, `Everyone`
@@ -85,11 +85,15 @@ regression test:
 - Play Best format detection: release names that carry a frame size
   (`1920x1080`, `3840x2160`) are read, and `UHD` counts as 2160p.
 - Subtitles: an SRT `\N` and an HTML/WebVTT `<br>` are kept as line breaks.
+- Audit follow-ups: a server-only title is gated on the rating the server
+  reported (it used to be blocked as unrated because its Stremio meta has no
+  certification); Portugal's `M/12`-style ratings are no longer split at the
+  slash; a forward timestamp jump no longer fast-forwards the clock.
 
 The full bug ledger, reproductions and per-item verification status are in
 [QA.md](docs/QA.md).
 
-**Checks.** 196 unit checks (up from 182), 2/2 CTest fixtures, zero-warning
+**Checks.** 198 unit checks (up from 182), 2/2 CTest fixtures, zero-warning
 desktop build, and `check_version.py` / `check_sources.py` pass. The rendered
 controller checks could not run in this environment: the software-GL path
 terminates the app with SIGILL just after "ready", on a freshly built tree as

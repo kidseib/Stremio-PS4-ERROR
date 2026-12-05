@@ -41,6 +41,17 @@ TEST(named_labels_beat_digit_extraction) {
 	CHECK(access_policy::rating_age("M") == 15);
 }
 
+TEST(national_ratings_with_a_slash_are_one_value) {
+	// Portugal writes M/12, M/14, M/16 and M/18. Splitting on the slash would
+	// read the "M" (15) and ignore the number.
+	CHECK(access_policy::rating_age("M/12") == 12);
+	CHECK(access_policy::rating_age("M/14") == 14);
+	CHECK(access_policy::rating_age("M/16") == 16);
+	CHECK(access_policy::rating_age("M/18") == 18);
+	// Between two numbers the slash still separates values.
+	CHECK(access_policy::rating_age("12/16") == 16);
+}
+
 TEST(multi_value_certifications_take_the_strictest) {
 	// A source that lists several certifications must not be able to hide the
 	// stricter one behind the first or the lowest.

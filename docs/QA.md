@@ -10,7 +10,7 @@ result; the PS4-specific gaps are listed at the end of this section.
 
 - **Baseline:** `b6e6ace` before the first fix; branch `main`.
 - **Environment:** Ubuntu 24.04 x86-64, RelWithDebInfo, zero-warning build;
-  196 unit checks, 2/2 CTest fixtures.
+  198 unit checks, 2/2 CTest fixtures.
 
 ### Bug ledger
 
@@ -26,6 +26,10 @@ result; the PS4-specific gaps are listed at the end of this section.
 | 8 | Audio dropout (P1) | If a stream changed sample rate/layout, or one conversion failed, audio stopped for the rest of the film | Stream with a format change or a failed `swr_convert` | `SwrContext` was built once from the first frame and never rebuilt | Rebuild on input-format change and after a failed conversion | Compiled/tests only; no end-to-end audio run in this pass (see unverified) |
 | 9 | Play Best (P1) | Sources named by frame size (`1920x1080`, `3840x2160`) instead of `1080p`/`2160p` were Unknown and never offered | `advertised_format` on such a name | Only `NNNp` tags and `4k` were recognised | Plausible `WxH` pair read as height; `UHD` counts as 2160p | `stream_selection_reads_frame_dimensions_from_release_names` |
 | 10 | Subtitles (P2) | An SRT `\N` and a WebVTT/HTML `<br>` were dropped, joining two lines into one run-on line | Subtitle with `First\NSecond` or `One<br>Two` | Tag stripping removed every `<…>` and left `\N` as literal text | `\N`/`\n` and `<br…>` become a newline; styling tags and entities behave as before | `tests/test_subtitles_markup.cpp` (3 checks) |
+| 11 | Regression, parental controls (P0) | The first fix split `M/12` on the slash and read `M` as 15, over-restricting Portuguese ratings | `rating_age("M/12")` returned 15 | A slash was treated as a list separator everywhere | A slash separates values only between two numbers (`12/16`, `FSK 12/16`); `M/12` stays one value | `national_ratings_with_a_slash_are_one_value` |
+| 12 | A/V sync (P1) | A forward timestamp jump (a concatenated/remuxed file) fast-forwarded the master clock, so every picture waited until media time caught up | Audio pts jumps from 30 s to 100 s | Only backward discontinuities were handled | A forward jump over 10 s is treated like a backward one when the clock is already running; a container's own starting offset is still accepted | Added to `tests/test_audio_timing.cpp` |
+| 13 | Kids Mode (P0) | A title that exists only on a server was gated on the Stremio meta's certification, which is empty; Play Best and Servers refused a `G`-rated Jellyfin title while “Unrated titles” was blocked | Jellyfin-only title with `OfficialRating = G`, age limit on | `DetailsScreen::playable_rating` used `meta_.certification` only, and the resolver discarded the rating it had checked | The resolver carries the server rating through `CardSource`; the play gate falls back to it when the meta has none | Compile + 198 checks; no live Jellyfin server in this pass |
+| 14 | Diagnostics (P2) | When every server match was hidden by the profile's rules, Play Best said “None of your services has this title” | Age limit or library allowlist blocks the only match | The resolver had no state for a policy-filtered match | The note now says the match exists but this profile's rules hide it | Compile + review |
 
 ### What changed, and what did not
 
@@ -33,12 +37,14 @@ The fail-closed rule is intact: an empty certification, `NR`, `Not Rated`,
 `Unrated` and values the app cannot interpret are still blocked while an age
 limit is on, and the profile's "Unrated titles" switch remains the only way to
 allow them. Play Best still refuses an item whose library cannot be proven; it
-only stopped refusing every server on the household's behalf. No new provider,
+only stopped refusing every server on the household's behalf. A server-only
+title is now gated on the rating the server reported, so a correctly rated
+`G`/`TV-Y` title plays while an unrated one is still refused. No new provider,
 screen, setting or dependency was added.
 
 ### Retest
 
-`cmake --build` with zero warnings, 196 unit checks and 2/2 CTest fixtures after
+`cmake --build` with zero warnings, 198 unit checks and 2/2 CTest fixtures after
 the last change; `tools/check_version.py` and `tools/check_sources.py` pass with
 `VERSION` = 1.9.2. The rendered controller checks could not run in this session:
 the restored VM's software-GL path terminates the app with SIGILL immediately
