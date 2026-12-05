@@ -114,8 +114,20 @@ void ProfileScreen::activate() {
 	}
 	Stremio &s = stremio();
 #if defined(STREMIO_DEV)
-	if (s.demo_profiles()) { // layout fixture: no account to authenticate against
-		finish();
+	if (s.demo_profiles()) {
+		// The demo roster switches like a real account: the fixture used to call
+		// finish() for every tile, so no test could ever see a profile change.
+		if (t.id == s.profile_id()) {
+			finish();
+			return;
+		}
+		target_id_ = t.id;
+		s.mark_profile_ready();
+		s.switch_profile(t.id, "");
+		waiting_ = true;
+		mode_ = BUSY;
+		status_ = "Signing in as " + t.name + "\xE2\x80\xA6";
+		status_is_error_ = false;
 		return;
 	}
 #endif
