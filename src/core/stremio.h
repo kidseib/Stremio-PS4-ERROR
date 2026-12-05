@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -223,6 +224,9 @@ private:
 #endif
 	void load_board();
 	void fetch_board_rows();
+	// Fetches meta for unrated library items, bounded per sync, so a restricted
+	// profile can judge a title whose library entry carries no certification.
+	void fetch_certifications();
 	// Loads each row's catalog URL into its items; answers are dropped once
 	// `current` is false (a newer board / search). Bumps `rev` per answer.
 	void fetch_rows(std::vector<BoardRow> &rows, int &rev, std::function<bool()> current);
@@ -261,6 +265,7 @@ private:
 	int gen_ = 0; // bumped on logout: responses for the old session are dropped
 
 	std::map<std::string, LibraryItem> library_;
+	std::set<std::string> certification_requests_; // ids already asked about this session
 	bool library_loaded_ = false;
 	std::string library_error_;
 	std::vector<Addon> addons_;

@@ -1,5 +1,6 @@
 #include "stremio.h"
 
+#include "access_policy.h"
 #include "profile_board.h"
 
 #include "profile_controls.h"
@@ -331,6 +332,7 @@ void Stremio::reset_account_data() {
 	addons_loaded_ = false;
 	addons_error_.clear();
 	notifications_.clear();
+	certification_requests_.clear();
 	board_.clear();
 	board_generation_++;
 	board_error_.clear();
@@ -661,7 +663,10 @@ void Stremio::after_sync(bool board_dependency) {
 	} else {
 		library_syncing_ = false;
 	}
-	if (addons_loaded_ && library_loaded_ && !library_syncing_ && !catalog_syncing()) pull_notifications();
+	if (addons_loaded_ && library_loaded_ && !library_syncing_ && !catalog_syncing()) {
+		pull_notifications();
+		fetch_certifications();
+	}
 }
 
 // --- Continue watching ----------------------------------------------------------------
@@ -1319,6 +1324,47 @@ void Stremio::remove_from_library(const std::string &id) {
 	LibraryItem item = *existing;
 	item.removed = true;
 	push_library_item(item);
+}
+
+void Stremio::fetch_certifications() {
+	if (demo_ || addons_.empty()) return;
+	// Bound the work per sync: a large library must not turn one refresh into
+	// hundreds of metadata requests. Each id is asked about once per session.
+	constexpr size_t MAX_PER_SYNC = 24;
+	std::vector<const LibraryItem *> need;
+	for (const auto &kv : library_) {
+		const LibraryItem &item = kv.second;
+		if (item.removed || !item.certification.empty()) continue;
+		if (certification_requests_.insert(item.id).second) need.push_back(&item);
+		if (need.size() >= MAX_PER_SYNC) break;
+	}
+	const int gen = gen_;
+	for (const LibraryItem *item : need) {
+		const std::string id = item->id;
+		const std::string type = item->type;
+		request_meta(type, id, [this, gen, id](bool ok, const MetaItem &meta, const std::string &) {
+			if (gen != gen_) return;
+			auto it = library_.find(id);
+			if (it == library_.end()) return;
+			std::string certification = meta.certification;
+			if (certification.empty()) certification = access_policy::cached_certification(id);
+			if (!ok) {
+				// A transport failure may be transient; allow the next sync to retry.
+				certification_requests_.erase(id);
+				return;
+			}
+			if (certification.empty()) {
+				// No certification is the answer, not a failure: remember the
+				// negative so every refresh does not ask again. The item stays
+				// unknown and a restricted profile keeps failing closed on it.
+				return;
+			}
+			access_policy::remember_certification(id, certification);
+			if (it->second.certification == certification) return;
+			it->second.certification = certification;
+			library_rev++;
+		});
+	}
 }
 
 void Stremio::request_meta(const std::string &type, const std::string &id, MetaCallback cb) {

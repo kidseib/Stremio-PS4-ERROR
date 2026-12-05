@@ -3,6 +3,7 @@
 // watching, search, and the player's watch-progress rules (stremio-core's
 // player.rs: watched at 70%, past the credits at 90%, saved every 90 s).
 #include "../src/core/stremio.h"
+#include "../src/core/access_policy.h"
 #include "../src/core/profile_board.h"
 #include "fakes.h"
 #include "test.h"
@@ -681,6 +682,42 @@ TEST(stremio_profile_switch_uses_child_auth_and_checks_pin_response) {
 	CHECK_EQ(s.board().at(0).title, "Popular - Series");
 	CHECK(s.library("", Stremio::LibrarySort::LAST_WATCHED).empty());
 	CHECK(fake::files.at("/fake/session.json").find("1234") == std::string::npos);
+}
+
+TEST(stremio_unrated_library_items_get_a_bounded_certification_fetch) {
+	fake::reset();
+	fake::unix_time = NOW;
+	board_session();
+	int meta_requests = 0;
+	fake::handler = [&](const http::Request &r) {
+		if (r.url.find("/meta/movie/tt1375666.json") != std::string::npos) {
+			meta_requests++;
+			return fake::json(R"({"meta":{"id":"tt1375666","type":"movie","name":"Inception","certification":"PG-13"}})");
+		}
+		if (r.url.find("/meta/series/tt0903747.json") != std::string::npos) {
+			meta_requests++;
+			return fake::json(R"({"meta":{"id":"tt0903747","type":"series","name":"Breaking Bad"}})");
+		}
+		return answer(r);
+	};
+	Stremio s;
+	s.init();
+	s.refresh();
+	fake::settle();
+	// Removed items are never fetched; each unrated title is asked about once.
+	CHECK_EQ(meta_requests, 2);
+	const LibraryItem *movie = s.library_item("tt1375666");
+	CHECK(movie && movie->certification == "PG-13");
+	const LibraryItem *series = s.library_item("tt0903747");
+	CHECK(series && series->certification.empty());
+	profile_controls::Settings kid;
+	kid.age_limit = true;
+	kid.max_age = 13;
+	CHECK(access_policy::rating_allowed(kid, movie->certification)); // rated copy is now visible
+	CHECK(!access_policy::rating_allowed(kid, series->certification)); // unknown still fails closed
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(meta_requests, 2);
 }
 
 TEST(stremio_profile_switch_a_b_a_restores_each_board_and_survives_restart) {
