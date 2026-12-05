@@ -247,8 +247,10 @@ void Stremio::start_demo_profiles() {
 std::vector<AccountProfile> Stremio::profiles() const {
 #if defined(STREMIO_DEV)
 	if (demo_profiles_) {
-		return { { "demo-owner", "Account owner", false, true }, { "demo-alex", "Alex", false, false },
-			{ "demo-kids", "Kids", true, false } };
+		const std::string current = user_["_id"].as_string("demo-owner");
+		return { { "demo-owner", "Account owner", false, current == "demo-owner" },
+			{ "demo-alex", "Alex", false, current == "demo-alex" },
+			{ "demo-kids", "Kids", true, current == "demo-kids" } };
 	}
 #endif
 	std::vector<AccountProfile> result;
@@ -1343,7 +1345,9 @@ void Stremio::remove_from_library(const std::string &id) {
 }
 
 void Stremio::fetch_certifications() {
-	if (demo_ || addons_.empty()) return;
+	// Only a profile with an age limit needs these ratings; fetching for every
+	// library sync would add background metadata work for no decision.
+	if (demo_ || addons_.empty() || !profile_controls::current().age_limit) return;
 	// Bound the work per sync: a large library must not turn one refresh into
 	// hundreds of metadata requests. Each id is asked about once per session.
 	constexpr size_t MAX_PER_SYNC = 24;

@@ -96,7 +96,7 @@ void DiscoverScreen::rebuild() {
 	native_count_ = (int)cards_.size();
 	if (stremio_on) {
 		for (const MetaItem &m : d.items) {
-			if (!access_policy::rating_allowed(rules, m.certification)) continue;
+			if (!access_policy::rating_allowed(rules, access_policy::effective_certification(m.id, m.certification))) continue;
 			Card c = Card::from_meta(m);
 			c.images = m.poster_images();
 			if (const LibraryItem *item = s.library_item(m.id)) {

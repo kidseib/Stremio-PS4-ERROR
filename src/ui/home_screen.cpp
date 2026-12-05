@@ -65,7 +65,7 @@ Color fade(const Color &c, float alpha) { return mix(theme::BASE_100, c, alpha);
 void filter_row_age(CardRow &row, const profile_controls::Settings &rules) {
 	row.cards.erase(std::remove_if(row.cards.begin(), row.cards.end(),
 							[&rules](const Card &card) {
-								return !access_policy::rating_allowed(rules, card.age_rating);
+								return !access_policy::rating_allowed(rules, access_policy::effective_certification(card.meta_id, card.age_rating));
 							}),
 			row.cards.end());
 	if (row.selected >= (int)row.cards.size()) row.selected = row.cards.empty() ? 0 : (int)row.cards.size() - 1;

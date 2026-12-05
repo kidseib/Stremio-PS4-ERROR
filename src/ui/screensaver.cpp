@@ -117,7 +117,7 @@ const std::vector<Art> &posters() {
 	// nothing, so blocked artwork can never appear in the screensaver.
 	if (s.logged_in() && access_policy::stremio_allowed(policy)) {
 		for (const LibraryItem *item : s.library("", Stremio::LibrarySort::LAST_WATCHED)) {
-			if (!access_policy::rating_allowed(policy, item->certification)) continue;
+			if (!access_policy::rating_allowed(policy, access_policy::effective_certification(item->id, item->certification))) continue;
 			const std::vector<std::string> images = item->poster_images();
 			if (images.empty()) continue;
 			list.push_back({ images.front(), {} });

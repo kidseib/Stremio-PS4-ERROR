@@ -65,7 +65,7 @@ unified::Item stremio_entry(const LibraryItem &item) {
 	entry.subtitle = item.episode_label();
 	entry.type = item.type;
 	entry.progress = item.progress();
-	entry.age_rating = item.certification;
+	entry.age_rating = access_policy::effective_certification(item.id, item.certification);
 	if (item.id.rfind("tt", 0) == 0) entry.imdb_id = item.id;
 	if (item.type == "series" && !entry.video_id.empty()) {
 		entry.season = video_part(entry.video_id, 1);
@@ -151,7 +151,7 @@ ViewAllScreen::ViewAllScreen(Fonts &fonts, Navigator &nav, std::string title, Mo
 
 bool ViewAllScreen::accepts(const unified::Item &item) const {
 	const profile_controls::Settings &rules = profile_controls::current();
-	if (!access_policy::rating_allowed(rules, item.age_rating)) return false;
+	if (!access_policy::rating_allowed(rules, access_policy::effective_certification(item.meta_id, item.age_rating))) return false;
 	if (item.kind == unified::Kind::STREMIO && !access_policy::stremio_allowed(rules)) return false;
 	if (item.kind == unified::Kind::CONNECTION && !item.connection_id.empty() &&
 			!rules.can_open_service(item.connection_id))

@@ -334,7 +334,7 @@ void SearchScreen::rebuild_rows() {
 			if (row.key.rfind("service:", 0) != 0) {
 				for (const Card &card : row.cards) {
 					if (card.type == "load-more") continue;
-					if (!access_policy::rating_allowed(rules, card.age_rating)) continue;
+					if (!access_policy::rating_allowed(rules, access_policy::effective_certification(card.meta_id, card.age_rating))) continue;
 					unified::Item entry;
 					entry.kind = unified::Kind::STREMIO;
 					entry.item_id = card.meta_id;
@@ -353,7 +353,7 @@ void SearchScreen::rebuild_rows() {
 				// not a title and never enters the merge.
 				for (const Card &card : row.cards) {
 					if (card.type == "load-more") continue;
-					if (!access_policy::rating_allowed(rules, card.age_rating)) continue;
+					if (!access_policy::rating_allowed(rules, access_policy::effective_certification(card.meta_id, card.age_rating))) continue;
 					unified::Item entry;
 					entry.kind = unified::Kind::CONNECTION;
 					entry.connection_id = card.sources.empty() ? "" : card.sources[0].provider_id;
@@ -421,7 +421,7 @@ void SearchScreen::rebuild_rows() {
 		row.cards.erase(std::remove_if(row.cards.begin(), row.cards.end(),
 								[&rules, &service_id](const Card &card) {
 									if (card.type == "load-more") return false; // paging control, not a title
-									if (!access_policy::rating_allowed(rules, card.age_rating)) return true;
+									if (!access_policy::rating_allowed(rules, access_policy::effective_certification(card.meta_id, card.age_rating))) return true;
 									if (!service_id.empty() &&
 											!access_policy::library_id_allowed(rules, service_id, card.library_id))
 										return true;
