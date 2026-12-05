@@ -525,6 +525,39 @@ TEST(jellyfin_playback_turns_server_paths_into_full_urls) {
 	CHECK(sources.size() == 1 && sources[0].direct_url.rfind("https://jelly.example/Videos/i1/stream", 0) == 0);
 }
 
+TEST(jellyfin_skips_av1_direct_and_remux_routes_and_can_use_another_copy) {
+	fake::reset();
+	bool with_h264 = true;
+	fake::handler = [&](const http::Request &r) {
+		const Json body = Json::parse(r.body);
+		const auto codecs = body["DeviceProfile"]["DirectPlayProfiles"][size_t(0)]["VideoCodec"].as_string();
+		CHECK(codecs.find("h264") != std::string::npos);
+		CHECK(codecs.find("av1") == std::string::npos);
+		std::string list = R"({"Id":"av","SupportsDirectPlay":true,"SupportsDirectStream":true,"DirectStreamUrl":"/video","MediaStreams":[{"Type":"Video","Codec":"AV1"}]})";
+		if (with_h264) list += R"(,{"Id":"ok","SupportsDirectPlay":true,"MediaStreams":[{"Type":"Video","Codec":"h264"}]})";
+		return fake::json("{\"MediaSources\":[" + list + "]}");
+	};
+	for (bool alternate : {true, false}) {
+		with_h264 = alternate;
+		bool called = false;
+		jellyfin::fetch_playback(jellyfin_connection(), "i1",
+				[&](bool ok, std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
+					called = true;
+					CHECK(ok == alternate);
+					if (alternate) {
+						CHECK(sources.size() == 2 && sources.front().id == "ok" && sources.front().has_direct_url());
+					} else {
+						CHECK(error.find("AV1") != std::string::npos);
+					}
+					for (const auto &source : sources) {
+						if (source.id == "av") CHECK(!source.has_direct_url());
+					}
+				});
+		fake::settle();
+		CHECK(called);
+	}
+}
+
 TEST(jellyfin_builds_the_static_route_when_only_direct_play_is_flagged) {
 	// Real servers may answer SupportsDirectPlay without DirectStreamUrl. That is
 	// still playable through Jellyfin's documented static stream route.

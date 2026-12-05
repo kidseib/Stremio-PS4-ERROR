@@ -59,6 +59,19 @@ std::string path_for_log(const std::string &path) {
 	return query == std::string::npos ? path : path.substr(0, query);
 }
 
+// DirectStream changes the container but can still carry the original AV1 video.
+bool has_av1_video(const Json &source) {
+	for (const Json &stream : source["MediaStreams"].elements()) {
+		if (stream["Type"].as_string() != "Video" || stream["IsExternal"].as_bool() ||
+				stream["IsAttachedPic"].as_bool()) continue;
+		std::string codec = stream["Codec"].as_string();
+		std::transform(codec.begin(), codec.end(), codec.begin(),
+				[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		if (codec == "av1" || codec == "av01") return true;
+	}
+	return false;
+}
+
 // Reads one item from the API's JSON shape.
 Item item_from(const Json &j) {
 	Item item;
@@ -224,7 +237,12 @@ bool parse_playback(const std::string &body, std::vector<MediaSource> &out) {
 		// container/protocol (still ordinary HTTP bytes, still seekable). A
 		// Transcode URL is HLS, which the byte reader cannot read, so it is
 		// labelled honestly rather than treated as a playable route.
-		if (m.supports_direct_play) m.play_method = "DirectPlay";
+		if (has_av1_video(s)) {
+			m.play_method = "UnsupportedAV1";
+			m.direct_url.clear();
+			m.supports_direct_play = false;
+			m.supports_direct_stream = false;
+		} else if (m.supports_direct_play) m.play_method = "DirectPlay";
 		else if (m.supports_direct_stream) m.play_method = "DirectStream";
 		else m.play_method = "Transcode";
 		if (m.play_method == "Transcode") m.direct_url.clear();
@@ -611,6 +629,16 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	body.set("IsPlayback", true);
 	body.set("AutoOpenLiveStream", true);
 	body.set("MaxStreamingBitrate", 120000000);
+	// Advertise the codecs built into the PS4 player that we accept for direct playback.
+	Json direct = Json::object();
+	direct.set("Type", "Video");
+	direct.set("Container", "mp4,m4v,mov,mkv,webm,avi,ts,m2ts,mpegts,flv,ogg");
+	direct.set("VideoCodec", "h264,hevc,mpeg4,mpeg2video,vp8,vp9");
+	direct.set("AudioCodec", "aac,aac_latm,ac3,eac3,mp3,mp2,opus,vorbis,flac,dts,truehd,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le");
+	Json profile = Json::object();
+	profile.set("Name", "Prism PS4");
+	profile.set("DirectPlayProfiles", Json::Array{direct});
+	body.set("DeviceProfile", profile);
 	request(connection, "POST", "/Items/" + item_id + "/PlaybackInfo?UserId=" + connection.user_id, body.dump(),
 			[connection, item_id, done](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<MediaSource> sources;
@@ -635,6 +663,11 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 					if (!s.transcoding_url.empty() && s.transcoding_url.rfind("http", 0) != 0) {
 						s.transcoding_url = connection.base_url + s.transcoding_url;
 					}
+				}
+				if (!sources.empty() && std::all_of(sources.begin(), sources.end(),
+						[](const MediaSource &s) { return s.play_method == "UnsupportedAV1"; })) {
+					done(false, sources, "Jellyfin offered only AV1 video. Choose an H.264 version of this title.");
+					return;
 				}
 				// Direct play first; a source without a route is not a candidate.
 				std::stable_sort(sources.begin(), sources.end(), [](const MediaSource &a, const MediaSource &b) {

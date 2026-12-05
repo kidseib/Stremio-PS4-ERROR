@@ -1,8 +1,8 @@
-name: Start Alpha 1.2.0
+name: Start Alpha 1.2.1
 on:
   push:
     branches: [main]
-    paths: [.github/workflows/publish-alpha-1-2-0.yml]
+    paths: [.github/workflows/publish-alpha-1-2-1.yml]
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -13,4 +13,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run build.yml --ref main -f release_tag=ps4-alpha-1.2.0
+        run: gh workflow run build.yml --ref main -f release_tag=ps4-alpha-1.2.1

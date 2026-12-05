@@ -226,6 +226,7 @@ jobs:
 
       - name: Release notes
         env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
           RELEASE_TITLE: ${{ steps.naming.outputs.title }}
           VERSION: ${{ needs.ps4.outputs.version }}
           APP_VER: ${{ needs.ps4.outputs.app_ver }}
@@ -238,7 +239,8 @@ jobs:
             echo "The package passed \`PkgTool.Core pkg_validate\`; its public download is re-checked against the checksum below before this job finishes."
             echo
             # The changelog for a version lives with the source it describes.
-            if [ -f "docs/releases/$VERSION.md" ]; then cat "docs/releases/$VERSION.md"; fi
+            if [ -f "docs/releases/$RELEASE_TAG.md" ]; then cat "docs/releases/$RELEASE_TAG.md";
+            elif [ -f "docs/releases/$VERSION.md" ]; then cat "docs/releases/$VERSION.md"; fi
             echo
             echo '### Package'
             echo '```'
