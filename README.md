@@ -18,18 +18,11 @@ Catalog Stream and older builds. From 1.6.1 it owns `/data/prism_ps4/` and
 copies the old session, profiles, Jellyfin connections and settings there once,
 leaving the old folder untouched.
 
-## Current preview
+## Alpha releases
 
-[**PS4 1.9.1 QA Preview 2**](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-1.9.1-preview.2)
-— `prism-ps4-1.9.1.pkg`, title ID `PRSM00001`, APP_VER `01.09`,
-40,304,640 bytes, SHA256
-`320bec7b4f0b4024bd059fc881dc43284e9bd9fbac158936910746e571eacb64`.
+Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alpha updates continue with 1.2.1, 1.2.2 and later versions. The beta line starts at **Prism Beta 1.0.1** when the project enters beta.
 
-1.9.1 is a quality-control pass over 1.9.0 and keeps its behaviour: playback was
-measured before anything changed, the reported bugs were fixed (server-wide
-artwork, screensaver timing, Library rows, the Search keyboard, real addition
-dates, four themes), and a second account can no longer inherit the first
-account's Board. [QA.md](docs/QA.md) records the evidence and the gaps.
+Use the [releases page](../../releases) to download a package. New builds include the channel and version in the filename, for example `prism-ps4-alpha-1.2.0.pkg`. Historical builds retain their preview numbers and tags for rollback. Title ID `PRSM00001` and the internal PS4 install version are independent of the public channel numbering.
 
 1.9.0 makes Stremio optional: Home opens with only a Jellyfin connection, and
 Settings → Connected services lists Stremio beside every server. Home now has
