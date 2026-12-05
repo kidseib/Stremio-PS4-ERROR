@@ -61,7 +61,8 @@ independent download is 40,370,176 bytes with SHA256
 `89769605496c6988f43ada153abe325bf71422c6b21e447602bb4a13752ecfa1`, matching the
 published `SHA256SUMS.txt`. Preview 10 (`e6764167…`, from `ece5477`) and
 Preview 9 (`ca196803…`, from `bdfeccc`) remain rollback packages; both are
-intermediate phase-4 builds. Preview 8 prewarms certifications on every
+intermediate phase-4 builds, not separate deliveries. Preview 11 is the
+phase-4 package. Preview 8 prewarms certifications on every
 library sync (so enabling Kids Mode needs no extra sync) and applies the
 remembered rating to Home's merged rows. Preview 9 lets a dropped byte-range
 connection retry for up to 15 s instead of failing after sub-second attempts,

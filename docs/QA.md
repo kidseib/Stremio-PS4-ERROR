@@ -4,7 +4,7 @@
 
 Scope: find, reproduce, fix and prevent playback, synchronization, parental
 control and general usability defects without adding features or providers.
-Phases 2 and 3 completed five cycles each, and phase 4 added eight findings;
+Phases 2 and 3 completed five cycles each, and phase 4 added nine findings;
 each one found the cause before changing code. Code-level decisions gained a
 regression test, while the two network timing paths (recovery after a cut and
 the EOF/FAILED distinction) are exercised by the ignored benchmark as well.
