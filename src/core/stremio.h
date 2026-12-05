@@ -260,7 +260,9 @@ private:
 	bool remember_profile_ = false;
 	std::string remembered_profile_;
 	bool demo_profiles_ = false; // STREMIO_DEV fixture, see start_demo_profiles()
-	std::string demo_active_profile_ = "demo-owner"; // STREMIO_DEV fixture
+#if defined(STREMIO_DEV)
+	std::string demo_active_profile_ = "demo-owner"; // never in a release build
+#endif
 	std::string board_error_;
 	int gen_ = 0; // bumped on logout: responses for the old session are dropped
 

@@ -718,6 +718,10 @@ TEST(stremio_unrated_library_items_get_a_bounded_certification_fetch) {
 	s.refresh();
 	fake::settle();
 	CHECK_EQ(meta_requests, 2);
+	// A library refresh rebuilds every item from the API's unrated entry; the
+	// certification learned from meta must survive that rebuild.
+	movie = s.library_item("tt1375666");
+	CHECK(movie && movie->certification == "PG-13");
 }
 
 TEST(stremio_profile_switch_a_b_a_restores_each_board_and_survives_restart) {
@@ -823,8 +827,6 @@ TEST(demo_profiles_have_distinct_board_order_visibility_and_names) {
 	CHECK_EQ(kids[0].as_int(), int64_t(1));
 	CHECK_EQ(kids[1].as_int(), int64_t(-2));
 	CHECK_EQ(kids[2].as_int(), int64_t(-3));
-	CHECK(profile_board::demo_profile("demo-alex"));
-	CHECK(!profile_board::demo_profile("someone-else"));
 	CHECK(profile_board::demo_weights(0, "demo-alex").elements().empty());
 }
 

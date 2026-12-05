@@ -1,7 +1,9 @@
 #include "stremio.h"
 
 #include "access_policy.h"
+#if defined(STREMIO_DEV)
 #include "profile_board.h"
+#endif
 
 #include "profile_controls.h"
 #include "diagnostics.h"
@@ -561,13 +563,22 @@ void Stremio::sync_library() {
 				return;
 			}
 		} else {
-			library_.clear();
+			// Rebuild into a fresh map but keep every certification already learned
+			// for an item: the API's library entry usually has none, and dropping it
+			// here would hide the title again on the next refresh while the
+			// per-session request set refuses to ask a second time.
+			std::map<std::string, LibraryItem> next;
 			for (const Json &d : result.elements()) {
-				if (d.is_object()) {
-					LibraryItem item = LibraryItem::from_json(d);
-					library_[item.id] = item;
+				if (!d.is_object()) continue;
+				LibraryItem item = LibraryItem::from_json(d);
+				if (item.certification.empty()) {
+					const auto old = library_.find(item.id);
+					if (old != library_.end()) item.certification = old->second.certification;
 				}
+				if (item.certification.empty()) item.certification = access_policy::cached_certification(item.id);
+				next[item.id] = item;
 			}
+			library_.swap(next);
 			library_error_.clear();
 			platform::log("library: %zu items", library_.size());
 		}
@@ -846,11 +857,16 @@ void Stremio::load_board() {
 	const bool same_inventory = board_cache_["inventory"].is_array() &&
 			inventory.dump() == board_cache_["inventory"].dump();
 	const Json account_live = user_["premiumPrefs"]["catalogWeights"]["board"];
+#if defined(STREMIO_DEV)
 	// Demo profiles have their own Board data; a real account always uses the
 	// server's weights. Keeping this pure helper separate is what makes the
-	// ordering and hidden-row rules testable without a session.
+	// ordering and hidden-row rules testable without a session. None of these
+	// fixture strings may reach the release build (CI greps the eboot).
 	const Json demo_live = demo_profiles_ ? profile_board::demo_weights(catalogs.size(), demo_active_profile_) : Json();
 	const Json &live = demo_profiles_ ? demo_live : account_live;
+#else
+	const Json &live = account_live;
+#endif
 	const Json &saved = board_cache_["weights"];
 	const Json *weights = nullptr;
 	const bool session_matches = !user_["_id"].as_string().empty() &&
@@ -1331,17 +1347,17 @@ void Stremio::fetch_certifications() {
 	// Bound the work per sync: a large library must not turn one refresh into
 	// hundreds of metadata requests. Each id is asked about once per session.
 	constexpr size_t MAX_PER_SYNC = 24;
-	std::vector<const LibraryItem *> need;
+	std::vector<std::pair<std::string, std::string>> need; // id, type
 	for (const auto &kv : library_) {
 		const LibraryItem &item = kv.second;
 		if (item.removed || !item.certification.empty()) continue;
-		if (certification_requests_.insert(item.id).second) need.push_back(&item);
+		if (certification_requests_.insert(item.id).second) need.push_back({ item.id, item.type });
 		if (need.size() >= MAX_PER_SYNC) break;
 	}
 	const int gen = gen_;
-	for (const LibraryItem *item : need) {
-		const std::string id = item->id;
-		const std::string type = item->type;
+	for (const auto &entry : need) {
+		const std::string &id = entry.first;
+		const std::string &type = entry.second;
 		request_meta(type, id, [this, gen, id](bool ok, const MetaItem &meta, const std::string &) {
 			if (gen != gen_) return;
 			auto it = library_.find(id);

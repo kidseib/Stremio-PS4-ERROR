@@ -14,11 +14,6 @@
 
 namespace profile_board {
 
-// True for a demo roster id that has its own Board preferences.
-inline bool demo_profile(const std::string &profile_id) {
-	return profile_id == "demo-owner" || profile_id == "demo-alex" || profile_id == "demo-kids";
-}
-
 // `catalogs` is the manifest catalog count for the demo add-on. Weight ids are
 // one-based, a negative id hides that catalog, and an array carries a custom
 // row name (the same format the real account's premiumPrefs use).

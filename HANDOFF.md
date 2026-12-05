@@ -140,7 +140,11 @@ stalls, 0.751 s longest gap; ten-minute looped HEVC 1080p run under two
 concurrent software decoders 16 stalls, 1.526 s longest gap. A 302-redirect
 source plays 3/3; a range-ignoring server reports the reader's clear message.
 
-**Not verified.** PS4 hardware, live Stremio/Jellyfin accounts, Jellyfin
+**Not verified.** The live second-profile catalog defect was not reproduced
+against a real account; the account switch path is unchanged and the new tests
+use the fake API. PIN-protected approved titles and per-library unrated
+permission were not implemented (the global "Unrated titles" switch remains).
+Also unverified: PS4 hardware, live Stremio/Jellyfin accounts, Jellyfin
 episode-rating inheritance, a continuous single-file ten-minute run, HTTP
 timeouts and play-best fallback, and end-to-end audio-device behaviour; see
 [QA.md](docs/QA.md#not-verified-in-192-updated-after-phase-3).

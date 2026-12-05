@@ -105,16 +105,26 @@ changed; the rendered and endurance evidence follows the table.
 | # | Severity | Defect | Reproduction | Root cause | Fix | Verification |
 |---|---|---|---|---|---|---|
 | 28 | Profile sync (P0) | The demo picker could not switch profiles at all, so no harness could show ordering, names or visibility changing; a second demo profile also shared the owner's Board | Select Alex in the demo picker | `ProfileScreen::activate` called `finish()` for every demo tile, and `Stremio::switch_profile` returned early in demo mode | Demo tiles go through the real busy/switch path; demo profiles get deterministic weights (owner manifest order, Alex reversed with one hidden and one renamed, Kids one visible), and a wrong/missing Kids PIN is refused | Rendered owner Home (4 rows, "Popular - Movie") vs Alex Home (3 rows, "Alex Picks", "Featured - Movie", one hidden); picker shows the Kids PIN dialog and "Wrong PIN"; integration A > B > A, restart-as-child and stale-response-after-logout tests |
-| 29 | Kids Mode (P0) | A Stremio library item with no certification stayed hidden for a restricted profile forever, even when the title's meta had a rating | Age limit on, library item with empty certification | Library entries often carry no certification, and nothing ever requested the title's meta unless Details was opened (which the row was already hidden from) | Library sync asks meta for up to 24 unrated items per pass, remembers the answer in a 256-id FIFO, updates the item and the policy cache; transport failures retry, a genuinely unrated title stays unknown and blocked | `stremio_unrated_library_items_get_a_bounded_certification_fetch` (2 requests, PG-13 admitted, unrated refused); cache eviction test |
-| 30 | Settings (P2) | Row labels and values had no width bound; at 130 % scale a long value could draw under the label | Settings at 130 % with long labels/values | Both texts were positioned from measured widths but never ellipsized to a shared budget | Value capped at 46 % of the row and ellipsized; label ellipsized into the remainder | Rendered Settings at 130 % (scrolled, focused UI scale, no overlap or clipping) |
-| 31 | Playback endurance (P1) | No new black screen or pause reproduced in ten-minute runs; HEVC under two concurrent software decoders showed 16 stalls and a 1.53 s worst gap | `bench2 endurance <url> 600` on H.264 720p and HEVC 1080p | The HEVC run shared the CPU with a second softpipe renderer and decoder; the app has no new queue/clock defect in the logs | No production change; the harness now loops playback with a reopen, logs each cycle's RSS and reports first-frame, stalls, longest gap and RSS | H.264 600 s: 3 opens, first frame 0.074 s, 6 stalls, 0.751 s longest gap; HEVC 600 s: 7 opens, first frame 1.234 s, 16 stalls, 1.526 s longest gap |
+| 29 | Kids Mode (P0) | A Stremio library item with no certification stayed hidden for a restricted profile forever, even when the title's meta had a rating | Age limit on, library item with empty certification | Library entries often carry no certification, and nothing ever requested the title's meta unless Details was opened (which the row was already hidden from) | Library sync asks meta for up to 24 unrated items per pass, remembers the answer in a 256-id FIFO, updates the item and the policy cache; the rebuilt library map preserves certifications already learned; transport failures retry, a genuinely unrated title stays unknown and blocked | `stremio_unrated_library_items_get_a_bounded_certification_fetch` (2 requests, PG-13 admitted, unrated refused, rating survives a second refresh); cache eviction test |
+| 30 | Settings (P2, preventive) | Row labels and values had no width bound, so a long value could collide with its label; no such row was reproduced with the shipped strings | Review of the row layout at 130 % | Both texts were positioned from measured widths but never ellipsized to a shared budget | Value capped at 46 % of the row and ellipsized; label ellipsized into the remainder | Rendered Settings at 130 % (scrolled, focused UI scale, no overlap or clipping) |
+| 31 | Playback endurance (P1) | No new black screen or pause reproduced in ten-minute runs; HEVC under two concurrent software decoders showed 16 stalls and a 1.53 s worst gap | `bench2 endurance <url> 600` on H.264 720p and HEVC 1080p | The HEVC run shared the CPU with a second softpipe renderer and decoder. The logs show no decode/send failure, but this is not a controlled comparison, so software-decoder contention remains the likely explanation rather than a proven root cause | No production change; the harness now loops playback with a reopen, logs each cycle's RSS and reports first-frame, stalls, longest gap and RSS | H.264 600 s: 3 opens, first frame 0.074 s, 6 stalls, 0.751 s longest gap; HEVC 600 s: 7 opens, first frame 1.234 s, 16 stalls, 1.526 s longest gap |
 | 32 | Performance (P2) | RSS grew from 159 MB to 244 MB across the H.264 endurance run, which could be a leak | Ten-minute loop, RSS at start/end | The end sample is taken while a decoder and its frame queues are alive; a destroyed player returned memory in a 150 s probe (281 MB after a cycle, 198 MB after teardown) | No leak fix claimed; the harness prints RSS per cycle so a future run can distinguish growth from working-set | 150 s H.264: first frame 0.050 s, 0 stalls, 0.307 s gap, RSS 159 → 198 MB after teardown |
 | 33 | Whole-app QA (P1) | Library had never been captured in phase 2 | Rail → Library in the demo session | The earlier script's navigation landed elsewhere; not an app defect | No code change | Rendered Library: All/Continue/Watch later/Favorites/Movies/Series chips, sort controls, three cards, `20 new` badge, progress bars, no clipping |
+
+**Phase 3 scope limits.** The live second-profile catalog defect was not
+reproduced against a real account: the account switch path itself was not the
+broken part, and the new fake-API tests prove the Board mapping, cache isolation
+and stale-response guards, not a household's server-side data. The demo
+switching is a harness proof. PIN-protected approved titles and per-library
+unrated permission asked for in the brief were **not implemented**; the global
+\"Unrated titles\" switch remains the only way a restricted profile admits
+unrated content.
 
 **Phase 3 rendered results.** Under Mesa softpipe, scripted sessions captured
 Library, Settings at the default and 130 % scales, the profile picker with the
 Kids PIN dialog and its "Wrong PIN" error, owner Home scrolled to the catalogue
-rows, and Alex Home scrolled to the renamed "Alex Picks" row. The Alex run's
+rows, and Alex Home scrolled to the renamed "Alex Picks" row. The demo roster's
+Kids PIN is `1234`; the picker accepts it only for the Kids tile. The Alex run's
 Board log shows 8 catalogues, 3 rows and 1 hidden; the owner shows 4 rows and 0
 hidden. Two profile-switch runs were repeated to confirm the row difference was
 not a frame caught mid-transition.
@@ -135,10 +145,11 @@ artefact set; no PS4 frame-rate claim is made from either.
 - No real Stremio account or Jellyfin server: profile switching is exercised by
   the demo roster and the fake API, not a live account. Kids Mode's
   certification retrieval is tested against fake meta responses.
-- No Jellyfin episode-level inheritance proof: the series page is gated on the
-  series rating and the resolver uses each server item's `OfficialRating`; an
-  episode with no rating of its own still fails closed. A live server is needed
-  to show whether it inherits one.
+- No live Jellyfin proof: the resolver copies the series' library and rating
+  onto an episode whose own `OfficialRating` is empty before the policy check,
+  and the series page is gated on the series rating. That fallback is
+  code-reviewed and unit-covered only; no real server was run to show how it
+  reports inherited ratings.
 - No live Kids Mode session on a real account: PIN protection and visibility
   rules are tested, but a household's actual library was not available.
 - No continuous ten-minute single file: the endurance fixture is looped, so
