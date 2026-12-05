@@ -115,23 +115,35 @@ can be tested without a device has a regression test:
   Australia's M; a confirmed mapping carries the series' library and rating for
   an episode and is scoped to the profile that confirmed it.
 
+Phase 3 (from `8cbf27c`) added five cycles on top: the demo profile picker now
+really switches (it used to `finish()` every tile) and demo profiles have
+separate Board order/visibility/names; a real-account switch is covered by
+A > B > A, restart and stale-response-after-logout tests. Kids Mode now fetches
+meta for up to 24 unrated Stremio library items per sync instead of hiding them
+forever, with a bounded 256-id certification cache and a negative cache for
+titles whose meta is genuinely unrated; unknown ratings still fail closed.
+Settings labels and values are both width-bounded. The full phase-3 ledger and
+endurance evidence are in [QA.md](docs/QA.md).
+
 The full bug ledger, reproductions and per-item verification status are in
 [QA.md](docs/QA.md).
 
-**Checks.** 201 unit checks, 2/2 CTest fixtures, zero-warning desktop build, and
+**Checks.** 206 unit checks, 2/2 CTest fixtures, zero-warning desktop build, and
 `check_version.py` / `check_sources.py` pass. Rendered sessions run again under
 Mesa **softpipe**: the earlier SIGILL was this VM's llvmpipe LLVM 20 JIT, not the
-app. Home, Details, Discover, Search, Settings, the profile picker/PIN and the
-empty-roster state were captured; Library did not render in this pass and is not
-claimed. Playback integration over HTTP with
-byte ranges: repeated resume runs first frame 0.035–0.193 s, H.264 50 s soak
-0 stalls and 0.18 s longest gap, HEVC 1080p
-jitter 1 gap of 0.69 s, 302-redirect source 3/3, range-ignoring server reports
-the reader's clear message.
+app. Home, Details, Discover, Search, Settings (100 % and 130 %), Library, the
+profile picker/PIN and the empty-roster state were captured; owner Home and
+Alex Home were captured scrolled to prove the 4-row/3-row Board difference.
+Playback integration over HTTP with byte ranges: repeated resume runs first
+frame 0.035–0.193 s; ten-minute looped H.264 720p run first frame 0.074 s, 6
+stalls, 0.751 s longest gap; ten-minute looped HEVC 1080p run under two
+concurrent software decoders 16 stalls, 1.526 s longest gap. A 302-redirect
+source plays 3/3; a range-ignoring server reports the reader's clear message.
 
-**Not verified.** PS4 hardware, live Stremio/Jellyfin accounts, live profile
-switching (the demo switch is a no-op), and end-to-end audio-device behaviour;
-see [QA.md](docs/QA.md#not-verified-in-192).
+**Not verified.** PS4 hardware, live Stremio/Jellyfin accounts, Jellyfin
+episode-rating inheritance, a continuous single-file ten-minute run, HTTP
+timeouts and play-best fallback, and end-to-end audio-device behaviour; see
+[QA.md](docs/QA.md#not-verified-in-192-updated-after-phase-3).
 
 ## State after 1.9.1 (5 December 2026)
 

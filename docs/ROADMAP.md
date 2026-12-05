@@ -1,6 +1,6 @@
 # Roadmap
 
-One authoritative status list for Prism, as of the 1.9.1 QA checkpoint
+One authoritative status list for Prism, as of the 1.9.2 Preview 6 checkpoint
 (5 December 2026). Nothing here is promised. Dated release notes live in
 [`releases/`](releases/README.md); the long-form development log is
 [`HISTORY.md`](HISTORY.md). Development happens on `main`, the only development
@@ -9,6 +9,14 @@ says which package each tag carries.
 
 ## Completed
 
+- **Bug hunt phase 3 (1.9.2):** the demo profile picker actually switches and
+  demo profiles have separate Board order, hidden rows and names; real-account
+  switching is covered by A > B > A, restart and stale-response tests. Kids
+  Mode fetches a bounded set of missing certifications for Stremio library
+  items and caches them (unknown still blocked). Settings rows bound both label
+  and value at 130 % scale. Ten-minute looped H.264/HEVC endurance runs measure
+  stalls, gaps and RSS; no new black screen reproduced. Library is rendered.
+  See [QA.md](QA.md).
 - **Quality control (1.9.1):** playback measured against 1.9.0 and 1.8.17 before
   changing anything (a real 70-second stream through the FFmpeg player, with
   frame time, stalls, clock drift and RSS); background catalogue, Board and
@@ -96,9 +104,11 @@ says which package each tag carries.
 - **Search completeness.** Jellyfin results page with a cursor and merge with
   Stremio results under the policy filter; Stremio add-on paging (`skip`) is
   not implemented, and the resident merged result list grows with each page.
-- **Access policy verification.** The fail-closed rules are unit-tested and the
-  policy fingerprint rebuilds cached screens, but PIN/Kids enforcement and
-  every cached path have not been checked against a real account on a console.
+- **Access policy verification.** The fail-closed rules are unit-tested, a
+  bounded meta fetch can rate Stremio library items, and the policy fingerprint
+  rebuilds cached screens; PIN/Kids enforcement and every cached path have not
+  been checked against a real account on a console, and Jellyfin
+  episode-level rating inheritance is still unproven.
 - **Black-screen recovery.** Candidate fixes are in the code (see
   `../HANDOFF.md`); no console run has confirmed them.
 - **Collections and seasons.** Per-profile Watch later/Favorites carry ratings

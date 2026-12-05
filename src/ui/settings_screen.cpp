@@ -470,9 +470,15 @@ void SettingsScreen::draw(Renderer &r) {
 		const Color tone = item.danger ? theme::ERROR : theme::PRIMARY;
 		ui::begin_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus, 1.03f, tone);
 		r.rounded_rect(margin_x(), y, item_w(), item_h(), R, item.danger ? mix(theme::BASE_200, theme::ERROR, 0.2f) : theme::BASE_200);
-		r.text(fonts_.card_title, item.label, margin_x() + S(28), y + item_h() / 2 + S(9), item.danger ? theme::ERROR : theme::BASE_CONTENT);
-		const float vw = fonts_.body.measure(item.value);
-		r.text(fonts_.body, item.value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
+		// Both halves are bounded: a long value at 130% scale used to run under
+		// the label instead of clipping, and a long label could reach the value.
+		const float value_max = item_w() * 0.46f;
+		const std::string value = fonts_.body.ellipsize(item.value, value_max);
+		const float vw = fonts_.body.measure(value);
+		const float label_max = item_w() - S(56) - vw - S(20);
+		r.text(fonts_.card_title, fonts_.card_title.ellipsize(item.label, label_max), margin_x() + S(28),
+				y + item_h() / 2 + S(9), item.danger ? theme::ERROR : theme::BASE_CONTENT);
+		r.text(fonts_.body, value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
 	}
 	const float hints_y = 1080 - S(46);

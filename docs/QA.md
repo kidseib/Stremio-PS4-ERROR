@@ -8,9 +8,9 @@ Five cycles were completed; each one found the cause before changing code, added
 a regression test, and re-ran the whole suite. Everything below is a desktop
 result; the PS4-specific gaps are listed at the end of this section.
 
-- **Baseline:** `b6e6ace` before the first fix; branch `main`.
+- **Baseline:** `b6e6ace` (phase 2); phase 3 started at `8cbf27c` on `main`.
 - **Environment:** Ubuntu 24.04 x86-64, RelWithDebInfo, zero-warning build;
-  201 unit checks, 2/2 CTest fixtures.
+  206 unit checks, 2/2 CTest fixtures after phase 3.
 
 ### Bug ledger
 
@@ -97,21 +97,58 @@ Preview 3 (`4cf1346a…`, from `7d752bb`) and Preview 4 (`d87dce2f…`, from
 `15c1cfb`) were published and superseded; Preview 2 was cancelled before
 publishing. See [package-history.txt](releases/package-history.txt).
 
-### Not verified in 1.9.2
+### Phase 3 — five more cycles (Preview 6)
+
+Phase 3 started from `8cbf27c`. Each row below was reproduced before the code
+changed; the rendered and endurance evidence follows the table.
+
+| # | Severity | Defect | Reproduction | Root cause | Fix | Verification |
+|---|---|---|---|---|---|---|
+| 28 | Profile sync (P0) | The demo picker could not switch profiles at all, so no harness could show ordering, names or visibility changing; a second demo profile also shared the owner's Board | Select Alex in the demo picker | `ProfileScreen::activate` called `finish()` for every demo tile, and `Stremio::switch_profile` returned early in demo mode | Demo tiles go through the real busy/switch path; demo profiles get deterministic weights (owner manifest order, Alex reversed with one hidden and one renamed, Kids one visible), and a wrong/missing Kids PIN is refused | Rendered owner Home (4 rows, "Popular - Movie") vs Alex Home (3 rows, "Alex Picks", "Featured - Movie", one hidden); picker shows the Kids PIN dialog and "Wrong PIN"; integration A > B > A, restart-as-child and stale-response-after-logout tests |
+| 29 | Kids Mode (P0) | A Stremio library item with no certification stayed hidden for a restricted profile forever, even when the title's meta had a rating | Age limit on, library item with empty certification | Library entries often carry no certification, and nothing ever requested the title's meta unless Details was opened (which the row was already hidden from) | Library sync asks meta for up to 24 unrated items per pass, remembers the answer in a 256-id FIFO, updates the item and the policy cache; transport failures retry, a genuinely unrated title stays unknown and blocked | `stremio_unrated_library_items_get_a_bounded_certification_fetch` (2 requests, PG-13 admitted, unrated refused); cache eviction test |
+| 30 | Settings (P2) | Row labels and values had no width bound; at 130 % scale a long value could draw under the label | Settings at 130 % with long labels/values | Both texts were positioned from measured widths but never ellipsized to a shared budget | Value capped at 46 % of the row and ellipsized; label ellipsized into the remainder | Rendered Settings at 130 % (scrolled, focused UI scale, no overlap or clipping) |
+| 31 | Playback endurance (P1) | No new black screen or pause reproduced in ten-minute runs; HEVC under two concurrent software decoders showed 16 stalls and a 1.53 s worst gap | `bench2 endurance <url> 600` on H.264 720p and HEVC 1080p | The HEVC run shared the CPU with a second softpipe renderer and decoder; the app has no new queue/clock defect in the logs | No production change; the harness now loops playback with a reopen, logs each cycle's RSS and reports first-frame, stalls, longest gap and RSS | H.264 600 s: 3 opens, first frame 0.074 s, 6 stalls, 0.751 s longest gap; HEVC 600 s: 7 opens, first frame 1.234 s, 16 stalls, 1.526 s longest gap |
+| 32 | Performance (P2) | RSS grew from 159 MB to 244 MB across the H.264 endurance run, which could be a leak | Ten-minute loop, RSS at start/end | The end sample is taken while a decoder and its frame queues are alive; a destroyed player returned memory in a 150 s probe (281 MB after a cycle, 198 MB after teardown) | No leak fix claimed; the harness prints RSS per cycle so a future run can distinguish growth from working-set | 150 s H.264: first frame 0.050 s, 0 stalls, 0.307 s gap, RSS 159 → 198 MB after teardown |
+| 33 | Whole-app QA (P1) | Library had never been captured in phase 2 | Rail → Library in the demo session | The earlier script's navigation landed elsewhere; not an app defect | No code change | Rendered Library: All/Continue/Watch later/Favorites/Movies/Series chips, sort controls, three cards, `20 new` badge, progress bars, no clipping |
+
+**Phase 3 rendered results.** Under Mesa softpipe, scripted sessions captured
+Library, Settings at the default and 130 % scales, the profile picker with the
+Kids PIN dialog and its "Wrong PIN" error, owner Home scrolled to the catalogue
+rows, and Alex Home scrolled to the renamed "Alex Picks" row. The Alex run's
+Board log shows 8 catalogues, 3 rows and 1 hidden; the owner shows 4 rows and 0
+hidden. Two profile-switch runs were repeated to confirm the row difference was
+not a frame caught mid-transition.
+
+**Phase 3 endurance.** The fixtures are looped at end of stream, so the runs
+also measure repeated open/close transitions rather than one continuous
+200-second file: H.264 720p 600 s, HEVC 1080p 600 s, both over HTTP with byte
+ranges and a mid-stream seek. The H.264 run had a 0.074 s average first frame
+and no failure; the HEVC run decoded only ~1500 frames in ten minutes while
+sharing the CPU, which is a software-decoder contention result, not a console
+prediction. The 130 % Settings render and Library render are in the phase-3
+artefact set; no PS4 frame-rate claim is made from either.
+
+### Not verified in 1.9.2 (updated after phase 3)
 
 - No PS4 hardware: decoder behaviour, AvPlayer, HDMI, controller and sustained
   console playback are owner tests.
-- No real Stremio account or Jellyfin server: account/profile switching and
-  library allowlists were exercised by unit tests and code review, not against
-  live services.
+- No real Stremio account or Jellyfin server: profile switching is exercised by
+  the demo roster and the fake API, not a live account. Kids Mode's
+  certification retrieval is tested against fake meta responses.
+- No Jellyfin episode-level inheritance proof: the series page is gated on the
+  series rating and the resolver uses each server item's `OfficialRating`; an
+  episode with no rating of its own still fails closed. A live server is needed
+  to show whether it inherits one.
+- No live Kids Mode session on a real account: PIN protection and visibility
+  rules are tested, but a household's actual library was not available.
+- No continuous ten-minute single file: the endurance fixture is looped, so
+  transitions are included and the longest continuous segment is the fixture
+  length. HEVC numbers are from concurrent software decoding, not hardware.
+- No HTTP timeout or automatic source fallback run: redirects, byte ranges,
+  wrong offsets, ignored ranges and denied ranges are covered; a stalled server
+  and play-best fallback were not exercised in this pass.
 - No end-to-end audio-device run: the clock rule is unit-tested; the resampler
   rebuild compiles but was not heard.
-- No live profile switching: the demo session's `switch_profile` is a no-op, so
-  the picker and PIN UI are rendered but a real Kids/Adult switch still needs an
-  account. Board membership was checked in code and by unit tests, not live.
-- No PS4 or real servers: controller, decoder, HDMI, Jellyfin and add-on
-  behaviour on hardware remain owner tests. Software-rendered frame times are
-  not PS4 performance numbers.
 
 ---
 
