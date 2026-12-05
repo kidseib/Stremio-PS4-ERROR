@@ -1,9 +1,10 @@
-# Repository maintenance report — 4 December 2026
+# Repository maintenance report — 4–5 December 2026
 
-This is the record of the repository-consolidation pass on
-`kidseib/Stremio-PS4-ERROR`. It is a maintenance checkpoint: no feature, UI
-redesign, provider or playback change, no version bump and **no new release**.
-The baseline was `854b7fe` (`develop`) with 1.8.17 Preview 1 published.
+The 4 December pass tidied the repository on `kidseib/Stremio-PS4-ERROR`:
+no feature, UI redesign, provider or playback change, no version bump and **no
+new release**, from baseline `854b7fe` (`develop`) with 1.8.17 Preview 1
+published. The 5 December branch consolidation that followed is recorded under
+[Branches](#branches); the starting inventory below is the 4 December state.
 
 ## Starting inventory
 
@@ -15,7 +16,7 @@ The baseline was `854b7fe` (`develop`) with 1.8.17 Preview 1 published.
 | `assets/` | 23 MB, 25 font files (Noto CJK is 19 MB) |
 | Untracked or ignored files | none — the checkout was already clean |
 | `.git` | a worktree pointer to shared storage; GitHub reports the repository as 147,740 KB |
-| Branches | 8 (`develop`, `main`, `preview-2`, `prism-1.7.0`, `board-sync`, three `release-assets/*`) |
+| Branches, 4 Dec inventory | 8 (`develop`, `main`, `preview-2`, `prism-1.7.0`, `board-sync`, three `release-assets/*`) |
 | Tags | every package tag from `ps4-1.2.0-preview.3` to `ps4-1.8.17-preview.1`, plus the source-only `v1.3.0` |
 | Workflows | 2 (`build.yml`, `screenshots.yml`) |
 | Last CI on `develop` | run 47337039026 at `854b7fe`: success |
@@ -164,10 +165,15 @@ as parents; the merged tree is identical to `5289bbd`, so no source, build or
 test behaviour changed. Nothing was rebased or force-pushed. The two conflicts
 were resolved toward `develop`: `VERSION`, where 1.9.1 supersedes the old
 `main`'s 1.1.0, and `screenshots.yml`, where the current workflow supersedes
-the first copy added to `main` for manual dispatch. All four retired branches
-were deleted only after their tips were tagged — `develop` by this merge, the
-other three because they were already contained in it — and those tags keep
-the `blob/<branch>/...` links in the 1.2.0 release notes working.
+the first copy added to `main` for manual dispatch: the retired copy took a
+free-form `ref` input and rendered seven fixed shots, while the current file
+renders the eight-screen canonical set from a loopback demo add-on, adds the
+profile picker and its PIN sheet, and queues one render per ref. All four
+retired branches were deleted only after their tips were tagged — `develop` by
+this merge, the other three because they were already contained in it — and
+those tags keep the `blob/<branch>/...` links in the 1.2.0 release notes
+working. The archival tips are `develop` (`5289bbd`), `board-sync`
+(`c643c8b`), `preview-2` (`aa3b926`) and `prism-1.7.0` (`237736b`).
 
 A temporary branch is allowed only for work that cannot go straight to `main`;
 it must be opened as a pull request, merged, and deleted afterwards.
@@ -186,10 +192,10 @@ which. `package-history.txt` is still the authoritative checksum record.
   and a publish job that only runs after both jobs pass and re-downloads the
   asset). `screenshots.yml` is a manual visual-evidence tool. They share apt
   package lists but run different jobs, so no consolidation was warranted.
-- **Triggers are deliberate.** `build.yml` builds `main` and `v*` tags, and runs
-  on pull requests so a temporary branch is checked before it lands. `develop`
-  and `freebuff/**` were removed with the consolidation: there is one
-  development branch, and agent work reaches CI through a pull request.
+- **Triggers are deliberate.** `build.yml` builds `main`, agent branches
+  (`freebuff/**`) and `v*` tags, and runs on pull requests so any other
+  temporary branch is checked before it lands. `develop` was the one trigger
+  removed with the consolidation, because the branch it named no longer exists.
 - **Changes made:** `screenshots.yml` now has a per-ref concurrency group, so
   two manual runs on the same ref queue instead of repeating the same 45-minute
   Xvfb/Mesa render in parallel. Both `build.yml` jobs now run
@@ -198,7 +204,7 @@ which. `package-history.txt` is still the authoritative checksum record.
   gate, pinned toolchain, caches and checksum verification are intact.
 - **Version policy:** `tools/check_version.py` passes on the unchanged 1.8.17
   tree (`Rebuilding the published version … allowed for a re-run`), so a
-  maintenance push does not turn `develop` red.
+  maintenance push does not turn `main` red.
 
 ## Verification
 

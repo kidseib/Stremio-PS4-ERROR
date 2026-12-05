@@ -1,11 +1,11 @@
 name: Build
 
-# main is the only development branch: every push there builds and validates a
-# package, a v* tag publishes a release, and pull requests run the same jobs so
-# a temporary branch is verified before it lands.
+# main is the development branch: every push there builds and validates a
+# package, a v* tag publishes a release, pull requests run the same jobs so a
+# temporary branch is checked before it lands, and agent branches build on push.
 on:
   push:
-    branches: [main]
+    branches: [main, "freebuff/**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:

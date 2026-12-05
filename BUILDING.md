@@ -79,9 +79,10 @@ package (`version  app_ver  filename  sha256`) and never edit a published line:
 it is the record of a shipped asset.
 
 GitHub Actions (`.github/workflows/build.yml`) is the release pipeline; it
-runs on pushes to `main`, on `v*` tags, on pull requests (so a temporary
-branch is checked before it lands) and on manual dispatch. Every run builds the PS4 package inside the
-pinned Docker image, validates it with `PkgTool.Core pkg_validate`, checks that
+runs on pushes to `main` and to agent branches (`freebuff/**`), on `v*` tags,
+on pull requests (so any other temporary branch is checked before it lands)
+and on manual dispatch. Every run builds the PS4 package inside the pinned
+Docker image, validates it with `PkgTool.Core pkg_validate`, checks that
 the title and content IDs are still `PRSM00001` and
 `IV0000-PRSM00001_00-PRISMPS4CLIENT01` (and never Catalog Stream's
 `CSTV12642`), and uploads the package and

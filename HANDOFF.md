@@ -25,12 +25,9 @@ old `main` and `develop` as parents and its merged tree is identical to
 - Audited before retiring anything: `board-sync`, `preview-2` and
   `prism-1.7.0` held no commit that `develop` did not already have.
 - Each retired tip is kept as a tag of the same name, so old
-  `blob/<branch>/...` links and `git checkout <branch>` still resolve:
-  `develop` (`5289bbd`), `board-sync` (`c643c8b`), `preview-2` (`aa3b926`),
-  `prism-1.7.0` (`237736b`). The branches themselves are gone.
-- `release-assets/ps4-1.2.0-preview.1/.2/.3` stay: they hold the only copies of
-  the 1.2.0 packages, which those release notes download by commit SHA. They
-  are asset stores, not development branches.
+  `blob/<branch>/...` links and `git checkout <branch>` still resolve; the
+  four SHAs, and why the `release-assets/*` branches stay, are in the Branches
+  section of [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
 - The first build of `main` (run
   [47464200579](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47464200579))
   built and `pkg_validate`d the PS4 package and passed the desktop build, unit
