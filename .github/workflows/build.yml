@@ -1,12 +1,12 @@
 name: Build
 
 # main is the development branch: every push there builds and validates a
-# package, a v* tag publishes a release, pull requests run the same jobs so a
+# package, a channel tag publishes a release, pull requests run the same jobs so a
 # temporary branch is checked before it lands, and agent branches build on push.
 on:
   push:
     branches: [main, "freebuff/**"]
-    tags: ["v*"]
+    tags: ["ps4-alpha-*", "ps4-beta-*"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -14,12 +14,8 @@ on:
         description: "Version to stamp into the package (default: VERSION)"
         required: false
       release_tag:
-        description: "Publish a release with this tag, e.g. ps4-1.4.0-preview.1"
+        description: "Publish a release with this tag, e.g. ps4-alpha-1.2.0"
         required: false
-      prerelease:
-        description: "Mark the release as a prerelease"
-        type: boolean
-        default: true
 
 permissions:
   contents: write # attach packages to releases
@@ -41,21 +37,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # A release is named after its tag: v1.4.0 builds prism-ps4-1.4.0.pkg
-      # and shows 1.4.0 in Settings. A manual run may override the version.
+      # VERSION controls the installable PS4 version independently of the public channel.
       - name: Version
         id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          version=""
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
-          fi
-          if [ -n "${INPUT_VERSION:-}" ]; then
-            version="$INPUT_VERSION"
-          fi
+          version="${INPUT_VERSION:-}"
           if [ -n "$version" ]; then
             if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "::error::'$version' isn't MAJOR.MINOR.PATCH"
@@ -184,7 +173,7 @@ jobs:
     # A package is only published after BOTH the PS4 validation and the desktop
     # tests succeeded, and never from a cancelled or failed run.
     needs: [ps4, desktop]
-    if: ${{ !cancelled() && !failure() && (startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != '') }}
+    if: ${{ !cancelled() && !failure() && (github.ref_type == 'tag' || inputs.release_tag != '') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -222,26 +211,28 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
         run: |
           set -euo pipefail
-          title="Prism $VERSION"
-          if [[ "$TAG" == "ps4-$VERSION-preview."* ]]; then
-            preview="${TAG##*.}"
-            [[ "$preview" =~ ^[0-9]+$ && "$TAG" == "ps4-$VERSION-preview.$preview" ]]
-            title="$title Preview $preview"
-            sha256sum -c SHA256SUMS.txt
-            pkg="prism-ps4-$VERSION-preview.$preview.pkg"
-            mv "prism-ps4-$VERSION.pkg" "$pkg"
-            sha256sum "$pkg" > SHA256SUMS.txt
+          if [[ ! "$TAG" =~ ^ps4-(alpha|beta)-((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
+            echo "::error::Use a release tag such as ps4-alpha-1.2.0 or ps4-beta-1.0.1"
+            exit 1
           fi
+          channel="${BASH_REMATCH[1]}"
+          public_version="${BASH_REMATCH[2]}"
+          title="Prism ${channel^} $public_version"
+          pkg="prism-ps4-$channel-$public_version.pkg"
+          sha256sum -c SHA256SUMS.txt
+          mv "prism-ps4-$VERSION.pkg" "$pkg"
+          sha256sum "$pkg" > SHA256SUMS.txt
           echo "title=$title" >> "$GITHUB_OUTPUT"
 
       - name: Release notes
         env:
+          RELEASE_TITLE: ${{ steps.naming.outputs.title }}
           VERSION: ${{ needs.ps4.outputs.version }}
           APP_VER: ${{ needs.ps4.outputs.app_ver }}
         run: |
           set -euo pipefail
           {
-            echo "**Prism** $VERSION for PS4 — an unofficial Stremio client. Title ID \`PRSM00001\`, APP_VER \`$APP_VER\`."
+            echo "**$RELEASE_TITLE** for PS4 — an unofficial Stremio client. Title ID \`PRSM00001\`, APP_VER \`$APP_VER\`."
             echo
             echo "Built and validated in GitHub Actions run [$GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) from \`$GITHUB_SHA\`."
             echo "The package passed \`PkgTool.Core pkg_validate\`; its public download is re-checked against the checksum below before this job finishes."
@@ -281,7 +272,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ steps.naming.outputs.title }}
           body_path: release-body.md
-          prerelease: ${{ github.ref_type != 'tag' || inputs.prerelease }}
+          prerelease: true
           fail_on_unmatched_files: true
           files: |
             dist/prism-ps4-*.pkg
