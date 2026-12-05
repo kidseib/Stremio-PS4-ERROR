@@ -57,6 +57,10 @@ private:
 	std::vector<Card> cards_;
 	std::vector<float> focus_;
 
+	ui::QuickMenu menu_;
+	Card menu_card_;
+	std::vector<ui::QuickMenu::Item> menu_items_;
+	ui::Toast toast_;
 	int selected_ = 0;
 	float scroll_ = 0;
 	int inflight_ = 0;

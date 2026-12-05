@@ -46,6 +46,10 @@ private:
 	std::vector<Card> cards_;
 	Zone zone_ = GRID;
 	bool user_moved_ = false;
+	ui::QuickMenu menu_;
+	Card menu_card_;
+	std::vector<ui::QuickMenu::Item> menu_items_;
+	ui::Toast toast_;
 	int chip_ = 0, selected_ = 0;
 	float scroll_ = 0;
 	std::string status_; // instead of the grid: loading, error, empty

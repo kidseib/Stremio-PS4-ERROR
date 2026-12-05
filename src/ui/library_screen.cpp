@@ -412,6 +412,23 @@ void LibraryScreen::move(int dx, int dy) {
 }
 
 void LibraryScreen::update(double dt, uint32_t pressed) {
+	toast_.update(dt);
+	if (menu_.active()) {
+		const int choice = menu_.update(dt, pressed);
+		if (choice >= 0 && choice < (int)menu_items_.size()) {
+			const ui::QuickMenu::Action action = menu_items_[choice].action;
+			const std::string message = card_actions::run(action, menu_card_, fonts_, navigator_);
+			if (!message.empty()) toast_.show(message);
+			if (action == ui::QuickMenu::Action::RemoveProgress) rebuild(true);
+		}
+		return;
+	}
+	if ((pressed & platform::BUTTON_TRIANGLE) && zone_ == GRID && selected_ >= 0 && selected_ < (int)cards_.size()) {
+		menu_card_ = cards_[selected_];
+		menu_items_ = card_actions::menu(menu_card_);
+		menu_.open(menu_items_);
+		return;
+	}
 	Stremio &s = stremio();
 	if (access_policy::fingerprint(profile_controls::current()) != policy_signature_) {
 		// Continue rows carry per-server ratings and permissions, so the cached

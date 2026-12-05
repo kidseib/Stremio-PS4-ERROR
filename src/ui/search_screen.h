@@ -64,6 +64,9 @@ private:
 	std::map<std::string, bool> service_more_;
 	std::map<std::string, bool> service_more_loading_;
 	std::string searched_query_;     // the query the current answers belong to
+	ui::QuickMenu menu_;
+	Card menu_card_;
+	std::vector<ui::QuickMenu::Item> menu_items_;
 	int row_ = 0;
 	float content_scroll_ = 0;
 	int seen_search_rev_ = -1;

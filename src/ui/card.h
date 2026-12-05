@@ -4,6 +4,7 @@
 
 #include "../core/collections.h"
 #include "../core/models.h"
+#include "components.h"
 #include "screen.h"
 #include "theme.h"
 
@@ -97,6 +98,13 @@ std::string type_label(const std::string &type);
 // provider, so it is identified by its Stremio meta id; a server-only card by
 // the one server copy that made it.
 collections::Entry collection_entry(const Card &c);
+
+// The same actions and behaviour on every screen that shows cards.
+namespace card_actions {
+std::vector<ui::QuickMenu::Item> menu(const Card &c);
+// Runs an action and returns a message to show, or "" when the action navigated.
+std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navigator &nav);
+}
 
 // Pushes the details screen for `c`. `play_best` asks it to start the
 // highest-ranked compatible source as soon as the add-ons answer.

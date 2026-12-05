@@ -551,6 +551,8 @@ void ViewAllScreen::draw(Renderer &r) {
 				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	}
 	ui::hints(r, fonts_.small,
-			{ { "\xC3\x97", "Play sources" }, { "\xE2\x97\x8B", "Back" } },
+			{ { "\xC3\x97", "Play sources" }, { "\xE2\x96\xB3", "Actions" }, { "\xE2\x97\x8B", "Back" } },
 			margin_x(), 1034);
+	menu_.draw(r, fonts_);
+	toast_.draw(r, fonts_.body, W / 2, 1080 - S(96));
 }

@@ -465,6 +465,25 @@ void SearchScreen::move_results(int dx, int dy) {
 }
 
 void SearchScreen::update(double dt, uint32_t pressed) {
+	toast_.update(dt);
+	if (menu_.active()) {
+		const int choice = menu_.update(dt, pressed);
+		if (choice >= 0 && choice < (int)menu_items_.size()) {
+			const ui::QuickMenu::Action action = menu_items_[choice].action;
+			const std::string message = card_actions::run(action, menu_card_, fonts_, navigator_);
+			if (!message.empty()) toast_.show(message);
+			if (action == ui::QuickMenu::Action::RemoveProgress) rebuild_rows();
+		}
+		return;
+	}
+	if ((pressed & platform::BUTTON_TRIANGLE) && area_ == RESULTS && row_ < (int)rows_.size() && !rows_[row_].cards.empty()) {
+		menu_card_ = rows_[row_].cards[rows_[row_].selected];
+		if (menu_card_.type != "load-more") {
+			menu_items_ = card_actions::menu(menu_card_);
+			menu_.open(menu_items_);
+			return;
+		}
+	}
 	const std::string filters_before = filter_signature_;
 	refresh_filters();
 	if (filter_signature_ != filters_before) rebuild_rows();
