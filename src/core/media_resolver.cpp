@@ -62,22 +62,37 @@ void add_source(const providers::Connection &connection, const jellyfin::Item &i
 	outcome.sources.push_back(std::move(source));
 }
 
-const jellyfin::Item *pick_item(const std::vector<jellyfin::Item> &items, const Target &target) {
-	if (is_series_type(target.type) || is_episode_type(target.type)) {
-		// A series (or an episode request) is answered by the series item; the
-		// episode itself comes from one bounded episode list.
-		for (const jellyfin::Item &item : items) {
-			if (item.is_series()) return &item;
-		}
-		return nullptr;
-	}
+// An identifier lookup is still the server's answer, not proof. A returned
+// item must carry the requested id, or (when it has no ids at all) agree on
+// title and year. A conflicting id always rejects, so a server that ignores
+// the filter cannot make Prism play a different title.
+bool lookup_agrees(const Target &target, const jellyfin::Item &item, const std::string &imdb) {
+        if (!imdb.empty() && !item.imdb_id.empty()) return item.imdb_id == imdb;
+        Target titled = target;
+        if (is_episode_type(target.type)) titled.type = "series";
+        return title_only_match(titled, item.name, item_kind(item), item.year);
+}
+
+const jellyfin::Item *pick_item(const std::vector<jellyfin::Item> &items, const Target &target,
+                const std::string &imdb) {
+	const bool want_series = is_series_type(target.type) || is_episode_type(target.type);
 	for (const jellyfin::Item &item : items) {
-		if (!item.is_series() && !item.is_episode()) return &item;
+		if (want_series != item.is_series()) continue;
+		if (!want_series && item.is_episode()) continue;
+		if (lookup_agrees(target, item, imdb)) return &item;
 	}
 	return nullptr;
 }
 
 } // namespace
+
+bool valid_imdb_id(const std::string &id) {
+        if (id.size() < 9 || id.size() > 12 || id[0] != 't' || id[1] != 't') return false;
+        for (size_t i = 2; i < id.size(); i++) {
+                if (!std::isdigit((unsigned char)id[i])) return false;
+        }
+        return true;
+}
 
 bool Outcome::any_identified() const {
 	for (const Source &source : sources) {
@@ -207,7 +222,7 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 
 	for (const providers::Connection *c : eligible) {
 		const providers::Connection connection = *c;
-		auto handled = [pending, target, alive, finish, connection, accept](bool ok,
+		auto handled = [pending, target, alive, finish, connection, accept, imdb](bool ok,
 				std::vector<jellyfin::Item> &items, const std::string &error) {
 			if (alive.expired()) return;
 			if (!ok) {
@@ -215,11 +230,12 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 				finish();
 				return;
 			}
-			const jellyfin::Item *item = pick_item(items, target);
+			const jellyfin::Item *item = pick_item(items, target, imdb);
 			if (!item) {
 				finish();
 				return;
 			}
+			const bool exact = !imdb.empty() && item->imdb_id == imdb;
 			const profile_controls::Settings &rules = profile_controls::current();
 			if (!access_policy::library_id_allowed(rules, connection.id, item->library_id) ||
 					(!item->official_rating.empty() &&
@@ -238,7 +254,7 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 				const std::string series_rating = item->official_rating;
 				std::weak_ptr<int> guard = alive;
 				jellyfin::fetch_episodes(connection, item->id,
-						[guard, series_library, series_rating, season, episode, connection, accept, finish](bool ok2,
+						[guard, series_library, series_rating, season, episode, connection, accept, finish, exact](bool ok2,
 								std::vector<jellyfin::Item> &episodes, const std::string &) {
 							if (guard.expired()) return;
 							if (ok2) {
@@ -250,7 +266,8 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 										// rating limit still apply to it.
 										chosen.library_id = series_library;
 										if (chosen.official_rating.empty()) chosen.official_rating = series_rating;
-										accept(connection, chosen, "series", Confidence::IDENTIFIED);
+										accept(connection, chosen, exact ? "series" : "title",
+                                                                                exact ? Confidence::IDENTIFIED : Confidence::TITLE_ONLY);
 										return;
 									}
 								}
@@ -259,7 +276,8 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 						});
 				return;
 			}
-			accept(connection, *item, "imdb", Confidence::IDENTIFIED);
+			accept(connection, *item, exact ? "imdb" : "title",
+                                        exact ? Confidence::IDENTIFIED : Confidence::TITLE_ONLY);
 		};
 		const confirmed_matches::Match *confirmed = confirmed_matches::find(target.meta_id, connection.id);
 		// A mapping belongs to the profile that confirmed it: never substitute it

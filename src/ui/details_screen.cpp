@@ -369,7 +369,7 @@ void DetailsScreen::resolve_native() {
 	// legacy fallback the resolver applies (exact title, type and known year).
 	media_resolver::Target target;
 	target.meta_id = meta_.id.empty() ? target_.meta_id : meta_.id;
-	target.imdb_id = meta_.id.rfind("tt", 0) == 0 ? meta_.id : "";
+	target.imdb_id = media_resolver::valid_imdb_id(meta_.id) ? meta_.id : "";
 	target.title = meta_.name.empty() ? target_.name : meta_.name;
 	target.type = target_.type;
 	target.year = media_resolver::year_from_text(meta_.release_info);

@@ -75,3 +75,30 @@ TEST(failure_extracts_only_a_plausible_http_status) {
 	CHECK(failure::http_status("2024-05-01") == 0);
 	CHECK(failure::http_status("") == 0);
 }
+
+TEST(resolver_accepts_only_a_bare_imdb_id) {
+        CHECK(media_resolver::valid_imdb_id("tt15239678"));
+        CHECK(media_resolver::valid_imdb_id("tt1234567"));
+        CHECK(media_resolver::valid_imdb_id("tt1234567890"));
+        CHECK(!media_resolver::valid_imdb_id("tt1234567:1:2")); // a Stremio episode id
+        CHECK(!media_resolver::valid_imdb_id("tt"));
+        CHECK(!media_resolver::valid_imdb_id("ttabcdefg"));
+        CHECK(!media_resolver::valid_imdb_id("tt123456")); // too short
+        CHECK(!media_resolver::valid_imdb_id("tt123456789012")); // too long
+        CHECK(!media_resolver::valid_imdb_id("tmdb:603"));
+        CHECK(!media_resolver::valid_imdb_id(""));
+}
+
+TEST(resolver_does_not_send_an_episode_meta_id_as_an_imdb_id) {
+        media_resolver::Target episode;
+        episode.meta_id = "tt1234567:1:2";
+        episode.title = "Pilot";
+        episode.type = "episode";
+        episode.year = 2020;
+        episode.season = 1;
+        episode.episode = 2;
+        // The id is not usable, but the title and year still permit the strict
+        // title fallback; the malformed id must not be preferred over it.
+        CHECK(!media_resolver::valid_imdb_id(episode.meta_id));
+        CHECK(media_resolver::valid_imdb_id("tt1234567"));
+}

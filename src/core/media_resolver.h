@@ -71,6 +71,10 @@ using Done = std::function<void(Outcome)>;
 // unknown years instead of guessing.
 bool title_only_match(const Target &target, const std::string &name, const std::string &type, int year);
 
+// "tt" followed by 7-10 digits and nothing else. Episode meta ids such as
+// "tt1234567:1:2" are not IMDb ids and must never be sent to an id lookup.
+bool valid_imdb_id(const std::string &id);
+
 // The first four-digit year in text such as "2024  ·  2h 14m": 0 when absent.
 int year_from_text(const std::string &text);
 
