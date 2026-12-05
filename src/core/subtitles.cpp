@@ -1,6 +1,7 @@
 #include "subtitles.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 
 namespace {
@@ -28,14 +29,30 @@ double parse_timestamp(const std::string &s) {
 	return -1;
 }
 
-// Removes <i>, </font ...>, {\an8} and similar markup.
+// Removes <i>, </font ...>, {\an8} and similar markup, but keeps line breaks:
+// an SRT "\N" and an HTML "<br>" both mean a new subtitle line, not text to
+// drop ("One<br>Two" used to read "OneTwo").
 std::string strip_tags(const std::string &line) {
 	std::string out;
 	for (size_t i = 0; i < line.size(); i++) {
 		const char c = line[i];
-		if (c == '<' || c == '{') {
-			const char close = c == '<' ? '>' : '}';
-			const size_t end = line.find(close, i);
+		if (c == '\\' && i + 1 < line.size() && (line[i + 1] == 'N' || line[i + 1] == 'n')) {
+			out += '\n';
+			i++;
+			continue;
+		}
+		if (c == '<') {
+			const size_t end = line.find('>', i);
+			if (end != std::string::npos) {
+				std::string tag;
+				for (size_t k = i + 1; k < end; k++) tag += (char)std::tolower((unsigned char)line[k]);
+				if (tag.rfind("br", 0) == 0) out += '\n';
+				i = end;
+				continue;
+			}
+		}
+		if (c == '{') {
+			const size_t end = line.find('}', i);
 			if (end != std::string::npos) {
 				i = end;
 				continue;
