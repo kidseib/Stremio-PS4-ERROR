@@ -50,8 +50,11 @@
 # 1.9.1 QA Preview 2 (ps4-1.9.1-preview.2) — audited build replacing Preview 1; from 07aa89c
 1.9.1 01.09  prism-ps4-1.9.1.pkg  320bec7b4f0b4024bd059fc881dc43284e9bd9fbac158936910746e571eacb64
 
-# 1.9.2 QA Preview 1 (ps4-1.9.2-preview.1) — first bug-hunt build from 62f75ae; superseded by Preview 4
+# 1.9.2 QA Preview 1 (ps4-1.9.2-preview.1) — first bug-hunt build from 62f75ae; superseded by Preview 3
 1.9.2 01.09  prism-ps4-1.9.2.pkg  d08a14061deb1fa63bd6908db88c083ac897503352110d0776a165eec92a4f7f
 
-# 1.9.2 QA Preview 4 (ps4-1.9.2-preview.4) — final audited build from 15c1cfb; previews 2 and 3 were cancelled before publishing
+# 1.9.2 QA Preview 3 (ps4-1.9.2-preview.3) — audit-fixed build from 7d752bb; superseded by Preview 4
+1.9.2 01.09  prism-ps4-1.9.2.pkg  4cf1346a9841f69580904e829378de16e206ab3af718b7e2e7cda670a7023f94
+
+# 1.9.2 QA Preview 4 (ps4-1.9.2-preview.4) — final build of the first phase from 15c1cfb; Preview 2 was cancelled before publishing
 1.9.2 01.09  prism-ps4-1.9.2.pkg  d87dce2fef155eb5c00d36847e285a03f420e79d9b4d9abd1d65a95c53655599

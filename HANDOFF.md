@@ -10,7 +10,7 @@ build (SDL2) used only for development and regression testing.
   and retired; release tags are the version checkpoints and rollback points.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.1 QA Preview 2 — see below.
+- **Current package:** 1.9.2 QA Preview 4 (Preview 5 in validation) — see below.
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
   [docs/releases/package-history.txt](docs/releases/package-history.txt).
@@ -37,6 +37,7 @@ afterwards. History is not rewritten and nothing is force-pushed.
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
 | Current | `ps4-1.9.2-preview.4` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `d87dce2fef155eb5c00d36847e285a03f420e79d9b4d9abd1d65a95c53655599` |
+| Rollback, previous 1.9.2 | `ps4-1.9.2-preview.3` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `4cf1346a9841f69580904e829378de16e206ab3af718b7e2e7cda670a7023f94` |
 | Rollback, newest | `ps4-1.9.1-preview.2` | `prism-ps4-1.9.1.pkg` | 40,304,640 | `320bec7b4f0b4024bd059fc881dc43284e9bd9fbac158936910746e571eacb64` |
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
@@ -46,8 +47,9 @@ afterwards. History is not rewritten and nothing is force-pushed.
 SHA256 `d08a1406…`) was published, then superseded when the audits found
 more; its publish job's last step failed with a transient `other side closed`
 after the assets had uploaded, and that download was verified by hand.
-Previews 2 and 3 were cancelled by the workflow's concurrency group before
-they published, so they have no package or tag. Preview 4 (from `15c1cfb`, run
+Preview 2 was cancelled by the workflow's concurrency group before it
+published, so it has no package or tag. Preview 3 (from `7d752bb`) did publish
+(40,370,176 bytes, SHA256 `4cf1346a…`) and was superseded by Preview 4. Preview 4 (from `15c1cfb`, run
 [47472053066](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47472053066))
 is the build to install: its run passed every step, including the
 published-download verification, and an independent download hashes to
@@ -115,7 +117,7 @@ Mesa **softpipe**: the earlier SIGILL was this VM's llvmpipe LLVM 20 JIT, not th
 app. Home, Details, Discover, Search, Settings, the profile picker/PIN and the
 empty-roster state were captured; Library did not render in this pass and is not
 claimed. Playback integration over HTTP with
-byte ranges: repeated resume runs first frame 0.035–0.163 s, H.264 50 s soak
+byte ranges: repeated resume runs first frame 0.035–0.193 s, H.264 50 s soak
 0 stalls and 0.18 s longest gap, HEVC 1080p
 jitter 1 gap of 0.69 s, 302-redirect source 3/3, range-ignoring server reports
 the reader's clear message.
