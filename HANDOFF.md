@@ -64,6 +64,41 @@ and explicitly superseded by 1.8.17. Published tags, packages, release bodies
 and the checksums in `package-history.txt` are immutable records: never edit or
 replace a published line.
 
+## State after 1.9.2 (5 December 2026)
+
+**Operation Bug Hunt.** A bug-hunt pass with no new providers, screens or
+settings. Five cycles, each reproduced, root-caused, fixed and covered by a
+regression test:
+
+- Certification parsing: an overlong digit field threw `std::out_of_range`
+  inside every rating filter; `NC-17` was read as 17; `All`, `E`, `Everyone`
+  and `Kids` were unknown, so Kids Mode hid all-ages titles; multi-value fields
+  took the first value instead of the strictest. Unknown and unrated values are
+  still blocked while an age limit is on.
+- Play Best: hiding one library no longer disables it for every service. Each
+  candidate is still checked against the allowlist, and unknown provenance is
+  still refused.
+- Audio master clock: a frame without a timestamp pulled position back to 0,
+  and a timestamp restart moved the clock backwards (a frozen picture); the
+  clock now continues forward. The resampler is rebuilt when a stream changes
+  rate/layout or a conversion fails instead of leaving the film silent.
+- Play Best format detection: release names that carry a frame size
+  (`1920x1080`, `3840x2160`) are read, and `UHD` counts as 2160p.
+- Subtitles: an SRT `\N` and an HTML/WebVTT `<br>` are kept as line breaks.
+
+The full bug ledger, reproductions and per-item verification status are in
+[QA.md](docs/QA.md).
+
+**Checks.** 196 unit checks (up from 182), 2/2 CTest fixtures, zero-warning
+desktop build, and `check_version.py` / `check_sources.py` pass. The rendered
+controller checks could not run in this environment: the software-GL path
+terminates the app with SIGILL just after "ready", on a freshly built tree as
+well as the pre-existing one, so no screenshot from this pass is claimed.
+
+**Not verified.** PS4 hardware, live Stremio/Jellyfin accounts, end-to-end
+audio-device behaviour and a rendered UI pass; see
+[QA.md](docs/QA.md#not-verified-in-192).
+
 ## State after 1.9.1 (5 December 2026)
 
 **Playback.** Measured before changing anything. A 70-second H.264 stream plays

@@ -1,4 +1,66 @@
-# Prism 1.9.1 — QA report
+# Prism — QA reports
+
+## 1.9.2 — Operation Bug Hunt (5 December 2026)
+
+Scope: find, reproduce, fix and prevent playback, synchronization, parental
+control and general usability defects without adding features or providers.
+Five cycles were completed; each one found the cause before changing code, added
+a regression test, and re-ran the whole suite. Everything below is a desktop
+result; the PS4-specific gaps are listed at the end of this section.
+
+- **Baseline:** `b6e6ace` before the first fix; branch `main`.
+- **Environment:** Ubuntu 24.04 x86-64, RelWithDebInfo, zero-warning build;
+  196 unit checks, 2/2 CTest fixtures.
+
+### Bug ledger
+
+| # | Severity | Defect | Reproduction | Root cause | Fix | Verification |
+|---|---|---|---|---|---|---|
+| 1 | Crash (P1) | A certification with an overlong digit run threw `std::out_of_range` inside every rating-filtered screen | Unit test with `"999999999999999999999999"`; any add-on or server returning such a field | `rating_age` called `std::stoi` on untrusted metadata without a bound | Hand-parsed, two-digit bound; anything longer or above 21 is unknown | `hostile_and_missing_certifications_never_throw` |
+| 2 | Safety (P0) | `NC-17` was read from its digits as 17, so a 17-year-old profile could play an adults-only title | `rating_allowed` with `max_age = 17` and `NC-17` | Digit extraction ran before the named-label table | Named labels are checked first (`NC17` → 18); a year like `2024` is not an age | `named_labels_beat_digit_extraction` |
+| 3 | Kids Mode (P0) | All-ages titles disappeared under an age limit when the source used `All`, `All Ages`, `Everyone`, `E`, `EC`, `General`, `Kids` or `Suitable for all ages` | Restricted profile, any Jellyfin item with `OfficialRating = "All"` | Those labels were unknown, and unknown ratings are blocked fail-closed | All-ages labels map to 0; unknown and unrated values still fail closed | `all_ages_certifications_are_zero_not_unknown` |
+| 4 | Safety/usability (P1) | A multi-value certification took the first or lowest value (`TV-14, TV-MA` → 14, `FSK 12/16` → 12) | Certification fields joined with `,`, `;`, `|` or `/` | All digits were concatenated into one number | Split into values and take the strictest recognized age | `multi_value_certifications_take_the_strictest` |
+| 5 | Usability (P1) | `Rated PG-13` / `Rating: TV-14` were unknown | Normalization table lookup | The phrase prefix was never stripped | `RATED`/`RATING` stripped before matching | Same cycle-1 tests |
+| 6 | Play Best (P1) | Hiding one Jellyfin library disabled Play Best for every service and title, including titles in allowed libraries | Profile with one blocked library → Play Best on any title | `media_resolver::resolve` returned early whenever `any_library_restricted` | Early-out removed; the per-item allowlist check (and fail-closed unknown provenance) remains | Existing `resolver_*` and `library_allowlists_fail_closed_when_the_library_is_unknown` tests |
+| 7 | A/V sync (P0) | An audio frame without a timestamp set the master clock to about −1 s (position jumped to 0); a timestamp restart moved it backwards; both look like a frozen picture | Decode a frame with `pts < 0`, or a container whose timestamps restart | `audio_end_ = pts + duration` with no continuity rule | Clock advances by the written samples when the timestamp is missing or jumps back > 0.5 s | `tests/test_audio_timing.cpp` (6 checks) |
+| 8 | Audio dropout (P1) | If a stream changed sample rate/layout, or one conversion failed, audio stopped for the rest of the film | Stream with a format change or a failed `swr_convert` | `SwrContext` was built once from the first frame and never rebuilt | Rebuild on input-format change and after a failed conversion | Compiled/tests only; no end-to-end audio run in this pass (see unverified) |
+| 9 | Play Best (P1) | Sources named by frame size (`1920x1080`, `3840x2160`) instead of `1080p`/`2160p` were Unknown and never offered | `advertised_format` on such a name | Only `NNNp` tags and `4k` were recognised | Plausible `WxH` pair read as height; `UHD` counts as 2160p | `stream_selection_reads_frame_dimensions_from_release_names` |
+| 10 | Subtitles (P2) | An SRT `\N` and a WebVTT/HTML `<br>` were dropped, joining two lines into one run-on line | Subtitle with `First\NSecond` or `One<br>Two` | Tag stripping removed every `<…>` and left `\N` as literal text | `\N`/`\n` and `<br…>` become a newline; styling tags and entities behave as before | `tests/test_subtitles_markup.cpp` (3 checks) |
+
+### What changed, and what did not
+
+The fail-closed rule is intact: an empty certification, `NR`, `Not Rated`,
+`Unrated` and values the app cannot interpret are still blocked while an age
+limit is on, and the profile's "Unrated titles" switch remains the only way to
+allow them. Play Best still refuses an item whose library cannot be proven; it
+only stopped refusing every server on the household's behalf. No new provider,
+screen, setting or dependency was added.
+
+### Retest
+
+`cmake --build` with zero warnings, 196 unit checks and 2/2 CTest fixtures after
+the last change; `tools/check_version.py` and `tools/check_sources.py` pass with
+`VERSION` = 1.9.2. The rendered controller checks could not run in this session:
+the restored VM's software-GL path terminates the app with SIGILL immediately
+after "ready", on a freshly built tree as well as the pre-existing one, so no
+screenshot from this pass is claimed.
+
+### Not verified in 1.9.2
+
+- No PS4 hardware: decoder behaviour, AvPlayer, HDMI, controller and sustained
+  console playback are owner tests.
+- No real Stremio account or Jellyfin server: account/profile switching and
+  library allowlists were exercised by unit tests and code review, not against
+  live services.
+- No end-to-end audio-device run: the clock rule is unit-tested; the resampler
+  rebuild compiles but was not heard.
+- No rendered UI pass (SIGILL in this environment).
+
+---
+
+The 1.9.1 pass below is kept as history.
+
+## 1.9.1 — QA report
 
 The 1.9.1 pass was a quality-control release: no new providers, no player
 rewrite, no feature expansion. It compared the playback path against 1.9.0 and
