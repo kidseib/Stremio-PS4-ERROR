@@ -265,6 +265,7 @@ bool preferred(const Assessment &a, const Assessment &b, int height) {
 }
 
 bool credible(const Assessment &a) {
+	if (a.history < 0 || a.rating == Rating::Unsupported) return false;
 	if (a.availability == -2) return false; // explicitly dead swarm
 	return a.rating == Rating::Recommended || a.rating == Rating::Compatible || a.history > 0;
 }

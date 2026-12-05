@@ -334,11 +334,16 @@ TEST(stremio_board_drops_queued_work_at_logout) {
 	http::poll();
 	CHECK_EQ(s.board().size(), size_t(16));
 	CHECK_EQ(board_requests(), size_t(3));
+	s.suspend_catalogs(true);
+	fake::settle();
+	CHECK_EQ(board_requests(), size_t(3));
+	s.suspend_catalogs(false);
+	CHECK_EQ(board_requests(), size_t(6));
 	s.logout();
 	fake::settle();
 	CHECK(s.board().empty());
 	CHECK(s.library("", Stremio::LibrarySort::LAST_WATCHED).empty());
-	CHECK_EQ(board_requests(), size_t(3));
+	CHECK_EQ(board_requests(), size_t(6));
 }
 
 TEST(stremio_notifications_and_continue_watching) {

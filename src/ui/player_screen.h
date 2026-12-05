@@ -96,6 +96,9 @@ private:
 	double seek_timer_ = 0;
 	double report_timer_ = 0;
 	float overlay_ = 1;          // overlay opacity
+	bool show_stats_ = false;
+	double next_stats_ = 0;
+	std::string stats_text_;
 	double overlay_timer_ = 0;
 	bool session_ = false;
 	double state_since_ = 0, resume_ = 0;

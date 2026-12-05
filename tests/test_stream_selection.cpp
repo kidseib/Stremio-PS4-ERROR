@@ -2,6 +2,13 @@
 #include "fakes.h"
 #include "test.h"
 
+TEST(play_best_skips_previously_failed_direct_source) {
+	smart::Assessment failed{smart::Rating::Recommended, "", 1080, -3};
+	smart::Assessment healthy{smart::Rating::Compatible, "", 720};
+	CHECK_EQ(smart::best_candidate({failed, healthy}, 1080), 1);
+	CHECK_EQ(smart::best_candidate({failed}, 1080), -1);
+}
+
 namespace {
 
 StreamItem source(const char *description) {

@@ -378,7 +378,7 @@ void TextEntryScreen::draw(Renderer &r) {
 		ui::end_focus(r, kx, ky, kw, key_h(), theme::radius_field(), k.focus);
 	}
 
-	std::vector<ui::Hint> hints = { { "\xC3\x97", "Type" }, { "\xE2\x97\x8B", "Delete" },
+	std::vector<ui::Hint> hints = { { "\xC3\x97", "Type" }, { "\xE2\x97\x8B", submit_on_back_ ? "Done" : "Delete" },
 		{ "\xE2\x96\xB3", "Space" } };
 	if (mode_ == 0) hints.push_back({ "\xE2\x96\xA1", "Shift" });
 	hints.push_back({ "L1/R1", "Move" });

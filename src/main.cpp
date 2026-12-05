@@ -221,12 +221,25 @@ int main() {
 			}
 		}
 
+#if defined(STREMIO_DEV)
+		if (frames == 0) {
+			const char *fixture = getenv("PRISM_QA_FIXTURE");
+			if (fixture && std::string(fixture).rfind("http://127.0.0.1:", 0) == 0) {
+				PlayerScreen::Args args;
+				args.provider_id = "local-qa-fixture";
+				args.title = "Playback fixture";
+				args.stream.source = StreamItem::URL;
+				args.stream.url = fixture;
+				stack.screens.push_back(std::make_unique<PlayerScreen>(fonts, stack, args));
+			}
+		}
+#endif
 		Screen &top = *stack.screens.back();
 		uint32_t pressed = input.update(held, now, top.wants_back_repeat());
 		if (held != 0) last_activity = now;
 		const double idle = screensaver::idle_seconds(now, last_activity);
 		saver_reload -= dt;
-		if (saver_reload <= 0) { // settings changed elsewhere are picked up
+		if (saver_reload <= 0 && !dynamic_cast<PlayerScreen *>(&top)) { // settings changed elsewhere are picked up
 			saver = screensaver::load();
 			saver_reload = 2.0;
 		}
@@ -246,6 +259,7 @@ int main() {
 			// Consumed: the press only wakes Prism, so the control under the
 			// cursor is not also activated. The stack and focus are untouched.
 			saver_active = false;
+			platform::log("screensaver: controller wake");
 			pressed = 0;
 			last_activity = now;
 		}
@@ -268,7 +282,7 @@ int main() {
 		}
 		top.update(dt, pressed);
 		renderer.begin_frame(theme::BASE_100);
-		prism::theme_backdrop(renderer);
+		if (!player_open) prism::theme_backdrop(renderer);
 		top.draw(renderer);
 		if (saver_active) {
 			const float fade = (float)std::min(1.0, (now - saver_since) / 0.6);

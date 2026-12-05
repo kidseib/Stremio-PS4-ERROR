@@ -176,6 +176,7 @@ public:
 	void player_time_changed(int64_t time_ms, int64_t duration_ms); // ~1/s while playing
 	void player_seeked(int64_t time_ms, int64_t duration_ms);
 	void player_stop();
+	void suspend_catalogs(bool suspend);
 	bool playing() const { return player_active_; }
 
 	// Main-thread tick (link polling).
@@ -262,6 +263,7 @@ private:
 
 	void push_library_item(LibraryItem item);
 	void player_push_throttled();
+	bool catalogs_suspended_ = false;
 	bool player_active_ = false;
 	LibraryItem player_item_;
 	std::string player_video_id_;

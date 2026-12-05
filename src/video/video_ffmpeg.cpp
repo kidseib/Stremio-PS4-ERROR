@@ -324,6 +324,7 @@ public:
 			const double now = clock();
 			const bool show_first = show_next_ && !frames_.empty();
 			while (frames_.size() >= 2 && frames_[1].pts <= now) {
+				++dropped_;
 				recycle(frames_.front());
 				frames_.pop_front();
 			}
@@ -465,7 +466,12 @@ private:
 		if (!ok) failed_uploads_++;
 		// Report a persistent failure at the first frame and then every 30,
 		// not once per frame: a failed upload can repeat at video rate.
-		const bool report = probe || failed_uploads_ == 1 || (failed_uploads_ > 0 && failed_uploads_ % 30 == 0);
+		const bool report = probe || (!ok && (failed_uploads_ == 1 || failed_uploads_ % 30 == 0));
+		if (probe) {
+			const int skew_ms = (int)((clock() - f.pts) * 1000);
+			diagnostics::record(diagnostics::Event::FrameTiming, n, dropped_, skew_ms);
+			platform::log("playback: upload %d, skipped %d, clock minus frame %d ms", n, dropped_, skew_ms);
+		}
 		if (report) {
 			platform::log("playback: RGBA upload %dx%d (picture %d), texture %s, GL 0x%04X, upload %d, failed %d", f.width,
 					f.height, f.shown_width, ok ? "ready" : "FAILED", error, n, failed_uploads_);
@@ -477,7 +483,7 @@ private:
 			glDeleteTextures(1, &texture_.id);
 			texture_ = Texture();
 		}
-		upload_time_ += platform::now() - t0;
+		upload_us_.fetch_add((int64_t)((platform::now() - t0) * 1e6), std::memory_order_relaxed);
 		uploads_++;
 	}
 
@@ -520,6 +526,9 @@ private:
 		failed_ = false;
 		state_ = IDLE;
 		presented_ = 0;
+		upload_us_ = 0;
+		uploads_ = 0;
+		dropped_ = 0;
 		failed_uploads_ = 0;
 	}
 
@@ -702,7 +711,7 @@ private:
 			convert_time += platform::now() - t0;
 			if (++frames_converted % 300 == 0) {
 				platform::log("ffmpeg: %d frames, avg convert %.1f ms, avg upload %.1f ms", frames_converted,
-						convert_time * 1000 / frames_converted, upload_time_ * 1000 / std::max(1, uploads_.load()));
+						convert_time * 1000 / frames_converted, upload_us_.load(std::memory_order_relaxed) / 1000.0 / std::max(1, uploads_.load()));
 			}
 			threads::Lock lock(mutex_);
 			if (gen == generation_) {
@@ -1014,9 +1023,10 @@ private:
 	double wall_start_ = 0;
 	std::atomic<bool> wall_running_{ false };
 	// Timing stats.
-	double upload_time_ = 0;
+	std::atomic<int64_t> upload_us_{ 0 };
 	std::atomic<int> uploads_{ 0 };
 	std::atomic<uint64_t> presented_{ 0 };
+	int dropped_ = 0;
 	int failed_uploads_ = 0;
 };
 

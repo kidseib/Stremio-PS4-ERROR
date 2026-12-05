@@ -384,7 +384,7 @@ void Stremio::stop_link_login() {
 }
 
 void Stremio::update(double dt) {
-	if (!link_.active) return;
+	if (catalogs_suspended_ || !link_.active) return;
 	link_age_ += dt;
 	link_poll_in_ -= dt;
 	if (link_poll_in_ > 0 || link_polling_) return;
@@ -952,8 +952,13 @@ bool Stremio::export_diagnostics() const {
 	return save_file(platform::data_dir() + "diagnostics.txt", out);
 }
 
+void Stremio::suspend_catalogs(bool suspend) {
+	catalogs_suspended_ = suspend;
+	if (!suspend) fetch_board_rows();
+}
+
 void Stremio::fetch_board_rows() {
-	if (player_active_) return;
+	if (catalogs_suspended_ || player_active_) return;
 	const int generation = board_generation_;
 	while (board_requests_ < BOARD_REQUESTS && next_board_row_ < board_.size()) {
 		const size_t index = next_board_row_++;

@@ -9,7 +9,7 @@ namespace diagnostics {
 // height, backend (0 FFmpeg, 1 AvPlayer).
 // VideoNoFrame fields: wait seconds, presented frames, position in tenths.
 enum class Event { Board, UserHttp, AddonsHttp, ProfileHttp, StreamHttp, StreamResult, RangeProbe,
-	RangeFailure, PlaybackStart, PlaybackState, PlaybackEnd, ImageCache, VideoUpload, VideoFormat, VideoNoFrame };
+	RangeFailure, PlaybackStart, PlaybackState, PlaybackEnd, ImageCache, VideoUpload, VideoFormat, VideoNoFrame, FrameTiming };
 void record(Event event, int first = 0, int second = 0, int third = 0);
 // One sanitized stream/playback attempt (1.8.2): where it failed, the HTTP
 // status and the transport code, attributed to a sanitized source label. The

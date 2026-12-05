@@ -131,6 +131,7 @@ std::string tab_name(const std::string &lang) {
 
 PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 	: fonts_(fonts), nav_(nav), args_(args), player_(VideoPlayer::create()) {
+	stremio().suspend_catalogs(true);
 	if (args_.provider_id.empty()) {
 		const int64_t resume_ms = stremio().player_start(args_.meta_id, args_.video_id,
 				args_.has_meta ? &args_.meta : nullptr);
@@ -216,6 +217,7 @@ PlayerScreen::~PlayerScreen() {
 	if (session_) {
 		stremio().player_stop();
 	}
+	stremio().suspend_catalogs(false);
 }
 
 void PlayerScreen::show_overlay() {
@@ -486,6 +488,16 @@ void PlayerScreen::update_menu(uint32_t pressed) {
 void PlayerScreen::update(double dt, uint32_t pressed) {
 	player_->update();
 	const VideoPlayer::State state = player_->state();
+	if (pressed & platform::BUTTON_SQUARE && !menu_open_) {
+		show_stats_ = !show_stats_;
+		next_stats_ = 0;
+	}
+	if (show_stats_ && platform::now() >= next_stats_) {
+		next_stats_ = platform::now() + 1;
+		stats_text_ = std::string(hardware_ ? "AvPlayer" : "FFmpeg") + "   " +
+				std::to_string(playback_format_.height) + "p   " + std::to_string(player_->presented_frames()) +
+				" presented   " + std::to_string((int)player_->position()) + " s";
+	}
 	if (state != last_state_) {
 		const double now = platform::now();
 		diagnostics::record(diagnostics::Event::PlaybackState, static_cast<int>(state),
@@ -493,10 +505,6 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		state_since_ = now;
 		platform::log("player: state %d", static_cast<int>(state));
 		last_state_ = state;
-		if (state == VideoPlayer::PLAYING && !outcome_recorded_) {
-			history_.record(args_.stream, hardware_, true, player_->detected_format());
-			outcome_recorded_ = true;
-		}
 		if (state == VideoPlayer::FAILED) {
 			history_.record(args_.stream, hardware_, false, player_->detected_format());
 			outcome_recorded_ = true;
@@ -533,6 +541,10 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			format_recorded_ = true;
 		}
 		const smart::Format &format = playback_format_;
+		if (!outcome_recorded_ && player_->presented_frames() > 0 && state == VideoPlayer::PLAYING) {
+			history_.record(args_.stream, hardware_, true, format);
+			outcome_recorded_ = true;
+		}
 		if (video_watchdog_.update(dt, true, !format.video.empty(), player_->presented_frames(), player_->position())) {
 			const int waited = static_cast<int>(video_watchdog_.elapsed());
 			const int presented = static_cast<int>(std::min<uint64_t>(player_->presented_frames(), 1000000));
@@ -542,10 +554,8 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 					waited, format.video.empty() ? "unknown" : format.video.c_str(), hardware_ ? "avplayer" : "ffmpeg",
 					presented, player_->position(), static_cast<int>(args_.stream.source));
 			player_->pause();
-			if (!outcome_recorded_) {
-				history_.record(args_.stream, hardware_, false, format);
-				outcome_recorded_ = true;
-			}
+			history_.record(args_.stream, hardware_, false, format);
+			outcome_recorded_ = true;
 			if (try_fallback(true)) return;
 			recovery_error_ = "The stream reports " + (format.video.empty() ? std::string("a video") : format.video) +
 					" video, but no new video frame was presented for " + std::to_string(waited) +
@@ -758,6 +768,11 @@ void PlayerScreen::draw(Renderer &r) {
 	if (frame.valid()) {
 		picture_rect(aspect_, frame, vx, vy, vw, vh);
 		r.image_stretch(frame, vx, vy, vw, vh);
+	}
+
+	if (show_stats_) {
+		r.rect(S(24), S(24), fonts_.small.measure(stats_text_) + S(32), S(56), rgb(0x000000));
+		r.text(fonts_.small, stats_text_, S(40), S(62), rgb(0xFFFFFF));
 	}
 
 	// Status in the middle.
