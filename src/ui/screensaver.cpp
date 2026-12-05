@@ -32,7 +32,7 @@ float speed_factor(const Settings &s) {
 
 void overlay_dark(Renderer &r, const Settings &s, float extra) {
 	const float alpha = std::clamp(1.0f - s.brightness / 100.0f + extra, 0.0f, 1.0f);
-	if (alpha > 0.001f) r.rect(0, 0, 1920, 1080, theme::BASE_100.with_alpha(alpha));
+	if (alpha > 0.001f) r.rect(0, 0, 1920, 1080, rgb(0x000000, alpha));
 }
 
 void poster_at(Renderer &r, const Art &art, float x, float y, float w, float h) {
@@ -98,12 +98,10 @@ const std::vector<Art> &posters() {
 	static std::string pool_profile;
 	static int pool_gen = 0;
 	const profile_controls::Settings &live = profile_controls::current();
-	std::string profile = live.profile_id;
-	profile += (char)live.stremio;
-	profile += live.age_limit ? '1' : '0';
-	profile += live.allow_unrated ? '1' : '0';
-	profile += std::to_string(live.max_age);
-	for (const auto &entry : live.libraries) profile += entry.first + (entry.second ? '+' : '-');
+	std::string profile = access_policy::fingerprint(live);
+	for (const auto &c : providers::store().all()) {
+		if (unified::included(c, live)) profile += "|" + c.id + "|" + c.user_id;
+	}
 	if (pool_profile != profile) { // a profile switch or policy edit must not leak artwork
 		pool_profile = profile;
 		++pool_gen; // provider answers from the old policy are discarded
@@ -162,7 +160,8 @@ void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, f
 		const Mode rotation[3] = { Mode::PosterDrift, Mode::Cinema, Mode::Minimal };
 		mode = rotation[((cycle % 3) + 3) % 3];
 	}
-	const std::vector<Art> &art = posters();
+	static const std::vector<Art> empty;
+	const std::vector<Art> &art = mode == Mode::PosterDrift || mode == Mode::Cinema ? posters() : empty;
 	const float speed = speed_factor(settings);
 	r.push(0, 0, 1.0f, fade);
 	switch (mode) {
@@ -222,11 +221,11 @@ void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, f
 			break;
 		}
 		case Mode::Dim: {
-			r.rect(0, 0, 1920, 1080, theme::BASE_100.with_alpha(std::clamp(settings.dim + (1.0f - settings.brightness / 100.0f) * 0.2f, 0.0f, 0.98f)));
+			r.rect(0, 0, 1920, 1080, rgb(0x000000, std::clamp(settings.dim + (1.0f - settings.brightness / 100.0f) * 0.2f, 0.0f, 0.98f)));
 			break;
 		}
 		case Mode::Black: {
-			r.rect(0, 0, 1920, 1080, theme::BASE_100);
+			r.rect(0, 0, 1920, 1080, rgb(0x000000));
 			break;
 		}
 		default: break;

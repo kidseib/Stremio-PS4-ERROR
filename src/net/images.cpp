@@ -139,18 +139,13 @@ bool decode_webp(const std::string &data, Decoded &out) {
 	return ok;
 }
 
-// Headers to use the first time a URL is requested (Jellyfin artwork needs a
-// token header; the URL itself stays the cache key).
-std::unordered_map<std::string, std::vector<std::string>> g_headers;
-
-void start(const std::string &url) {
+void start(const std::string &url, const std::vector<std::string> &headers) {
 	g_entries[url].last_used = g_frame;
 	g_loading++;
 	const uint64_t epoch = g_epoch;
 	http::Request request;
 	request.url = url;
-	auto known = g_headers.find(url);
-	if (known != g_headers.end()) request.headers = known->second;
+	request.headers = headers;
 	request.max_body = MAX_FILE;
 	http::send(
 			request,
@@ -207,12 +202,9 @@ const Texture &get(const std::string &url, const std::vector<std::string> &heade
 		if (state) *state = State::LOADING;
 		return INVALID;
 	}
-	// Replace, don't ignore: a re-signed-in connection has a new token for the
-	// same artwork URL, and the cache must use the current one.
-	if (!headers.empty()) g_headers.insert_or_assign(url, headers);
 	auto it = g_entries.find(url);
 	if (it == g_entries.end()) {
-		if (g_loading < MAX_LOADING) start(url);
+		if (g_loading < MAX_LOADING) start(url, headers);
 		if (state) *state = State::LOADING;
 		return INVALID;
 	}

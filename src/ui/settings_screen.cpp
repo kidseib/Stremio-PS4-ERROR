@@ -477,6 +477,7 @@ void SettingsScreen::draw(Renderer &r) {
 	}
 	const float hints_y = 1080 - S(46);
 	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x97\x8B", "Rail" } };
+	if (items_[index_].action == THEME) hints = { { "◀ ▶", "Theme" }, { "×", "Restore Stock" }, { "○", "Rail" } };
 	if (on_bar_) hints = { { "\xE2\x96\xB6", "Back to list" }, { "\xE2\x97\x8B", "Rail" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), hints_y);
 

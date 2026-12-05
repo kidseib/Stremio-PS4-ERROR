@@ -237,7 +237,7 @@ int main() {
 		Screen &top = *stack.screens.back();
 		uint32_t pressed = input.update(held, now, top.wants_back_repeat());
 		if (held != 0) last_activity = now;
-		const double idle = screensaver::idle_seconds(now, last_activity);
+
 		saver_reload -= dt;
 		if (saver_reload <= 0 && !dynamic_cast<PlayerScreen *>(&top)) { // settings changed elsewhere are picked up
 			saver = screensaver::load();
@@ -259,6 +259,7 @@ int main() {
 			// Consumed: the press only wakes Prism, so the control under the
 			// cursor is not also activated. The stack and focus are untouched.
 			saver_active = false;
+			saver_preview = false;
 			platform::log("screensaver: controller wake");
 			pressed = 0;
 			last_activity = now;
@@ -274,11 +275,11 @@ int main() {
 		// truth about what is on screen.
 		const bool player_open = player != nullptr;
 		const bool player_paused = player && player->paused();
-		if (!saver_active && screensaver::should_activate(idle, saver_wait, saver, splash_left <= 0.0,
+		if (!saver_active && screensaver::should_activate(screensaver::idle_seconds(now, last_activity), saver_wait, saver, splash_left <= 0.0,
 				player_open, player_paused)) {
 			saver_active = true;
 			saver_since = now;
-			platform::log("screensaver: %s after %.1f s idle", screensaver::mode_name(saver.mode), idle);
+			platform::log("screensaver: %s after %.1f s idle", screensaver::mode_name(saver.mode), now - last_activity);
 		}
 		top.update(dt, pressed);
 		renderer.begin_frame(theme::BASE_100);

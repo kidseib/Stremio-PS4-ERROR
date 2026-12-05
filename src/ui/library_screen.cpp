@@ -159,6 +159,8 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			status_ = g_type == "@favorites" ? "No favorites yet. Open a title and choose Favorite."
 											  : "Watch later is empty. Open a title and choose Watch later.";
 		}
+	} else if (!s.logged_in()) {
+		status_ = "Choose Continue, Watch later or Favorites, or browse a server from the sidebar.";
 	} else if (!s.library_loaded()) {
 		status_ = "Loading your library\xE2\x80\xA6";
 	} else if (!s.library_error().empty()) {
@@ -317,7 +319,6 @@ void LibraryScreen::build_continue() {
 		card.imdb_id = group.primary.imdb_id;
 		card.age_rating = group.primary.age_rating;
 		card.progress = group.primary.progress;
-		if (!group.primary.image_url.empty()) card.images.push_back(group.primary.image_url);
 		for (const unified::Item &member : group.sources) {
 			if (card.age_rating.empty() && !member.age_rating.empty()) card.age_rating = member.age_rating;
 			CardSource source;
@@ -329,15 +330,11 @@ void LibraryScreen::build_continue() {
 			source.video_id = member.video_id;
 			source.resume_ticks = member.position_ticks;
 			card.sources.push_back(std::move(source));
-			if (member.kind == unified::Kind::CONNECTION && !member.image_url.empty()) {
-				// Server artwork needs that server's token; a merged card may show a
-				// Stremio poster, but any server fallback must still authenticate.
-				if (const providers::Connection *connection = providers::store().find(member.connection_id)) {
+			if (card.images.empty() && !member.image_url.empty()) {
+				card.images.push_back(member.image_url);
+				if (const auto *connection = providers::store().find(member.connection_id))
 					card.image_headers = jellyfin::auth_headers(*connection);
-				}
-				if (card.images.empty()) card.images.push_back(member.image_url);
 			}
-			if (card.images.empty() && !member.image_url.empty()) card.images.push_back(member.image_url);
 		}
 		if (group.sources.size() > 1) card.badge = std::to_string(group.sources.size()) + " sources";
 		continue_cards_.push_back(std::move(card));
