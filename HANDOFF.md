@@ -94,6 +94,30 @@ and explicitly superseded by 1.8.17. Published tags, packages, release bodies
 and the checksums in `package-history.txt` are immutable records: never edit or
 replace a published line.
 
+## State after Alpha 1.2.2 (5 December 2026)
+
+**Unified media center.** Alpha 1.2.2 merges provider content and gives every
+card the same actions, so a title behaves the same wherever it is found.
+
+- **Universal action menu:** Triangle on Home, Search, Library, catalog grids
+  and Discover opens Play Best, Watch Later, Favorites, Library, Remove from
+  Continue Watching, Mark Watched/Unwatched, View Details and View All Sources.
+  Details adds Library and Mark watched to its action row.
+- **Prism collections:** one per-profile store now holds Watch later, Favorites,
+  Library, Watched and hidden-from-Continue-Watching independently. Membership
+  is shown in the menu, changes appear immediately and persist after restart.
+  Removing a saved title never touches server media.
+- **Provider sync:** Mark watched is mirrored to Stremio's library flag and
+  Jellyfin's `PlayedItems` endpoint; Prism's record remains authoritative when a
+  service has no equivalent.
+- **Stremio optional:** Library no longer returns early when Stremio is blocked
+  or signed out; the collection chips and server browsing still work.
+- **Playback fixes:** finished episodes continue to the next episode from its
+  best source; unsupported audio is refused before playback; merged show cards
+  carry the right episode and series context.
+- **Tests:** 217 unit checks, 0 failed; `ctest` 2/2. New collection tests cover
+  independence, reload and profile isolation. No hardware run.
+
 ## State after 1.9.2 (5 December 2026)
 
 **Operation Bug Hunt.** A bug-hunt pass with no new providers, screens or
@@ -270,7 +294,7 @@ Desktop host, not a console:
 
 - Clean `RelWithDebInfo` build with the project's SDL2/FFmpeg stack: success,
   **zero compiler warnings**.
-- **182 unit checks, 0 failed**, plus the `http_transport` CTest fixture
+- **217 unit checks, 0 failed**, plus the `http_transport` CTest fixture
   (`ctest`: 2/2 passed). Coverage includes screensaver activation and all seven
   modes, theme round-trip and WCAG AA contrast in four palettes, chip-row
   windowing, Jellyfin artwork on every path, `_ctime` vs `_mtime`, availability

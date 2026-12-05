@@ -49,6 +49,11 @@ private:
 	bool status_is_error_ = false;
 	int seen_discover_rev_ = -1, seen_library_rev_ = -1, seen_notifications_rev_ = -1;
 
+	ui::QuickMenu card_menu_;
+	Card card_menu_card_;
+	std::vector<ui::QuickMenu::Item> card_menu_items_;
+	ui::Toast toast_;
+
 	bool menu_open_ = false;
 	float menu_ = 0; // drop-down opacity
 	int menu_column_ = TYPE;

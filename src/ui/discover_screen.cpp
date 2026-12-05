@@ -245,6 +245,17 @@ void DiscoverScreen::move(int dx, int dy) {
 }
 
 void DiscoverScreen::update(double dt, uint32_t pressed) {
+	toast_.update(dt);
+	if (card_menu_.active()) {
+		const int choice = card_menu_.update(dt, pressed);
+		if (choice >= 0 && choice < (int)card_menu_items_.size()) {
+			const ui::QuickMenu::Action action = card_menu_items_[choice].action;
+			const std::string message = card_actions::run(action, card_menu_card_, fonts_, navigator_);
+			if (!message.empty()) toast_.show(message);
+			if (action == ui::QuickMenu::Action::RemoveProgress) rebuild();
+		}
+		return;
+	}
 	Stremio &s = stremio();
 	const profile_controls::Settings &rules = profile_controls::current();
 	if (access_policy::fingerprint(rules) != policy_signature_) {
@@ -299,7 +310,16 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_SQUARE) open_menu();
 		// Provider-neutral browsing: one catalog across every permitted source,
 		// paged on demand, beside the add-on catalogs rather than instead of them.
-				if (pressed & platform::BUTTON_TRIANGLE) open_all_sources();
+				if (pressed & platform::BUTTON_TRIANGLE) {
+					if (zone_ == GRID && selected_ < (int)cards_.size() && cards_[selected_].type != "provider-entry" &&
+							cards_[selected_].type != "all-sources") {
+						card_menu_card_ = cards_[selected_];
+						card_menu_items_ = card_actions::menu(card_menu_card_);
+						card_menu_.open(card_menu_items_);
+					} else {
+						open_all_sources();
+					}
+				}
 	}
 	// Near the end of the grid: the next page. The service tiles at the front
 	// are not catalog items and never move the cursor.
@@ -398,5 +418,7 @@ void DiscoverScreen::draw(Renderer &r) {
 	}
 
 	if (menu_ > 0.01f) draw_menu(r);
+	card_menu_.draw(r, fonts_);
+	toast_.draw(r, fonts_.body, W / 2, 1080 - S(96));
 	bar_.draw(r, fonts_);
 }

@@ -9,6 +9,15 @@ says which package each tag carries.
 
 ## Completed
 
+- **Unified collections and actions (Alpha 1.2.2):** one Triangle action menu on
+  Home, Search, Library, catalog grids and Discover; Prism-owned Watch later,
+  Favorites, Library, Watched and hidden-progress lists, isolated per profile and
+  persisted across restarts; watched state mirrored to Stremio and Jellyfin
+  where supported; Library usable without Stremio. Next-episode autoplay uses
+  the next episode's best source, unsupported audio is refused, and merged show
+  cards open the correct episode. 217 unit checks pass. HLS transcoding and
+  physical PS4 verification remain outstanding.
+
 - **Bug hunt phase 3 (1.9.2):** the demo profile picker actually switches and
   demo profiles have separate Board order, hidden rows and names; real-account
   switching is covered by A > B > A, restart and stale-response tests. Kids
