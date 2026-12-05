@@ -20,6 +20,8 @@ leaving the old folder untouched.
 
 ## Alpha releases
 
+[Download Prism Alpha 1.2.1 for PS4](../../releases/download/ps4-alpha-1.2.1/prism-ps4-alpha-1.2.1.pkg) · [Release notes](../../releases/tag/ps4-alpha-1.2.1)
+
 Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alpha updates continue with 1.2.1, 1.2.2 and later versions. The beta line starts at **Prism Beta 1.0.1** when the project enters beta.
 
 Use the [releases page](../../releases) to download a package. New builds include the channel and version in the filename, for example `prism-ps4-alpha-1.2.0.pkg`. Historical builds retain their preview numbers and tags for rollback. Title ID `PRSM00001` and the internal PS4 install version are independent of the public channel numbering.

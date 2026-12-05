@@ -79,7 +79,7 @@ package (`version  app_ver  filename  sha256`) and never edit a published line:
 it is the record of a shipped asset.
 
 GitHub Actions (`.github/workflows/build.yml`) is the release pipeline; it
-runs on pushes to `main` and to agent branches (`freebuff/**`), on `v*` tags,
+runs on pushes to `main` and to agent branches (`freebuff/**`), on `ps4-alpha-*` and `ps4-beta-*` tags,
 on pull requests (so any other temporary branch is checked before it lands)
 and on manual dispatch. Every run builds the PS4 package inside the pinned
 Docker image, validates it with `PkgTool.Core pkg_validate`, checks that
@@ -95,20 +95,13 @@ are cached, so a warm run packages in a few minutes.
 Work that only needs a testable build needs no tag: push to `main`, then
 download the artifact from the run.
 
-To publish a release, either push a `v*` tag (stable, named after the tag) or
-dispatch the workflow by hand for a preview:
+To publish a numbered prerelease, push a channel tag or dispatch the build on `main`. For example, the command for Alpha 1.2.1 was:
 
 ```sh
-gh workflow run build.yml --ref main \
-  -f version=1.3.0 -f release_tag=ps4-1.3.0-preview.1 -f prerelease=true
+gh workflow run build.yml --ref main -f release_tag=ps4-alpha-1.2.1
 ```
 
-A manual run uses the same pinned image and publishes the built package, its
-`SHA256SUMS.txt` and the main screenshots to
-the given tag as a prerelease. The last step downloads the published package
-again and checks its SHA256 against the built file, so a release that appears
-in the list has a verified asset. The changelog in `docs/releases/<version>.md`
-is appended to the release notes; add one for each version.
+Use the next unused public version. Beta numbering starts at `ps4-beta-1.0.1`. The PS4 install version still comes from `VERSION`. After validation, the workflow names the published file for its channel, generates its checksum, then downloads the asset and verifies it. Write release-specific notes in `docs/releases/<tag>.md`. The workflow uses the internal version's changelog when the tag has no notes.
 
 ### Screenshots
 
