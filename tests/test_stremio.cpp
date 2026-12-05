@@ -572,6 +572,8 @@ TEST(stremio_board_mixed_manifest_order_and_absent_capability_flag) {
 	CHECK_EQ(s.board().at(0).title, "Weekend");
 	CHECK_EQ(s.board().at(1).title, "Popular - Movie");
 	CHECK_EQ(s.board_status().source, "Live account");
+	CHECK_EQ(s.board_status().weights_origin, "server");
+	CHECK_EQ(s.board_status().server_weights, "array");
 	CHECK_EQ(s.board_status().catalogs.size(), size_t(5));
 	CHECK(s.board_status().catalogs.at(2).hidden);
 	CHECK_EQ(s.board_status().catalogs.at(2).weight, -2);
@@ -583,6 +585,7 @@ TEST(stremio_board_mixed_manifest_order_and_absent_capability_flag) {
 	CHECK(report.find("PRIVATE") == std::string::npos);
 	CHECK(report.find("meta.example") == std::string::npos);
 	CHECK(report.find("Weekend") == std::string::npos);
+	CHECK(report.find("Board weights: server | Server weights: array") != std::string::npos);
 	CHECK(s.clear_catalog_cache());
 	CHECK(!fake::files.count("/fake/board-cache.json"));
 	CHECK(fake::files.count("/fake/session.json"));
@@ -632,6 +635,24 @@ TEST(stremio_board_rejects_invalid_weights_and_detects_stale_reorder) {
 	CHECK_EQ(s.board_status().source, "Fallback");
 	CHECK(s.board_error().find("order changed") != std::string::npos);
 	CHECK(s.board().empty());
+}
+
+TEST(board_diagnostic_separates_a_server_default_from_manifest_fallback) {
+	fake::reset();
+	fake::unix_time = NOW;
+	fake::files["/fake/session.json"] = R"({"authKey":"key","user":{"email":"me@example.com"}})";
+	fake::handler = answer; // the user response has no premiumPrefs.catalogWeights
+	Stremio s;
+	s.init();
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(s.board_status().source, "Fallback");
+	CHECK_EQ(s.board_status().weights_origin, "manifest");
+	CHECK_EQ(s.board_status().server_weights, "missing");
+	CHECK(s.export_diagnostics());
+	const auto &report = fake::files.at("/fake/diagnostics.txt");
+	CHECK(report.find("Board weights: manifest | Server weights: missing") != std::string::npos);
+	CHECK(report.find("@example.com") == std::string::npos);
 }
 
 TEST(stremio_profile_switch_uses_child_auth_and_checks_pin_response) {
@@ -722,6 +743,52 @@ TEST(stremio_unrated_library_items_get_a_bounded_certification_fetch) {
 	// certification learned from meta must survive that rebuild.
 	movie = s.library_item("tt1375666");
 	CHECK(movie && movie->certification == "PG-13");
+}
+
+TEST(stremio_certification_fetch_reaches_items_beyond_the_first_batch) {
+	fake::reset();
+	fake::unix_time = NOW;
+	board_session();
+	Json library = Json::array();
+	for (int i = 1; i <= 30; i++) {
+		const std::string id = "tt9" + std::string(i < 10 ? "00000" : "0000") + std::to_string(i);
+		library.push(Json::Object{ { "_id", id }, { "name", "Title " + std::to_string(i) }, { "type", "movie" },
+				{ "removed", false }, { "temp", false }, { "_mtime", "2026-10-01T00:00:00.000Z" } });
+	}
+	const std::string collection = library.dump();
+	int meta_requests = 0;
+	fake::handler = [&](const http::Request &r) {
+		if (ends_with(r.url, "/datastoreGet")) return fake::api_result(collection);
+		if (r.url.find("/meta/movie/") != std::string::npos) {
+			meta_requests++;
+			const size_t slash = r.url.rfind('/');
+			const std::string rest = r.url.substr(slash + 1);
+			const int number = atoi(rest.c_str() + 2) - 9000000; // tt9 + padded NN
+			if (number <= 24) return fake::json(R"({"meta":{"type":"movie","name":"No rating"}})");
+			return fake::json(R"({"meta":{"type":"movie","name":"All ages","certification":"G"}})");
+		}
+		return answer(r);
+	};
+	Stremio s;
+	s.init();
+	s.refresh();
+	fake::settle();
+	// The first pass can only ask about 24 ids and none of them has a rating.
+	CHECK_EQ(meta_requests, 24);
+	CHECK(s.library_item("tt9000001") && s.library_item("tt9000001")->certification.empty());
+	CHECK(s.library_item("tt9000025") && s.library_item("tt9000025")->certification.empty());
+	s.refresh();
+	fake::settle();
+	// A later pass reaches the remaining ids even though the first 24 never
+	// returned a rating; the all-ages one becomes visible and unknown stays out.
+	CHECK_EQ(meta_requests, 30);
+	CHECK_EQ(s.library_item("tt9000025")->certification, "G");
+	CHECK(s.library_item("tt9000001")->certification.empty());
+	profile_controls::Settings kid;
+	kid.age_limit = true;
+	kid.max_age = 13;
+	CHECK(access_policy::rating_allowed(kid, "G"));
+	CHECK(!access_policy::rating_allowed(kid, ""));
 }
 
 TEST(stremio_profile_switch_a_b_a_restores_each_board_and_survives_restart) {

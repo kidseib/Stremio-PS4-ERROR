@@ -15,6 +15,11 @@ const uint64_t BLOCK = 1024 * 1024;
 const uint64_t AHEAD = 24;  // blocks downloaded ahead of the read position
 const uint64_t BEHIND = 2;  // blocks kept behind it (small backward seeks)
 const int RETRIES = 3;
+// A short outage (Wi-Fi hiccup, CDN reconnect, an add-on restarting) should
+// not kill playback while the 24-block read-ahead still has picture to show.
+// Keep retrying a failed block for this long before surfacing an error; the
+// player watchdog remains the bound on a picture that never resumes.
+const double NETWORK_GRACE = 15.0;
 } // namespace
 
 RangeReader::RangeReader(const std::string &url, const std::vector<std::string> &headers)
@@ -195,7 +200,8 @@ void RangeReader::download_loop(Worker &w) {
 		int got = -1;
 		bool valid = false;
 		const double t0 = platform::now();
-		for (int attempt = 0; attempt < RETRIES && !abort_ && !w.cancel; attempt++) {
+		double outage_from = 0;
+		for (int attempt = 0; !abort_ && !w.cancel; attempt++) {
 			uint64_t total = 0;
 			err.clear();
 			got = conn->fetch(start, end, *data, &total, w.cancel, err);
@@ -217,6 +223,26 @@ void RangeReader::download_loop(Worker &w) {
 			}
 			if (got == 200 && attempt == RETRIES - 1) { // range ignored every time: can't seek in this file
 				fail("This server doesn't support seeking in the video");
+				break;
+			}
+			// A dropped connection (server restart, Wi-Fi hiccup) is usually
+			// transient: allow the source time to come back instead of failing
+			// the stream while the read-ahead still has frames. HTTP answers
+			// stay bounded so a broken provider still errors promptly.
+			const bool transient = got < 0;
+			if (transient) {
+				if (outage_from == 0) outage_from = platform::now();
+				if (platform::now() - outage_from > NETWORK_GRACE) {
+					fail(err.empty() ? "The video download stopped" : err);
+					break;
+				}
+				platform::log("range: block %llu failed (%d %s), waiting for the server",
+						(unsigned long long)next, got, err.c_str());
+				usleep(500 * 1000); // a seek or close cancels at the next attempt
+				continue;
+			}
+			if (attempt == RETRIES - 1) {
+				fail(err.empty() ? "The video download stopped" : err);
 				break;
 			}
 			// (A CDN may answer the first request with the whole file while it

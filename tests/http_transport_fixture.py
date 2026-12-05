@@ -32,6 +32,16 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.send(206, b'cde', Content_Range='bytes 2-4/6')
         elif self.path == '/wrong-offset':
             self.send(206, b'abc', Content_Range='bytes 0-2/6')
+        elif self.path == '/cut':
+            # A truncated body: the client must report failure, not a short success.
+            self.send_response(200)
+            self.send_header('Content-Length', '100')
+            self.end_headers()
+            self.wfile.write(b'0123456789')
+            self.wfile.flush()
+            self.close_connection = True
+            self.connection.shutdown(2)
+            self.connection.close()
 
     def do_POST(self):
         self.posts.append(self.path)

@@ -50,6 +50,10 @@ struct CatalogStatus {
 struct BoardSyncStatus {
 	std::string source = "Waiting";
 	std::string message = "Waiting for account data";
+	// Which response supplied order/names/visibility (server, cache, manifest)
+	// and what shape the server's catalogWeights had, so a fallback is not
+	// mistaken for a server that deliberately returned defaults.
+	std::string weights_origin = "none", server_weights = "unknown";
 	size_t installed_addons = 0, invalid_weights = 0;
 	int64_t last_success = 0;
 	std::vector<CatalogStatus> catalogs;

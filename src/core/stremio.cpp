@@ -816,6 +816,8 @@ void Stremio::load_board() {
 	board_rev++;
 	board_status_.catalogs.clear();
 	board_status_.invalid_weights = 0;
+	board_status_.weights_origin = "none";
+	board_status_.server_weights = "unknown";
 	board_status_.installed_addons = addons_.size();
 
 	std::vector<BoardCatalog> catalogs;
@@ -977,9 +979,16 @@ void Stremio::load_board() {
 	board_error_ = demo_ ? "" : reason;
 	int hidden = 0;
 	for (const CatalogStatus &c : board_status_.catalogs) hidden += c.hidden ? 1 : 0;
-	platform::log("board: profile %s rev %d catalogues %zu rows %zu hidden %d source %s",
+	// Which response actually supplied order/names/visibility, without ids or
+	// URLs: server = the profile's catalogWeights, cache = the last verified
+	// copy, manifest = add-on defaults. server_shape separates a server that
+	// returned nothing (missing/empty) from a malformed answer.
+	board_status_.weights_origin = weights == &live ? "server" : weights == &saved ? "cache" : "manifest";
+	board_status_.server_weights = live.is_array() ? (live.elements().empty() ? "empty" : "array")
+			: live.is_null() ? "missing" : "invalid";
+	platform::log("board: profile %s rev %d catalogues %zu rows %zu hidden %d source %s weights %s server %s",
 			profile_fingerprint(user_["_id"].as_string()).c_str(), board_rev, board_status_.catalogs.size(), board_.size(),
-			hidden, board_status_.source.c_str());
+			hidden, board_status_.source.c_str(), board_status_.weights_origin.c_str(), board_status_.server_weights.c_str());
 	diagnostics::record(diagnostics::Event::Board, static_cast<int>(catalogs.size()),
 			static_cast<int>(board_.size()), static_cast<int>(board_status_.invalid_weights));
 	if (!hold) fetch_board_rows();
@@ -1004,6 +1013,7 @@ bool Stremio::clear_catalog_cache() {
 bool Stremio::export_diagnostics() const {
 	std::string out = "Prism " APP_VERSION "\n";
 	out += "Board source: " + board_status_.source + "\nBoard result: " + board_status_.message + "\n";
+	out += "Board weights: " + board_status_.weights_origin + " | Server weights: " + board_status_.server_weights + "\n";
 	out += "Last complete live sync (UTC epoch): " + std::to_string(board_status_.last_success) + "\n";
 	out += "Installed add-ons: " + std::to_string(board_status_.installed_addons) +
 			" | Invalid weights: " + std::to_string(board_status_.invalid_weights) + "\n";
