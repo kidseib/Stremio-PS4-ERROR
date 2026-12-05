@@ -214,6 +214,26 @@ jobs:
             echo "Tag $TAG does not exist yet; it will be created at $GITHUB_SHA."
           fi
 
+      - name: Name the release and package
+        id: naming
+        working-directory: dist
+        env:
+          VERSION: ${{ needs.ps4.outputs.version }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          title="Prism $VERSION"
+          if [[ "$TAG" == "ps4-$VERSION-preview."* ]]; then
+            preview="${TAG##*.}"
+            [[ "$preview" =~ ^[0-9]+$ && "$TAG" == "ps4-$VERSION-preview.$preview" ]]
+            title="$title Preview $preview"
+            sha256sum -c SHA256SUMS.txt
+            pkg="prism-ps4-$VERSION-preview.$preview.pkg"
+            mv "prism-ps4-$VERSION.pkg" "$pkg"
+            sha256sum "$pkg" > SHA256SUMS.txt
+          fi
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+
       - name: Release notes
         env:
           VERSION: ${{ needs.ps4.outputs.version }}
@@ -259,7 +279,7 @@ jobs:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
           # Never let the tag land on the default branch HEAD.
           target_commitish: ${{ github.sha }}
-          name: Prism ${{ needs.ps4.outputs.version }}
+          name: ${{ steps.naming.outputs.title }}
           body_path: release-body.md
           prerelease: ${{ github.ref_type != 'tag' || inputs.prerelease }}
           fail_on_unmatched_files: true
