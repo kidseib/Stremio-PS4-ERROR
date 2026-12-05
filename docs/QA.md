@@ -88,14 +88,15 @@ which is a harness artifact, not a player hang).
 
 ### Package
 
-`ps4-1.9.2-preview.5` from `7ef136d` (run 47480170056) published
+`ps4-1.9.2-preview.7` from `c6ad51d` (run 47486582017) published
 `prism-ps4-1.9.2.pkg`: 40,370,176 bytes, SHA256
-`9dbb11de0e564c237c6d192e0f702a20cf373b04f898f3f8135aa5a44fc64f3e`. The
+`fb134f79607d3a909b89229b8481c4a4432f3881629cc3779696159af96ea9ac`. The
 run's own published-download verification passed, and an independent download
-was hashed against the published `SHA256SUMS.txt`. Preview 1 (`d08a1406…`),
-Preview 3 (`4cf1346a…`, from `7d752bb`) and Preview 4 (`d87dce2f…`, from
-`15c1cfb`) were published and superseded; Preview 2 was cancelled before
-publishing. See [package-history.txt](releases/package-history.txt).
+was hashed against the published `SHA256SUMS.txt`. Preview 6 (`6655620d…`,
+from `5a856e5`) was the first phase-3 package and is retained for rollback;
+Preview 5 (`9dbb11de…`, from `7ef136d`), Preview 4 (`d87dce2f…`), Preview 3
+(`4cf1346a…`) and Preview 1 (`d08a1406…`) were also published and superseded;
+Preview 2 was cancelled. See [package-history.txt](releases/package-history.txt).
 
 ### Phase 3 — five more cycles (Preview 6)
 

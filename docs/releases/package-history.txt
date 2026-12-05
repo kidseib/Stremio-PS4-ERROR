@@ -61,3 +61,9 @@
 
 # 1.9.2 QA Preview 5 (ps4-1.9.2-preview.5) — phase-2 build from 7ef136d (resume seeks, backpressure, picker and diagnostics)
 1.9.2 01.09  prism-ps4-1.9.2.pkg  9dbb11de0e564c237c6d192e0f702a20cf373b04f898f3f8135aa5a44fc64f3e
+
+# 1.9.2 QA Preview 6 (ps4-1.9.2-preview.6) — phase-3 build from 5a856e5; first dispatch failed the demo-fixture leak check, this one passed
+1.9.2 01.09  prism-ps4-1.9.2.pkg  6655620d656f2dc61a2d82bca2613edcd381e24183d7986a7b3a99ddaa25c522
+
+# 1.9.2 QA Preview 7 (ps4-1.9.2-preview.7) — final phase-3 build from c6ad51d (all-screen ratings, demo selected flag)
+1.9.2 01.09  prism-ps4-1.9.2.pkg  fb134f79607d3a909b89229b8481c4a4432f3881629cc3779696159af96ea9ac
