@@ -27,6 +27,8 @@ TEST(all_ages_certifications_are_zero_not_unknown) {
 	CHECK(access_policy::rating_age("Kids") == 0);
 	CHECK(access_policy::rating_age("Suitable for all ages") == 0);
 	CHECK(access_policy::rating_age("TV-G") == 0);
+	CHECK(access_policy::rating_age("U") == 0); // BBFC universal
+	CHECK(access_policy::rating_age("Approved") == 0); // legacy US all-ages mark
 }
 
 TEST(named_labels_beat_digit_extraction) {

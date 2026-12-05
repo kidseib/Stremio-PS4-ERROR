@@ -914,6 +914,11 @@ void Stremio::load_board() {
 	board_status_.message = reason.empty() ? "Board preferences applied" : reason;
 	if (duplicates > 0) board_status_.message += " | Duplicate manifest rows ignored: " + std::to_string(duplicates);
 	board_error_ = demo_ ? "" : reason;
+	int hidden = 0;
+	for (const CatalogStatus &c : board_status_.catalogs) hidden += c.hidden ? 1 : 0;
+	platform::log("board: profile %s rev %d catalogues %zu rows %zu hidden %d source %s",
+			profile_fingerprint(user_["_id"].as_string()).c_str(), board_rev, board_status_.catalogs.size(), board_.size(),
+			hidden, board_status_.source.c_str());
 	diagnostics::record(diagnostics::Event::Board, static_cast<int>(catalogs.size()),
 			static_cast<int>(board_.size()), static_cast<int>(board_status_.invalid_weights));
 	if (!hold) fetch_board_rows();

@@ -9,10 +9,26 @@
 #include "json.h"
 #include "models.h"
 
+#include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <map>
 #include <string>
 #include <vector>
+
+// A short, stable tag for a profile id, so diagnostics can say which profile a
+// Board revision belongs to without writing the account's id to a log.
+inline std::string profile_fingerprint(const std::string &id) {
+	if (id.empty()) return "-none-";
+	uint64_t hash = 1469598103934665603ull;
+	for (unsigned char c : id) {
+		hash ^= c;
+		hash *= 1099511628211ull;
+	}
+	char out[9];
+	snprintf(out, sizeof out, "%08x", (unsigned)(hash >> 32) ^ (unsigned)hash);
+	return out;
+}
 
 struct BoardRow {
 	std::string title, url;

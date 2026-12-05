@@ -19,6 +19,15 @@ struct AudioAdvance {
 inline AudioAdvance advance_audio_clock(double pts, int samples, int rate, double previous_end, double skip_until) {
 	AudioAdvance out;
 	const double duration = rate > 0 && samples > 0 ? samples / static_cast<double>(rate) : 0.0;
+	// Frames from a keyframe before the seek target are not a timestamp
+	// discontinuity: drop them before the clamp below can push them forward
+	// into the queue, where they would throttle the decoder to real time while
+	// the picture is still waiting for the target.
+	if (pts >= 0 && pts + duration <= skip_until) {
+		out.end = previous_end;
+		out.dropped = true;
+		return out;
+	}
 	if (pts < 0) {
 		// No timestamp: continue the clock from where it was rather than from a
 		// negative position.
@@ -32,8 +41,8 @@ inline AudioAdvance advance_audio_clock(double pts, int samples, int rate, doubl
 		// timeline would leave every picture queued until media time caught up.
 		if (out.end < previous_end - 0.5) out.end = previous_end + duration;
 	}
-	out.dropped = pts >= 0 && out.end < skip_until;
-	return out;
+			out.dropped = false;
+		return out;
 }
 
 } // namespace video

@@ -47,6 +47,16 @@ TEST(audio_frames_before_the_seek_target_are_dropped) {
 	CHECK(!at.dropped);
 }
 
+TEST(audio_before_a_seek_target_is_not_clamped_into_the_queue) {
+	// The seek lands on a keyframe before the target. This frame must stay
+	// dropped: clamping it to the previous clock (the target) would write it,
+	// and the 1 s audio queue would then throttle demuxing to real time while
+	// the picture is still dropping everything before the target.
+	const auto a = video::advance_audio_clock(8.02, 480, 48000, 15.0, 15.0);
+	CHECK(a.dropped);
+	CHECK(a.end == 15.0);
+}
+
 TEST(audio_clock_survives_a_zero_length_frame) {
 	const auto a = video::advance_audio_clock(7.0, 0, 48000, 7.0, 0);
 	CHECK(a.end == 7.0);

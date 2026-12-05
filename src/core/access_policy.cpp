@@ -45,6 +45,7 @@ int token_age(const std::string &token) {
 		{ "ALL", 0 }, { "ALLAGES", 0 }, { "EVERYONE", 0 }, { "E", 0 }, { "EC", 0 },
 		{ "KIDS", 0 }, { "KID", 0 }, { "GENERAL", 0 }, { "SUITABLEFORALL", 0 },
 		{ "SUITABLEFORALLAGES", 0 }, { "G", 0 }, { "TVY", 0 }, { "TVG", 0 }, { "U", 0 },
+		{ "APPROVED", 0 },
 	};
 	const auto all = all_ages.find(s);
 	if (all != all_ages.end()) return all->second;

@@ -271,7 +271,13 @@ void ProfileScreen::draw(Renderer &r) {
 			theme::BASE_CONTENT_MUTED);
 
 	if (tiles_.empty()) {
-		const std::string line = "Loading your profiles\xE2\x80\xA6";
+		// Only claim to be loading while a request can still fill the grid. An
+		// account with a single profile (or no roster at all) used to sit on
+		// "Loading your profiles…" forever with no way to understand why.
+		const bool loading = s.switching_profile() || (s.startup_profile_pending() && s.profile_error().empty());
+		const std::string line = !s.profile_error().empty() ? s.profile_error()
+				: loading ? std::string("Loading your profiles\xE2\x80\xA6")
+						  : std::string("No profiles were returned for this account.");
 		r.text(fonts_.card_title, line, (W - fonts_.card_title.measure(line)) / 2, grid_top() + S(80),
 				theme::BASE_CONTENT_MUTED);
 		const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Continue as " + s.profile_label() } };

@@ -35,6 +35,12 @@ result; the PS4-specific gaps are listed at the end of this section.
 | 15 | Library bypass (P0) | A library blocked after the title's source list was built could still be played from that list | Open a title, block its library in Profile controls, return and play | The play path re-checked service and rating, not the library | The resolver carries `library_id` (the series' library for an episode) into `CardSource`, and `provider_play::negotiate` re-checks it when known | Compile + 198 tests; no live server |
 | 16 | Per-copy rating (P1) | Duplicate versions of a title with different ratings were gated on the card's summary rating, not the copy being played | Strict rules, two copies with different ratings | `provider_play::open` copied `card.age_rating` | It uses the chosen source's rating, falling back to the card | Compile |
 | 17 | Stale policy (P1) | The native source list on Details outlived a rules change made while it was open | Change a rating/library rule with Details open | No fingerprint check, unlike Home/Search/Library/Discover | Details re-resolves when the policy fingerprint changes | Compile |
+| 20 | Playback, black screen (P0) | Resuming a stream showed no picture for 4–5 s at 5/20/30 s and for the whole 6 s test at 15 s, while the clock and audio ran | `bench2 repeat` opening the same H.264 stream at 0, 5, 10, 15, 20, 25 s over HTTP | The custom AVIO context never advertised `AVIO_SEEKABLE_NORMAL`, so `avformat_seek_file` returned success without moving the demuxer; it re-read from the header and the player dropped every frame before the resume point. A timestamp seek with `stream_index = -1` also fell back to a generic read-forward search | Mark the custom IO seekable; seek the video stream with `av_seek_frame(..., AVSEEK_FLAG_BACKWARD)` so the MP4 index is used; on failure restart at 0 rather than drop to an unreached target | 7/7 cycles first frame 0.035–0.163 s (was 4.1 s or never); byte seeks logged; H.264 50 s soak 0 stalls, 0.18 s longest gap |
+| 21 | A/V sync at seek (P0) | Audio from the keyframe before the resume point was clamped forward by the discontinuity rule and written to the 1 s queue, which throttled demuxing to real time while video was still dropping pre-target frames | Same repeat run: first frame at 10 s target took 1.1 s, at 15 s never arrived | `advance_audio_clock` applied the backward-jump clamp before the seek drop test, so pre-target audio looked like a forward jump and was queued | Frames ending before `skip_until` are dropped before the clamp, leaving the clock untouched | `audio_before_a_seek_target_is_not_clamped_into_the_queue`; integration first frame 0.07–0.16 s at every target |
+| 22 | Profile UI (P1) | The profile picker sat on "Loading your profiles…" forever when the account returned no roster (single-profile or offline roster) | Open Switch profile in the demo/signed-in state with no profiles | The empty grid always rendered the loading line, and no request was pending | Loading is only shown while a request can fill the grid; a failed request shows its error, otherwise the screen says no profiles were returned and keeps Continue as … | Rendered screenshot; 201 checks |
+| 23 | Diagnostics (P2) | Board revisions could not be tied to a profile without logging the profile id | Read the log after switching profiles | No profile-safe tag existed | `profile_fingerprint` (FNV-1a, 8 hex) and a `board:` line with fingerprint, revision, catalogue/row counts, hidden count and source | `profile_fingerprint_is_stable_and_hides_the_id` |
+| 24 | Kids Mode (P1) | Jellyfin's legacy `Approved` certification was unknown, so a restricted profile hid an all-ages film | `rating_age("Approved")` | Not in the all-ages table | `APPROVED` → 0 with `U`; unknown values still fail closed | `all_ages_certifications_are_zero_not_unknown` |
+| 25 | HTTP errors (P2) | A source that ignores byte ranges surfaced FFmpeg's "Invalid data found" instead of the reader's "This server doesn't support seeking in the video" | Serve a full 200 to every Range request | The open path reported only FFmpeg's error and discarded the reader's message | Open/stream-info failures prefer the reader's error when it has one | Local server ignoring Range; log shows the reader message |
 
 ### What changed, and what did not
 
@@ -51,12 +57,28 @@ screen, setting or dependency was added.
 
 ### Retest
 
-`cmake --build` with zero warnings, 199 unit checks and 2/2 CTest fixtures after
+`cmake --build` with zero warnings, 201 unit checks and 2/2 CTest fixtures after
 the last change; `tools/check_version.py` and `tools/check_sources.py` pass with
-`VERSION` = 1.9.2. The rendered controller checks could not run in this session:
-the restored VM's software-GL path terminates the app with SIGILL immediately
-after "ready", on a freshly built tree as well as the pre-existing one, so no
-screenshot from this pass is claimed.
+`VERSION` = 1.9.2.
+
+### Rendered and integration results (Phase 2)
+
+The SIGILL is environmental. This VM's **llvmpipe** (LLVM 20) JIT emits an
+instruction the restored Xeon does not support and kills the process right
+after "ready", on fresh and pre-existing build trees; Mesa's scalar **softpipe**
+renders the same binary correctly, so the app was not weakened for the VM. With
+`GALLIUM_DRIVER=softpipe` a scripted session rendered Home, Details, Discover,
+Search (empty state and source chips), Library, Settings (rail labels, Switch
+profile), the profile picker with Kids' PIN dialog, and the empty-roster state
+fixed in row 22.
+
+Playback integration used the real FFmpeg player and texture path over HTTP with
+byte ranges: H.264 720p 50 s soak with a 30 s seek — first frame 0.05 s, 0
+stalls, longest progress gap 0.18 s, seek landed 55 s and reached 80 s, RSS
+272 MB; HEVC 1080p 40 s with deliberate network jitter — first frame 1.05 s, 1
+progress gap 0.69 s, RSS 353 MB; 7 repeated open/seek/close cycles — first frame
+0.035–0.163 s, 0 failed. A 302 redirect source played 3/3 cycles; a server that
+ignores Range failed with the clear reader message and no hang.
 
 ### Package
 
@@ -77,7 +99,12 @@ publishing. See [package-history.txt](releases/package-history.txt).
   live services.
 - No end-to-end audio-device run: the clock rule is unit-tested; the resampler
   rebuild compiles but was not heard.
-- No rendered UI pass (SIGILL in this environment).
+- No live profile switching: the demo session's `switch_profile` is a no-op, so
+  the picker and PIN UI are rendered but a real Kids/Adult switch still needs an
+  account. Board membership was checked in code and by unit tests, not live.
+- No PS4 or real servers: controller, decoder, HDMI, Jellyfin and add-on
+  behaviour on hardware remain owner tests. Software-rendered frame times are
+  not PS4 performance numbers.
 
 ---
 

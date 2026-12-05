@@ -109,15 +109,18 @@ can be tested without a device has a regression test:
 The full bug ledger, reproductions and per-item verification status are in
 [QA.md](docs/QA.md).
 
-**Checks.** 199 unit checks (up from 182), 2/2 CTest fixtures, zero-warning
-desktop build, and `check_version.py` / `check_sources.py` pass. The rendered
-controller checks could not run in this environment: the software-GL path
-terminates the app with SIGILL just after "ready", on a freshly built tree as
-well as the pre-existing one, so no screenshot from this pass is claimed.
+**Checks.** 201 unit checks, 2/2 CTest fixtures, zero-warning desktop build, and
+`check_version.py` / `check_sources.py` pass. Rendered sessions run again under
+Mesa **softpipe**: the earlier SIGILL was this VM's llvmpipe LLVM 20 JIT, not the
+app. Home, Details, Discover, Search, Library, Settings, the profile picker/PIN
+and the empty-roster state were captured. Playback integration over HTTP with
+byte ranges: 7 resume opens first frame 0.035–0.163 s, H.264 50 s soak 0 stalls
+and 0.18 s longest gap, HEVC 1080p jitter 1 gap of 0.69 s, 302-redirect source
+3/3, range-ignoring server fails with a clear message.
 
-**Not verified.** PS4 hardware, live Stremio/Jellyfin accounts, end-to-end
-audio-device behaviour and a rendered UI pass; see
-[QA.md](docs/QA.md#not-verified-in-192).
+**Not verified.** PS4 hardware, live Stremio/Jellyfin accounts, live profile
+switching (the demo switch is a no-op), and end-to-end audio-device behaviour;
+see [QA.md](docs/QA.md#not-verified-in-192).
 
 ## State after 1.9.1 (5 December 2026)
 

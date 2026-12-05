@@ -593,13 +593,20 @@ private:
 			io_pos_ = 0;
 			uint8_t *buffer = (uint8_t *)av_malloc(AVIO_BUFFER);
 			io = avio_alloc_context(buffer, AVIO_BUFFER, 0, this, avio_read, nullptr, avio_seek);
+			// The demuxer only honours timestamp seeks when the custom IO says it
+			// can seek; without this it silently reads from the start after a
+			// resume point and the player drops everything before that point.
+			io->seekable = AVIO_SEEKABLE_NORMAL;
 			fmt->pb = io;
 			fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
 		}
 		const double t_open = platform::now();
 		int err = avformat_open_input(&fmt, url_.c_str(), nullptr, nullptr);
 		if (err < 0) {
-			if (!abort_) fail("Couldn't open the stream: " + av_error(err));
+			// The range reader usually knows more than FFmpeg ("This server
+			// doesn't support seeking", a provider HTTP status, a timeout).
+			const std::string why = reader_ ? reader_->error() : "";
+			if (!abort_) fail(why.empty() ? "Couldn't open the stream: " + av_error(err) : why);
 			free_io(io);
 			return;
 		}
@@ -635,7 +642,25 @@ private:
 		};
 		auto do_seek = [&](double target) {
 			const int64_t ts = (int64_t)((target + offset) * AV_TIME_BASE);
-			avformat_seek_file(fmt, -1, INT64_MIN, ts, ts, 0);
+			int seek_err = -1;
+			if (vi >= 0) {
+				const int64_t stream_ts = av_rescale_q(ts, AV_TIME_BASE_Q, fmt->streams[vi]->time_base);
+				seek_err = av_seek_frame(fmt, vi, stream_ts, AVSEEK_FLAG_BACKWARD);
+			} else {
+				seek_err = av_seek_frame(fmt, -1, ts, AVSEEK_FLAG_BACKWARD);
+			}
+			if (seek_err < 0) {
+				// Neither index nor timestamp seek worked. Restart rather than
+				// dropping everything before a target the demuxer never reached,
+				// which would leave a black picture while the clock ran.
+				platform::log("ffmpeg: seek to %.1f s failed (%s); restarting", target, av_error(seek_err));
+				if (vi >= 0) av_seek_frame(fmt, vi, 0, AVSEEK_FLAG_BACKWARD);
+				else av_seek_frame(fmt, -1, 0, AVSEEK_FLAG_BACKWARD);
+				skip_until = 0;
+				audio_end_ = 0;
+				wall_pts_ = 0;
+				return;
+			}
 			if (vdec) avcodec_flush_buffers(vdec);
 			if (adec) avcodec_flush_buffers(adec);
 			if (sdec) avcodec_flush_buffers(sdec);
@@ -850,7 +875,8 @@ private:
 		};
 
 		if ((err = avformat_find_stream_info(fmt, nullptr)) < 0) {
-			fail("Couldn't read the stream: " + av_error(err));
+			const std::string why = reader_ ? reader_->error() : "";
+			fail(why.empty() ? "Couldn't read the stream: " + av_error(err) : why);
 			goto done;
 		}
 		if (fmt->start_time != AV_NOPTS_VALUE) offset = fmt->start_time / (double)AV_TIME_BASE;
@@ -976,8 +1002,11 @@ private:
 				}
 				break;
 			}
-			if (pkt->stream_index == vi && avcodec_send_packet(vdec, pkt) >= 0) drain(vdec, true);
-			else if (pkt->stream_index == ai && avcodec_send_packet(adec, pkt) >= 0) drain(adec, false);
+			if (pkt->stream_index == vi) {
+				const int sent = avcodec_send_packet(vdec, pkt);
+				if (sent >= 0) drain(vdec, true);
+				else platform::log("ffmpeg: video packet rejected: %s", av_error(sent));
+			} else if (pkt->stream_index == ai && avcodec_send_packet(adec, pkt) >= 0) drain(adec, false);
 			else if (pkt->stream_index == si && sdec) on_subtitle();
 			av_packet_unref(pkt);
 		}

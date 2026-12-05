@@ -140,6 +140,7 @@ if(STREMIO_TESTS)
         tests/test_video_watchdog.cpp
         tests/test_audio_timing.cpp
         tests/test_subtitles_markup.cpp
+        tests/test_profile_diagnostics.cpp
         tests/test_providers.cpp
         tests/test_resolver.cpp
         tests/test_confirmed.cpp
