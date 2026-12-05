@@ -164,8 +164,9 @@ as parents; the merged tree is identical to `5289bbd`, so no source, build or
 test behaviour changed. Nothing was rebased or force-pushed. The two conflicts
 were resolved toward `develop`: `VERSION`, where 1.9.1 supersedes the old
 `main`'s 1.1.0, and `screenshots.yml`, where the current workflow supersedes
-the first copy added to `main` for manual dispatch. The three fully merged
-branches were deleted only after their tips were tagged, and their tags keep
+the first copy added to `main` for manual dispatch. All four retired branches
+were deleted only after their tips were tagged — `develop` by this merge, the
+other three because they were already contained in it — and those tags keep
 the `blob/<branch>/...` links in the 1.2.0 release notes working.
 
 A temporary branch is allowed only for work that cannot go straight to `main`;

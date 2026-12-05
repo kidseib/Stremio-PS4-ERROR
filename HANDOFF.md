@@ -31,6 +31,10 @@ old `main` and `develop` as parents and its merged tree is identical to
 - `release-assets/ps4-1.2.0-preview.1/.2/.3` stay: they hold the only copies of
   the 1.2.0 packages, which those release notes download by commit SHA. They
   are asset stores, not development branches.
+- The first build of `main` (run
+  [47464200579](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47464200579))
+  built and `pkg_validate`d the PS4 package and passed the desktop build, unit
+tests and live Jellyfin checks.
 - Going forward: commit to `main`, let CI build and validate the package, tag
   the commit to publish. A temporary branch is allowed only for work that
   cannot go straight to `main`, and must be merged and deleted afterwards.
