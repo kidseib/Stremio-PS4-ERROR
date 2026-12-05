@@ -480,7 +480,7 @@ void HomeScreen::rebuild_prism_grouping() {
 	auto eligible = [&policy](const std::vector<unified::Item> &items) {
 		std::vector<unified::Item> out;
 		for (const unified::Item &item : items) {
-			if (!access_policy::rating_allowed(policy, item.age_rating)) continue;
+			if (!access_policy::rating_allowed(policy, access_policy::effective_certification(item.meta_id, item.age_rating))) continue;
 			if (item.kind == unified::Kind::STREMIO && !access_policy::stremio_allowed(policy)) continue;
 			if (item.kind == unified::Kind::CONNECTION && !policy.can_open_service(item.connection_id)) continue;
 			out.push_back(item);

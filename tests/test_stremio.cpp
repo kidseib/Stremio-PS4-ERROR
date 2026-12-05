@@ -702,11 +702,9 @@ TEST(stremio_unrated_library_items_get_a_bounded_certification_fetch) {
 	};
 	Stremio s;
 	s.init();
-	// Retrieval only runs for a profile that has an age limit to enforce.
-	profile_controls::Settings rules = profile_controls::load(profile_controls::active_profile_id());
+	profile_controls::Settings rules;
 	rules.age_limit = true;
 	rules.max_age = 13;
-	profile_controls::save(rules);
 	s.refresh();
 	fake::settle();
 	// Removed items are never fetched; each unrated title is asked about once.
@@ -724,8 +722,6 @@ TEST(stremio_unrated_library_items_get_a_bounded_certification_fetch) {
 	// certification learned from meta must survive that rebuild.
 	movie = s.library_item("tt1375666");
 	CHECK(movie && movie->certification == "PG-13");
-	rules.age_limit = false;
-	profile_controls::save(rules);
 }
 
 TEST(stremio_profile_switch_a_b_a_restores_each_board_and_survives_restart) {

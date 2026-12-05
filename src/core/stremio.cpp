@@ -1345,9 +1345,10 @@ void Stremio::remove_from_library(const std::string &id) {
 }
 
 void Stremio::fetch_certifications() {
-	// Only a profile with an age limit needs these ratings; fetching for every
-	// library sync would add background metadata work for no decision.
-	if (demo_ || addons_.empty() || !profile_controls::current().age_limit) return;
+	// Prewarm these ratings even before a profile has an age limit: enabling
+	// Kids Mode later must not leave unrated titles hidden until another
+	// library sync. The per-session request set bounds the work either way.
+	if (demo_ || addons_.empty()) return;
 	// Bound the work per sync: a large library must not turn one refresh into
 	// hundreds of metadata requests. Each id is asked about once per session.
 	constexpr size_t MAX_PER_SYNC = 24;
