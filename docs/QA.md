@@ -10,7 +10,7 @@ result; the PS4-specific gaps are listed at the end of this section.
 
 - **Baseline:** `b6e6ace` before the first fix; branch `main`.
 - **Environment:** Ubuntu 24.04 x86-64, RelWithDebInfo, zero-warning build;
-  199 unit checks, 2/2 CTest fixtures.
+  201 unit checks, 2/2 CTest fixtures.
 
 ### Bug ledger
 
