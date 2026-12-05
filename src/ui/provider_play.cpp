@@ -5,7 +5,6 @@
 
 #include "../core/diagnostics.h"
 #include "../core/failure.h"
-#include "../core/profile_controls.h"
 #include "../providers/provider.h"
 #include "player_screen.h"
 
@@ -18,117 +17,213 @@ namespace {
 // An empty weak_ptr has no control block; an expired one still does. Distinguishes
 // "no caller guard" from "the caller went away".
 bool has_target(const std::weak_ptr<int> &guard) {
-	return guard.owner_before(std::weak_ptr<int>{}) || std::weak_ptr<int>{}.owner_before(guard);
+        return guard.owner_before(std::weak_ptr<int>{}) || std::weak_ptr<int>{}.owner_before(guard);
 }
 
-void negotiate(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
-		std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
-		std::function<void()> opened, std::function<void(const std::string &error)> failed) {
-	// The request itself holds `lifetime` until it answers, so an entry point that
-	// creates its own guard cannot expire it prematurely; `guard` (when given) is
-	// the calling screen, and cancels the work if it was popped.
-	if (!connection.enabled || !profile_controls::current().can_open_service(connection.id)) {
-		failed("This profile is not allowed to open that service.");
-		return;
-	}
-	if (!access_policy::rating_allowed(profile_controls::current(), item.official_rating)) {
-		failed("Blocked by this profile's age rating limit.");
-		return;
-	}
-	// A library rule may have changed while the source list was open; the
-	// resolver checked it when the list was built, not now. Only a source that
-	// knows its library can be checked here: cards from Home/Library predate that
-	// provenance and are filtered when their rows are built instead.
-	if (!item.library_id.empty() &&
-			!access_policy::library_id_allowed(profile_controls::current(), connection.id, item.library_id)) {
-		failed("This library is hidden for this profile.");
-		return;
-	}
-	jellyfin::fetch_playback(connection, item.id,
-			[lifetime, guard, &fonts, &nav, connection, item, opened, failed](bool ok,
-					std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
-				if (has_target(guard) && guard.expired()) return; // the screen that asked is gone
-				if (!ok) {
-					diagnostics::record_attempt(connection.label, (int)failure::classify(error),
-							failure::http_status(error), 0);
-					failed(error);
-					return;
-				}
-				// Permissions are re-checked after the answer, not only at the entry.
-				const providers::Connection *current = providers::store().find(connection.id);
-				if (!current || !current->enabled || !profile_controls::current().can_open_service(connection.id)) {
-					failed("This profile is no longer allowed to open that service.");
-					return;
-				}
-				const jellyfin::MediaSource *best = nullptr;
-				for (const jellyfin::MediaSource &s : sources) {
-					if (!s.has_direct_url()) continue;
-					if (s.play_method == "DirectPlay" || !best) best = &s;
-					if (s.play_method == "DirectPlay") break;
-				}
-				if (!best) {
-					bool transcode_only = false;
-					for (const jellyfin::MediaSource &s : sources) transcode_only = transcode_only || s.transcode_only();
-					failed(transcode_only
-							? "The server would have to transcode this title (HLS), which this player cannot open yet. Pick a version the server can send directly."
-							: "This server offered no directly playable source");
-					return;
-				}
-				PlayerScreen::Args args;
-				args.stream.source = StreamItem::URL;
-				args.stream.url = best->direct_url;
-				args.stream.request_headers = jellyfin::auth_headers(connection);
-				args.stream.name = item.name;
-				args.title = item.name;
-				args.subtitle = item.episode_label();
-				args.type = item.is_series() ? "series" : "movie";
-				args.provider_id = connection.id;
-				args.provider_item_id = item.id;
-				args.media_source_id = best->id;
-				args.media_play_method = best->play_method;
-				args.resume_seconds = (double)item.position_ticks / 10000000.0;
-				nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
-				opened();
-			});
+void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, jellyfin::Item item,
+                std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
+                std::function<void()> opened, std::function<void(const std::string &error)> failed);
+
+// A show card names the series, not an episode. Asking PlaybackInfo for the
+// series is what made a merged show open the wrong item or a black screen; the
+// server can only stream an episode, so pick the one this card is about.
+void resolve_series(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &series,
+                std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
+                std::function<void()> opened, std::function<void(const std::string &error)> failed) {
+        const int season = series.season;
+        const int episode = series.episode;
+        jellyfin::fetch_episodes(connection, series.id,
+                        [&fonts, &nav, connection, series, season, episode, lifetime, guard, opened, failed](
+                                        bool ok, std::vector<jellyfin::Item> &episodes, const std::string &error) {
+                                if (has_target(guard) && guard.expired()) return;
+                                if (!ok) {
+                                        failed(error.empty() ? "The server did not list this show's episodes." : error);
+                                        return;
+                                }
+                                const jellyfin::Item *chosen = jellyfin::choose_episode(episodes, season, episode);
+                                if (!chosen) {
+                                        failed("This show has no episodes the server can play.");
+                                        return;
+                                }
+                                jellyfin::Item copy = *chosen;
+                                // The series' provenance and rating answer for an episode whose
+                                // ParentId is its season, not its library.
+                                copy.library_id = series.library_id;
+                                if (copy.official_rating.empty()) copy.official_rating = series.official_rating;
+                                if (copy.series_id.empty()) copy.series_id = series.id;
+                                if (copy.series_name.empty()) copy.series_name = series.name;
+                                negotiate_item(fonts, nav, connection, copy, lifetime, guard, opened, failed);
+                        });
+}
+
+void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, jellyfin::Item item,
+                std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
+                std::function<void()> opened, std::function<void(const std::string &error)> failed) {
+        // The request itself holds `lifetime` until it answers, so an entry point that
+        // creates its own guard cannot expire it prematurely; `guard` (when given) is
+        // the calling screen, and cancels the work if it was popped.
+        if (!connection.enabled || !profile_controls::current().can_open_service(connection.id)) {
+                failed("This profile is not allowed to open that service.");
+                return;
+        }
+        if (!access_policy::rating_allowed(profile_controls::current(), item.official_rating)) {
+                failed("Blocked by this profile's age rating limit.");
+                return;
+        }
+        // A library rule may have changed while the source list was open; the
+        // resolver checked it when the list was built, not now. Only a source that
+        // knows its library can be checked here: cards from Home/Library predate that
+        // provenance and are filtered when their rows are built instead.
+        if (!item.library_id.empty() &&
+                        !access_policy::library_id_allowed(profile_controls::current(), connection.id, item.library_id)) {
+                failed("This library is hidden for this profile.");
+                return;
+        }
+        if (item.is_series()) {
+                resolve_series(fonts, nav, connection, item, lifetime, guard, opened, failed);
+                return;
+        }
+        jellyfin::fetch_playback(connection, item.id,
+                        [lifetime, guard, &fonts, &nav, connection, item, opened, failed](bool ok,
+                                        std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
+                                if (has_target(guard) && guard.expired()) return; // the screen that asked is gone
+                                if (!ok) {
+                                        diagnostics::record_attempt(connection.label, (int)failure::classify(error),
+                                                        failure::http_status(error), 0);
+                                        failed(error);
+                                        return;
+                                }
+                                // Permissions are re-checked after the answer, not only at the entry.
+                                const providers::Connection *current = providers::store().find(connection.id);
+                                if (!current || !current->enabled || !profile_controls::current().can_open_service(connection.id)) {
+                                        failed("This profile is no longer allowed to open that service.");
+                                        return;
+                                }
+                                const jellyfin::MediaSource *best = nullptr;
+                                const jellyfin::MediaSource *audio_blocked = nullptr;
+                                for (const jellyfin::MediaSource &s : sources) {
+                                        if (!s.has_direct_url() || !s.video_playable()) continue;
+                                        if (!s.audio_playable()) {
+                                                if (!audio_blocked) audio_blocked = &s;
+                                                continue;
+                                        }
+                                        if (s.play_method == "DirectPlay") {
+                                                best = &s;
+                                                break;
+                                        }
+                                        if (!best) best = &s;
+                                }
+                                if (!best) {
+                                        bool transcode_only = false, av1_only = false;
+                                        for (const jellyfin::MediaSource &s : sources) {
+                                                transcode_only = transcode_only || s.transcode_only();
+                                                av1_only = av1_only || !s.video_playable();
+                                        }
+                                        if (audio_blocked) {
+                                                failed("The only copy of this title carries " +
+                                                                std::string(audio_blocked->audio_codec.empty() ? "an audio track" : audio_blocked->audio_codec) +
+                                                                " audio, which the PS4 cannot output. Add a version with AAC or AC-3 audio, or allow the server to transcode.");
+                                        } else if (av1_only) {
+                                                failed("Every copy of this title is AV1, which this player cannot decode. Add an H.264 or HEVC version, or allow the server to transcode.");
+                                        } else if (transcode_only) {
+                                                failed("The server would have to transcode this title (HLS), which this player cannot open yet. Pick a version the server can send directly.");
+                                        } else {
+                                                failed("This server offered no directly playable source");
+                                        }
+                                        return;
+                                }
+                                PlayerScreen::Args args;
+                                args.stream.source = StreamItem::URL;
+                                args.stream.url = best->direct_url;
+                                args.stream.request_headers = jellyfin::auth_headers(connection);
+                                args.stream.name = item.name;
+                                args.title = item.name;
+                                args.subtitle = item.episode_label();
+                                args.type = item.is_series() ? "series" : "movie";
+                                args.provider_id = connection.id;
+                                args.provider_item_id = item.id;
+                                args.media_source_id = best->id;
+                                args.media_play_method = best->play_method;
+                                args.resume_seconds = (double)item.position_ticks / 10000000.0;
+                                // A show keeps its series so the end of an episode can
+                                // continue to the next one without asking the owner.
+                                args.series_id = item.is_series() ? item.id : item.series_id;
+                                args.series_name = item.is_series() ? item.name : item.series_name;
+                                args.season = item.season;
+                                args.episode = item.episode;
+                                nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
+                                opened();
+                        });
 }
 
 } // namespace
 
 void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &source,
-		std::function<void(const std::string &error)> failed, std::weak_ptr<int> guard) {
-	if (source.provider_id.empty()) {
-		if (source.meta_id.empty()) {
-			failed("This Stremio entry has no id to open.");
-			return;
-		}
-		Card target = card;
-		target.meta_id = source.meta_id;
-		target.type = source.type.empty() ? card.type : source.type;
-		open_details(target, fonts, nav);
-		return;
-	}
-	const providers::Connection *connection = providers::store().find(source.provider_id);
-	if (!connection) {
-		failed("That service is no longer connected.");
-		return;
-	}
-	jellyfin::Item item;
-	item.id = source.item_id;
-	item.name = card.title;
-	item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
-	item.position_ticks = source.resume_ticks;
-	// The rating and library of the copy being played, not of whichever copy
-	// happened to be summarised on the card.
-	item.official_rating = access_policy::effective_certification(card.meta_id, source.rating.empty() ? card.age_rating : source.rating);
-	item.library_id = source.library_id.empty() ? card.library_id : source.library_id;
-	auto lifetime = std::make_shared<int>(0); // owned by the request until it answers
-	negotiate(fonts, nav, *connection, item, lifetime, guard, [] {}, failed);
+                std::function<void(const std::string &error)> failed, std::weak_ptr<int> guard) {
+        if (source.provider_id.empty()) {
+                if (source.meta_id.empty()) {
+                        failed("This Stremio entry has no id to open.");
+                        return;
+                }
+                Card target = card;
+                target.meta_id = source.meta_id;
+                target.type = source.type.empty() ? card.type : source.type;
+                open_details(target, fonts, nav);
+                return;
+        }
+        const providers::Connection *connection = providers::store().find(source.provider_id);
+        if (!connection) {
+                failed("That service is no longer connected.");
+                return;
+        }
+        jellyfin::Item item;
+        item.id = source.item_id;
+        item.name = card.title;
+        item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
+        item.position_ticks = source.resume_ticks;
+        item.season = source.season;
+        item.episode = source.episode;
+        item.series_id = source.series_id;
+        item.series_name = source.series_name;
+        // The rating and library of the copy being played, not of whichever copy
+        // happened to be summarised on the card.
+        item.official_rating = access_policy::effective_certification(card.meta_id, source.rating.empty() ? card.age_rating : source.rating);
+        item.library_id = source.library_id.empty() ? card.library_id : source.library_id;
+        auto lifetime = std::make_shared<int>(0); // owned by the request until it answers
+        negotiate_item(fonts, nav, *connection, item, lifetime, guard, [] {}, failed);
 }
 
 void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
-		std::weak_ptr<int> alive, std::function<void()> opened, std::function<void(const std::string &error)> failed) {
-	// A caller that owns its guard (a screen member) keeps the old semantics.
-	negotiate(fonts, nav, connection, item, nullptr, alive, std::move(opened), std::move(failed));
+                std::weak_ptr<int> alive, std::function<void()> opened, std::function<void(const std::string &error)> failed) {
+        // A caller that owns its guard (a screen member) keeps the old semantics.
+        negotiate_item(fonts, nav, connection, item, nullptr, alive, std::move(opened), std::move(failed));
+}
+
+void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const std::string &series_id,
+                const std::string &series_name, int season, int episode, std::weak_ptr<int> alive,
+                std::function<void()> opened, std::function<void(const std::string &error)> failed) {
+        if (series_id.empty()) {
+                failed("No series is known for this episode.");
+                return;
+        }
+        jellyfin::fetch_episodes(connection, series_id,
+                        [&fonts, &nav, connection, series_id, series_name, season, episode, alive, opened, failed](
+                                        bool ok, std::vector<jellyfin::Item> &episodes, const std::string &error) {
+                                if (alive.expired()) return;
+                                if (!ok) {
+                                        failed(error.empty() ? "The server did not list this show's episodes." : error);
+                                        return;
+                                }
+                                const jellyfin::Item *next = jellyfin::episode_after(episodes, season, episode);
+                                if (!next) {
+                                        failed("This was the last episode.");
+                                        return;
+                                }
+                                jellyfin::Item copy = *next;
+                                if (copy.series_id.empty()) copy.series_id = series_id;
+                                if (copy.series_name.empty()) copy.series_name = series_name;
+                                negotiate_item(fonts, nav, connection, copy, nullptr, alive, opened, failed);
+                        });
 }
 
 } // namespace provider_play

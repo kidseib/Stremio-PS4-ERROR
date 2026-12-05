@@ -21,6 +21,11 @@ struct CardSource {
 	std::string item_id;     // provider item id
 	std::string label;       // server name, or "Stremio"
 	std::string meta_id, video_id, type; // Stremio routing
+	// For a server source, the series and episode this card is about. A merged
+	// show card lists the series as its server source, so without these the play
+	// path would ask the server to stream the series itself.
+	std::string series_id, series_name;
+	int season = -1, episode = -1;
 	std::string rating;      // certification the server reported for this copy
 	std::string library_id;  // library this copy came from (re-checked at play time)
 	int64_t resume_ticks = 0;

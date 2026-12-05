@@ -43,6 +43,7 @@ struct Target {
 
 struct Source {
 	std::string connection_id, label, item_id, type, matched_by; // "imdb", "tmdb", "title"
+	std::string series_id; // the series an episode belongs to, for autoplay
 	// The certification this source was admitted with. The UI re-checks it at
 	// play time, so a server-only title without a Stremio meta is still gated on
 	// the rating the server actually reported.

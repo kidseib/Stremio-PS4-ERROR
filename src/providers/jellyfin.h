@@ -76,6 +76,10 @@ struct Item {
 struct MediaSource {
 	std::string id, name, container, direct_url, transcoding_url;
 	std::string play_method;         // "DirectPlay", "DirectStream", "Transcode"
+	// What the copy actually contains, from MediaStreams. Empty means the server
+	// did not say, which is never treated as proof either way.
+	std::string video_codec, audio_codec;
+	int height = 0, audio_channels = 0;
 	int64_t runtime_ticks = 0;
 	bool supports_direct_play = false;
 	bool supports_direct_stream = false;
@@ -83,7 +87,24 @@ struct MediaSource {
 	// Only a transcode (HLS) route is left. The byte reader cannot open a
 	// playlist/segment stream, so the UI must say so instead of failing later.
 	bool transcode_only() const { return play_method == "Transcode"; }
+	// False only when the server named an audio codec the PS4 decoder cannot
+	// output. Unknown is allowed: refusing every unnamed copy would hide working
+	// media on servers that do not report streams.
+	bool audio_playable() const;
+	bool video_playable() const;
 };
+
+// The audio codecs the console decoder is known to output. Pure and exposed so
+// the play path and the tests use one list.
+bool audio_codec_playable(const std::string &codec);
+
+// The episode a show card should start: the requested season/episode when the
+// list has it, otherwise the first unwatched regular episode, otherwise the
+// first episode. nullptr when the list is empty.
+const Item *choose_episode(const std::vector<Item> &episodes, int season, int episode);
+// The episode that follows `season`/`episode` in server order, or nullptr at the
+// end of the show. Never crosses into a special (season 0) by accident.
+const Item *episode_after(const std::vector<Item> &episodes, int season, int episode);
 
 // --- pure helpers (unit tested) ---------------------------------------------------
 

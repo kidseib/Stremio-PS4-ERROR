@@ -37,6 +37,10 @@ public:
 		// reported back so progress is labelled truthfully.
 		std::string media_play_method = "DirectPlay";
 		double resume_seconds = 0;
+		// The show this video belongs to, when it is an episode. Autoplay at
+		// the end uses it to continue with the next episode's best source.
+		std::string series_id, series_name;
+		int season = -1, episode = -1;
 	};
 	PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args);
 	~PlayerScreen() override;
@@ -69,6 +73,10 @@ private:
 	bool try_fallback(bool force = false);
 	void queue_seek(double step);
 	void exit();
+	// Continues a series at the end of an episode. Returns false when this
+	// video has no successor, so the caller can close normally.
+	bool advance();
+	void stop_session();
 	void show_overlay();
 	void report_time(int64_t time_ms, int64_t duration_ms, bool paused);
 	void report_stop();
@@ -104,6 +112,7 @@ private:
 	double state_since_ = 0, resume_ = 0;
 	size_t next_fallback_ = 0;
 	bool outcome_recorded_ = false;
+	bool advancing_ = false;
 	bool hardware_ = VideoPlayer::hardware_selected();
 	smart::History history_;
 	VideoPlayer::State last_state_ = VideoPlayer::IDLE;

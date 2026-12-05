@@ -57,6 +57,10 @@ Card card_for(const providers::Connection &connection, const jellyfin::Item &ite
 	source.label = connection.label;
 	source.type = item.is_series() ? "series" : "movie";
 	source.meta_id = item.id;
+	source.season = item.season;
+	source.episode = item.episode;
+	source.series_id = item.is_series() ? item.id : item.series_id;
+	source.series_name = item.is_series() ? item.name : item.series_name;
 	card.sources.push_back(std::move(source));
 	return card;
 }

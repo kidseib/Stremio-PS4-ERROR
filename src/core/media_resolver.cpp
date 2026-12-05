@@ -50,6 +50,7 @@ void add_source(const providers::Connection &connection, const jellyfin::Item &i
 	source.connection_id = connection.id;
 	source.label = connection.label.empty() ? "Server" : connection.label;
 	source.item_id = item.id;
+	source.series_id = item.series_id;
 	source.rating = item.official_rating;
 	source.library_id = item.library_id;
 	source.type = item_kind(item);

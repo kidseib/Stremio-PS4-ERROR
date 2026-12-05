@@ -328,6 +328,10 @@ void LibraryScreen::build_continue() {
 			source.type = member.type;
 			source.meta_id = member.meta_id;
 			source.video_id = member.video_id;
+			source.season = member.season;
+			source.episode = member.episode;
+			source.series_id = member.type == "series" ? member.item_id : member.series_id;
+			source.series_name = member.type == "series" ? member.title : std::string();
 			source.resume_ticks = member.position_ticks;
 			card.sources.push_back(std::move(source));
 			if (card.images.empty() && !member.image_url.empty()) {

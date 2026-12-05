@@ -11,6 +11,8 @@
 #include "../net/images.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
+#include "details_screen.h"
+#include "provider_play.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -224,13 +226,58 @@ void PlayerScreen::show_overlay() {
 	overlay_timer_ = OVERLAY_HIDE;
 }
 
-void PlayerScreen::exit() {
+void PlayerScreen::stop_session() {
 	if (session_) {
 		session_ = false;
 		stremio().player_stop();
 	}
 	report_stop();
+}
+
+void PlayerScreen::exit() {
+	stop_session();
 	nav_.pop();
+}
+
+// At the end of an episode, continue with the next one on whichever provider
+// can play it. Stremio has its own episode list in the meta; a server episode
+// asks the server for the series' order and re-negotiates the best direct copy,
+// so autoplay is never tied to the source that happened to be playing.
+bool PlayerScreen::advance() {
+	if (args_.provider_id.empty()) {
+		if (!args_.has_meta || args_.type != "series" || args_.meta_id.empty()) return false;
+		const Video *next = args_.meta.next_video(args_.video_id, platform::unix_time());
+		if (!next) return false;
+		DetailsScreen::Target target;
+		target.meta_id = args_.meta_id;
+		target.type = "series";
+		target.name = args_.title;
+		target.video_id = next->id;
+		target.play_best = true;
+		stop_session();
+		nav_.push(std::unique_ptr<Screen>(new DetailsScreen(fonts_, nav_, target)));
+		nav_.pop();
+		return true;
+	}
+	if (args_.series_id.empty() || args_.season < 0 || args_.episode <= 0) return false;
+	const providers::Connection *connection = providers::store().find(args_.provider_id);
+	if (!connection) return false;
+	advancing_ = true;
+	show_overlay();
+	toast_.show("Starting the next episode\xE2\x80\xA6");
+	std::weak_ptr<int> alive = alive_;
+	const std::string series_id = args_.series_id, series_name = args_.series_name;
+	const int season = args_.season, episode = args_.episode;
+	provider_play::play_next(fonts_, nav_, *connection, series_id, series_name, season, episode, alive,
+			[this] {
+				stop_session();
+				nav_.pop();
+			},
+			[this](const std::string &error) {
+				advancing_ = false;
+				toast_.show(error, true);
+			});
+	return true;
 }
 
 // Provider progress: the same throttle as Stremio's, but scoped to the
@@ -513,6 +560,11 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		if (state == VideoPlayer::ENDED) {
 			const int64_t d = (int64_t)(player_->duration() * 1000);
 			report_time(d, d, false);
+			if (advancing_) {
+				toast_.update(dt);
+				return;
+			}
+			if (advance()) return;
 			exit();
 			return;
 		}

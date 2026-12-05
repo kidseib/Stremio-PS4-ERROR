@@ -19,6 +19,8 @@ public:
 	struct Target {
 		std::string meta_id, type, name, poster, release_info;
 		std::vector<std::string> images;
+		// An episode to open directly (autoplay after the previous one).
+		std::string video_id;
 		bool play_best = false; // start the best compatible source once streams arrive
 	};
 	DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target);

@@ -690,3 +690,53 @@ TEST(providers_name_future_kinds_without_routing_them) {
         }
         CHECK(providers::supports(plex, providers::CAP_BROWSE) == false);
 }
+
+TEST(jellyfin_reads_audio_and_video_codecs) {
+        std::vector<jellyfin::MediaSource> sources;
+        CHECK(jellyfin::parse_playback(
+                        R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":true,"DirectStreamUrl":"/v","MediaStreams":[)"
+                        R"({"Type":"Video","Codec":"HEVC","Height":1080},{"Type":"Audio","Codec":"DTS","Channels":6},)"
+                        R"({"Type":"Audio","Codec":"AAC","Channels":2,"Index":2}],"DefaultAudioStreamIndex":2}]})",
+                        sources));
+        CHECK_EQ(sources.size(), size_t(1));
+        if (sources.size() == 1) {
+                CHECK_EQ(sources[0].video_codec, std::string("hevc"));
+                CHECK_EQ(sources[0].height, 1080);
+                CHECK_EQ(sources[0].audio_codec, std::string("aac"));
+                CHECK_EQ(sources[0].audio_channels, 2);
+                CHECK(sources[0].audio_playable());
+                CHECK(sources[0].video_playable());
+        }
+        // A DTS-only copy plays picture without sound on the console: refused.
+        CHECK(jellyfin::parse_playback(
+                        R"({"MediaSources":[{"Id":"s2","SupportsDirectPlay":true,"DirectStreamUrl":"/v2",)"
+                        R"("MediaStreams":[{"Type":"Video","Codec":"h264","Height":1080},)"
+                        R"({"Type":"Audio","Codec":"dts","Channels":6}]}]})",
+                        sources));
+        CHECK_EQ(sources.size(), size_t(1));
+        if (sources.size() == 1) CHECK(!sources[0].audio_playable());
+        CHECK(jellyfin::audio_codec_playable("aac"));
+        CHECK(jellyfin::audio_codec_playable("EAC3"));
+        CHECK(!jellyfin::audio_codec_playable("truehd"));
+        CHECK(jellyfin::audio_codec_playable("")); // unknown is not proof of a fault
+}
+
+TEST(jellyfin_episode_order_helpers) {
+        std::vector<jellyfin::Item> episodes(4);
+        episodes[0].id = "e1"; episodes[0].season = 1; episodes[0].episode = 1; episodes[0].played = true;
+        episodes[1].id = "e2"; episodes[1].season = 1; episodes[1].episode = 2;
+        episodes[2].id = "e3"; episodes[2].season = 1; episodes[2].episode = 3;
+        episodes[3].id = "e4"; episodes[3].season = 2; episodes[3].episode = 1;
+        const jellyfin::Item *chosen = jellyfin::choose_episode(episodes, 1, 2);
+        CHECK(chosen && chosen->id == "e2");
+        // No episode named: the first unwatched regular episode.
+        chosen = jellyfin::choose_episode(episodes, -1, -1);
+        CHECK(chosen && chosen->id == "e2");
+        const jellyfin::Item *next = jellyfin::episode_after(episodes, 1, 2);
+        CHECK(next && next->id == "e3");
+        // Crossing a season boundary follows the server's own order.
+        next = jellyfin::episode_after(episodes, 1, 3);
+        CHECK(next && next->id == "e4");
+        CHECK(jellyfin::episode_after(episodes, 2, 1) == nullptr); // end of the show
+        CHECK(jellyfin::episode_after({}, 1, 1) == nullptr);
+}

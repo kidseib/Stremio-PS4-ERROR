@@ -345,6 +345,7 @@ unified::Item jellyfin_entry(const providers::Connection &connection, const jell
 	entry.type = item.is_episode() ? "episode" : item.is_series() ? "series" : "movie";
 	entry.imdb_id = item.imdb_id;
 	entry.tmdb_id = item.tmdb_id;
+	entry.series_id = item.series_id;
 	entry.tvdb_id = item.tvdb_id;
 	entry.series_imdb_id = item.series_imdb_id;
 	entry.series_tmdb_id = item.series_tmdb_id;
@@ -459,6 +460,12 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 		entry.type = source.kind == unified::Kind::STREMIO
 				? (source.type.empty() ? "series" : source.type)
 				: (source.type == "episode" ? "episode" : source.type);
+		// A merged show lists the server's series, while the card is about the
+		// episode Stremio resumed. Carry that episode so the server streams it.
+		entry.season = source.season >= 0 ? source.season : group.primary.season;
+		entry.episode = source.episode > 0 ? source.episode : group.primary.episode;
+		entry.series_id = source.type == "series" ? source.item_id : source.series_id;
+		entry.series_name = source.type == "series" ? source.title : std::string();
 		entry.resume_ticks = source.position_ticks;
 		card.sources.push_back(std::move(entry));
 	}

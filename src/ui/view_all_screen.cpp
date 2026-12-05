@@ -406,6 +406,10 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 		entry.meta_id = source.meta_id;
 		entry.video_id = source.video_id;
 		entry.type = source.type;
+		entry.season = source.season >= 0 ? source.season : group.primary.season;
+		entry.episode = source.episode > 0 ? source.episode : group.primary.episode;
+		entry.series_id = source.type == "series" ? source.item_id : source.series_id;
+		entry.series_name = source.type == "series" ? source.title : std::string();
 		entry.resume_ticks = source.position_ticks;
 		card.sources.push_back(std::move(entry));
 	}

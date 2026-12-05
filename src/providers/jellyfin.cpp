@@ -60,16 +60,52 @@ std::string path_for_log(const std::string &path) {
 }
 
 // DirectStream changes the container but can still carry the original AV1 video.
+std::string folded(std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(),
+                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+}
+
 bool has_av1_video(const Json &source) {
-	for (const Json &stream : source["MediaStreams"].elements()) {
-		if (stream["Type"].as_string() != "Video" || stream["IsExternal"].as_bool() ||
-				stream["IsAttachedPic"].as_bool()) continue;
-		std::string codec = stream["Codec"].as_string();
-		std::transform(codec.begin(), codec.end(), codec.begin(),
-				[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-		if (codec == "av1" || codec == "av01") return true;
-	}
-	return false;
+        for (const Json &stream : source["MediaStreams"].elements()) {
+                if (stream["Type"].as_string() != "Video" || stream["IsExternal"].as_bool() ||
+                                stream["IsAttachedPic"].as_bool()) continue;
+                const std::string codec = folded(stream["Codec"].as_string());
+                if (codec == "av1" || codec == "av01") return true;
+        }
+        return false;
+}
+
+// The first real video stream: not an external file, not cover art.
+bool first_video_stream(const Json &source, std::string &codec, int &height) {
+        for (const Json &stream : source["MediaStreams"].elements()) {
+                if (stream["Type"].as_string() != "Video" || stream["IsExternal"].as_bool() ||
+                                stream["IsAttachedPic"].as_bool()) continue;
+                codec = folded(stream["Codec"].as_string());
+                height = (int)stream["Height"].as_int(0);
+                return true;
+        }
+        return false;
+}
+
+// The default audio stream when the server names one, otherwise the first
+// non-external audio stream. An attached commentary track is never chosen.
+bool first_audio_stream(const Json &source, std::string &codec, int &channels) {
+        const int64_t preferred = source["DefaultAudioStreamIndex"].as_int(-1);
+        const Json *fallback = nullptr;
+        for (const Json &stream : source["MediaStreams"].elements()) {
+                if (stream["Type"].as_string() != "Audio" || stream["IsExternal"].as_bool()) continue;
+                if (preferred >= 0 && stream["Index"].is_number() && stream["Index"].as_int(-1) == preferred) {
+                        codec = folded(stream["Codec"].as_string());
+                        channels = (int)stream["Channels"].as_int(0);
+                        return true;
+                }
+                if (!fallback) fallback = &stream;
+        }
+        if (!fallback) return false;
+        codec = folded((*fallback)["Codec"].as_string());
+        channels = (int)(*fallback)["Channels"].as_int(0);
+        return true;
 }
 
 // Reads one item from the API's JSON shape.
@@ -235,6 +271,8 @@ bool parse_playback(const std::string &body, std::vector<MediaSource> &out) {
 		m.runtime_ticks = s["RunTimeTicks"].as_int(0);
 		m.supports_direct_play = s["SupportsDirectPlay"].as_bool(false);
 		m.supports_direct_stream = s["SupportsDirectStream"].as_bool(false);
+		first_video_stream(s, m.video_codec, m.height);
+		first_audio_stream(s, m.audio_codec, m.audio_channels);
 		// DirectPlay is untouched bytes; DirectStream is the server remuxing the
 		// container/protocol (still ordinary HTTP bytes, still seekable). A
 		// Transcode URL is HLS, which the byte reader cannot read, so it is
@@ -714,6 +752,62 @@ void report_progress(const Connection &connection, const std::string &item_id, c
 	http::send(r, [](http::Response &res) {
 		if (!res.ok()) platform::log("jellyfin: progress report failed (%d)", res.status);
 	});
+}
+
+
+bool audio_codec_playable(const std::string &codec) {
+        if (codec.empty()) return true; // the server did not say; not proof of a fault
+        const std::string c = folded(codec);
+        // The PS4 audio path decodes AAC and MP3 itself; AC-3/E-AC-3 are passed
+        // through by sceAvPlayer. DTS, TrueHD and lossless formats are not
+        // output, and a copy that carries one plays picture without sound.
+        return c == "aac" || c == "mp3" || c == "ac3" || c == "eac3";
+}
+
+bool MediaSource::audio_playable() const { return audio_codec_playable(audio_codec); }
+
+bool MediaSource::video_playable() const {
+        if (play_method == "UnsupportedAV1") return false;
+        const std::string c = folded(video_codec);
+        if (c.empty()) return true;
+        return c != "av1" && c != "av01";
+}
+
+namespace {
+bool regular(const Item &episode) { return episode.season > 0 && episode.episode > 0; }
+} // namespace
+
+const Item *choose_episode(const std::vector<Item> &episodes, int season, int episode) {
+        if (episodes.empty()) return nullptr;
+        if (season >= 0 && episode > 0) {
+                for (const Item &candidate : episodes) {
+                        if (candidate.season == season && candidate.episode == episode) return &candidate;
+                }
+        }
+        for (const Item &candidate : episodes) {
+                if (regular(candidate) && !candidate.played) return &candidate;
+        }
+        for (const Item &candidate : episodes) {
+                if (regular(candidate)) return &candidate;
+        }
+        return &episodes.front();
+}
+
+const Item *episode_after(const std::vector<Item> &episodes, int season, int episode) {
+        if (episodes.empty()) return nullptr;
+        // Server order is the series' own order (the episode request sorts by
+        // parent and index), so the next regular episode is the next entry after
+        // the one being watched. A missing current episode yields the first.
+        bool seen = false;
+        for (const Item &candidate : episodes) {
+                if (candidate.season == season && candidate.episode == episode) {
+                        seen = true;
+                        continue;
+                }
+                if (seen && regular(candidate)) return &candidate;
+        }
+        if (seen) return nullptr; // the last episode of the show
+        return choose_episode(episodes, -1, -1);
 }
 
 } // namespace jellyfin

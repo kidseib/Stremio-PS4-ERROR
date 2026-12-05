@@ -393,6 +393,9 @@ void DetailsScreen::resolve_native() {
 			converted.label = source.label;
 			converted.type = source.type;
 			converted.meta_id = source.item_id;
+			converted.season = source.season;
+			converted.episode = source.episode;
+			converted.series_id = source.series_id.empty() && source.type == "series" ? source.item_id : source.series_id;
 			converted.rating = source.rating;
 			converted.library_id = source.library_id;
 			converted.resume_ticks = source.resume_ticks;

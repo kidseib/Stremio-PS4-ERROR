@@ -50,6 +50,7 @@ struct Item {
 	std::string meta_id, video_id; // Stremio routing (details/episodes)
 	std::string title, subtitle;   // subtitle is already an episode label
 	std::string type;              // "movie", "series", "episode" (lower case)
+	std::string series_id; // provider series id for an episode (autoplay)
 	std::string imdb_id, tmdb_id, tvdb_id;
 	std::string series_imdb_id, series_tmdb_id, series_tvdb_id;
 	int year = 0;
