@@ -676,8 +676,21 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	direct.set("VideoCodec", "h264,hevc,mpeg4,mpeg2video,vp8,vp9");
 	direct.set("AudioCodec", "aac,aac_latm,ac3,eac3,mp3,mp2,opus,vorbis,flac,dts,truehd,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le");
 	Json profile = Json::object();
+	// HLS/H.264/AAC is the only transcode target the console can read. Without
+	// this profile Jellyfin has no target and may offer an unusable route.
+	Json transcode = Json::object();
+	transcode.set("Type", "Video");
+	transcode.set("Container", "ts");
+	transcode.set("Protocol", "hls");
+	transcode.set("Context", "Streaming");
+	transcode.set("VideoCodec", "h264");
+	transcode.set("AudioCodec", "aac");
+	transcode.set("MaxAudioChannels", "2");
+	transcode.set("MinSegments", 1);
+	transcode.set("BreakOnNonKeyFrames", true);
 	profile.set("Name", "Prism PS4");
 	profile.set("DirectPlayProfiles", Json::Array{direct});
+	profile.set("TranscodingProfiles", Json::Array{transcode});
 	body.set("DeviceProfile", profile);
 	request(connection, "POST", "/Items/" + item_id + "/PlaybackInfo?UserId=" + connection.user_id, body.dump(),
 			[connection, item_id, done](bool ok, const http::Response &res, const std::string &error) {
@@ -705,7 +718,9 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 					}
 				}
 				if (!sources.empty() && std::all_of(sources.begin(), sources.end(),
-						[](const MediaSource &s) { return s.play_method == "UnsupportedAV1"; })) {
+						[](const MediaSource &s) {
+							return s.play_method == "UnsupportedAV1" && s.transcoding_url.empty();
+						})) {
 					done(false, sources, "Jellyfin offered only AV1 video. Choose an H.264 version of this title.");
 					return;
 				}
@@ -753,7 +768,7 @@ void report_progress(const Connection &connection, const std::string &item_id, c
 	const std::string path = std::string(event) == "start" ? "/Sessions/Playing"
 			: std::string(event) == "stop"                 ? "/Sessions/Playing/Stopped"
 														   : "/Sessions/Playing/Progress";
-	const std::string method = play_method == "DirectStream" ? "DirectStream" : "DirectPlay";
+	const std::string method = play_method == "DirectStream" || play_method == "Transcode" ? play_method : "DirectPlay";
 	const std::string body = progress_body(item_id, media_source_id, position_ms * 10000, paused, method);
 	http::Request r;
 	r.method = "POST";
@@ -768,22 +783,61 @@ void report_progress(const Connection &connection, const std::string &item_id, c
 }
 
 
+PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend) {
+        const MediaSource *direct = nullptr;
+        for (const MediaSource &s : sources) {
+                if (!s.has_direct_url()) continue;
+                const bool video_ok = hardware_backend ? s.video_playable_hardware() : s.video_playable();
+                const bool audio_ok = hardware_backend ? s.audio_playable_hardware() : s.audio_playable();
+                if (!video_ok || !audio_ok) continue;
+                if (s.play_method == "DirectPlay") return { &s, false };
+                if (!direct) direct = &s;
+        }
+        if (direct) return { direct, false };
+        if (hardware_backend) return {}; // sceAvPlayer has no HLS reader
+        for (const MediaSource &s : sources) {
+                if (!s.transcoding_url.empty()) return { &s, true };
+        }
+        return {};
+}
+
 bool audio_codec_playable(const std::string &codec) {
         if (codec.empty()) return true; // the server did not say; not proof of a fault
         const std::string c = folded(codec);
-        // The PS4 audio path decodes AAC and MP3 itself; AC-3/E-AC-3 are passed
-        // through by sceAvPlayer. DTS, TrueHD and lossless formats are not
-        // output, and a copy that carries one plays picture without sound.
+        // The default backend is FFmpeg in software. The console build includes
+        // the same decoders as desktop (see ARCHITECTURE.md), so DTS, TrueHD,
+        // FLAC and Opus are decoded to PCM rather than passed through. Refusing
+        // them here made playable server copies look broken.
+        return c == "aac" || c == "mp3" || c == "ac3" || c == "eac3" || c == "dts" || c == "dca" ||
+                        c == "truehd" || c == "mlp" || c == "flac" || c == "opus" || c == "vorbis" ||
+                        c == "pcm_s16le" || c == "pcm_s24le" || c == "pcm" || c == "lpcm";
+}
+
+bool audio_codec_playable_hardware(const std::string &codec) {
+        if (codec.empty()) return true;
+        const std::string c = folded(codec);
+        // sceAvPlayer opens the MP4 audio it can decode itself; AC-3/E-AC-3 are
+        // the documented passthrough formats. Anything else is not attempted.
         return c == "aac" || c == "mp3" || c == "ac3" || c == "eac3";
 }
 
 bool MediaSource::audio_playable() const { return audio_codec_playable(audio_codec); }
+
+bool MediaSource::audio_playable_hardware() const { return audio_codec_playable_hardware(audio_codec); }
 
 bool MediaSource::video_playable() const {
         if (play_method == "UnsupportedAV1") return false;
         const std::string c = folded(video_codec);
         if (c.empty()) return true;
         return c != "av1" && c != "av01";
+}
+
+bool MediaSource::video_playable_hardware() const {
+        if (play_method == "UnsupportedAV1") return false;
+        const std::string c = folded(video_codec);
+        if (!c.empty() && c != "h264" && c != "avc1" && c != "avc") return false;
+        const std::string box = folded(container);
+        return box.empty() || box == "mp4" || box == "m4v" || box == "mov";
 }
 
 namespace {

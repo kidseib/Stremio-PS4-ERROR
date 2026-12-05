@@ -92,11 +92,26 @@ struct MediaSource {
 	// media on servers that do not report streams.
 	bool audio_playable() const;
 	bool video_playable() const;
+	// The AvPlayer backend only opens MP4/H.264 with an audio format it can
+	// output. The default FFmpeg backend decodes the wider list in software.
+	bool audio_playable_hardware() const;
+	bool video_playable_hardware() const;
 };
 
-// The audio codecs the console decoder is known to output. Pure and exposed so
-// the play path and the tests use one list.
+// The route Prism will use for a PlaybackInfo answer. Direct play/stream wins;
+// a server-side HLS transcode is the fallback when the FFmpeg backend is in use
+// (sceAvPlayer cannot open HLS). `transcode` is false for direct routes.
+struct PlaybackChoice {
+	const MediaSource *source = nullptr;
+	bool transcode = false;
+};
+PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend);
+
+// The audio codecs the FFmpeg software decoder handles on the console. Pure and
+// exposed so the play path and the tests use one list.
 bool audio_codec_playable(const std::string &codec);
+// The narrower list the sceAvPlayer backend can output.
+bool audio_codec_playable_hardware(const std::string &codec);
 
 // The episode a show card should start: the requested season/episode when the
 // list has it, otherwise the first unwatched regular episode, otherwise the

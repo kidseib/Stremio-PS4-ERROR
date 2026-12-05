@@ -3,10 +3,11 @@
 // uploaded on the main thread. Plays what AvPlayer can't (MKV, HEVC, 10-bit,
 // E-AC3...): pPlay showed the PS4's CPU keeps up with 1080p HEVC 10-bit.
 //
-// Network input goes through a ByteSource (RangeReader over our HTTP stack:
-// curl / libSceHttp, or TorrentStream for magnet links) as a custom
-// AVIOContext, the same on both platforms; FFmpeg's own network code isn't
-// built for PS4.
+// Ordinary file/stream input goes through a ByteSource (RangeReader over our
+// HTTP stack: curl / libSceHttp, or TorrentStream for magnet links) as a custom
+// AVIOContext. HLS is the exception: its playlist and segments are separate
+// requests, which a single byte range reader cannot express, so FFmpeg's own
+// HTTP/HLS reader is used with the provider's headers.
 #include "video_player.h"
 
 #include "nv12.h"
@@ -573,7 +574,10 @@ private:
 	}
 
 	void decode_loop() {
-		const bool network = ByteSource::supports(url_);
+		// A Jellyfin transcode is an HLS playlist. FFmpeg must fetch the
+		// playlist and each segment itself; the RangeReader sees one URL.
+		const bool hls = url_.find(".m3u8") != std::string::npos;
+		const bool network = ByteSource::supports(url_) && !hls;
 		AVFormatContext *fmt = avformat_alloc_context();
 		fmt->interrupt_callback.callback = &FfmpegPlayer::interrupt;
 		fmt->interrupt_callback.opaque = this;
@@ -600,8 +604,15 @@ private:
 			fmt->pb = io;
 			fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
 		}
+		AVDictionary *options = nullptr;
+		if (hls) {
+			std::string header_lines;
+			for (const std::string &h : headers_) header_lines += h + "\r\n";
+			if (!header_lines.empty()) av_dict_set(&options, "headers", header_lines.c_str(), 0);
+		}
 		const double t_open = platform::now();
-		int err = avformat_open_input(&fmt, url_.c_str(), nullptr, nullptr);
+		int err = avformat_open_input(&fmt, url_.c_str(), nullptr, hls ? &options : nullptr);
+		av_dict_free(&options);
 		if (err < 0) {
 			// The range reader usually knows more than FFmpeg ("This server
 			// doesn't support seeking", a provider HTTP status, a timeout).

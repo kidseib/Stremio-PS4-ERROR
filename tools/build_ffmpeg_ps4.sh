@@ -1,8 +1,10 @@
 #!/bin/bash
 # Builds FFmpeg for the PS4 (OpenOrbis) as static libraries with just what
 # Stremio PS4 needs: common containers (MKV, MP4, TS...), video and audio
-# decoders, subtitles, WebP (artwork), swscale/swresample. Input comes through our own
-# AVIOContext (HTTPS via libSceHttp), so there are no network protocols.
+# decoders, subtitles, WebP (artwork), swscale/swresample. Ordinary input comes
+# through our own AVIOContext (HTTPS via libSceHttp). FFmpeg's own HTTP is
+# enabled only for HLS: a playlist and its segments are separate requests that a
+# single range reader cannot fetch. HTTPS HLS is not available on PS4.
 # x86 assembly (nasm) matters: HEVC is several times slower without it.
 #
 #   tools/build_ffmpeg_ps4.sh     -> ffmpeg_ps4/install/{include,lib}
@@ -34,9 +36,9 @@ LIBS="-lc -lkernel -lclang_rt.builtins-x86_64"
   --extra-cflags="$CFLAGS" --extra-ldflags="$LDFLAGS" --extra-libs="$LIBS" \
   --disable-shared --enable-static --enable-pic \
   --disable-programs --disable-doc --disable-debug --disable-autodetect \
-  --disable-avdevice --disable-avfilter --disable-network \
+  --disable-avdevice --disable-avfilter \
   --disable-everything \
-  --enable-protocol=file \
+  --enable-network --enable-protocol=file,http \
   --enable-demuxer=matroska,mov,mpegts,avi,flv,ogg,wav,mp3,aac,ac3,eac3,hls,webm_dash_manifest \
   --enable-decoder=h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1 \
   --enable-decoder=aac,aac_latm,ac3,eac3,mp3,mp2,opus,vorbis,flac,dca,truehd,mlp,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \

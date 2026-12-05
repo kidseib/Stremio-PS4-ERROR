@@ -7,6 +7,7 @@
 #include "../core/failure.h"
 #include "../providers/provider.h"
 #include "player_screen.h"
+#include "../video/video_player.h"
 
 #include <vector>
 
@@ -99,42 +100,37 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                         failed("This profile is no longer allowed to open that service.");
                                         return;
                                 }
-                                const jellyfin::MediaSource *best = nullptr;
-                                const jellyfin::MediaSource *audio_blocked = nullptr;
-                                for (const jellyfin::MediaSource &s : sources) {
-                                        if (!s.has_direct_url() || !s.video_playable()) continue;
-                                        if (!s.audio_playable()) {
-                                                if (!audio_blocked) audio_blocked = &s;
-                                                continue;
-                                        }
-                                        if (s.play_method == "DirectPlay") {
-                                                best = &s;
-                                                break;
-                                        }
-                                        if (!best) best = &s;
-                                }
+                                const bool hardware = VideoPlayer::hardware_selected();
+                                const jellyfin::PlaybackChoice choice = jellyfin::choose_source(sources, hardware);
+                                const jellyfin::MediaSource *best = choice.source;
                                 if (!best) {
-                                        bool transcode_only = false, av1_only = false;
+                                        const jellyfin::MediaSource *audio_blocked = nullptr;
+                                        bool transcode_available = false, av1_only = false;
                                         for (const jellyfin::MediaSource &s : sources) {
-                                                transcode_only = transcode_only || s.transcode_only();
+                                                if (!s.audio_playable()) {
+                                                        if (!audio_blocked) audio_blocked = &s;
+                                                }
+                                                transcode_available = transcode_available || !s.transcoding_url.empty();
                                                 av1_only = av1_only || !s.video_playable();
                                         }
-                                        if (audio_blocked) {
+                                        if (transcode_available && hardware) {
+                                                failed("This title needs server transcoding, but the hardware player cannot open HLS. Switch Settings \xE2\x86\x92 Playback to the FFmpeg player, or pick a directly playable version.");
+                                        } else if (audio_blocked) {
                                                 failed("The only copy of this title carries " +
                                                                 std::string(audio_blocked->audio_codec.empty() ? "an audio track" : audio_blocked->audio_codec) +
-                                                                " audio, which the PS4 cannot output. Add a version with AAC or AC-3 audio, or allow the server to transcode.");
+                                                                " audio, which this player cannot output. Add a version with AAC or AC-3 audio, or allow the server to transcode.");
                                         } else if (av1_only) {
                                                 failed("Every copy of this title is AV1, which this player cannot decode. Add an H.264 or HEVC version, or allow the server to transcode.");
-                                        } else if (transcode_only) {
-                                                failed("The server would have to transcode this title (HLS), which this player cannot open yet. Pick a version the server can send directly.");
+                                        } else if (transcode_available) {
+                                                failed("The server offered only a transcode route that could not be opened.");
                                         } else {
-                                                failed("This server offered no directly playable source");
+                                                failed("This server offered no playable source.");
                                         }
                                         return;
                                 }
                                 PlayerScreen::Args args;
                                 args.stream.source = StreamItem::URL;
-                                args.stream.url = best->direct_url;
+                                args.stream.url = choice.transcode ? best->transcoding_url : best->direct_url;
                                 args.stream.request_headers = jellyfin::auth_headers(connection);
                                 args.stream.name = item.name;
                                 args.title = item.name;
@@ -143,7 +139,7 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 args.provider_id = connection.id;
                                 args.provider_item_id = item.id;
                                 args.media_source_id = best->id;
-                                args.media_play_method = best->play_method;
+                                args.media_play_method = choice.transcode ? "Transcode" : best->play_method;
                                 args.resume_seconds = (double)item.position_ticks / 10000000.0;
                                 // A show keeps its series so the end of an episode can
                                 // continue to the next one without asking the owner.

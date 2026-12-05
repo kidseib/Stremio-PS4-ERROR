@@ -707,17 +707,27 @@ TEST(jellyfin_reads_audio_and_video_codecs) {
                 CHECK(sources[0].audio_playable());
                 CHECK(sources[0].video_playable());
         }
-        // A DTS-only copy plays picture without sound on the console: refused.
+        // A DTS-only copy is playable through FFmpeg's software decoder but not
+        // through the narrower AvPlayer backend.
         CHECK(jellyfin::parse_playback(
                         R"({"MediaSources":[{"Id":"s2","SupportsDirectPlay":true,"DirectStreamUrl":"/v2",)"
                         R"("MediaStreams":[{"Type":"Video","Codec":"h264","Height":1080},)"
                         R"({"Type":"Audio","Codec":"dts","Channels":6}]}]})",
                         sources));
         CHECK_EQ(sources.size(), size_t(1));
-        if (sources.size() == 1) CHECK(!sources[0].audio_playable());
+        if (sources.size() == 1) {
+                CHECK(sources[0].audio_playable());
+                CHECK(!sources[0].audio_playable_hardware());
+        }
         CHECK(jellyfin::audio_codec_playable("aac"));
         CHECK(jellyfin::audio_codec_playable("EAC3"));
-        CHECK(!jellyfin::audio_codec_playable("truehd"));
+        // The FFmpeg backend decodes DTS/TrueHD in software; the narrower
+        // AvPlayer backend does not. Do not refuse a copy the default can play.
+        CHECK(jellyfin::audio_codec_playable("truehd"));
+        CHECK(jellyfin::audio_codec_playable("dts"));
+        CHECK(!jellyfin::audio_codec_playable_hardware("truehd"));
+        CHECK(!jellyfin::audio_codec_playable_hardware("dts"));
+        CHECK(jellyfin::audio_codec_playable_hardware("aac"));
         CHECK(jellyfin::audio_codec_playable("")); // unknown is not proof of a fault
 }
 
@@ -739,4 +749,77 @@ TEST(jellyfin_episode_order_helpers) {
         CHECK(next && next->id == "e4");
         CHECK(jellyfin::episode_after(episodes, 2, 1) == nullptr); // end of the show
         CHECK(jellyfin::episode_after({}, 1, 1) == nullptr);
+}
+
+TEST(jellyfin_choose_source_prefers_direct_and_falls_back_to_hls) {
+        using jellyfin::MediaSource;
+        MediaSource direct;
+        direct.id = "direct";
+        direct.direct_url = "http://server/Videos/i1/stream";
+        direct.play_method = "DirectPlay";
+        direct.video_codec = "hevc";
+        direct.audio_codec = "aac";
+        MediaSource remux;
+        remux.id = "remux";
+        remux.direct_url = "http://server/Videos/i1/stream?static=true";
+        remux.play_method = "DirectStream";
+        remux.video_codec = "h264";
+        remux.audio_codec = "aac";
+        MediaSource transcode;
+        transcode.id = "transcode";
+        transcode.transcoding_url = "http://server/videos/i1/master.m3u8";
+        transcode.play_method = "Transcode";
+        transcode.video_codec = "hevc";
+        transcode.audio_codec = "dts";
+
+        std::vector<MediaSource> all{ transcode, remux, direct };
+        auto choice = jellyfin::choose_source(all, false);
+        CHECK(choice.source != nullptr);
+        CHECK(!choice.transcode);
+        if (choice.source) CHECK_EQ(choice.source->id, std::string("direct"));
+
+        std::vector<MediaSource> only_remux{ transcode, remux };
+        choice = jellyfin::choose_source(only_remux, false);
+        CHECK(choice.source != nullptr);
+        CHECK(!choice.transcode);
+        if (choice.source) CHECK_EQ(choice.source->id, std::string("remux"));
+
+        std::vector<MediaSource> only_transcode{ transcode };
+        choice = jellyfin::choose_source(only_transcode, false);
+        CHECK(choice.source != nullptr);
+        CHECK(choice.transcode);
+        if (choice.source) CHECK_EQ(choice.source->id, std::string("transcode"));
+
+        // sceAvPlayer cannot read HLS, so the hardware backend has no route.
+        choice = jellyfin::choose_source(only_transcode, true);
+        CHECK(choice.source == nullptr);
+}
+
+TEST(jellyfin_choose_source_transcodes_av1_and_incompatible_audio) {
+        using jellyfin::MediaSource;
+        MediaSource av1;
+        av1.id = "av1";
+        av1.play_method = "UnsupportedAV1";
+        av1.video_codec = "av1";
+        av1.audio_codec = "aac";
+        av1.transcoding_url = "http://server/videos/i1/master.m3u8";
+        std::vector<MediaSource> sources{ av1 };
+        auto choice = jellyfin::choose_source(sources, false);
+        CHECK(choice.source != nullptr);
+        CHECK(choice.transcode);
+
+        MediaSource dts;
+        dts.id = "dts";
+        dts.direct_url = "http://server/Videos/i2/stream";
+        dts.play_method = "DirectPlay";
+        dts.video_codec = "h264";
+        dts.audio_codec = "dts";
+        dts.transcoding_url = "http://server/videos/i2/master.m3u8";
+        std::vector<MediaSource> dts_only{ dts };
+        choice = jellyfin::choose_source(dts_only, false);
+        CHECK(choice.source != nullptr);
+        CHECK(!choice.transcode); // FFmpeg decodes DTS
+        // AvPlayer cannot open the HLS transcode either, so it has no route.
+        choice = jellyfin::choose_source(dts_only, true);
+        CHECK(choice.source == nullptr);
 }
