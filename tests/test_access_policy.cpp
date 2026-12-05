@@ -14,6 +14,57 @@ TEST(ratings_are_understood_across_systems) {
 	CHECK(access_policy::rating_age("not-a-rating") == -1);
 }
 
+TEST(all_ages_certifications_are_zero_not_unknown) {
+	// These are real values from Jellyfin libraries and add-ons. Treating them
+	// as unknown hid every all-ages title from a restricted profile.
+	CHECK(access_policy::rating_age("All") == 0);
+	CHECK(access_policy::rating_age("All Ages") == 0);
+	CHECK(access_policy::rating_age("ALL AGES") == 0);
+	CHECK(access_policy::rating_age("Everyone") == 0);
+	CHECK(access_policy::rating_age("E") == 0);
+	CHECK(access_policy::rating_age("EC") == 0);
+	CHECK(access_policy::rating_age("General") == 0);
+	CHECK(access_policy::rating_age("Kids") == 0);
+	CHECK(access_policy::rating_age("Suitable for all ages") == 0);
+	CHECK(access_policy::rating_age("TV-G") == 0);
+}
+
+TEST(named_labels_beat_digit_extraction) {
+	// "NC-17" contains 17 but is an adults-only rating: reading the digits
+	// alone let a 17-year-old profile through.
+	CHECK(access_policy::rating_age("NC-17") == 18);
+	CHECK(access_policy::rating_age("NC17") == 18);
+	CHECK(access_policy::rating_age("X") == 18);
+	CHECK(access_policy::rating_age("Rated PG-13") == 13);
+	CHECK(access_policy::rating_age("Rating: TV-14") == 14);
+	CHECK(access_policy::rating_age("TV-Y7-FV") == 7);
+	CHECK(access_policy::rating_age("M") == 15);
+}
+
+TEST(multi_value_certifications_take_the_strictest) {
+	// A source that lists several certifications must not be able to hide the
+	// stricter one behind the first or the lowest.
+	CHECK(access_policy::rating_age("TV-14, TV-MA") == 17);
+	CHECK(access_policy::rating_age("TV-MA; TV-14") == 17);
+	CHECK(access_policy::rating_age("FSK 12/16") == 16);
+	CHECK(access_policy::rating_age("PG-13 | TV-MA") == 17);
+	CHECK(access_policy::rating_age("All, TV-MA") == 17);
+}
+
+TEST(hostile_and_missing_certifications_never_throw) {
+	// Add-on metadata is untrusted. An overlong numeric field used to reach
+	// std::stoi, which throws std::out_of_range inside every filter path.
+	CHECK(access_policy::rating_age("999999999999999999999999") == -1);
+	CHECK(access_policy::rating_age("123456789012345678901234567890") == -1);
+	CHECK(access_policy::rating_age("2024") == -1); // a year is not an age
+	CHECK(access_policy::rating_age("99") == -1);
+	CHECK(access_policy::rating_age("") == -1);
+	CHECK(access_policy::rating_age("   ") == -1);
+	CHECK(access_policy::rating_age("Not Rated") == -1);
+	CHECK(access_policy::rating_age("NR") == -1);
+	CHECK(access_policy::rating_age("Unrated") == -1);
+}
+
 TEST(no_limit_allows_everything) {
 	profile_controls::Settings s;
 	CHECK(access_policy::rating_allowed(s, ""));
