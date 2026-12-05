@@ -36,10 +36,22 @@ afterwards. History is not rewritten and nothing is force-pushed.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current | `ps4-1.9.1-preview.2` | `prism-ps4-1.9.1.pkg` | 40,304,640 | `320bec7b4f0b4024bd059fc881dc43284e9bd9fbac158936910746e571eacb64` |
-| Rollback, newest | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
-| Rollback, older | `ps4-1.8.17-preview.1` | `prism-ps4-1.8.17.pkg` | 40,304,640 | `44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318` |
+| Current | `ps4-1.9.2-preview.4` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `d87dce2fef155eb5c00d36847e285a03f420e79d9b4d9abd1d65a95c53655599` |
+| Rollback, newest | `ps4-1.9.1-preview.2` | `prism-ps4-1.9.1.pkg` | 40,304,640 | `320bec7b4f0b4024bd059fc881dc43284e9bd9fbac158936910746e571eacb64` |
+| Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
+
+1.9.2 is the bug-hunt pass. Preview 1 (from `62f75ae`, run
+[47469525900](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47469525900),
+SHA256 `d08a1406…`) was published, then superseded when the audits found
+more; its publish job's last step failed with a transient `other side closed`
+after the assets had uploaded, and that download was verified by hand.
+Previews 2 and 3 were cancelled by the workflow's concurrency group before
+they published, so they have no package or tag. Preview 4 (from `15c1cfb`, run
+[47472053066](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47472053066))
+is the build to install: its run passed every step, including the
+published-download verification, and an independent download hashes to
+`d87dce2f…`.
 
 1.9.1 is a quality-control pass: it fixes the reported hardware bugs and
 measures playback instead of rewriting it. Preview 1 (from `83a8cba`, run

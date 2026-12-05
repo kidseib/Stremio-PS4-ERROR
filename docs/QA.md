@@ -58,6 +58,16 @@ the restored VM's software-GL path terminates the app with SIGILL immediately
 after "ready", on a freshly built tree as well as the pre-existing one, so no
 screenshot from this pass is claimed.
 
+### Package
+
+`ps4-1.9.2-preview.4` from `15c1cfb` (run
+47472053066) published `prism-ps4-1.9.2.pkg`: 40,370,176 bytes, SHA256
+`d87dce2fef155eb5c00d36847e285a03f420e79d9b4d9abd1d65a95c53655599`. The
+run's own published-download verification passed, and an independent download
+was hashed against the published `SHA256SUMS.txt`. Preview 1 (`d08a1406…`) was
+published and then superseded; previews 2 and 3 were cancelled before
+publishing. See [package-history.txt](releases/package-history.txt).
+
 ### Not verified in 1.9.2
 
 - No PS4 hardware: decoder behaviour, AvPlayer, HDMI, controller and sustained
