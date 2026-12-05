@@ -132,6 +132,8 @@ if(STREMIO_TESTS)
         tests/test_data_migration.cpp
         tests/test_http_range.cpp
         tests/test_json.cpp
+        tests/test_theme.cpp
+        tests/test_chip_window.cpp
         tests/test_models.cpp
         tests/test_nav_policy.cpp
         tests/test_nv12.cpp
@@ -175,6 +177,7 @@ if(STREMIO_TESTS)
         src/providers/connection_store.cpp
         src/providers/jellyfin.cpp
         src/render/bidi.cpp
+        src/ui/theme.cpp
     )
     target_link_libraries(stremio_ps4_tests PRIVATE PkgConfig::DEPS)
     target_compile_options(stremio_ps4_tests PRIVATE -Wall -Wno-unused-function)

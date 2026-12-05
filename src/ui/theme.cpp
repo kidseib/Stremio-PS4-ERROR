@@ -21,7 +21,6 @@ const char *UI_SCALE_FILE = "ui_scale.txt";
 const char *THEME_FILE = "theme.txt";
 int g_percent = 100;
 Palette g_palette = Palette::Stock;
-Palette g_saved = Palette::Stock;
 
 struct Look {
 	uint32_t base_100, base_200, base_300, content, muted;
@@ -84,22 +83,8 @@ const char *palette_name(Palette palette) {
 	return "Stock";
 }
 
-const char *palette_description(Palette palette) {
-	switch (palette) {
-		case Palette::Light: return "White and grey with blue light";
-		case Palette::Dark: return "Near-black with silver accents";
-		case Palette::PurpleNebula: return "Purple, pink and blue cosmic gradients";
-		case Palette::Stock: break;
-	}
-	return "Prism's original ink, glass and cyan";
-}
-
 Palette palette() {
 	return g_palette;
-}
-
-Palette saved_palette() {
-	return g_saved;
 }
 
 void apply(Palette palette) {
@@ -123,7 +108,6 @@ void apply(Palette palette) {
 
 bool set_palette(Palette palette) {
 	apply(palette);
-	g_saved = palette;
 	return platform::write_file(platform::data_dir() + THEME_FILE,
 			std::string(palette_name(palette)) + "\n");
 }
@@ -138,12 +122,7 @@ void load_palette() {
 		else if (name.find("nebula") != std::string::npos || name.find("purple") != std::string::npos)
 			saved = Palette::PurpleNebula;
 	}
-	g_saved = saved;
 	apply(saved);
-}
-
-void revert_palette() {
-	apply(g_saved);
 }
 
 int ui_scale_percent() {

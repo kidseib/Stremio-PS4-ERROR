@@ -7,14 +7,6 @@
 #include <cmath>
 #include <cstring>
 
-Color rgb(uint32_t hex, float alpha) {
-	return Color{ ((hex >> 16) & 0xFF) / 255.0f, ((hex >> 8) & 0xFF) / 255.0f, (hex & 0xFF) / 255.0f, alpha };
-}
-
-Color mix(const Color &a, const Color &b, float t) {
-	return Color{ a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t };
-}
-
 Texture make_texture(int width, int height, const uint8_t *rgba) {
 	Texture t;
 	t.width = width;

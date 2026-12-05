@@ -21,6 +21,10 @@ SHA256SUMS.txt
 __pycache__/
 *.py[cod]
 
+# QA harness: throwaway X server, downloaded encoders and fixtures. Local only.
+/.qa-tools/
+/.qabin
+
 # Local demo sessions and rendered screenshots from STREMIO_PS4_SCRIPT.
 /.demo-data/
 /.demo-profiles/

@@ -1,5 +1,7 @@
 #include "provider_screen.h"
 
+#include "chip_window.h"
+
 #include "../core/profile_controls.h"
 #include "../platform/platform.h"
 #include "../providers/provider.h"
@@ -726,7 +728,8 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 			if (auth_error_) begin_reauth();
 			else load_libraries();
 		}
-		for (int i = 0; i < (int)libraries_.size() + 1 && i < 24; i++) {
+		if (chip_focus_.size() != libraries_.size() + 1) chip_focus_.resize(libraries_.size() + 1, 0.0f);
+		for (int i = 0; i < (int)chip_focus_.size(); i++) {
 			chip_focus_[i] = ui::approach(chip_focus_[i], i == chip_ ? 1.0f : 0.0f, dt);
 		}
 		if (!standalone_) bar_.update(dt, false);
@@ -778,9 +781,8 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 	}
 
 	// Focus/scroll animation (all rows are cheap; only visible ones draw).
-	for (int i = 0; i < (int)libraries_.size() + 1 && i < 24; i++) {
-		chip_focus_[i] = ui::approach(chip_focus_[i], 0.0f, dt);
-	}
+	if (chip_focus_.size() != libraries_.size() + 1) chip_focus_.resize(libraries_.size() + 1, 0.0f);
+	for (float &focus : chip_focus_) focus = ui::approach(focus, 0.0f, dt);
 	if (view_ == HOME) {
 		const float content_w = view_w(standalone_);
 		const Shelf shelf = shelf_metrics(content_w);
@@ -847,24 +849,29 @@ void ProviderScreen::draw(Renderer &r) {
 
 	// Category chips: Home, then every browsable library under its real name.
 	if (!libraries_.empty()) {
-		float cx = x;
 		const float cy = chips_y();
 		const int total = (int)libraries_.size() + 1;
 		// Keep the focused chip on screen when a server has many libraries: the
-		// row scrolls horizontally by whole chips, not by clipping them.
+		// row scrolls horizontally by whole chips (ui::chip_window), never by
+		// clipping a pill or leaving the focused library off-screen.
 		const float gap = S(10);
+		std::vector<std::string> labels;
+		std::vector<float> widths;
+		labels.reserve(total);
+		widths.reserve(total);
 		for (int i = 0; i < total; i++) {
 			const std::string full = i == 0 ? "Home" : libraries_[i - 1].name;
-			float cw = ui::chip_width(fonts_.small, full);
-			const std::string label = fonts_.small.ellipsize(full, S(260));
-			cw = std::min(cw, ui::chip_width(fonts_.small, label));
-			if (cx - x + cw > w) break; // no clipping support: hide what won't fit
-			if (cx + cw >= x) {
-				const bool active = (i == 0 && view_ == HOME) || (i > 0 && view_ == GRID && library_ == i - 1);
-				ui::chip(r, fonts_.small, label, cx, cy, cw, chips_h(), active, chip_focus_[i < 24 ? i : 0],
-						theme::BASE_100);
-			}
-			cx += cw + gap;
+			labels.push_back(fonts_.small.ellipsize(full, S(260)));
+			widths.push_back(std::min(ui::chip_width(fonts_.small, full), ui::chip_width(fonts_.small, labels.back())));
+		}
+		const int first = ui::chip_window(widths, gap, w, chip_);
+		float cx = x;
+		for (int i = first; i < total; i++) {
+			if (i > first && cx - x + gap + widths[i] > w + 0.5f) break;
+			const bool active = (i == 0 && view_ == HOME) || (i > 0 && view_ == GRID && library_ == i - 1);
+			ui::chip(r, fonts_.small, labels[i], cx, cy, widths[i], chips_h(), active, chip_focus_[i],
+					theme::BASE_100);
+			cx += widths[i] + gap;
 		}
 	}
 

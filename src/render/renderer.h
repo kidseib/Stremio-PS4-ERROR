@@ -22,9 +22,14 @@ struct Color {
 	Color with_alpha(float alpha) const { return Color{ r, g, b, a * alpha }; }
 };
 
-// 0xRRGGBB -> Color
-Color rgb(uint32_t hex, float alpha = 1.0f);
-Color mix(const Color &a, const Color &b, float t);
+// 0xRRGGBB -> Color. Inline because the theme tokens use it in their
+// initialisers, and the unit tests link the token code without a renderer.
+inline Color rgb(uint32_t hex, float alpha = 1.0f) {
+	return Color{ ((hex >> 16) & 0xFF) / 255.0f, ((hex >> 8) & 0xFF) / 255.0f, (hex & 0xFF) / 255.0f, alpha };
+}
+inline Color mix(const Color &a, const Color &b, float t) {
+	return Color{ a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t };
+}
 
 struct Texture {
 	GLuint id = 0;

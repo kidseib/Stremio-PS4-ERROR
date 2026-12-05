@@ -38,18 +38,15 @@ inline Color ERROR = rgb(0xFF7189);
 inline Color GLASS_EDGE = rgb(0xBFE9FF);
 inline Color HIGHLIGHT = rgb(0xE8F6FF);
 
-// Palette selection. apply() is the preview (no file write), set() applies and
-// stores the choice, load() restores it at start-up, revert() discards a
-// preview. Saved in <data dir>/theme.txt; Stock is the default and "restore".
+// Palette selection. apply() rewrites the tokens without touching the file,
+// set() applies and stores the choice, load() restores it at start-up. Saved in
+// <data dir>/theme.txt; Stock is the default and the "restore" choice.
 int palette_count();
 const char *palette_name(Palette palette);
-const char *palette_description(Palette palette);
 Palette palette();
-Palette saved_palette();
 void apply(Palette palette);
 bool set_palette(Palette palette);
 void load_palette();
-void revert_palette();
 constexpr float GLASS_FILL = 0.62f;
 constexpr float GLASS_SOLID = 0.88f;
 constexpr float GLASS_EDGE_ALPHA = 0.16f;

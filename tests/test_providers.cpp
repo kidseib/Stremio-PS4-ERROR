@@ -267,6 +267,26 @@ TEST(jellyfin_parses_episode_labels) {
 	CHECK(!e.is_series());
 }
 
+TEST(jellyfin_every_browse_path_asks_for_backdrops) {
+	// 1.9.1: a browse or metadata request that omits Backdrop from
+	// EnableImageTypes makes Jellyfin leave BackdropImageTags out of the answer,
+	// so the screen falls back to the empty native backdrop. One assertion per
+	// path, so a future query cannot lose it silently.
+	const std::vector<std::string> paths = {
+		jellyfin::items_path("u1", "lib", 0, 60),
+		jellyfin::latest_path("u1", "lib", 12),
+		jellyfin::latest_path("u1", std::string(), 4, 12),
+		jellyfin::resume_path("u1", 12),
+		jellyfin::episodes_path("u1", "series1"),
+		jellyfin::item_path("u1", "item1"),
+		jellyfin::search_page_path("u1", "star wars", 0, 30),
+		jellyfin::provider_lookup_path("u1", "imdb", "tt1", 5),
+	};
+	for (const std::string &path : paths) {
+		CHECK(path.find("EnableImageTypes=Primary,Backdrop") != std::string::npos);
+	}
+}
+
 TEST(jellyfin_parses_playback_sources) {
 	std::vector<jellyfin::MediaSource> sources;
 	CHECK(jellyfin::parse_playback(

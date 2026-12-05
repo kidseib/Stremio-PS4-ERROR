@@ -17,6 +17,22 @@ TEST(models_uri_encode) {
 	CHECK_EQ(uri_encode("\xC3\xA9"), "%C3%A9");
 }
 
+TEST(models_library_item_uses_creation_date) {
+	// 1.9.1 Recently Added: _ctime is when a title entered the library. _mtime
+	// moves on every progress write and must never promote an old title.
+	const Json j = Json::parse(R"({"_id":"tt2","name":"A Movie","type":"movie",
+		"_ctime":"2026-09-01T00:00:00.000Z","_mtime":"2026-10-01T00:00:00.000Z",
+		"state":{"timeOffset":0,"duration":0}})");
+	const LibraryItem item = LibraryItem::from_json(j);
+	CHECK_EQ(item.created_at, parse_time(Json("2026-09-01T00:00:00.000Z")));
+	CHECK_EQ(item.mtime, parse_time(Json("2026-10-01T00:00:00.000Z")));
+	CHECK(item.mtime > item.created_at);
+	// An item without _ctime has no addition date at all (never a guess).
+	const Json no_date = Json::parse(R"({"_id":"tt3","name":"No Date","type":"movie",)"
+			R"("_mtime":"2026-10-01T00:00:00.000Z","state":{}})");
+	CHECK_EQ(LibraryItem::from_json(no_date).created_at, (int64_t)0);
+}
+
 TEST(models_library_item) {
 	const Json j = Json::parse(R"({"_id":"tt0903747","name":"Breaking Bad","type":"series","removed":false,"temp":false,
 		"_mtime":"2026-10-01T00:00:00.000Z","state":{"video_id":"tt0903747:2:5","timeOffset":1800000,"duration":2700000,

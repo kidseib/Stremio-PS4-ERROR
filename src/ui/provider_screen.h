@@ -98,7 +98,6 @@ private:
 	Zone zone_ = CONTENT;
 	// 0 is the home chip; 1..n map to libraries_[chip - 1].
 	int chip_ = 0;
-	int chip_offset_ = 0; // first visible chip when they don't all fit
 	std::vector<HomeRow> rows_;
 	int row_ = 0;
 	float rows_scroll_ = 0;
@@ -108,7 +107,7 @@ private:
 	std::string status_, error_;
 	std::string pending_play_;
 	bool first_show_ = true;
-	float chip_focus_[24] = {};
+	std::vector<float> chip_focus_; // one animation value per chip (Home + libraries)
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 	ui::Toast toast_;
 };
