@@ -1,0 +1,48 @@
+name: Label historical alpha releases
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/label-alpha-history.yml]
+  workflow_dispatch:
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Preserve historical tags and original downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release list --limit 200 --json tagName,isDraft --jq '.[] | select(.isDraft == false) | .tagName' > tags
+          while read -r tag; do
+            [[ "$tag" =~ ^ps4-([0-9]+\.[0-9]+\.[0-9]+)-preview\.([0-9]+)$ ]] || continue
+            version="${BASH_REMATCH[1]}"
+            preview="${BASH_REMATCH[2]}"
+            gh release edit "$tag" --title "Prism Alpha $version (Preview $preview)" --prerelease
+            [[ "$version" == 1.9.2 ]] || continue
+            (
+              mkdir -p "$tag"
+              cd "$tag"
+              original="prism-ps4-$version.pkg"
+              alias="prism-ps4-alpha-$version-preview.$preview.pkg"
+              gh release download "$tag" --pattern "$original" --pattern SHA256SUMS.txt
+              expected=$(awk -v name="$original" '$2 == name || $2 == "*"name {print $1}' SHA256SUMS.txt)
+              [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]]
+              echo "$expected  $original" | sha256sum -c -
+              if ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx "$alias" >/dev/null; then
+                cp "$original" "$alias"
+                gh release upload "$tag" "$alias"
+              fi
+              gh release download "$tag" --pattern "$alias" --dir verify
+              echo "$expected  verify/$alias" | sha256sum -c -
+              if ! grep -Fq "$alias" SHA256SUMS.txt; then
+                echo "$expected  $alias" >> SHA256SUMS.txt
+                gh release upload "$tag" SHA256SUMS.txt --clobber
+              fi
+            )
+          done < tags
