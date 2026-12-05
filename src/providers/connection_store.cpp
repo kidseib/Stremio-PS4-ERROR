@@ -59,7 +59,11 @@ Json connection_to_json(const Connection &c) {
 }
 
 Kind parse_kind(const std::string &name) {
-	return name == "Stremio" ? Kind::STREMIO : Kind::JELLYFIN;
+	if (name == "Stremio") return Kind::STREMIO;
+	if (name == "Plex") return Kind::PLEX;
+	if (name == "Emby") return Kind::EMBY;
+	if (name == "YouTube") return Kind::YOUTUBE;
+	return Kind::JELLYFIN; // the only server kind that existed before 1.2.2
 }
 
 Connection connection_from_json(const Json &j) {
@@ -85,9 +89,16 @@ const char *kind_name(Kind kind) {
 	switch (kind) {
 		case Kind::STREMIO: return "Stremio";
 		case Kind::JELLYFIN: return "Jellyfin";
+		case Kind::PLEX: return "Plex";
+		case Kind::EMBY: return "Emby";
+		case Kind::YOUTUBE: return "YouTube";
 	}
 	return "Jellyfin";
 }
+
+bool implemented(Kind kind) { return kind == Kind::STREMIO || kind == Kind::JELLYFIN; }
+
+bool is_server(Kind kind) { return kind == Kind::JELLYFIN || kind == Kind::PLEX || kind == Kind::EMBY; }
 
 bool normalize_base_url(const std::string &input, std::string &out, std::string &error) {
 	out.clear();
@@ -164,8 +175,12 @@ std::string new_id() { return make_id(); }
 std::string new_device_id(Kind kind) {
 	// Stable-looking, provider-recognisable, unique per install: Jellyfin shows
 	// it under the user's devices.
-	const std::string prefix = kind == Kind::STREMIO ? "PRISM-STREMIO-" : "PRISM-PS4-";
-	return prefix + make_id();
+	const char *prefix = "PRISM-PS4-";
+	if (kind == Kind::STREMIO) prefix = "PRISM-STREMIO-";
+	else if (kind == Kind::PLEX) prefix = "PRISM-PLEX-";
+	else if (kind == Kind::EMBY) prefix = "PRISM-EMBY-";
+	else if (kind == Kind::YOUTUBE) prefix = "PRISM-YOUTUBE-";
+	return std::string(prefix) + make_id();
 }
 
 void Store::assign_missing() {

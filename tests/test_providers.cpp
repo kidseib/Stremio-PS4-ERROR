@@ -2,6 +2,7 @@
 // native Jellyfin client against the fake HTTP layer.
 #include "../src/providers/connection_store.h"
 #include "../src/providers/jellyfin.h"
+#include "../src/providers/provider.h"
 #include "fakes.h"
 #include "test.h"
 
@@ -667,4 +668,25 @@ TEST(jellyfin_created_dates_are_real_or_zero) {
 	CHECK_EQ(jellyfin::parse_created("2024-05-01T12:34:56.0000000Z"), int64_t(1714566896));
 	CHECK_EQ(jellyfin::parse_created(""), int64_t(0));
 	CHECK_EQ(jellyfin::parse_created("not a date"), int64_t(0));
+}
+
+TEST(providers_name_future_kinds_without_routing_them) {
+        CHECK(std::string(providers::kind_name(providers::Kind::PLEX)) == "Plex");
+        CHECK(std::string(providers::kind_name(providers::Kind::EMBY)) == "Emby");
+        CHECK(std::string(providers::kind_name(providers::Kind::YOUTUBE)) == "YouTube");
+        CHECK(providers::implemented(providers::Kind::JELLYFIN));
+        CHECK(!providers::implemented(providers::Kind::PLEX));
+        CHECK(!providers::implemented(providers::Kind::EMBY));
+        CHECK(!providers::implemented(providers::Kind::YOUTUBE));
+        CHECK(providers::is_server(providers::Kind::PLEX));
+        CHECK(!providers::is_server(providers::Kind::STREMIO));
+        providers::Connection plex;
+        plex.id = "p1";
+        plex.kind = providers::Kind::PLEX;
+        plex.base_url = "http://plex.local:32400";
+        plex.enabled = true;
+        for (unsigned cap = 1; cap <= (1u << 4); cap <<= 1) {
+                CHECK(!providers::supports(plex, (providers::Capability)cap));
+        }
+        CHECK(providers::supports(plex, providers::CAP_BROWSE) == false);
 }

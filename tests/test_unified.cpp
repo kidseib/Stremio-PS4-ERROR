@@ -150,8 +150,17 @@ TEST(unified_keeps_conflicting_or_missing_identities_apart) {
 	std::vector<unified::Group> groups = unified::group(
 			{ movie("alpha", "m1", "tt111"), movie("beta", "m2", "tt222") }, 10);
 	CHECK(groups.size() == 2);
-	// One identified, one not: not confident enough.
+	// One identified, one not: a normalized title and the same year merge it,
+	// because a server copy often has no provider ids at all.
 	groups = unified::group({ movie("alpha", "m1", "tt111"), movie("beta", "m2", "") }, 10);
+	CHECK(groups.size() == 1);
+	// ...but the same name in a different year stays apart.
+	groups = unified::group(
+			{ movie("alpha", "m1", "tt111", "Dune", 2021), movie("beta", "m2", "", "Dune", 1984) }, 10);
+	CHECK(groups.size() == 2);
+	// An unknown year is never evidence.
+	groups = unified::group(
+			{ movie("alpha", "m1", "tt111", "Dune", 2021), movie("beta", "m2", "", "Dune", 0) }, 10);
 	CHECK(groups.size() == 2);
 	// Two unidentified entries only merge on exact title, type and year.
 	groups = unified::group({ movie("alpha", "m1", "", "Dune", 2021), movie("beta", "m2", "", "dune", 2021) }, 10);
@@ -196,4 +205,48 @@ TEST(unified_groups_keep_order_dedupe_and_limit) {
 	}
 	CHECK(unified::group(items, 1).size() == 1);
 	CHECK(unified::group({}, 10).empty());
+}
+
+TEST(unified_title_key_folds_case_punctuation_and_articles) {
+        CHECK(unified::title_key("The Bear") == "bear");
+        CHECK(unified::title_key("  DUNE: Part Two  ") == "dune part two");
+        CHECK(unified::title_key("Fast & Furious") == "fast furious");
+        CHECK(unified::title_key("A Quiet Place") == "quiet place");
+        // A word that merely starts with an article is untouched.
+        CHECK(unified::title_key("Theatre of Blood") == "theatre of blood");
+        CHECK(unified::title_key("") == "");
+}
+
+TEST(unified_merges_tvdb_and_title_fallbacks) {
+        unified::Item a = movie("alpha", "m1", "");
+        unified::Item b = movie("beta", "m2", "");
+        a.tvdb_id = "81189";
+        b.tvdb_id = "81189";
+        CHECK(unified::group({ a, b }, 10).size() == 1);
+        // A conflicting TVDB id vetoes the title match.
+        b.tvdb_id = "99999";
+        CHECK(unified::group({ a, b }, 10).size() == 2);
+        // The same film from two servers, one with ids and one without, joins on
+        // the normalized title and year.
+        unified::Item identified = movie("alpha", "m1", "tt1160419");
+        identified.title = "Dune: Part Two";
+        unified::Item plain = movie("beta", "m2", "");
+        plain.title = "dune part two";
+        CHECK(unified::group({ identified, plain }, 10).size() == 1);
+        // A conflicting TMDb id is just as decisive.
+        unified::Item tmdb_a = movie("alpha", "m1", "");
+        unified::Item tmdb_b = movie("beta", "m2", "");
+        tmdb_a.tmdb_id = "438631";
+        tmdb_b.tmdb_id = "438632";
+        CHECK(unified::group({ tmdb_a, tmdb_b }, 10).size() == 2);
+}
+
+TEST(unified_merges_episodes_on_tvdb_series_identity) {
+        unified::Item a = episode("alpha", "e1", "", 1, 3);
+        unified::Item b = episode("beta", "e9", "", 1, 3);
+        a.series_tvdb_id = "121361";
+        b.series_tvdb_id = "121361";
+        CHECK(unified::group({ a, b }, 10).size() == 1);
+        b.series_tvdb_id = "999";
+        CHECK(unified::group({ a, b }, 10).size() == 2);
 }

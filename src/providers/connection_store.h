@@ -25,9 +25,17 @@
 
 namespace providers {
 
-enum class Kind { STREMIO, JELLYFIN };
+// Implemented providers come first. PLEX, EMBY and YOUTUBE name the pipeline
+// slots a future client plugs into; they carry no capability and cannot be
+// created from the UI until their client exists, so a stored file that names
+// one is parsed but never routed.
+enum class Kind { STREMIO, JELLYFIN, PLEX, EMBY, YOUTUBE };
 
-const char *kind_name(Kind kind); // "Stremio", "Jellyfin"
+const char *kind_name(Kind kind); // "Stremio", "Jellyfin", "Plex", "Emby", "YouTube"
+// True for the kinds this build can actually talk to.
+bool implemented(Kind kind);
+// True for a self-hosted media server (Jellyfin today, Plex/Emby later).
+bool is_server(Kind kind);
 
 struct Connection {
 	std::string id;       // stable, random, never reused

@@ -85,8 +85,10 @@ Item item_from(const Json &j) {
 	item.series_name = j["SeriesName"].as_string();
 	item.imdb_id = j["ProviderIds"]["Imdb"].as_string();
 	item.tmdb_id = j["ProviderIds"]["Tmdb"].as_string();
+	item.tvdb_id = j["ProviderIds"]["Tvdb"].as_string();
 	item.series_imdb_id = j["SeriesProviderIds"]["Imdb"].as_string();
 	item.series_tmdb_id = j["SeriesProviderIds"]["Tmdb"].as_string();
+	item.series_tvdb_id = j["SeriesProviderIds"]["Tvdb"].as_string();
 	item.year = (int)j["ProductionYear"].as_int(0);
 	item.date_created = parse_created(j["DateCreated"].as_string());
 	item.season = j["ParentIndexNumber"].is_number() ? (int)j["ParentIndexNumber"].as_int() : -1;

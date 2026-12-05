@@ -7,13 +7,17 @@
 //
 // 1.8.1 makes Stremio a routable source beside each Jellyfin connection: a
 // merged title can carry several playback sources, and each keeps the
-// connection it belongs to. Identity is the conservative part:
-//   * IMDb or TMDb id (plus media type, and season/episode for an episode) is
-//     a confident match;
-//   * an id on one side and none on the other is NOT a match;
-//   * two different ids are NOT a match, even with the same title;
-//   * without any id, only an exact title (case-folded) with the same year and
-//     the same media type matches. Everything else stays separate.
+// connection it belongs to. 1.2.2 adds TVDB and a normalized title fallback so
+// a server copy without provider ids still joins its Stremio entry.
+//
+// Identity is the conservative part:
+//   * IMDb, TMDb or TVDB id (plus media type, and season/episode for an
+//     episode) is a confident match;
+//   * two different ids in the same namespace are NOT a match, even with the
+//     same title;
+//   * when no id namespace is shared, only a normalized title with the same
+//     year and the same media type matches. Normalization folds case,
+//     punctuation, spacing and a leading article; it never ignores a year.
 #pragma once
 
 #include "../providers/connection_store.h"
@@ -46,7 +50,8 @@ struct Item {
 	std::string meta_id, video_id; // Stremio routing (details/episodes)
 	std::string title, subtitle;   // subtitle is already an episode label
 	std::string type;              // "movie", "series", "episode" (lower case)
-	std::string imdb_id, tmdb_id, series_imdb_id;
+	std::string imdb_id, tmdb_id, tvdb_id;
+	std::string series_imdb_id, series_tmdb_id, series_tvdb_id;
 	int year = 0;
 	int season = -1, episode = -1;
 	std::string image_url;
@@ -72,7 +77,10 @@ struct Group {
 };
 
 std::string identity_of(const Item &item); // "" when the identity is not confident
-// The conservative rule above. Never merges on a bare title.
+// Case-folded, punctuation-free title with a leading article dropped. Exposed
+// so screens and tests can explain a merge without duplicating the rule.
+std::string title_key(const std::string &title);
+// The conservative rule above. A bare title never merges without a year.
 bool same_title(const Item &a, const Item &b);
 // Groups in first-seen order and stops after `limit` groups.
 std::vector<Group> group(const std::vector<Item> &items, std::size_t limit);

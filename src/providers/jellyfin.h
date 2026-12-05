@@ -55,7 +55,8 @@ struct Item {
 	// The library (view) this item was listed under, when the server reports
 	// it; used to honour a profile's library allowlist in shared paths.
 	std::string library_id;
-	std::string imdb_id, tmdb_id, series_imdb_id, series_tmdb_id;
+	std::string imdb_id, tmdb_id, tvdb_id;
+	std::string series_imdb_id, series_tmdb_id, series_tvdb_id;
 	std::string image_tag, backdrop_tag;
 	int year = 0;
 	// DateCreated, epoch seconds; 0 when the server did not report one.

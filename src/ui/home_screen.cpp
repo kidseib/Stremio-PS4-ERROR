@@ -345,7 +345,10 @@ unified::Item jellyfin_entry(const providers::Connection &connection, const jell
 	entry.type = item.is_episode() ? "episode" : item.is_series() ? "series" : "movie";
 	entry.imdb_id = item.imdb_id;
 	entry.tmdb_id = item.tmdb_id;
+	entry.tvdb_id = item.tvdb_id;
 	entry.series_imdb_id = item.series_imdb_id;
+	entry.series_tmdb_id = item.series_tmdb_id;
+	entry.series_tvdb_id = item.series_tvdb_id;
 	entry.season = item.season;
 	entry.episode = item.episode;
 	entry.year = item.year;

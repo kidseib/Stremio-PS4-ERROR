@@ -17,9 +17,13 @@
 
 namespace providers {
 
-// What a provider can do for this app. Plex/Emby/local media will add their own
-// rows to this set; a provider that cannot report progress simply lacks the
-// bit, and the player will not try.
+// What a provider can do for this app. A provider that cannot report progress
+// simply lacks the bit, and the player will not try.
+//
+// 1.2.2 names the next integrations (Plex, Emby, YouTube) in Kind so stored
+// connections and screens can carry them, but they report no capability until
+// a client exists: `supports()` then refuses every route, which is the same
+// safe answer as a disabled service. Nothing in the UI can create one yet.
 enum Capability : unsigned {
 	CAP_BROWSE = 1u << 0,   // libraries, items, artwork, pagination
 	CAP_PLAY = 1u << 1,     // a directly playable source
@@ -34,12 +38,17 @@ inline unsigned capabilities(Kind kind) {
 			return CAP_BROWSE | CAP_PLAY | CAP_PROGRESS | CAP_UNIFIED | CAP_SEARCH;
 		case Kind::STREMIO:
 			return CAP_BROWSE | CAP_PLAY | CAP_PROGRESS | CAP_SEARCH;
+		case Kind::PLEX:
+		case Kind::EMBY:
+		case Kind::YOUTUBE:
+			return 0; // pipeline slot: no client in this build
 	}
 	return 0;
 }
 
 inline bool supports(const Connection &connection, Capability capability) {
 	if (!connection.enabled) return false;
+	if (!implemented(connection.kind)) return false;
 	return (capabilities(connection.kind) & capability) != 0;
 }
 

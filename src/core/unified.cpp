@@ -22,12 +22,55 @@ std::string trim(const std::string &text) {
 	return text.substr(a, b - a);
 }
 
+// Folds ASCII case, turns punctuation into separators and drops one leading
+// article. Non-ASCII bytes are kept as they are: no locale-dependent folding
+// can silently equate two different titles.
+std::string normalized_title(const std::string &title) {
+	std::string out;
+	out.reserve(title.size());
+	bool separator = true;
+	for (unsigned char c : title) {
+		if (c >= 0x80) {
+			out.push_back((char)c);
+			separator = false;
+		} else if (std::isalnum(c)) {
+			out.push_back((char)std::tolower(c));
+			separator = false;
+		} else if (!separator) {
+			out.push_back(' ');
+			separator = true;
+		}
+	}
+	while (!out.empty() && out.back() == ' ') out.pop_back();
+	for (const char *article : { "the ", "a ", "an " }) {
+		const std::string prefix(article);
+		if (out.size() > prefix.size() && out.compare(0, prefix.size(), prefix) == 0) {
+			out.erase(0, prefix.size());
+			break;
+		}
+	}
+	return out;
+}
+
 bool episode(const Item &item) { return item.type == "episode" || item.season >= 0 || item.episode > 0; }
 
 std::string series_key(const Item &item) {
 	if (!item.series_imdb_id.empty()) return "imdb:" + item.series_imdb_id;
-	if (item.kind == Kind::STREMIO && item.imdb_id.rfind("tt", 0) == 0) return "imdb:" + item.imdb_id;
+	if (!item.series_tmdb_id.empty()) return "tmdb:" + item.series_tmdb_id;
+	if (!item.series_tvdb_id.empty()) return "tvdb:" + item.series_tvdb_id;
+	if (item.kind == Kind::STREMIO) {
+		// A Stremio library entry for a series is keyed by the series meta id.
+		if (item.imdb_id.rfind("tt", 0) == 0) return "imdb:" + item.imdb_id;
+		if (!item.tmdb_id.empty()) return "tmdb:" + item.tmdb_id;
+		if (!item.tvdb_id.empty()) return "tvdb:" + item.tvdb_id;
+	}
 	return std::string(); // server-local series ids never match another source
+}
+
+// -1: no shared namespace, 0: both known but different, 1: both known and equal.
+int id_relation(const std::string &a, const std::string &b) {
+	if (a.empty() || b.empty()) return -1;
+	return a == b ? 1 : 0;
 }
 
 } // namespace
@@ -52,6 +95,8 @@ std::vector<const providers::Connection *> selected(const providers::Store &stor
 	return out;
 }
 
+std::string title_key(const std::string &title) { return normalized_title(title); }
+
 std::string identity_of(const Item &item) {
 	if (episode(item)) {
 		if (item.season < 0 || item.episode <= 0) return std::string(); // a special without numbering
@@ -61,6 +106,7 @@ std::string identity_of(const Item &item) {
 	}
 	if (!item.imdb_id.empty()) return "imdb:" + item.imdb_id;
 	if (!item.tmdb_id.empty()) return "tmdb:" + item.tmdb_id;
+	if (!item.tvdb_id.empty()) return "tvdb:" + item.tvdb_id;
 	return std::string();
 }
 
@@ -73,17 +119,19 @@ bool same_title(const Item &a, const Item &b) {
 		if (sa.empty() || sb.empty()) return false; // an episode identity must name its series
 		return sa == sb;
 	}
-	// Conflicting ids veto a match even when the names agree.
-	if (!a.imdb_id.empty() && !b.imdb_id.empty() && a.imdb_id != b.imdb_id) return false;
-	if (!a.tmdb_id.empty() && !b.tmdb_id.empty() && a.tmdb_id != b.tmdb_id) return false;
-	if (!a.imdb_id.empty() && !b.imdb_id.empty()) return true;
-	if (!a.tmdb_id.empty() && !b.tmdb_id.empty()) return true;
-	// One side identified, the other not: not confident enough to merge.
-	if (!a.imdb_id.empty() || !b.imdb_id.empty() || !a.tmdb_id.empty() || !b.tmdb_id.empty()) return false;
-	const std::string ta = trim(lower(a.title)), tb = trim(lower(b.title));
-	if (ta.empty() || ta != tb) return false;
+	// A conflicting id in any shared namespace vetoes a match, even when the
+	// names agree: two different films can share a title and a year.
+	const int imdb = id_relation(a.imdb_id, b.imdb_id);
+	const int tmdb = id_relation(a.tmdb_id, b.tmdb_id);
+	const int tvdb = id_relation(a.tvdb_id, b.tvdb_id);
+	if (imdb == 0 || tmdb == 0 || tvdb == 0) return false;
+	if (imdb == 1 || tmdb == 1 || tvdb == 1) return true;
+	// No shared id namespace (or one side has no ids at all): a normalized
+	// title with the same year and type is the only remaining evidence.
+	// A missing year never matches, because "Dune" alone is ambiguous.
 	if (a.year <= 0 || b.year <= 0 || a.year != b.year) return false;
-	return lower(a.type) == lower(b.type);
+	const std::string ta = title_key(a.title), tb = title_key(b.title);
+	return !ta.empty() && ta == tb;
 }
 
 std::vector<Group> group(const std::vector<Item> &items, std::size_t limit) {
