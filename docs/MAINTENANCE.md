@@ -3,8 +3,39 @@
 The 4 December pass tidied the repository on `kidseib/Stremio-PS4-ERROR`:
 no feature, UI redesign, provider or playback change, no version bump and **no
 new release**, from baseline `854b7fe` (`develop`) with 1.8.17 Preview 1
-published. The 5 December branch consolidation that followed is recorded under
-[Branches](#branches); the starting inventory below is the 4 December state.
+published. The branch consolidation that followed on 5 December is recorded
+under [Branch consolidation](#branch-consolidation-5-december-2026); everything
+from **Starting inventory** down describes the 4 December checkpoint.
+
+## Branch consolidation (5 December 2026)
+
+`main` is the only permanent development branch and the repository default;
+the `release-assets/*` heads are immutable asset stores, not places to work.
+Release tags are the version checkpoints and the rollback points;
+`docs/releases/README.md` maps every tag to its package.
+
+| Ref | State | Policy |
+|---|---|---|
+| `main` | authoritative, green CI | Develop here |
+| `release-assets/ps4-1.2.0-preview.1/.2/.3` | asset-only commits holding the 1.2.0 packages | **Keep** — those release notes download them by commit SHA |
+| `develop`, `board-sync`, `preview-2`, `prism-1.7.0` | retired 5 December 2026; each tip kept as a tag of the same name | Do not recreate as branches |
+
+`develop` was merged into `main` (`cca5bb6`) with the old `main` and `develop`
+as parents; the merged tree is identical to `5289bbd`, so no source, build or
+test behaviour changed. Nothing was rebased or force-pushed. The two conflicts
+were resolved toward `develop`: `VERSION`, where 1.9.1 supersedes the old
+`main`'s 1.1.0, and `screenshots.yml`, where the current workflow — the
+eight-screen canonical set from a loopback demo add-on, the profile picker and
+its PIN sheet, one render per ref — supersedes the seven-shot first copy added
+to `main` for manual dispatch. All four retired branches were deleted only
+after their tips were tagged: `develop` (`5289bbd`) by this merge, the other
+three because they were already contained in it. Those tags keep the
+`blob/<branch>/...` links in the 1.2.0 release notes working, with tips
+`board-sync` (`c643c8b`), `preview-2` (`aa3b926`) and `prism-1.7.0`
+(`237736b`).
+
+A temporary branch is allowed only for work that cannot go straight to `main`;
+it must be opened as a pull request, merged, and deleted afterwards.
 
 ## Starting inventory
 
@@ -134,7 +165,8 @@ in `docs/HISTORY.md`.
   superseded status and the immutable-record policy.
 - `BUILDING.md`: title, `/data/prism_ps4.log` and `/data/prism_ps4/` corrected,
   `src/providers` added to the folder map, version-policy wording matched to
-  `tools/check_version.py`, release steps moved from `main` to `develop`.
+  `tools/check_version.py`, release steps moved from `main` to `develop` (and
+  back to `main` on 5 December, when it became the only development branch).
 - `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN.md`: Prism naming and
   current data paths; ARCHITECTURE gained an identity/storage section.
 - `docs/BOARD_SYNC.md`: marked historical like `docs/PREVIEW_2.md`.
@@ -148,43 +180,16 @@ link.
 
 ### Branches
 
-`main` is the only permanent development branch and the repository default;
-the `release-assets/*` heads below are immutable asset stores, not places to
-work. Release tags are the version checkpoints and the rollback points;
-`docs/releases/README.md` maps every tag to its package.
-
-| Ref | State | Policy |
-|---|---|---|
-| `main` | authoritative, green CI | Develop here |
-| `release-assets/ps4-1.2.0-preview.1/.2/.3` | asset-only commits holding the 1.2.0 packages | **Keep** — those release notes download them by commit SHA |
-| `develop`, `board-sync`, `preview-2`, `prism-1.7.0` | retired 5 December 2026; each tip kept as a tag of the same name | Do not recreate as branches |
-
-#### Consolidation, 5 December 2026
-
-`develop` was merged into `main` (`cca5bb6`) with the old `main` and `develop`
-as parents; the merged tree is identical to `5289bbd`, so no source, build or
-test behaviour changed. Nothing was rebased or force-pushed. The two conflicts
-were resolved toward `develop`: `VERSION`, where 1.9.1 supersedes the old
-`main`'s 1.1.0, and `screenshots.yml`, where the current workflow supersedes
-the first copy added to `main` for manual dispatch — the current file renders
-the eight-screen canonical set from a loopback demo add-on, adds the profile
-picker and its PIN sheet, and queues one render per ref, where the older copy
-took a free-form `ref` and rendered seven fixed shots. All four retired
-branches were deleted only after their tips were tagged — `develop` by
-this merge, the other three because they were already contained in it — and
-those tags keep the `blob/<branch>/...` links in the 1.2.0 release notes
-working. The archival tips are `develop` (`5289bbd`), `board-sync`
-(`c643c8b`), `preview-2` (`aa3b926`) and `prism-1.7.0` (`237736b`).
-
-A temporary branch is allowed only for work that cannot go straight to `main`;
-it must be opened as a pull request, merged, and deleted afterwards.
+Branch state is kept in [Branch consolidation](#branch-consolidation-5-december-2026)
+at the top of this report, which is newer than this checkpoint.
 
 ### Tags and releases
 
-Nothing was moved or replaced. The current package (1.8.17), the recommended
-rollbacks (1.8.7 and 1.8.4), the intermediate 1.8.14–1.8.16 builds and the older
-previews all remain downloadable; `docs/releases/README.md` now says which is
-which. `package-history.txt` is still the authoritative checksum record.
+Nothing was moved or replaced. The package current at this checkpoint (1.8.17),
+the recommended rollbacks (1.8.7 and 1.8.4), the intermediate 1.8.14–1.8.16
+builds and the older previews all remain downloadable;
+`docs/releases/README.md` says which is which. `package-history.txt` is still
+the authoritative checksum record.
 
 ## CI review
 
@@ -239,10 +244,6 @@ build, tests and live Jellyfin client. Neither the CI artifact nor the published
   history rewrite would change that, and that is explicitly out of scope.
 - **Hardware verification is still missing**, including the intermittent black
   screen. This pass did not attempt to fix playback and did not confirm it.
-- **`main` remains stale**, which can mislead someone browsing branches; it is
-  documented rather than rewritten.
-- **The three merged branches remain**, intentionally, pending the owner's
-  decision.
 - **Release facts are repeated** in the README download block, the HANDOFF table
   and the release index. That is convenient for readers but must be updated
   together; `package-history.txt` remains the authoritative record.
