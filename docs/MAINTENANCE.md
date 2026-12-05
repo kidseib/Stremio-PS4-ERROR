@@ -148,9 +148,10 @@ link.
 
 ### Branches
 
-`main` is the only permanent branch and the repository default. Release tags
-are the version checkpoints and the rollback points; `docs/releases/README.md`
-maps every tag to its package.
+`main` is the only permanent development branch and the repository default;
+the `release-assets/*` heads below are immutable asset stores, not places to
+work. Release tags are the version checkpoints and the rollback points;
+`docs/releases/README.md` maps every tag to its package.
 
 | Ref | State | Policy |
 |---|---|---|
@@ -165,11 +166,11 @@ as parents; the merged tree is identical to `5289bbd`, so no source, build or
 test behaviour changed. Nothing was rebased or force-pushed. The two conflicts
 were resolved toward `develop`: `VERSION`, where 1.9.1 supersedes the old
 `main`'s 1.1.0, and `screenshots.yml`, where the current workflow supersedes
-the first copy added to `main` for manual dispatch: the retired copy took a
-free-form `ref` input and rendered seven fixed shots, while the current file
-renders the eight-screen canonical set from a loopback demo add-on, adds the
-profile picker and its PIN sheet, and queues one render per ref. All four
-retired branches were deleted only after their tips were tagged — `develop` by
+the first copy added to `main` for manual dispatch — the current file renders
+the eight-screen canonical set from a loopback demo add-on, adds the profile
+picker and its PIN sheet, and queues one render per ref, where the older copy
+took a free-form `ref` and rendered seven fixed shots. All four retired
+branches were deleted only after their tips were tagged — `develop` by
 this merge, the other three because they were already contained in it — and
 those tags keep the `blob/<branch>/...` links in the 1.2.0 release notes
 working. The archival tips are `develop` (`5289bbd`), `board-sync`

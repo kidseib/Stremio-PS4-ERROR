@@ -1,5 +1,7 @@
 # Prism — independent media center for PS4
 
+[![Build](https://github.com/kidseib/Stremio-PS4-ERROR/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/kidseib/Stremio-PS4-ERROR/actions/workflows/build.yml)
+
 <img src="sce_sys/icon0.png" alt="Prism icon" width="160">
 
 Prism is an unofficial, native media center for jailbroken PlayStation 4

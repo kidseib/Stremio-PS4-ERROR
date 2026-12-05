@@ -17,25 +17,20 @@ build (SDL2) used only for development and regression testing.
 
 ## Repository consolidation (5 December 2026)
 
-`main` is now the single development branch and the repository default; work no
+`main` is the single development branch and the repository default; work no
 longer happens on `develop`. This was a merge, not a rewrite: `cca5bb6` has the
 old `main` and `develop` as parents and its merged tree is identical to
-`5289bbd`, so every commit, tag and release is still reachable.
+`5289bbd`, so every commit, tag and release is still reachable, and CI on the
+result passed (run
+[47464200579](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47464200579)).
 
-- Audited before retiring anything: `board-sync`, `preview-2` and
-  `prism-1.7.0` held no commit that `develop` did not already have.
-- Each retired tip is kept as a tag of the same name, so old
-  `blob/<branch>/...` links and `git checkout <branch>` still resolve; the
-  four SHAs, and why the `release-assets/*` branches stay, are in the Branches
-  section of [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
-- The first build of `main` (run
-  [47464200579](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47464200579))
-  built and `pkg_validate`d the PS4 package and passed the desktop build, unit
-tests and live Jellyfin checks.
-- Going forward: commit to `main`, let CI build and validate the package, tag
-  the commit to publish. A temporary branch is allowed only for work that
-  cannot go straight to `main`, and must be merged and deleted afterwards.
-  History is not rewritten and nothing is force-pushed.
+The retired tips are kept as tags of the same name and the `release-assets/*`
+heads stay because the 1.2.0 notes download from them; the Branches section of
+[docs/MAINTENANCE.md](docs/MAINTENANCE.md) has the table, the four SHAs and the
+retirement record. Going forward: commit to `main`, let CI build and validate
+the package, tag the commit to publish. A temporary branch is allowed only for
+work that cannot go straight to `main`, and must be merged and deleted
+afterwards. History is not rewritten and nothing is force-pushed.
 
 ## Current package and rollback
 

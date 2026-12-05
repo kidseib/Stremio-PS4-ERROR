@@ -758,8 +758,8 @@ it builds the developer app, drives it through the tabs under Xvfb with Mesa and
 uploads `screenshots` as an artifact. Start it from the Actions tab, or
 `gh workflow run screenshots.yml --ref develop`. Note that GitHub only lists a
 workflow for dispatch when the file exists on the **default branch**, which is
-why that one file is also on `main`; the run still renders the ref it is
-dispatched with. Downloads of the artifact need a token (the connector's
+why that one file was also kept on `main` at the time; the run still renders
+the ref it is dispatched with. Downloads of the artifact need a token (the connector's
 artifact download works).
 
 Publish a preview without touching a console or a local toolchain:

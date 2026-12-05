@@ -3,9 +3,9 @@
 One authoritative status list for Prism, as of the 1.9.1 QA checkpoint
 (5 December 2026). Nothing here is promised. Dated release notes live in
 [`releases/`](releases/README.md); the long-form development log is
-[`HISTORY.md`](HISTORY.md). Development happens on `main`, the only branch;
-every shipped checkpoint is a release tag, and `releases/README.md` says which
-package each tag carries.
+[`HISTORY.md`](HISTORY.md). Development happens on `main`, the only development
+branch; every shipped checkpoint is a release tag, and `releases/README.md`
+says which package each tag carries.
 
 ## Completed
 
