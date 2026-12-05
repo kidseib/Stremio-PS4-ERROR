@@ -1,0 +1,637 @@
+// Provider foundation: URL normalisation, the connection store, and the
+// native Jellyfin client against the fake HTTP layer.
+#include "../src/providers/connection_store.h"
+#include "../src/providers/jellyfin.h"
+#include "fakes.h"
+#include "test.h"
+
+#include <algorithm>
+
+namespace {
+
+providers::Connection jellyfin_connection() {
+	providers::Connection c;
+	c.id = "c0ffee0000000001";
+	c.kind = providers::Kind::JELLYFIN;
+	c.label = "Living room";
+	c.base_url = "https://jelly.example";
+	c.username = "owner";
+	c.user_id = "user1";
+	c.token = "secret-token";
+	c.device_id = "PRISM-PS4-1";
+	return c;
+}
+
+bool header_contains(const http::Request &r, const std::string &needle) {
+	for (const std::string &h : r.headers) {
+		if (h.find(needle) != std::string::npos) return true;
+	}
+	return false;
+}
+
+} // namespace
+
+// --- URL handling ------------------------------------------------------------------
+
+TEST(provider_url_normalizes_addresses) {
+	std::string out, error;
+	CHECK(providers::normalize_base_url("192.168.1.5:8096", out, error));
+	CHECK_EQ(out, std::string("http://192.168.1.5:8096"));
+	CHECK(providers::normalize_base_url("  http://NAS.local:8096/  ", out, error));
+	CHECK_EQ(out, std::string("http://nas.local:8096"));
+	CHECK(providers::normalize_base_url("https://jelly.example/jellyfin/", out, error));
+	CHECK_EQ(out, std::string("https://jelly.example/jellyfin"));
+	CHECK(providers::normalize_base_url("HTTPS://Jelly.Example", out, error));
+	CHECK_EQ(out, std::string("https://jelly.example"));
+}
+
+TEST(provider_url_rejects_bad_addresses) {
+	std::string out, error;
+	CHECK(!providers::normalize_base_url("", out, error));
+	CHECK(!error.empty());
+	CHECK(!providers::normalize_base_url("ftp://host", out, error));
+	CHECK(!providers::normalize_base_url("http://user:pass@host", out, error));
+	CHECK(!providers::normalize_base_url("http://host/?x=1", out, error));
+	CHECK(!providers::normalize_base_url("http://host/jellyfin#frag", out, error));
+	CHECK(error.find("fragment") != std::string::npos);
+	CHECK(!providers::normalize_base_url("http://", out, error));
+	CHECK(!providers::normalize_base_url("two words", out, error));
+}
+
+TEST(provider_artwork_url_has_one_query_string) {
+	const std::string url = jellyfin::artwork_url("http://host:8096", "m1", "t-m1", 480, false, "p1");
+	CHECK(url.find("/Items/m1/Images/Primary?maxWidth=480") != std::string::npos);
+	CHECK_EQ(url.find('?') != std::string::npos && url.find('?', url.find('?') + 1) == std::string::npos, true);
+	CHECK(url.find("&prism=p1") != std::string::npos);
+	CHECK(url.find("tag=t-m1") != std::string::npos);
+	const std::string wide = jellyfin::artwork_url("https://h/jf", "m2", "", 1920, true, "p2");
+	CHECK(wide.find("/Images/Backdrop/0?maxWidth=1920") != std::string::npos);
+	CHECK(wide.find("&prism=p2") != std::string::npos);
+}
+
+// --- Store -------------------------------------------------------------------------
+
+TEST(provider_store_round_trips_and_keeps_identity) {
+	providers::Store s;
+	providers::Connection c = jellyfin_connection();
+	c.id.clear();
+	c.order = -1;
+	c = s.add(c);
+	CHECK(!c.id.empty());
+	CHECK_EQ(c.order, 0);
+
+	providers::Store loaded;
+	CHECK(loaded.from_json(s.to_json()));
+	CHECK_EQ(loaded.all().size(), size_t(1));
+	const providers::Connection *back = loaded.all().empty() ? nullptr : &loaded.all()[0];
+	CHECK(back != nullptr);
+	if (back) {
+		CHECK_EQ(back->id, c.id);
+		CHECK_EQ(back->base_url, std::string("https://jelly.example"));
+		CHECK_EQ(back->token, std::string("secret-token"));
+		CHECK(back->kind == providers::Kind::JELLYFIN);
+	}
+	// The token must not leak into the label or the id.
+	CHECK(back && back->label.find("secret-token") == std::string::npos);
+	CHECK(s.to_json().find("\"label\"") != std::string::npos);
+}
+
+TEST(provider_store_adds_two_servers_with_distinct_ids) {
+	providers::Store s;
+	providers::Connection a = jellyfin_connection();
+	providers::Connection b = jellyfin_connection();
+	a.id.clear();
+	b.id.clear();
+	b.base_url = "http://192.168.1.9:8096";
+	s.add(a);
+	s.add(b);
+	CHECK_EQ(s.all().size(), size_t(2));
+	CHECK(s.all()[0].id != s.all()[1].id);
+	CHECK(s.all()[0].order != s.all()[1].order);
+	// Two servers with the same label are still separate connections.
+	CHECK_EQ(s.all()[0].label, s.all()[1].label);
+}
+
+TEST(provider_store_removes_only_the_named_connection) {
+	providers::Store s;
+	providers::Connection a = jellyfin_connection();
+	providers::Connection b = jellyfin_connection();
+	a.id.clear();
+	b.id.clear();
+	a = s.add(a);
+	b = s.add(b);
+	const std::string keep = b.id;
+	CHECK(s.remove(a.id));
+	CHECK_EQ(s.all().size(), size_t(1));
+	CHECK_EQ(s.all()[0].id, keep);
+	CHECK(s.find(a.id) == nullptr);
+	CHECK(s.find(keep) != nullptr);
+	CHECK(!s.remove("missing"));
+}
+
+TEST(provider_store_rail_shortcuts_respect_toggles) {
+	providers::Store s;
+	providers::Connection shown = jellyfin_connection();
+	providers::Connection hidden = jellyfin_connection();
+	providers::Connection off = jellyfin_connection();
+	shown.id.clear();
+	hidden.id.clear();
+	off.id.clear();
+	hidden.in_rail = false;
+	off.enabled = false;
+	shown = s.add(shown);
+	s.add(hidden);
+	s.add(off);
+	const auto rail = s.rail_shortcuts();
+	CHECK_EQ(rail.size(), size_t(1));
+	CHECK(rail.size() == 1 && rail[0]->id == shown.id);
+}
+
+TEST(provider_store_keeps_a_corrupt_file) {
+	fake::reset();
+	fake::files["/fake/connections.json"] = "{not json";
+	providers::Store s;
+	CHECK(!s.load("/fake/connections.json"));
+	CHECK(s.all().empty());
+	CHECK(fake::files.count("/fake/connections.json.bad") == 1);
+	CHECK(fake::files.count("/fake/connections.json") == 0);
+}
+
+TEST(provider_store_saves_atomically) {
+	providers::Store s;
+	providers::Connection c = jellyfin_connection();
+	c.id.clear();
+	s.add(c);
+	fake::reset();
+	CHECK(s.save("/fake/connections.json"));
+	CHECK(fake::files.count("/fake/connections.json") == 1);
+	CHECK(fake::files.count("/fake/connections.json.tmp") == 0); // renamed into place
+	providers::Store loaded;
+	CHECK(loaded.load("/fake/connections.json"));
+	CHECK_EQ(loaded.all().size(), size_t(1));
+}
+
+TEST(provider_store_keeps_rail_order_across_a_restart) {
+	// The file is the only record of order; loading it must not move the first
+	// connection (order 0) behind the second. Regression: order 0 used to mean
+	// "missing", so every restart reversed the rail.
+	fake::reset();
+	providers::Store saved;
+	providers::Connection a = jellyfin_connection();
+	providers::Connection b = jellyfin_connection();
+	a.id.clear();
+	b.id.clear();
+	a.label = "First";
+	b.label = "Second";
+	b.base_url = "http://192.168.1.9:8096";
+	const providers::Connection stored_a = saved.add(a);
+	const providers::Connection stored_b = saved.add(b);
+	CHECK(saved.save("/fake/connections.json"));
+
+	providers::Store loaded;
+	CHECK(loaded.load("/fake/connections.json"));
+	CHECK_EQ(loaded.all().size(), size_t(2));
+	const std::vector<const providers::Connection *> rail = loaded.rail_shortcuts();
+	CHECK_EQ(rail.size(), size_t(2));
+	if (rail.size() == 2) {
+		CHECK_EQ(rail[0]->id, stored_a.id);
+		CHECK_EQ(rail[1]->id, stored_b.id);
+	}
+	providers::Connection *found_a = loaded.find(stored_a.id);
+	CHECK(found_a != nullptr);
+	if (found_a) CHECK_EQ(found_a->order, 0);
+
+	// The next connection still goes last, not on top of a saved slot.
+	providers::Connection c = jellyfin_connection();
+	c.id.clear();
+	c.label = "Third";
+	c.base_url = "http://192.168.1.10:8096";
+	const providers::Connection stored_c = loaded.add(c);
+	CHECK_EQ(stored_c.order, 2);
+	CHECK_EQ(loaded.rail_shortcuts().back()->id, stored_c.id);
+}
+
+// --- Jellyfin parsing --------------------------------------------------------------
+
+TEST(jellyfin_parses_auth_and_requires_a_token) {
+	jellyfin::Auth auth;
+	std::string error;
+	CHECK(jellyfin::parse_auth(
+			R"({"User":{"Id":"u1","Name":"owner"},"AccessToken":"tok","ServerName":"Jelly","ServerVersion":"10.9"})",
+			auth, error));
+	CHECK_EQ(auth.user_id, std::string("u1"));
+	CHECK_EQ(auth.token, std::string("tok"));
+	CHECK_EQ(auth.server_name, std::string("Jelly"));
+	CHECK(jellyfin::parse_auth(R"({"User":{"Id":"u1"},"AccessToken":""})", auth, error) == false);
+	CHECK(!error.empty());
+}
+
+TEST(jellyfin_parses_libraries_and_skips_playlists) {
+	std::vector<jellyfin::Library> views;
+	CHECK(jellyfin::parse_views(
+			R"({"Items":[{"Id":"1","Name":"Movies","CollectionType":"movies"},)"
+			R"({"Id":"2","Name":"Shows","CollectionType":"tvshows"},)"
+			R"({"Id":"3","Name":"Playlists","CollectionType":"playlists"}]})",
+			views));
+	CHECK_EQ(views.size(), size_t(2));
+	CHECK_EQ(views[0].type, std::string("movies"));
+	CHECK_EQ(views[1].name, std::string("Shows"));
+}
+
+TEST(jellyfin_parses_items_with_progress) {
+	std::vector<jellyfin::Item> items;
+	CHECK(jellyfin::parse_items(
+			R"({"Items":[{"Id":"i1","Name":"Dune","Type":"Movie","ProductionYear":2021,")"
+			R"(DateCreated":"2024-05-01T12:34:56.0000000Z",)"
+			R"("RunTimeTicks":3600000000,"ImageTags":{"Primary":"tag1"},"UserData":{"PlaybackPositionTicks":900000000}}]})",
+			items));
+	CHECK_EQ(items.size(), size_t(1));
+	if (items.size() == 1) {
+		CHECK_EQ(items[0].name, std::string("Dune"));
+		CHECK_EQ(items[0].year, 2021);
+		CHECK_EQ(items[0].date_created, int64_t(1714566896));
+		CHECK_EQ(items[0].image_tag, std::string("tag1"));
+		CHECK_NEAR(items[0].progress(), 0.25, 0.001);
+		CHECK_EQ(items[0].minutes_left(), 4);
+	}
+}
+
+TEST(jellyfin_parses_episode_labels) {
+	jellyfin::Item e;
+	e.type = "Episode";
+	e.season = 2;
+	e.episode = 5;
+	e.runtime_ticks = 27000000000LL; // 45 min
+	CHECK_EQ(e.episode_label(), std::string("S2 \xC2\xB7 E5  \xC2\xB7  45:00"));
+	CHECK(e.is_episode());
+	CHECK(!e.is_series());
+}
+
+TEST(jellyfin_every_browse_path_asks_for_backdrops) {
+	// 1.9.1: a browse or metadata request that omits Backdrop from
+	// EnableImageTypes makes Jellyfin leave BackdropImageTags out of the answer,
+	// so the screen falls back to the empty native backdrop. One assertion per
+	// path, so a future query cannot lose it silently.
+	const std::vector<std::string> paths = {
+		jellyfin::items_path("u1", "lib", 0, 60),
+		jellyfin::latest_path("u1", "lib", 12),
+		jellyfin::latest_path("u1", std::string(), 4, 12),
+		jellyfin::resume_path("u1", 12),
+		jellyfin::episodes_path("u1", "series1"),
+		jellyfin::item_path("u1", "item1"),
+		jellyfin::search_page_path("u1", "star wars", 0, 30),
+		jellyfin::provider_lookup_path("u1", "imdb", "tt1", 5),
+	};
+	for (const std::string &path : paths) {
+		CHECK(path.find("EnableImageTypes=Primary,Backdrop") != std::string::npos);
+	}
+}
+
+TEST(jellyfin_parses_playback_sources) {
+	std::vector<jellyfin::MediaSource> sources;
+	CHECK(jellyfin::parse_playback(
+			R"({"MediaSources":[{"Id":"s1","Name":"1080p","Container":"mkv",)"
+			R"("SupportsDirectPlay":true,"DirectStreamUrl":"/Videos/i1/stream?static=true&mediaSourceId=s1"}]})",
+			sources));
+	CHECK_EQ(sources.size(), size_t(1));
+	if (sources.size() == 1) {
+		CHECK(sources[0].supports_direct_play);
+		CHECK_EQ(sources[0].play_method, std::string("DirectPlay"));
+		CHECK(sources[0].direct_url.find("/Videos/i1/stream") == 0);
+	}
+	// Artwork and API paths never carry the token.
+	CHECK(jellyfin::image_path("i1", "tag1", 640, false).find("token") == std::string::npos);
+	CHECK(jellyfin::items_path("u1", "lib", 0, 60).find("EnableImageTypes=Primary,Backdrop") != std::string::npos);
+	CHECK(jellyfin::items_path("u1", "lib", 0, 60).find("secret") == std::string::npos);
+}
+
+TEST(jellyfin_playback_prefers_direct_play_then_remux) {
+	// A server that must remux (container/protocol) still sends ordinary HTTP
+	// bytes: DirectStream is a usable route, but it is labelled as such.
+	std::vector<jellyfin::MediaSource> sources;
+	CHECK(jellyfin::parse_playback(
+			R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":false,"SupportsDirectStream":true,)"
+			R"("DirectStreamUrl":"/Videos/i1/stream?static=true&mediaSourceId=s1",)"
+			R"("TranscodingUrl":"/videos/i1/master.m3u8"}]})",
+			sources));
+	CHECK_EQ(sources.size(), size_t(1));
+	if (sources.size() == 1) {
+		CHECK_EQ(sources[0].play_method, std::string("DirectStream"));
+		CHECK(sources[0].has_direct_url());
+		CHECK(!sources[0].transcode_only());
+	}
+}
+
+TEST(jellyfin_playback_does_not_pretend_a_transcode_is_direct) {
+	std::vector<jellyfin::MediaSource> sources;
+	CHECK(jellyfin::parse_playback(
+			R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":false,"SupportsDirectStream":false,)"
+			R"("DirectStreamUrl":"/Videos/i1/stream?static=true",)"
+			R"("TranscodingUrl":"/videos/i1/master.m3u8?api_key=should-not-be-used"}]})",
+			sources));
+	CHECK_EQ(sources.size(), size_t(1));
+	if (sources.size() == 1) {
+		// The HLS playlist is not a byte range: the byte reader cannot open it,
+		// so it must not be offered as a direct URL.
+		CHECK(sources[0].transcode_only());
+		CHECK(!sources[0].has_direct_url());
+	}
+}
+
+TEST(jellyfin_progress_body_is_scoped_to_the_item) {
+	const std::string body = jellyfin::progress_body("i1", "s1", 1234, true, "DirectPlay");
+	CHECK(body.find("\"ItemId\":\"i1\"") != std::string::npos);
+	CHECK(body.find("\"PositionTicks\":1234") != std::string::npos);
+	CHECK(body.find("\"IsPaused\":true") != std::string::npos);
+	CHECK(body.find("secret-token") == std::string::npos);
+}
+
+TEST(jellyfin_errors_are_readable) {
+	http::Response r;
+	r.status = 401;
+	CHECK(jellyfin::error_for(r, "nope").find("sign-in") != std::string::npos);
+	r.status = 403;
+	CHECK(jellyfin::error_for(r, "nope").find("not allowed") != std::string::npos);
+	r.status = 0;
+	r.error = "Could not resolve host: jelly.example";
+	CHECK(jellyfin::error_for(r, "nope").find("find that server") != std::string::npos);
+	r.error = "SSL certificate problem: self signed certificate";
+	CHECK(jellyfin::error_for(r, "nope").find("certificate") != std::string::npos);
+	r.error = "Connection timed out";
+	CHECK(jellyfin::error_for(r, "nope").find("too long") != std::string::npos);
+	r.error = "Couldn't connect to server";
+	CHECK(jellyfin::error_for(r, "nope").find("Couldn't reach") != std::string::npos);
+}
+
+TEST(jellyfin_server_label_is_the_host) {
+	CHECK_EQ(jellyfin::server_label("https://jelly.example"), std::string("jelly.example"));
+	CHECK_EQ(jellyfin::server_label("http://192.168.1.5:8096"), std::string("192.168.1.5:8096"));
+	CHECK_EQ(jellyfin::server_label(""), std::string("Jellyfin"));
+}
+
+// --- Jellyfin requests -------------------------------------------------------------
+
+TEST(jellyfin_login_posts_credentials_in_the_body) {
+	fake::reset();
+	fake::handler = [](const http::Request &r) {
+		CHECK_EQ(r.method, std::string("POST"));
+		CHECK(r.url.find("/Users/AuthenticateByName") != std::string::npos);
+		CHECK(header_contains(r, "MediaBrowser"));
+		CHECK(header_contains(r, "DeviceId=\"PRISM-PS4-1\""));
+		CHECK(r.body.find("\"Username\":\"owner\"") != std::string::npos);
+		CHECK(r.body.find("\"Pw\":\"hunter2\"") != std::string::npos);
+		return fake::json(R"({"User":{"Id":"u1","Name":"owner"},"AccessToken":"tok"})");
+	};
+	jellyfin::Auth got;
+	std::string error;
+	bool called = false;
+	jellyfin::login(jellyfin_connection(), "owner", "hunter2",
+			[&](bool ok, const jellyfin::Auth &auth, const std::string &err) {
+				called = true;
+				got = auth;
+				error = err;
+			});
+	fake::settle();
+	CHECK(called);
+	CHECK(error.empty());
+	CHECK_EQ(got.token, std::string("tok"));
+	CHECK_EQ(got.user_id, std::string("u1"));
+}
+
+TEST(jellyfin_authorization_header_carries_the_identity_and_token) {
+	const std::string header = jellyfin::authorization_header("dev-1", "1.6.1", "tok");
+	CHECK(header.rfind("Authorization: MediaBrowser ", 0) == 0);
+	CHECK(header.find("Client=\"Prism\"") != std::string::npos);
+	CHECK(header.find("DeviceId=\"dev-1\"") != std::string::npos);
+	CHECK(header.find("Version=\"1.6.1\"") != std::string::npos);
+	CHECK(header.find("Token=\"tok\"") != std::string::npos);
+	// Sign-in has no token yet: that scheme is what registers the device.
+	const std::string login = jellyfin::login_authorization("dev-1", "1.6.1");
+	CHECK(login.find("Token=") == std::string::npos);
+	// A quote or a line break in a value cannot end the scheme or add a header.
+	const std::string hostile = jellyfin::authorization_header("d\"x\r\nInjected: yes", "1.6.1", "t\r\n");
+	CHECK(hostile.find('\r') == std::string::npos);
+	CHECK(hostile.find('\n') == std::string::npos);
+}
+
+TEST(jellyfin_requests_use_the_header_not_the_url) {
+	fake::reset();
+	fake::handler = [](const http::Request &r) {
+		// Jellyfin 10.11 moved X-Emby-Token behind a legacy flag (off by default
+		// in 12.x); the MediaBrowser Authorization scheme works on every version.
+		CHECK(header_contains(r, "Authorization: MediaBrowser"));
+		CHECK(header_contains(r, "Token=\"secret-token\""));
+		CHECK(!header_contains(r, "X-Emby-Token"));
+		CHECK(r.url.find("secret-token") == std::string::npos);
+		return fake::json(R"({"Items":[{"Id":"i1","Name":"Dune","Type":"Movie"}]})");
+	};
+	std::vector<jellyfin::Item> got;
+	jellyfin::ItemsDone done = [&](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
+		if (ok) got = items;
+	};
+	jellyfin::fetch_items(jellyfin_connection(), "lib1", 0, 60, done);
+	fake::settle();
+	CHECK_EQ(got.size(), size_t(1));
+}
+
+TEST(jellyfin_view_libraries_reports_errors) {
+	fake::reset();
+	fake::handler = [](const http::Request &) { return fake::json("{}", 401); };
+	std::string error;
+	bool called = false;
+	jellyfin::fetch_views(jellyfin_connection(), [&](bool ok, std::vector<jellyfin::Library> &, const std::string &err) {
+		called = true;
+		CHECK(!ok);
+		error = err;
+	});
+	fake::settle();
+	CHECK(called);
+	CHECK(error.find("Sign in again") != std::string::npos);
+}
+
+TEST(jellyfin_refused_token_is_not_reported_as_a_wrong_password) {
+	// The regression the owner hit on a real server: AuthenticateByName
+	// succeeded (the device appeared in the server's dashboard) and the very
+	// next request answered 401 because the token was sent in the legacy
+	// X-Emby-Token header. That must read as a refused session, not as bad
+	// credentials.
+	fake::reset();
+	fake::handler = [](const http::Request &) { return fake::json("{}", 401); };
+	std::string error;
+	jellyfin::fetch_views(jellyfin_connection(), [&](bool ok, std::vector<jellyfin::Library> &, const std::string &err) {
+		CHECK(!ok);
+		error = err;
+	});
+	fake::settle();
+	CHECK(jellyfin::session_rejected(error));
+	CHECK(error.find("password") == std::string::npos);
+	CHECK(error.find("Sign in again") != std::string::npos);
+}
+
+TEST(jellyfin_test_connection_reports_the_signed_in_account) {
+	fake::reset();
+	fake::handler = [](const http::Request &r) {
+		CHECK(r.url.find("/Users/Me") != std::string::npos);
+		CHECK(header_contains(r, "Token=\"secret-token\""));
+		return fake::json(R"({"Id":"u1","Name":"owner"})");
+	};
+	bool called = false, ok = false;
+	std::string detail;
+	jellyfin::test_connection(jellyfin_connection(), [&](bool good, const std::string &text) {
+		called = true;
+		ok = good;
+		detail = text;
+	});
+	fake::settle();
+	CHECK(called);
+	CHECK(ok);
+	CHECK(detail.find("owner") != std::string::npos);
+}
+
+TEST(jellyfin_test_connection_explains_a_refused_session) {
+	fake::reset();
+	fake::handler = [](const http::Request &) { return fake::json("{}", 401); };
+	bool called = false, ok = true;
+	std::string detail;
+	jellyfin::test_connection(jellyfin_connection(), [&](bool good, const std::string &text) {
+		called = true;
+		ok = good;
+		detail = text;
+	});
+	fake::settle();
+	CHECK(called);
+	CHECK(!ok);
+	CHECK(jellyfin::session_rejected(detail));
+}
+
+TEST(jellyfin_playback_turns_server_paths_into_full_urls) {
+	fake::reset();
+	fake::handler = [](const http::Request &r) {
+		CHECK(r.url.find("/Items/i1/PlaybackInfo") != std::string::npos);
+		return fake::json(
+				R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":true,)"
+				R"("DirectStreamUrl":"/Videos/i1/stream?static=true&mediaSourceId=s1"}]})");
+	};
+	std::vector<jellyfin::MediaSource> sources;
+	bool called = false;
+	jellyfin::fetch_playback(jellyfin_connection(), "i1",
+			[&](bool ok, std::vector<jellyfin::MediaSource> &list, const std::string &) {
+				called = true;
+				if (ok) sources = list;
+			});
+	fake::settle();
+	CHECK(called);
+	CHECK_EQ(sources.size(), size_t(1));
+	CHECK(sources.size() == 1 && sources[0].direct_url.rfind("https://jelly.example/Videos/i1/stream", 0) == 0);
+}
+
+TEST(jellyfin_builds_the_static_route_when_only_direct_play_is_flagged) {
+	// Real servers may answer SupportsDirectPlay without DirectStreamUrl. That is
+	// still playable through Jellyfin's documented static stream route.
+	fake::reset();
+	fake::handler = [](const http::Request &) {
+		return fake::json(R"({"MediaSources":[{"Id":"s9","SupportsDirectPlay":true}]})");
+	};
+	std::vector<jellyfin::MediaSource> sources;
+	jellyfin::fetch_playback(jellyfin_connection(), "i7",
+			[&](bool ok, std::vector<jellyfin::MediaSource> &list, const std::string &) {
+				if (ok) sources = list;
+			});
+	fake::settle();
+	CHECK_EQ(sources.size(), size_t(1));
+	if (sources.size() == 1) {
+		CHECK_EQ(sources[0].direct_url,
+				std::string("https://jelly.example/Videos/i7/stream?static=true&mediaSourceId=s9"));
+		CHECK_EQ(sources[0].play_method, std::string("DirectPlay"));
+	}
+}
+
+// --- Library discovery -------------------------------------------------------------
+
+TEST(provider_views_keep_mixed_libraries) {
+	// Jellyfin's "Mixed Movies and Shows" library has no CollectionType. 1.6.3
+	// dropped it, so a server looked like it only had its first category.
+	const std::string body = R"({"Items":[
+		{"Id":"lib-movies","Name":"Movies","CollectionType":"movies"},
+		{"Id":"lib-shows","Name":"TV Shows","CollectionType":"tvshows"},
+		{"Id":"lib-mixed","Name":"Movies & Shows"},
+		{"Id":"lib-music","Name":"Music","CollectionType":"music"},
+		{"Id":"lib-list","Name":"Playlists","CollectionType":"playlists"}]})";
+	std::vector<jellyfin::Library> views;
+	CHECK(jellyfin::parse_views(body, views));
+	CHECK_EQ(views.size(), size_t(4)); // playlists are still skipped
+	CHECK_EQ(views[2].name, std::string("Movies & Shows"));
+	CHECK_EQ(views[2].type, std::string("mixed"));
+	CHECK(views[2].browsable());
+	CHECK(views[2].is_mixed());
+	CHECK(views[0].browsable());
+	CHECK(!views[3].browsable()); // Music is not a movie/TV grid
+}
+
+TEST(provider_home_paths_scope_to_the_library) {
+	const std::string latest = jellyfin::latest_path("u1", "lib-mixed", 12);
+	CHECK(latest.find("/Users/u1/Items?") != std::string::npos);
+	CHECK(latest.find("ParentId=lib-mixed") != std::string::npos);
+	CHECK(latest.find("SortBy=DateCreated") != std::string::npos);
+	CHECK(latest.find("Fields=") != std::string::npos);
+	CHECK(latest.find("DateCreated,") != std::string::npos);
+	CHECK(latest.find("IncludeItemTypes=Movie,Series") != std::string::npos);
+	CHECK(latest.find("Limit=12") != std::string::npos);
+	const std::string paged = jellyfin::latest_path("u1", "lib-mixed", 24, 24);
+	CHECK(paged.find("StartIndex=24") != std::string::npos);
+	CHECK(paged.find("Limit=24") != std::string::npos);
+	const std::string resume = jellyfin::resume_path("u1", 8);
+	CHECK(resume.find("/Users/u1/Items/Resume") != std::string::npos);
+	CHECK(resume.find("MediaTypes=Video") != std::string::npos);
+	CHECK(resume.find("Limit=8") != std::string::npos);
+	// The token never travels in a path.
+	CHECK(latest.find("token") == std::string::npos);
+}
+
+TEST(jellyfin_search_asks_the_server_and_encodes_the_term) {
+	const std::string path = jellyfin::search_path("u1", "dune part two & more", 20);
+	CHECK(path.find("/Users/u1/Items") == 0);
+	CHECK(path.find("SearchTerm=dune%20part%20two%20%26%20more") != std::string::npos);
+	CHECK(path.find("IncludeItemTypes=Movie,Series") != std::string::npos);
+	CHECK(path.find("ProviderIds") != std::string::npos);
+	CHECK(path.find("Limit=20") != std::string::npos);
+	// A single search answer stays bounded; reaching further matches uses the
+	// server cursor rather than a bigger download.
+	CHECK(jellyfin::search_path("u1", "x", 100000).find("Limit=60") != std::string::npos);
+	const std::string page = jellyfin::search_page_path("u1", "x", 120, 200);
+	CHECK(page.find("StartIndex=120") != std::string::npos);
+	CHECK(page.find("Limit=200") != std::string::npos);
+	CHECK(page.find("SearchTerm=x") != std::string::npos);
+	CHECK(page.find("OfficialRating") != std::string::npos);
+}
+
+TEST(jellyfin_provider_lookup_is_scoped_to_one_id) {
+	const std::string path = jellyfin::provider_lookup_path("u1", "Imdb", "tt1160419", 5);
+	CHECK(path.find("AnyProviderIdEquals=Imdb.tt1160419") != std::string::npos);
+	CHECK(path.find("Limit=5") != std::string::npos);
+}
+
+TEST(jellyfin_parses_provider_ids_for_matching) {
+	std::vector<jellyfin::Item> items;
+	CHECK(jellyfin::parse_items(
+			R"({"Items":[{"Id":"m1","Name":"Dune","Type":"Movie","ProductionYear":2021,)"
+			R"("ProviderIds":{"Imdb":"tt1160419","Tmdb":"438631"}}]})",
+			items));
+	CHECK_EQ(items.size(), size_t(1));
+	if (items.size() == 1) {
+		CHECK_EQ(items[0].imdb_id, std::string("tt1160419"));
+		CHECK_EQ(items[0].tmdb_id, std::string("438631"));
+	}
+	CHECK(jellyfin::parse_items(
+			R"({"Items":[{"Id":"e2","Name":"Hands","Type":"Episode","SeriesId":"s1",)"
+			R"("ParentIndexNumber":1,"IndexNumber":2,"SeriesProviderIds":{"Imdb":"tt14452776"}}]})",
+			items));
+	CHECK_EQ(items.size(), size_t(1));
+	if (items.size() == 1) CHECK_EQ(items[0].series_imdb_id, std::string("tt14452776"));
+}
+
+TEST(jellyfin_created_dates_are_real_or_zero) {
+	CHECK_EQ(jellyfin::parse_created("2024-05-01T12:34:56.0000000Z"), int64_t(1714566896));
+	CHECK_EQ(jellyfin::parse_created(""), int64_t(0));
+	CHECK_EQ(jellyfin::parse_created("not a date"), int64_t(0));
+}

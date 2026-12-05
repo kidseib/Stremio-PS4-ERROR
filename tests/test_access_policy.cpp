@@ -1,0 +1,102 @@
+// 1.8.7 eligibility: one answer for every screen and the resolver.
+#include "../src/core/access_policy.h"
+#include "../src/core/unified.h"
+#include "test.h"
+
+TEST(ratings_are_understood_across_systems) {
+	CHECK(access_policy::rating_age("G") == 0);
+	CHECK(access_policy::rating_age("TV-Y7") == 7);
+	CHECK(access_policy::rating_age("PG") == 7);
+	CHECK(access_policy::rating_age("PG-13") == 13);
+	CHECK(access_policy::rating_age("TV-MA") == 17);
+	CHECK(access_policy::rating_age("R") == 17);
+	CHECK(access_policy::rating_age("FSK 16") == 16);
+	CHECK(access_policy::rating_age("not-a-rating") == -1);
+}
+
+TEST(no_limit_allows_everything) {
+	profile_controls::Settings s;
+	CHECK(access_policy::rating_allowed(s, ""));
+	CHECK(access_policy::rating_allowed(s, "NC-17"));
+}
+
+TEST(restricted_profiles_fail_closed_on_unknown_ratings) {
+	profile_controls::Settings s;
+	s.age_limit = true;
+	s.max_age = 12;
+	s.allow_unrated = false;
+	CHECK(access_policy::rating_allowed(s, "PG"));
+	CHECK(!access_policy::rating_allowed(s, "PG-13")); // 13 is above the 12 limit
+	CHECK(!access_policy::rating_allowed(s, ""));
+	CHECK(!access_policy::rating_allowed(s, "Some new system"));
+	s.allow_unrated = true;
+	CHECK(access_policy::rating_allowed(s, ""));
+	CHECK(access_policy::rating_allowed(s, "Some new system"));
+	CHECK(!access_policy::rating_allowed(s, "R"));
+}
+
+TEST(stremio_is_a_service_with_the_same_states) {
+	profile_controls::Settings s;
+	CHECK(access_policy::stremio_allowed(s));
+	CHECK(access_policy::stremio_visible(s));
+	s.stremio = profile_controls::Access::HIDDEN;
+	CHECK(access_policy::stremio_allowed(s));
+	CHECK(!access_policy::stremio_visible(s));
+	s.stremio = profile_controls::Access::BLOCKED;
+	CHECK(!access_policy::stremio_allowed(s));
+	CHECK(!access_policy::stremio_visible(s));
+}
+
+TEST(library_allowlists_default_to_allowed) {
+	profile_controls::Settings s;
+	CHECK(access_policy::library_allowed(s, access_policy::library_key("server", "movies")));
+	access_policy::set_library_allowed(s, "server", "movies", false);
+	CHECK(!access_policy::library_allowed(s, access_policy::library_key("server", "movies")));
+	CHECK(access_policy::library_allowed(s, access_policy::library_key("server", "shows")));
+	access_policy::set_library_allowed(s, "server", "movies", true);
+	CHECK(access_policy::library_allowed(s, access_policy::library_key("server", "movies")));
+}
+
+TEST(policy_fields_survive_the_settings_file) {
+	profile_controls::Settings s;
+	s.profile_id = "kid";
+	s.stremio = profile_controls::Access::BLOCKED;
+	s.age_limit = true;
+	s.max_age = 13;
+	s.allow_unrated = true;
+	access_policy::set_library_allowed(s, "srv", "lib-movies", false);
+	profile_controls::Settings back;
+	back.profile_id = "kid";
+	CHECK(profile_controls::from_json(profile_controls::to_json(s), back));
+	CHECK(back.stremio == profile_controls::Access::BLOCKED);
+	CHECK(back.age_limit);
+	CHECK(back.max_age == 13);
+	CHECK(back.allow_unrated);
+	CHECK(!access_policy::library_allowed(back, access_policy::library_key("srv", "lib-movies")));
+}
+
+TEST(policy_fingerprint_changes_when_a_rule_changes) {
+	profile_controls::Settings s;
+	const std::string baseline = access_policy::fingerprint(s);
+	s.age_limit = true;
+	CHECK(access_policy::fingerprint(s) != baseline);
+	const std::string aged = access_policy::fingerprint(s);
+	s.stremio = profile_controls::Access::HIDDEN;
+	CHECK(access_policy::fingerprint(s) != aged);
+	const std::string hidden = access_policy::fingerprint(s);
+	s.stremio = profile_controls::Access::BLOCKED;
+	CHECK(access_policy::fingerprint(s) != hidden);
+	access_policy::set_library_allowed(s, "srv", "kids", false);
+	CHECK(access_policy::fingerprint(s) != hidden);
+}
+
+TEST(library_allowlists_fail_closed_when_the_library_is_unknown) {
+	profile_controls::Settings s;
+	CHECK(access_policy::library_id_allowed(s, "srv", "")); // no restrictions: anything goes
+	access_policy::set_library_allowed(s, "srv", "lib-movies", false);
+	CHECK(access_policy::any_library_restricted(s));
+	CHECK(!access_policy::library_id_allowed(s, "srv", "")); // cannot prove the library
+	CHECK(!access_policy::library_id_allowed(s, "srv", "lib-movies"));
+	CHECK(access_policy::library_id_allowed(s, "srv", "lib-shows"));
+	CHECK(access_policy::library_id_allowed(s, "other", "lib-shows")); // a block on one server does not touch another
+}

@@ -2,13 +2,18 @@
 
 #include "../core/stremio.h"
 #include "../net/images.h"
+#include "../providers/connection_store.h"
+#include "components.h"
+#include "connected_services_screen.h"
+#include "home_screen.h"
+#include "../platform/platform.h"
 #include "theme.h"
 
 #include <cstring>
 
 using theme::S;
 
-LoginScreen::LoginScreen(Fonts &fonts) : fonts_(fonts) {
+LoginScreen::LoginScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav) {
 	stremio().start_link_login();
 }
 
@@ -16,7 +21,28 @@ LoginScreen::~LoginScreen() {
 	stremio().stop_link_login();
 }
 
-void LoginScreen::update(double, uint32_t) {}
+bool LoginScreen::can_continue() const {
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (connection.enabled) return true;
+	}
+	return false;
+}
+
+void LoginScreen::update(double, uint32_t pressed) {
+	const int last = can_continue() ? 2 : 1;
+	if (choice_ > last) choice_ = 0;
+	if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) {
+		const int step = (pressed & platform::BUTTON_DOWN) ? 1 : last;
+		choice_ = (choice_ + step) % (last + 1);
+	}
+	if (pressed & platform::BUTTON_ACCEPT) {
+		if (choice_ == 1) {
+			nav_.push(std::unique_ptr<Screen>(new ConnectedServicesScreen(fonts_, nav_)));
+		} else if (choice_ == 2 && can_continue()) {
+			nav_.replace_root(std::unique_ptr<Screen>(new HomeScreen(fonts_, nav_)));
+		}
+	}
+}
 
 void LoginScreen::draw(Renderer &r) {
 	const LinkLogin &link = stremio().link();
@@ -53,4 +79,25 @@ void LoginScreen::draw(Renderer &r) {
 	r.text(fonts_.page_header, shown.empty() ? "\xE2\x80\xA6" : shown, x, y, theme::BASE_CONTENT);
 	y += S(64);
 	r.text(fonts_.body, link.status, x, y, link.error ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+
+	// A way in without Stremio: Prism can browse a Jellyfin server on its own.
+	const float bw = S(620), bh = S(84);
+	const float gap = S(16);
+	float by = panel_y + panel + S(54);
+	auto button = [&](int choice, const char *title, const char *subtitle) {
+		if (choice_ == choice) ui::begin_focus(r, x, by, bw, bh, theme::radius_field(), 1.0f, 1.03f);
+		r.rounded_rect(x, by, bw, bh, theme::radius_field(),
+				choice_ == choice ? mix(theme::BASE_200, theme::PRIMARY, 0.22f) : theme::BASE_200);
+		r.text(fonts_.card_title, title, x + S(28), by + bh / 2 + S(9), theme::BASE_CONTENT);
+		r.text(fonts_.small, subtitle, x + S(28), by + bh / 2 - S(20), theme::BASE_CONTENT_MUTED);
+		if (choice_ == choice) ui::end_focus(r, x, by, bw, bh, theme::radius_field(), 1.0f);
+		by += bh + gap;
+	};
+	button(1, "Connect a media server", "Jellyfin, without a Stremio account");
+	if (can_continue()) {
+		button(2, "Continue to Prism", "Your connected services are ready");
+	}
+
+	const std::vector<ui::Hint> hints = { { "\xE2\x96\xBC \xE2\x96\xB2", "Choose" }, { "\xC3\x97", "Select" } };
+	ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
 }

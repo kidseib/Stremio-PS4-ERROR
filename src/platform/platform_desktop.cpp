@@ -12,6 +12,7 @@
 
 #include <SDL2/SDL.h>
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -62,6 +63,7 @@ uint32_t button_for_word(const std::string &w) {
 	if (w == "r1") return platform::BUTTON_R1;
 	if (w == "triangle") return platform::BUTTON_TRIANGLE;
 	if (w == "square") return platform::BUTTON_SQUARE;
+	if (w == "options") return platform::BUTTON_OPTIONS;
 	return 0;
 }
 
@@ -208,7 +210,7 @@ bool init(int width, int height) {
 	if (size) {
 		sscanf(size, "%dx%d", &ww, &wh);
 	}
-	g_window = SDL_CreateWindow("Stremio PS4 (desktop)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
+	g_window = SDL_CreateWindow("Prism (desktop)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
 			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 	if (!g_window) {
 		log("SDL_CreateWindow failed: %s", SDL_GetError());
@@ -259,6 +261,9 @@ bool poll(uint32_t &held) {
 	if (k[SDL_SCANCODE_E] || k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
 	if (k[SDL_SCANCODE_T]) held |= BUTTON_TRIANGLE;
 	if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
+	// Options has no desktop key of its own otherwise; F10 lets Test connection
+	// and keyboard submit be exercised without a controller.
+	if (k[SDL_SCANCODE_F10]) held |= BUTTON_OPTIONS;
 	if (g_pad) {
 		auto b = [](SDL_GameControllerButton btn) { return SDL_GameControllerGetButton(g_pad, btn) != 0; };
 		if (b(SDL_CONTROLLER_BUTTON_DPAD_UP)) held |= BUTTON_UP;
@@ -321,7 +326,7 @@ void viewport(int &x, int &y, int &w, int &h) {
 void log(const char *fmt, ...) {
 	va_list ap;
 	va_start(ap, fmt);
-	fprintf(stderr, "[stremio_ps4] ");
+	fprintf(stderr, "[prism] ");
 	vfprintf(stderr, fmt, ap);
 	fprintf(stderr, "\n");
 	va_end(ap);
@@ -361,22 +366,73 @@ bool should_quit() {
 	return g_script_quit;
 }
 
+namespace {
+
+std::string xdg_data_home() {
+	const char *x = getenv("XDG_DATA_HOME");
+	if (x && *x) return x;
+	const char *home = getenv("HOME");
+	return std::string(home && *home ? home : ".") + "/.local/share";
+}
+
+bool path_exists(const std::string &path) {
+	struct stat st;
+	return stat(path.c_str(), &st) == 0;
+}
+
+} // namespace
+
 std::string data_dir() {
 	// STREMIO_PS4_DATA lets tests use a throwaway folder.
 	std::string dir;
 	if (const char *d = getenv("STREMIO_PS4_DATA")) {
 		dir = d;
 	} else {
-		const char *x = getenv("XDG_DATA_HOME");
-		const std::string base = x ? x : std::string(getenv("HOME") ? getenv("HOME") : ".") + "/.local/share";
-		dir = base + "/stremio_ps4";
-		struct stat st;
-		if (stat(dir.c_str(), &st) != 0) rename((base + "/stremio_tv").c_str(), dir.c_str()); // the app's earlier name
-		chmod(dir.c_str(), 0700); // earlier versions made it 0755
+		dir = xdg_data_home() + "/prism_ps4";
 	}
 	// Private to this user: the folder holds the Stremio session (auth key).
 	mkdir(dir.c_str(), 0700);
+	chmod(dir.c_str(), 0700); // earlier versions made folders 0755
 	return dir + "/";
+}
+
+void harden_data_dir(const std::string &dir) {
+	chmod(dir.c_str(), 0700);
+	DIR *folder = opendir(dir.c_str());
+	if (!folder) return;
+	while (dirent *entry = readdir(folder)) {
+		if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+		const std::string path = dir + entry->d_name;
+		struct stat info;
+		if (stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode)) chmod(path.c_str(), 0600);
+	}
+	closedir(folder);
+}
+
+std::string legacy_data_dir() {
+	// Only a path: the migration reads it and must never modify it.
+	if (const char *d = getenv("STREMIO_PS4_DATA")) {
+		return std::string(d) + "/catalog_stream_ps4/";
+	}
+	const std::string base = xdg_data_home();
+	// The app's first folder name, only when the newer legacy folder is absent.
+	if (!path_exists(base + "/catalog_stream_ps4") && path_exists(base + "/stremio_tv")) {
+		return base + "/stremio_tv/";
+	}
+	return base + "/catalog_stream_ps4/";
+}
+
+bool list_dir(const std::string &path, std::vector<std::string> &names) {
+	names.clear();
+	DIR *dir = opendir(path.c_str());
+	if (!dir) return false;
+	while (dirent *entry = readdir(dir)) {
+		const std::string name = entry->d_name;
+		if (name == "." || name == "..") continue;
+		names.push_back(name);
+	}
+	closedir(dir);
+	return true;
 }
 
 int64_t unix_time() {
@@ -405,6 +461,10 @@ bool write_file(const std::string &path, const std::string &data) {
 
 bool remove_file(const std::string &path) {
 	return ::remove(path.c_str()) == 0;
+}
+
+bool replace_file(const std::string &source, const std::string &destination) {
+	return ::rename(source.c_str(), destination.c_str()) == 0;
 }
 
 } // namespace platform

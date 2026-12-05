@@ -1,9 +1,15 @@
 #include "discover_screen.h"
 
+#include "../core/access_policy.h"
+#include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
 #include "../platform/platform.h"
 #include "components.h"
+#include "nav_policy.h"
 #include "theme.h"
+#include "view_all_screen.h"
 
 #include <algorithm>
 #include <cctype>
@@ -16,13 +22,13 @@ using theme::S;
 using namespace poster_grid;
 
 const float W = 1920;
-const float MARGIN_X = 120;
-const float VIEW_W = W - 2 * MARGIN_X;
-float title_baseline() { return S(96); }
-float grid_top() { return S(150); }
+float margin_x() { return tabs::content_left(); }
+float view_w() { return tabs::content_right() - margin_x(); }
+float title_baseline() { return S(72); }
+float grid_top() { return S(118); }
 
 // The filter drop-down: a panel under the title with one list per column.
-float menu_top() { return S(124); }
+float menu_top() { return S(94); }
 float menu_pad() { return S(24); }
 float menu_gap() { return S(24); }
 float list_top() { return menu_top() + menu_pad() + S(46); } // under the column titles
@@ -44,7 +50,7 @@ bool all_years(const std::vector<std::string> &options) {
 } // namespace
 
 DiscoverScreen::DiscoverScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
-	stremio().discover_open();
+	if (access_policy::stremio_allowed(profile_controls::current())) stremio().discover_open();
 	rebuild();
 }
 
@@ -53,6 +59,9 @@ DiscoverScreen::DiscoverScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), na
 void DiscoverScreen::rebuild() {
 	Stremio &s = stremio();
 	const Discover &d = s.discover();
+	const profile_controls::Settings &rules = profile_controls::current();
+	const bool stremio_on = access_policy::stremio_allowed(rules);
+	policy_signature_ = access_policy::fingerprint(rules);
 	seen_discover_rev_ = s.discover_rev;
 	seen_library_rev_ = s.library_rev;
 	seen_notifications_rev_ = s.notifications_rev;
@@ -62,17 +71,43 @@ void DiscoverScreen::rebuild() {
 	std::map<std::string, float> focus;
 	for (const Card &c : cards_) focus[c.meta_id] = c.focus;
 	cards_.clear();
-	for (const MetaItem &m : d.items) {
-		Card c = Card::from_meta(m);
-		c.images = m.poster_images();
-		if (const LibraryItem *item = s.library_item(m.id)) {
-			if (item->is_in_continue_watching()) c.progress = item->progress();
-			const int n = s.notification_count(item->id);
-			if (n > 0) c.badge = std::to_string(n) + " new";
+
+	// Discover belongs to the whole app, not only to Stremio. Even when Stremio
+	// is unavailable, the same grid starts with a provider-neutral way into the
+	// shared catalog and each permitted native service, so a blocked profile
+	// never lands on an empty page.
+	Card all;
+	all.title = "All sources";
+	all.subtitle = "Everything your services offer";
+	all.type = "all-sources";
+	all.meta_id = "all-sources";
+	all.badge = "Provider neutral";
+	cards_.push_back(std::move(all));
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled || !rules.can_open_service(connection.id)) continue;
+		Card service;
+		service.title = connection.label.empty() ? jellyfin::server_label(connection.base_url) : connection.label;
+		service.subtitle = "Open this service";
+		service.type = "provider-entry";
+		service.meta_id = "provider:" + connection.id;
+		service.badge = "Service";
+		cards_.push_back(std::move(service));
+	}
+	native_count_ = (int)cards_.size();
+	if (stremio_on) {
+		for (const MetaItem &m : d.items) {
+			if (!access_policy::rating_allowed(rules, m.certification)) continue;
+			Card c = Card::from_meta(m);
+			c.images = m.poster_images();
+			if (const LibraryItem *item = s.library_item(m.id)) {
+				if (item->is_in_continue_watching()) c.progress = item->progress();
+				const int n = s.notification_count(item->id);
+				if (n > 0) c.badge = std::to_string(n) + " new";
+			}
+			auto f = focus.find(c.meta_id);
+			if (f != focus.end()) c.focus = f->second;
+			cards_.push_back(std::move(c));
 		}
-		auto f = focus.find(c.meta_id);
-		if (f != focus.end()) c.focus = f->second;
-		cards_.push_back(c);
 	}
 	selected_ = 0;
 	for (size_t i = 0; i < cards_.size(); i++) {
@@ -85,7 +120,10 @@ void DiscoverScreen::rebuild() {
 
 	status_.clear();
 	status_is_error_ = false;
-	if (cards_.empty()) {
+	if (!stremio_on) {
+		status_ = "Stremio is blocked for this profile; your permitted services remain here.";
+		status_is_error_ = true;
+	} else if (cards_.size() == (size_t)native_count_) {
 		if (!s.addons_loaded()) {
 			status_ = "Loading your add-ons\xE2\x80\xA6";
 		} else if (d.types.empty()) {
@@ -98,7 +136,8 @@ void DiscoverScreen::rebuild() {
 			status_ = "Couldn't load this catalog: " + d.error;
 			status_is_error_ = true;
 		} else {
-			status_ = "Nothing in this catalog.";
+			status_ = d.items.empty() ? "Nothing in this catalog."
+									  : "Nothing here matches this profile's age limit.";
 		}
 	}
 
@@ -133,13 +172,27 @@ int DiscoverScreen::column_active(int column) const {
 
 // --- input ----------------------------------------------------------------------------
 
+void DiscoverScreen::open_all_sources() {
+	const std::string type = stremio().discover().type;
+	const ViewAllScreen::Mode mode = type == "movie" ? ViewAllScreen::Mode::Movies
+			: type == "series" ? ViewAllScreen::Mode::Shows : ViewAllScreen::Mode::Recent;
+	navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_,
+			type == "movie" ? "All sources \xC2\xB7 Movies" : type == "series" ? "All sources \xC2\xB7 Shows"
+																									: "All sources", mode)));
+}
+
 void DiscoverScreen::open_menu() {
+	if (!access_policy::stremio_allowed(profile_controls::current())) return;
 	menu_open_ = true;
 	menu_column_ = TYPE;
 	for (int c = 0; c < COLUMNS; c++) columns_[c].selected = std::max(0, column_active(c));
 }
 
 void DiscoverScreen::update_menu(uint32_t pressed) {
+	if (!access_policy::stremio_allowed(profile_controls::current())) {
+		menu_open_ = false;
+		return;
+	}
 	const int count = (int)column_items(menu_column_).size();
 	Column &col = columns_[menu_column_];
 	if (pressed & platform::BUTTON_UP) col.selected = std::max(0, col.selected - 1);
@@ -173,6 +226,10 @@ void DiscoverScreen::move(int dx, int dy) {
 	if (zone_ == GRID) {
 		const int cols = columns(), row = selected_ / cols, last_row = (count - 1) / cols;
 		if (dx != 0) { // stays within the row
+			if (dx < 0 && selected_ % cols == 0) {
+				zone_ = BAR; // off the left edge: the rail
+				return;
+			}
 			const int target = selected_ + dx;
 			if (target >= 0 && target < count && target / cols == row) selected_ = target;
 		} else if (dy < 0) {
@@ -189,6 +246,13 @@ void DiscoverScreen::move(int dx, int dy) {
 
 void DiscoverScreen::update(double dt, uint32_t pressed) {
 	Stremio &s = stremio();
+	const profile_controls::Settings &rules = profile_controls::current();
+	if (access_policy::fingerprint(rules) != policy_signature_) {
+		rebuild();
+		// A restriction can land between rebuild and this frame; rebuilding is
+		// the fail-closed answer, never showing the old tiles for another frame.
+		if (access_policy::fingerprint(rules) != policy_signature_) return;
+	}
 	if (s.discover_rev != seen_discover_rev_ || s.library_rev != seen_library_rev_ ||
 			s.notifications_rev != seen_notifications_rev_) {
 		rebuild();
@@ -197,7 +261,20 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		update_menu(pressed);
 	} else {
 		if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
-		if (zone_ == BAR && bar_.handle_focused(pressed, fonts_, navigator_)) return;
+		// Back from the grid focuses the rail; the catalog, filter and card
+		// stay exactly where they were.
+		if ((pressed & platform::BUTTON_BACK) && nav::focuses_rail({ zone_ == BAR })) {
+			zone_ = BAR;
+			pressed &= ~platform::BUTTON_BACK;
+		}
+		if (zone_ == BAR) {
+			if ((pressed & platform::BUTTON_RIGHT) && !cards_.empty()) {
+				zone_ = GRID;
+				user_moved_ = true;
+				return;
+			}
+			if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
+		}
 		if (zone_ != BAR && (pressed & platform::BUTTON_LEFT)) move(-1, 0);
 		if (zone_ != BAR && (pressed & platform::BUTTON_RIGHT)) move(1, 0);
 		if (pressed & platform::BUTTON_UP) move(0, -1);
@@ -205,14 +282,32 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::DIRECTIONS) user_moved_ = true;
 		if ((pressed & platform::BUTTON_ACCEPT) && zone_ == GRID && selected_ < (int)cards_.size()) {
 			Card c = cards_[selected_];
+			if (c.type == "all-sources") {
+				open_all_sources();
+				return;
+			}
+			if (c.type == "provider-entry") {
+				tabs::open_provider(c.meta_id.substr(std::string("provider:").size()), fonts_, navigator_);
+				return;
+			}
+			const int catalog_index = selected_ - native_count_;
+			if (catalog_index < 0 || catalog_index >= (int)s.discover().items.size()) return;
 			// The details backdrop is landscape artwork, not the poster.
-			c.images = s.discover().items[selected_].landscape_images();
+			c.images = s.discover().items[catalog_index].landscape_images();
 			open_details(c, fonts_, navigator_);
 		}
 		if (pressed & platform::BUTTON_SQUARE) open_menu();
+		// Provider-neutral browsing: one catalog across every permitted source,
+		// paged on demand, beside the add-on catalogs rather than instead of them.
+				if (pressed & platform::BUTTON_TRIANGLE) open_all_sources();
 	}
-	// Near the end of the grid: the next page.
-	if (!cards_.empty() && selected_ / columns() >= ((int)cards_.size() - 1) / columns() - 1) s.discover_load_more();
+	// Near the end of the grid: the next page. The service tiles at the front
+	// are not catalog items and never move the cursor.
+	const int catalog_selected = selected_ - native_count_;
+	const int catalog_count = (int)cards_.size() - native_count_;
+	if (catalog_selected >= 0 && catalog_count > 0 &&
+			catalog_selected / columns() >= (catalog_count - 1) / columns() - 1)
+		s.discover_load_more();
 
 	for (int i = 0; i < (int)cards_.size(); i++) {
 		cards_[i].focus = ui::approach(cards_[i].focus, (!menu_open_ && zone_ == GRID && i == selected_) ? 1.0f : 0.0f, dt);
@@ -234,10 +329,10 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 	const bool has_filter = !column_items(FILTER).empty();
 	float width = 2 * menu_pad() + column_w(TYPE) + menu_gap() + column_w(CATALOG);
 	if (has_filter) width += menu_gap() + column_w(FILTER);
-	const float x0 = MARGIN_X - menu_pad(), bottom = tabs::content_bottom();
+	const float x0 = margin_x() - menu_pad(), bottom = tabs::content_bottom();
 	r.push(x0, menu_top(), 1.0f, menu_); // fades in and out as a whole
 	r.rounded_rect(x0, menu_top(), width, bottom - menu_top(), theme::radius_box(), theme::BASE_200);
-	float x = MARGIN_X;
+	float x = margin_x();
 	const float R = theme::radius_field();
 	for (int c = 0; c < (has_filter ? COLUMNS : FILTER); c++) {
 		const std::vector<std::string> items = column_items(c);
@@ -265,15 +360,11 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 
 void DiscoverScreen::draw(Renderer &r) {
 	const Discover &d = stremio().discover();
-	if (!status_.empty()) {
-		r.text(fonts_.body, fonts_.body.ellipsize(status_, VIEW_W), MARGIN_X, grid_top() + S(40),
-				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
-	}
 	// The focused card last, so it overlaps its neighbours.
 	for (int pass = 0; pass < 2; pass++) {
 		for (int i = 0; i < (int)cards_.size(); i++) {
 			if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
-			const float x = MARGIN_X + (i % columns()) * (card_w() + gap());
+			const float x = margin_x() + (i % columns()) * (card_w() + gap());
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
 			if (y > tabs::content_bottom() || y + cell_h() < 0) continue; // off screen: don't load its art
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
@@ -281,23 +372,30 @@ void DiscoverScreen::draw(Renderer &r) {
 	}
 	if (!cards_.empty() && d.loading) { // the next page
 		const float y = grid_top() + ((cards_.size() + columns() - 1) / columns()) * pitch() - scroll_ + S(30);
-		if (y < tabs::content_bottom()) r.text(fonts_.body, "Loading more\xE2\x80\xA6", MARGIN_X, y, theme::BASE_CONTENT_MUTED);
+		if (y < tabs::content_bottom()) r.text(fonts_.body, "Loading more\xE2\x80\xA6", margin_x(), y, theme::BASE_CONTENT_MUTED);
 	}
 
 	// Header band (covers cards scrolled under it): the title, what's shown
 	// and the filters' button.
 	r.rect(0, 0, W, grid_top() - S(24), theme::BASE_100);
-	const float title_w = r.text(fonts_.page_header, "Discover", MARGIN_X, title_baseline(), theme::BASE_CONTENT);
+	const float title_w = r.text(fonts_.page_header, "Discover", margin_x(), title_baseline(), theme::BASE_CONTENT);
 	std::string shown;
 	if (!d.type.empty()) shown = type_label(d.type);
 	if (d.catalog < (int)d.catalogs.size()) shown += " \xC2\xB7 " + d.catalogs[d.catalog];
 	if (!d.filter.empty()) shown += " \xC2\xB7 " + d.filter;
-	const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Filters" } };
+	const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Filters" }, { "\xE2\x96\xB3", "All sources" } };
 	const float hints_w = ui::hints_width(fonts_.small, hints);
-	const float shown_x = MARGIN_X + title_w + S(32);
-	r.text(fonts_.card_title, fonts_.card_title.ellipsize(shown, W - MARGIN_X - hints_w - S(32) - shown_x), shown_x,
+	const float shown_x = margin_x() + title_w + S(32);
+	r.text(fonts_.card_title, fonts_.card_title.ellipsize(shown, W - margin_x() - hints_w - S(32) - shown_x), shown_x,
 			title_baseline(), theme::BASE_CONTENT_MUTED);
-	ui::hints(r, fonts_.small, hints, W - MARGIN_X - hints_w, title_baseline() - S(4));
+	ui::hints(r, fonts_.small, hints, W - margin_x() - hints_w, title_baseline() - S(4));
+	if (!status_.empty()) {
+		// Below the opaque band and above the first poster row: the grid now has
+		// provider-neutral tiles even when Stremio is blocked, so a status line
+		// inside the grid would sit on top of the first card.
+		r.text(fonts_.small, fonts_.small.ellipsize(status_, view_w()), margin_x(), grid_top() - S(2),
+				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+	}
 
 	if (menu_ > 0.01f) draw_menu(r);
 	bar_.draw(r, fonts_);

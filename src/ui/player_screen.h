@@ -12,7 +12,9 @@
 
 #include "../core/models.h"
 #include "../core/subtitles.h"
+#include "../net/images.h"
 #include "../video/video_player.h"
+#include "../video/video_watchdog.h"
 #include "components.h"
 #include "screen.h"
 
@@ -24,14 +26,25 @@ class PlayerScreen : public Screen {
 public:
 	struct Args {
 		StreamItem stream;
+		std::vector<StreamItem> fallback;
 		std::string meta_id, type, video_id, title, subtitle;
 		bool has_meta = false;
 		MetaItem meta;
+		// Native provider playback: progress is reported to this connection,
+		// never to Stremio. Empty provider_id means a Stremio stream.
+		std::string provider_id, provider_item_id, media_source_id;
+		// What the server actually sends (DirectPlay or a DirectStream remux),
+		// reported back so progress is labelled truthfully.
+		std::string media_play_method = "DirectPlay";
+		double resume_seconds = 0;
 	};
 	PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args);
 	~PlayerScreen() override;
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+	// True while playback is paused, not buffering or ending. The screensaver
+	// may start over a paused video when the owner enabled "While paused".
+	bool paused() const { return recovery_error_.empty() && player_ && player_->state() == VideoPlayer::PAUSED; }
 
 private:
 	// One row of the subtitles column.
@@ -52,9 +65,14 @@ private:
 		float scroll = 0;
 	};
 
+	void open_source(double resume);
+	bool try_fallback(bool force = false);
 	void queue_seek(double step);
 	void exit();
 	void show_overlay();
+	void report_time(int64_t time_ms, int64_t duration_ms, bool paused);
+	void report_stop();
+	void export_diagnostics(const char *message);
 
 	void rebuild_subtitle_options();
 	void show_language_tab(int tab);
@@ -69,14 +87,25 @@ private:
 	Fonts &fonts_;
 	Navigator &nav_;
 	Args args_;
+	// Declared before the player so it begins playback mode before any frame
+	// texture exists and ends it only after the player has been destroyed.
+	images::PlaybackLease playback_lease_;
 	std::unique_ptr<VideoPlayer> player_;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0); // guards async callbacks
 	double pending_seek_ = -1; // target while Left/Right presses are still coming
 	double seek_timer_ = 0;
 	double report_timer_ = 0;
 	float overlay_ = 1;          // overlay opacity
+	bool show_stats_ = false;
+	double next_stats_ = 0;
+	std::string stats_text_;
 	double overlay_timer_ = 0;
 	bool session_ = false;
+	double state_since_ = 0, resume_ = 0;
+	size_t next_fallback_ = 0;
+	bool outcome_recorded_ = false;
+	bool hardware_ = VideoPlayer::hardware_selected();
+	smart::History history_;
 	VideoPlayer::State last_state_ = VideoPlayer::IDLE;
 	ui::Toast toast_;
 	int aspect_ = 0; // index into the aspect ratio modes (player_screen.cpp)
@@ -96,6 +125,16 @@ private:
 	bool user_chose_subtitles_ = false, user_chose_audio_ = false;
 	bool audio_auto_done_ = false;
 	std::string pref_sub_lang_, pref_audio_lang_; // "" = none, "off" = subtitles off
+
+	// A stream that reports video but never presents a frame is the black-screen
+	// failure mode; this stops it instead of letting audio run indefinitely.
+	video::AudioOnlyWatchdog video_watchdog_;
+	std::string recovery_error_;
+	smart::Format playback_format_;
+	bool playback_format_known_ = false;
+	double format_probe_at_ = 0; // retry AvPlayer metadata without a per-frame copy
+	bool format_recorded_ = false;
+
 
 	// The Audio & subtitles panel.
 	bool menu_open_ = false;

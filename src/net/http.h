@@ -1,6 +1,6 @@
 // Asynchronous HTTP: requests run on worker threads; completion callbacks run
 // on the main thread from poll(). Redirects are followed, without the
-// credential headers when they lead to another origin (see urls.h). TLS certificates are
+// credential headers when they lead to another origin (see urls.h). API POSTs never follow redirects. TLS certificates are
 // verified (the Stremio auth key travels over these connections).
 #pragma once
 

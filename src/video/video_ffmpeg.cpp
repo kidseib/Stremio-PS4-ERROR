@@ -11,6 +11,7 @@
 
 #include "nv12.h"
 
+#include "../core/diagnostics.h"
 #include "../core/languages.h"
 #include "../net/byte_source.h"
 #include "../net/urls.h"
@@ -34,6 +35,7 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
@@ -322,6 +324,7 @@ public:
 			const double now = clock();
 			const bool show_first = show_next_ && !frames_.empty();
 			while (frames_.size() >= 2 && frames_[1].pts <= now) {
+				++dropped_;
 				recycle(frames_.front());
 				frames_.pop_front();
 			}
@@ -344,6 +347,13 @@ public:
 	double duration() const override { return duration_; }
 	std::string error() const override { return error_; }
 	const Texture &frame() const override { return texture_; }
+	uint64_t presented_frames() const override { return presented_.load(); }
+	bool can_retry() const override { return !running_; }
+	smart::Format detected_format() const override {
+		threads::Lock lock(mutex_);
+		return detected_format_;
+	}
+
 	std::string source_status() const override {
 		threads::Lock lock(mutex_);
 		return reader_ ? reader_->status() : std::string();
@@ -437,6 +447,12 @@ private:
 
 	void upload(const Frame &f) {
 		const double t0 = platform::now();
+		const int n = uploads_.load();
+		const bool probe = n == 0 || n % 300 == 0; // first frame and every ~10 s
+		// Clear any earlier renderer error so the probe below attributes only
+		// this frame's allocation/upload. A failed upload must not count as a
+		// presented frame: the old texture may still be allocated and visible.
+		for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
 		if (texture_.valid() && texture_.width == f.width && texture_.height == f.height) {
 			glBindTexture(GL_TEXTURE_2D, texture_.id);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, f.width, f.height, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
@@ -445,7 +461,29 @@ private:
 			texture_ = make_texture(f.width, f.height, f.rgba.data());
 		}
 		texture_.shown_width = f.shown_width;
-		upload_time_ += platform::now() - t0;
+		const GLenum error = glGetError();
+		const bool ok = texture_.valid() && error == GL_NO_ERROR;
+		if (!ok) failed_uploads_++;
+		// Report a persistent failure at the first frame and then every 30,
+		// not once per frame: a failed upload can repeat at video rate.
+		const bool report = probe || (!ok && (failed_uploads_ == 1 || failed_uploads_ % 30 == 0));
+		if (probe) {
+			const int skew_ms = (int)((clock() - f.pts) * 1000);
+			diagnostics::record(diagnostics::Event::FrameTiming, n, dropped_, skew_ms);
+			platform::log("playback: upload %d, skipped %d, clock minus frame %d ms", n, dropped_, skew_ms);
+		}
+		if (report) {
+			platform::log("playback: RGBA upload %dx%d (picture %d), texture %s, GL 0x%04X, upload %d, failed %d", f.width,
+					f.height, f.shown_width, ok ? "ready" : "FAILED", error, n, failed_uploads_);
+			diagnostics::record(diagnostics::Event::VideoUpload, f.width, f.height, (int)error);
+		}
+		if (ok) {
+			presented_++;
+		} else if (texture_.valid()) { // recreate on the next due frame
+			glDeleteTextures(1, &texture_.id);
+			texture_ = Texture();
+		}
+		upload_us_.fetch_add((int64_t)((platform::now() - t0) * 1e6), std::memory_order_relaxed);
 		uploads_++;
 	}
 
@@ -461,6 +499,7 @@ private:
 		{
 			threads::Lock lock(mutex_);
 			recycle_all();
+			detected_format_ = {};
 			recycle(shown_);
 			pool_.clear();
 		}
@@ -486,6 +525,11 @@ private:
 		opened_ = false;
 		failed_ = false;
 		state_ = IDLE;
+		presented_ = 0;
+		upload_us_ = 0;
+		uploads_ = 0;
+		dropped_ = 0;
+		failed_uploads_ = 0;
 	}
 
 	static int interrupt(void *self) { return static_cast<FfmpegPlayer *>(self)->abort_.load(); }
@@ -569,6 +613,7 @@ private:
 		AVCodecContext *sdec = nullptr;
 		int frames_converted = 0;
 		double convert_time = 0;
+		const char *pixel_format = nullptr; // goto-safe: declared before the labels below
 
 		auto open_decoder = [&](int index, AVCodecContext *&ctx) {
 			const AVCodec *codec = avcodec_find_decoder(fmt->streams[index]->codecpar->codec_id);
@@ -666,7 +711,7 @@ private:
 			convert_time += platform::now() - t0;
 			if (++frames_converted % 300 == 0) {
 				platform::log("ffmpeg: %d frames, avg convert %.1f ms, avg upload %.1f ms", frames_converted,
-						convert_time * 1000 / frames_converted, upload_time_ * 1000 / std::max(1, uploads_.load()));
+						convert_time * 1000 / frames_converted, upload_us_.load(std::memory_order_relaxed) / 1000.0 / std::max(1, uploads_.load()));
 			}
 			threads::Lock lock(mutex_);
 			if (gen == generation_) {
@@ -806,15 +851,38 @@ private:
 				break;
 			}
 		}
+		{
+			threads::Lock lock(mutex_);
+			std::string container = fmt->iformat->name;
+			if (container.find("mp4") != std::string::npos) container = "mp4";
+			else if (container.find("matroska") != std::string::npos) container = "matroska";
+			detected_format_.container = container;
+			detected_format_.kbps = static_cast<int>(std::max<int64_t>(0, fmt->bit_rate / 1000));
+			if (vi >= 0) {
+				const auto *parameters = fmt->streams[vi]->codecpar;
+				detected_format_.video = avcodec_get_name(parameters->codec_id);
+				detected_format_.video_decoder_missing = !avcodec_find_decoder(parameters->codec_id);
+				detected_format_.height = parameters->height;
+				const AVRational fps = av_guess_frame_rate(fmt, fmt->streams[vi], nullptr);
+				if (fps.num > 0 && fps.den > 0) detected_format_.fps = static_cast<int>(av_q2d(fps) + 0.5);
+				detected_format_.hdr = parameters->color_trc == AVCOL_TRC_SMPTE2084 ||
+						parameters->color_trc == AVCOL_TRC_ARIB_STD_B67;
+				const auto *pixel = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(parameters->format));
+				detected_format_.ten_bit = parameters->bits_per_raw_sample >= 10 || (pixel && pixel->comp[0].depth >= 10);
+			}
+			if (ai >= 0) detected_format_.audio = avcodec_get_name(fmt->streams[ai]->codecpar->codec_id);
+		}
 		if (vi >= 0 && !open_decoder(vi, vdec)) vi = -1;
 		if (ai >= 0 && !open_decoder(ai, adec)) ai = -1;
 		if (vi < 0 && ai < 0) {
 			fail("No playable video or audio in this stream");
 			goto done;
 		}
-		platform::log("ffmpeg: opened %s in %.1f s: %s, video %s %dx%d, audio %s %d ch, %.0f s", urls::for_log(url_).c_str(),
+		pixel_format = vi >= 0 ? av_get_pix_fmt_name(vdec->pix_fmt) : nullptr;
+		platform::log("ffmpeg: opened in %.1f s: %s, video %s %dx%d %s, audio %s %d ch, %.0f s",
 				platform::now() - t_open, fmt->iformat->name, vi >= 0 ? avcodec_get_name(vdec->codec_id) : "-",
-				vi >= 0 ? vdec->width : 0, vi >= 0 ? vdec->height : 0, ai >= 0 ? avcodec_get_name(adec->codec_id) : "-",
+				vi >= 0 ? vdec->width : 0, vi >= 0 ? vdec->height : 0, pixel_format ? pixel_format : "unknown",
+				ai >= 0 ? avcodec_get_name(adec->codec_id) : "-",
 				ai >= 0 ? adec->ch_layout.nb_channels : 0, duration_.load());
 		has_audio_ = ai >= 0 && audio_ok_;
 		{
@@ -942,6 +1010,7 @@ private:
 	std::atomic<uint32_t> generation_{ 0 };
 	// Tracks: lists guarded by mutex_; selections are stream indexes.
 	std::vector<Track> audio_tracks_, sub_tracks_;
+	smart::Format detected_format_;
 	std::atomic<int> audio_sel_{ -1 }, sub_sel_{ -1 };
 	std::atomic<int> want_audio_{ -2 }, want_sub_{ -2 }; // -2: no change requested
 	std::deque<Cue> cues_; // embedded subtitles, guarded by mutex_
@@ -954,8 +1023,11 @@ private:
 	double wall_start_ = 0;
 	std::atomic<bool> wall_running_{ false };
 	// Timing stats.
-	double upload_time_ = 0;
+	std::atomic<int64_t> upload_us_{ 0 };
 	std::atomic<int> uploads_{ 0 };
+	std::atomic<uint64_t> presented_{ 0 };
+	int dropped_ = 0;
+	int failed_uploads_ = 0;
 };
 
 } // namespace

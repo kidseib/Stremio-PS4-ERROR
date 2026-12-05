@@ -1,5 +1,7 @@
 #include "range_reader.h"
 
+#include "../core/diagnostics.h"
+
 #include "../platform/platform.h"
 #include "urls.h"
 
@@ -67,7 +69,9 @@ void RangeReader::fail(const std::string &message) {
 	threads::Lock lock(mutex_);
 	if (error_.empty()) error_ = message;
 	platform::log("range: %s", message.c_str());
+	for (Worker &worker : workers_) worker.cancel = true;
 	arrived_.notify_all();
+	wake_.notify_all();
 }
 
 bool RangeReader::in_window(uint64_t block) const {
@@ -137,12 +141,15 @@ void RangeReader::download_loop(Worker &w) {
 		std::vector<uint8_t> probe;
 		uint64_t total = 0;
 		const int status = conn->fetch(0, 0, probe, &total, w.cancel, err);
+		diagnostics::record(diagnostics::Event::RangeProbe, status, total > 0, static_cast<int>(probe.size()));
 		if (status < 0) {
 			fail(err.empty() ? "Network error" : err);
 			return;
 		}
-		if (status >= 400) {
-			fail("The server answered HTTP " + std::to_string(status));
+		if (status != 200 && status != 206) {
+			if (status == 401 || status == 403) fail("Provider denied this stream (HTTP " + std::to_string(status) + "). Check the add-on account or choose another source.");
+			else if (status == 429) fail("Provider rate limit (HTTP 429). Try again later or choose another source.");
+			else fail("Stream provider returned HTTP " + std::to_string(status));
 			return;
 		}
 		if (total == 0) {
@@ -153,17 +160,18 @@ void RangeReader::download_loop(Worker &w) {
 		threads::Lock lock(mutex_);
 		headers_ = urls::redirect_headers(url_, conn->url(), headers_); // before the other workers start
 		url_ = conn->url(); // the other workers skip the redirects
-		platform::log("range: %s: %llu bytes (HTTP %d), %d connections", urls::for_log(url_).c_str(), (unsigned long long)total, status,
+		platform::log("range: %llu bytes (HTTP %d), %d connections", (unsigned long long)total, status,
 				WORKERS);
 		opened_ = true;
 		arrived_.notify_all();
 	}
 
-	const uint64_t blocks_total = (size_ + BLOCK - 1) / BLOCK;
+	const uint64_t blocks_total = (size_ - 1) / BLOCK + 1;
 	while (!abort_) {
 		uint64_t next = UINT64_MAX;
 		{
 			threads::Lock lock(mutex_);
+			if (abort_ || !error_.empty()) break;
 			// Forget blocks outside the window.
 			for (auto it = blocks_.begin(); it != blocks_.end();) {
 				it = in_window(it->first) ? std::next(it) : blocks_.erase(it);
@@ -182,12 +190,31 @@ void RangeReader::download_loop(Worker &w) {
 			w.cancel = false;
 		}
 		auto data = std::make_shared<std::vector<uint8_t>>();
-		const uint64_t start = next * BLOCK, end = std::min(start + BLOCK, (uint64_t)size_) - 1;
+		const uint64_t start = next * BLOCK;
+		const uint64_t end = start + std::min(BLOCK, (uint64_t)size_ - start) - 1;
 		int got = -1;
+		bool valid = false;
 		const double t0 = platform::now();
 		for (int attempt = 0; attempt < RETRIES && !abort_ && !w.cancel; attempt++) {
-			got = conn->fetch(start, end, *data, nullptr, w.cancel, err);
-			if (got == 206 || (got == 200 && start == 0)) break;
+			uint64_t total = 0;
+			err.clear();
+			got = conn->fetch(start, end, *data, &total, w.cancel, err);
+			if ((!w.cancel && !abort_) && (got == 206 || (got == 200 && start == 0))) {
+				if (total != size_) {
+					err = "Provider changed the video length during playback";
+				} else if (data->size() == end - start + 1) {
+					valid = true;
+					break;
+				} else {
+					err = "Provider returned a short byte range";
+				}
+			}
+			if (w.cancel || abort_) break;
+			if (got == 401 || got == 403 || got == 429) {
+				diagnostics::record(diagnostics::Event::RangeFailure, got);
+				fail("Stream provider rejected byte ranges (HTTP " + std::to_string(got) + "). Choose another source.");
+				break;
+			}
 			if (got == 200 && attempt == RETRIES - 1) { // range ignored every time: can't seek in this file
 				fail("This server doesn't support seeking in the video");
 				break;
@@ -203,10 +230,13 @@ void RangeReader::download_loop(Worker &w) {
 		w.fetching = UINT64_MAX;
 		if (abort_ || !error_.empty()) break;
 		if (w.cancel) continue; // the reader moved elsewhere
-		if (data->size() != end - start + 1) {
+		if (!valid) {
+			diagnostics::record(diagnostics::Event::RangeFailure, got, static_cast<int>(data->size()));
 			error_ = err.empty() ? "The video download stopped" : err;
 			platform::log("range: %s", error_.c_str());
+			for (Worker &worker : workers_) worker.cancel = true;
 			arrived_.notify_all();
+			wake_.notify_all();
 			break;
 		}
 		requests_++;

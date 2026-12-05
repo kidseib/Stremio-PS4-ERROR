@@ -1,5 +1,42 @@
-# Build outputs
+# Build outputs: desktop build.sh/CMake, PS4 package, bundled dependencies.
 /build/
 /build_ps4/
 /ffmpeg_ps4/
 /harfbuzz_ps4/
+/dist/
+
+# CMake leftovers when a build is configured in the source folder.
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json
+
+# Packaged artifacts and their checksums (published from build_ps4/).
+*.pkg
+*.gp4
+SHA256SUMS.txt
+
+# Python caches from tools/mock_jellyfin.py and tools/demo_addon.py.
+__pycache__/
+*.py[cod]
+
+# QA harness: throwaway X server, downloaded encoders and fixtures. Local only.
+/.qa-tools/
+/.qabin
+
+# Local demo sessions and rendered screenshots from STREMIO_PS4_SCRIPT.
+/.demo-data/
+/.demo-profiles/
+/shots/
+*.log
+
+# Local secrets and environment files (CI uses repository secrets).
+.env
+.env.*
+
+# Editor and OS noise.
+.DS_Store
+*.swp
+.vscode/
+.idea/

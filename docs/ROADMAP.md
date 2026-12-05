@@ -1,70 +1,167 @@
 # Roadmap
 
-Plans for Stremio PS4 after the first release, roughly in priority order.
-Nothing here is promised.
+One authoritative status list for Prism, as of the 1.9.1 QA checkpoint
+(5 December 2026). Nothing here is promised. Dated release notes live in
+[`releases/`](releases/README.md); the long-form development log is
+[`HISTORY.md`](HISTORY.md).
 
-## Release 1.0
+## Completed
 
-- **Hardware check of the rename:** the app tile shows the new icon and name,
-  and an existing session in `/data/stremio_tv/` moves to
-  `/data/stremio_ps4/`, so users stay signed in after updating.
-- **Tag v1.0.0.** CI builds the package and attaches it to the GitHub
-  release.
-- **Test builds from this repo:** `./build.sh ps4 --test N` with a separate
-  title and content ID, so test packages install next to the release one. It
-  replaces the older development copy that test builds still come from.
+- **Quality control (1.9.1):** playback measured against 1.9.0 and 1.8.17 before
+  changing anything (a real 70-second stream through the FFmpeg player, with
+  frame time, stalls, clock drift and RSS); background catalogue, Board and
+  artwork work suspended for the whole playback lease; Play Best remembers
+  recent failures and refuses when every source just failed; a read-only player
+  statistics overlay for hardware evidence. The reported bugs are fixed:
+  Jellyfin wide artwork on every browse path, wall-clock screensavers gated on
+  a paused player, Library header rows and chip windowing, Search Circle
+  dismissal that keeps the query, Recently Added on genuine creation dates, and
+  Stock/Light/Dark/Purple Nebula themes with persisted tokens. A Board answer
+  now replaces stale cached rows instead of being merged into them, so a second
+  account cannot inherit the first account's ordering. The server screen scrolls
+  its category chips by whole chips, so focused categories stay visible. Unit
+  coverage grew to 182 checks including theme contrast, chip windowing and
+  artwork requests. See [QA.md](QA.md).
+- **Independent services (1.9.0):** Stremio is optional. Home opens with only a
+  Jellyfin connection; Settings → Connected services lists Stremio beside every
+  server; signing out of one service never removes another. Prism's settings,
+  access rules and collections use a local profile key when there is no Stremio
+  session and keep existing Stremio-profile data unchanged when there is.
+- **Four-row Home (1.9.0):** exactly Continue Watching, Watch Later, Favorites
+  and Recently Added, in that order; empty rows and their View all cards are
+  hidden; each row can be disabled per profile; add-on catalogs follow with
+  their existing order and visibility. Recently Added uses real source dates,
+  newest first and deduplicated. Native-only titles open their service's
+  details page, which reaches the shared All sources resolver.
+- **Resolution-first sources (1.9.0):** All / 4K / 1080p / 720p / 480p / Other
+  is the primary source filter, with the add-on filter on L1/R1. Ranking adds
+  known availability: unknown swarm data is neutral, a dead swarm is never
+  auto-launched, and a healthy alternative is preferred over a one-seeder
+  torrent.
+- **Cinematic native Home (1.9.0):** server cards carry their own wide
+  backdrop, synopsis and resume state into the hero instead of issuing an empty
+  Stremio metadata request.
+- **Client and account (1.0–1.2):** Stremio sign-in with a QR code, account
+  session, library, add-on catalogs, Board order/hide/rename, search across
+  add-ons, Continue watching and watch-progress sync.
+- **Own console identity (1.6.0–1.6.1):** title `PRSM00001`, content ID
+  `IV0000-PRSM00001_00-PRISMPS4CLIENT01`, installs beside Catalog Stream;
+  owns `/data/prism_ps4/` and copies the old session, profiles, Jellyfin
+  connections and settings once, leaving `/data/catalog_stream_ps4/` untouched.
+- **Prism UI (1.3–1.7):** left navigation rail, cinematic Home with hero and
+  per-row focus memory, profile picker with PIN and “remember last profile”,
+  details page, Discover poster grid with filters, Library type/sort filters,
+  adjustable UI scale, Settings → About & Credits, six animated screensaver
+  modes with preview and focus-preserving wake.
+- **Native Jellyfin (1.5):** no add-on or companion PC; sign-in, multiple
+  independent servers with their own rail shortcuts and credentials,
+  libraries, movies, series, episodes, artwork, direct-play negotiation and
+  progress reporting to the server that was played.
+- **One resolver and provider-neutral Play Best (1.8.2–1.8.4):** a shared
+  media resolver on every screen, legacy custom-ID recovery with
+  title/type/year matching, persisted confirmed mappings, ranked sources with
+  Best Match / Compatible / May Stutter / Unknown / Unsupported labels, and
+  native playback routing in both directions.
+- **Home across providers (1.8.5–1.8.6):** Prism-owned categories that merge
+  confident duplicates, bounded progressive pages so permitted libraries are
+  not artificially capped, and focus motion.
+- **Per-profile access policy (1.8.7, 1.8.15–1.8.17):** service, age, unrated
+  and library rules with PIN protection; Home, Discover, Search, Library,
+  View All, collections, alternate sources and cached rows all fail closed
+  after a policy edit; local Stremio ratings and native certifications are
+  checked; server search enforces library ids before merging.
+- **Discover and service entry points (1.8.14):** provider-neutral entry
+  tiles, a non-empty blocked-profile page, one shared **All sources** action
+  from service details, and cursor-paged Jellyfin search with Load more.
+- **Playback recovery (1.8.8–1.8.13), code-complete:** bounded artwork cache
+  and playback lease, artwork epoch guard, 8-second no-frame watchdog driven by
+  verified presented frames and clock progress, failure recovery to the next
+  ranked source, and sanitized diagnostics. **Not hardware-confirmed.**
+- **Repository and release engineering:** reproducible pinned Docker PS4 build,
+  `pkg_validate` gate, title/content-ID checks, demo-fixture leak check,
+  checksummed preview releases, a desktop build with unit tests and live
+  Jellyfin checks, a manual screenshot workflow, and a version policy that
+  refuses unshippable APP_VERs.
 
-## Features
+## Partial
 
-### Up next
+- **Discover aggregation.** Discover still browses Stremio catalogs as a poster
+  grid; native Jellyfin libraries appear only as entry tiles, not as merged
+  rows with sorting and deduplication.
+- **Shared details contract.** Every entry point reaches the same resolver and
+  Play Best, and service details offers **All sources**, but the details page
+  itself is still per-entry-point rather than one shared page by default.
+- **Search completeness.** Jellyfin results page with a cursor and merge with
+  Stremio results under the policy filter; Stremio add-on paging (`skip`) is
+  not implemented, and the resident merged result list grows with each page.
+- **Access policy verification.** The fail-closed rules are unit-tested and the
+  policy fingerprint rebuilds cached screens, but PIN/Kids enforcement and
+  every cached path have not been checked against a real account on a console.
+- **Black-screen recovery.** Candidate fixes are in the code (see
+  `../HANDOFF.md`); no console run has confirmed them.
+- **Collections and seasons.** Per-profile Watch later/Favorites carry ratings
+  and provenance and obey the policy; they are Prism-owned and survive provider
+  sign-out, but there is no native collection sync, no season picker above the
+  episode list, and no “next episode in 10 s” card (the model already finds the
+  next video).
+- **Profiles without Stremio.** The no-Stremio case uses one local Prism
+  profile. Creating, renaming or PIN-locking additional local profiles is not
+  yet exposed; when signed in, the picker still shows the Stremio account's
+  roster.
+- **Torrent engine.** Download-only, memory-bounded and console-safe, but TCP
+  only: no µTP, protocol encryption, IPv6 or remembered peers.
+- **Native Jellyfin playback.** Direct play only; a server that offers only a
+  transcode is reported instead of routed through the byte reader.
 
-When an episode ends, show a "Next episode in 10 s" card with Play and Cancel,
-then start the next episode. `MetaItem::next_video` already finds it, and
-the player already moves the library item to it after the credits. The new
-parts are the card and finding the next episode's streams again, preferring
-the same add-on and quality.
+## Outstanding
 
-### Discover tab
+In rough priority order:
 
-Stremio's catalogue browser: pick a type, a catalogue and its filters (genre,
-year, ...), then page through a poster grid. Home only shows the first items
-of each catalogue, so most titles can only be reached by searching today.
-`Catalog` already parses which extras a catalogue supports (`genre`, `skip`,
-...); the genre options themselves still need parsing.
+1. **Hardware confirmation of the black-screen fixes** on the titles that were
+   black, with `/data/prism_ps4/diagnostics.txt`; publish findings either way.
+2. **Aggregate native libraries into Discover**, with sorting, deduplication
+   and progressive loading, keeping the neutral entry tiles.
+3. **Make service details default to the shared resolver page** so every entry
+   point gives identical details and playback.
+4. **Bound resident search memory** (a window, or page the merged list) without
+   reintroducing a content cap.
+5. **Stremio add-on search paging** where the add-on exposes `skip`.
+6. **Native collection synchronisation** and a **season picker**; then the
+   next-episode card that uses `MetaItem::next_video`.
+7. **NoTorrent 404 / `0x80951D78`**: needs a console trace or diagnostics
+   export, not a guess.
+8. **Compatibility labels:** audit `smart::Rating` claims against real
+   providers on a console before calling the filtering reliable.
+9. **Test builds with a separate title** (`./build.sh ps4 --test N`) so
+   development packages install beside the release.
+10. **Polish:** on-disk artwork cache so posters appear instantly at launch;
+    subtitle size, offset and background settings; rating/genres/runtime/cast
+    extras on details.
+11. **Torrent reach:** µTP (BEP 29), MSE/PE encryption, IPv6, remembered peers.
 
-### Subtitle settings
+## Hardware verification still required
 
-Size, a timing offset for out-of-sync subtitles (± 0.25 s steps from the
-player menu), and a background behind the text. These are remembered like
-the subtitle language.
+Nothing below has been observed on a PS4 for the 1.9.x line:
 
-### Remove from Continue watching
+- install, launch and update over `PRSM00001`; the first-launch copy from
+  `/data/catalog_stream_ps4/`;
+- the profile picker against a real account: names, locked profile and PIN,
+  Kids restrictions, “remember last profile” staying off by default;
+- controller flow: rail focus/hand-off, D-pad reachability, L1/R1 tab
+  switching, Back semantics, frame rate with seven posters per row at 1080p;
+- policy blocking on cached Home/Discover/Search/Library/View All screens and
+  in collections, after editing the policy on another device;
+- the previously black titles, including a mid-playback stall and a source
+  that never presents a frame; diagnostics export;
+- two real Jellyfin servers, including one that refuses the other's token,
+  direct-play negotiation, resume and progress;
+- screensaver activation, wake on input, preview, and no interruption of
+  playback;
+- resume, next-episode progress and native collection rows on a large account.
 
-Stremio's "dismiss" action for titles the user has stopped watching: reset
-the item's progress and push it to the library, as stremio-core's
-`RewindLibraryItem` does.
+## Not scheduled
 
-## Polish
-
-### Image cache on disk
-
-Keep downloaded artwork (shrunk, as already done for textures) in the data
-folder, so Home and Library show posters instantly on launch instead of
-downloading them every time.
-
-### Details page extras
-
-Rating, genres, runtime and cast, from fields add-ons already return in
-their meta responses.
-
-## Torrent engine
-
-Torrents play through the built-in engine (docs/ARCHITECTURE.md#torrents).
-What would make it reach more peers:
-
-- **µTP (BEP 29):** many peers prefer it, and some routers only let it
-  through. Today the engine speaks TCP only.
-- **Protocol encryption (MSE/PE),** for peers and networks that require it.
-- **IPv6** peers, trackers and DHT.
-- **Remember good peers** per torrent for the next play, to start faster in
-  small swarms.
+- Plex or Emby providers.
+- Server-side transcoding/HLS in the native Jellyfin path.
+- Any hosted service, new paid provider or companion PC requirement.
+- Torrent seeding or on-disk piece storage.

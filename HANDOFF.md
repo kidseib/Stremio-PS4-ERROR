@@ -1,0 +1,298 @@
+# Prism development handoff
+
+Prism is an unofficial, native Stremio client for jailbroken PS4 consoles. One
+C++17 codebase builds the PS4 package (OpenOrbis, Piglet, FFmpeg) and a desktop
+build (SDL2) used only for development and regression testing.
+
+- **Repository:** https://github.com/kidseib/Stremio-PS4-ERROR
+- **Authoritative branch:** `develop`, also the repository's default branch.
+  `main` is an old mirror, about 90 commits behind; do not start work there.
+- **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
+  this document intentionally does not repeat a SHA that goes stale.
+- **Current package:** 1.9.1 QA Preview 2 — see below.
+- **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
+- **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
+  [docs/releases/package-history.txt](docs/releases/package-history.txt).
+
+## Current package and rollback
+
+| Role | Tag | Package | Size | SHA256 |
+|---|---|---|---|---|
+| Current | `ps4-1.9.1-preview.2` | `prism-ps4-1.9.1.pkg` | 40,304,640 | `320bec7b4f0b4024bd059fc881dc43284e9bd9fbac158936910746e571eacb64` |
+| Rollback, newest | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
+| Rollback, older | `ps4-1.8.17-preview.1` | `prism-ps4-1.8.17.pkg` | 40,304,640 | `44df33aff5b7f45b4d1d1d390efaaad7814b8577fa612d9e0a33c50e7317f318` |
+| Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
+
+1.9.1 is a quality-control pass: it fixes the reported hardware bugs and
+measures playback instead of rewriting it. Preview 1 (from `83a8cba`, run
+[47452679948](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47452679948))
+was replaced the same hour by Preview 2 (from `07aa89c`, run
+[47456972730](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47456972730)),
+which carries the audit fixes — server category chips that scroll instead of
+hiding the focused library, theme, artwork-path and date tests — and a corrected
+release note. Preview 1 stays downloadable; install Preview 2. The later
+commits (`bfe7fb2` chip-layout cache, `38b3653` its invalidation fix, and the
+documentation commit) are in no package and change nothing the package does:
+Preview 2 measures the chip row every frame.
+
+1.9.0 is the independent-media-center release: Stremio is optional, Home has
+four built-in rows, and sources are resolution-first. Preview 1 was published
+by run [47395238253](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47395238253)
+from `b226c90`; Preview 2 is the audited build of the same version and replaces
+it for installation. 1.8.17 was built from `b89ee73` by run
+[47335392085](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47335392085).
+1.8.14, 1.8.15 and 1.8.16 are intermediate integration builds, still available
+and explicitly superseded by 1.8.17. Published tags, packages, release bodies
+and the checksums in `package-history.txt` are immutable records: never edit or
+replace a published line.
+
+## State after 1.9.1 (5 December 2026)
+
+**Playback.** Measured before changing anything. A 70-second H.264 stream plays
+at wall-clock speed on 1.9.0 and 1.9.1 alike, with zero stalls and the same
+frame time; 1.9.1's longest progress gap was five times shorter in that trial,
+which is jitter rather than a speed-up. Board, catalogue and artwork work is
+suspended for the whole playback lease, for native servers as well as Stremio.
+Play Best skips recently failed sources, records success only after a verified
+picture, and refuses when every source just failed. Square shows a read-only
+statistics overlay so a hardware run can report frame and drift numbers. Stress
+runs (HEVC 1080p, a jittered server, a mid-stream seek, five back-to-back
+open/close cycles) all played without stalls; figures and gaps are in
+[QA.md](docs/QA.md).
+
+**Account and catalogue.** A Board answer — fresh login, account switch or a
+remote reset — now clears obsolete cached ordering and visibility before rows
+are built, and per-profile settings are keyed by the active profile, so a second
+account cannot inherit the first account's board. The tester's exact cause is
+still unconfirmed; the cache path that can produce the symptom is fixed and
+tested.
+
+**Hardware fixes.** Jellyfin browse and metadata requests ask for
+`Primary,Backdrop` on every path, and server screens draw the focused item's
+wide artwork with its connection headers. Screensavers use monotonic wall-clock
+inactivity and one pure activation rule gated on a paused player, with all seven
+modes and a consumed first wake press. Library has separate title, type and sort
+rows and whole-chip windowing. Search's Circle closes the keyboard, keeps and
+submits the query, then returns focus to the field. Recently Added uses only
+Jellyfin `DateCreated` or Stremio `_ctime`. Themes are Stock, Light, Dark and
+Purple Nebula over shared mutable tokens, persisted in `theme.txt` and checked
+for WCAG AA contrast. The server screen's category chips scroll by whole chips,
+so a focused library is never off-screen.
+
+**Tests.** 182 unit checks and 2 CTest fixtures pass, the live Jellyfin client
+passes against two mocks, and the desktop build has zero warnings. Rendered
+checks cover the Light-theme Black saver (every pixel `#000000`), Library at
+130 % scale, and a nine-library chip row with focus on the ninth.
+
+## Previous state after 1.9.0 (4 December 2026)
+
+**Provider independence.** `main.cpp` opens Home when there is a Stremio
+session **or** any enabled Jellyfin connection; sign-in is only the root when
+there is nothing to browse. The sign-in screen offers **Continue to Prism**
+after a server is added. Settings → Connected services lists Stremio beside
+every server, with its own sign-out; signing out leaves servers, collections
+and profile rules intact. Settings and collections use
+`profile_controls::active_profile_id()`: the established Stremio profile id
+when signed in (no data migration), otherwise the local `local` key. Older
+no-account collections stored under `default` are still read.
+
+**Home.** Exactly four built-in rows in order — Continue Watching, Watch Later,
+Favorites, Recently Added. Empty rows are hidden; Settings → Home rows toggles
+each one per profile through `profile_controls::Settings::home_rows`. Add-on
+catalogs keep their Board order and visibility after the four rows. Recently
+Added sorts on `unified::Item::added_at`, populated from Stremio `_mtime` and
+Jellyfin `DateCreated`; entries without a date are omitted. Native-only cards
+open the service's details page, which offers the shared All sources action.
+
+**Sources and hero.** Resolution chips are the primary source filter
+(All/4K/1080p/720p/480p/Other); L1/R1 cycles the add-on filter. `smart::Assessment`
+carries known `availability`; unknown swarm data is neutral, zero-seeder
+sources are not auto-launched, and Play Best prefers healthy alternatives.
+Native cards carry `backdrop_url`, `overview` and per-source resume state, so
+the hero no longer asks Stremio for an empty native id.
+
+## Previous state after the maintenance pass (4 December 2026)
+
+That pass changed no feature, UI layout, network, policy or playback logic and
+published **no** package. It remains recorded in [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
+
+- **Repository hygiene.** Removed a tracked Python bytecode cache and fifteen
+  screenshots that no document, workflow or note referenced. `.gitignore` now
+  covers desktop/PS4 build output, bundled FFmpeg/HarfBuzz, packages, checksums,
+  Python caches, demo sessions, rendered screenshots and logs.
+- **Dead code.** Removed the unused `in_player` local and the unused
+  `hints_text` string; fixed a signed/unsigned comparison in the provider grid.
+  The desktop build now compiles with zero warnings.
+- **Duplicate helpers.** The identical percent-encoders in `torrent/magnet.cpp`
+  and `providers/jellyfin.cpp`, plus `models::uri_encode`, now share
+  `urls::encode_component` / `urls::encode_unreserved` in `src/net/urls.*`.
+  Each keeps its original character set, and the existing magnet, Jellyfin and
+  model URL tests still pass unchanged.
+- **Brand strings.** Startup log, log prefix, desktop window title and the
+  `diagnostics.txt` header say Prism. The PS4 title ID `PRSM00001`, content ID,
+  `/data/prism_ps4/` data folder, `/data/prism_ps4.log` and the one-time copy
+  from `/data/catalog_stream_ps4/` are unchanged.
+- **Documentation.** `HANDOFF.md` is current state; the dated release log moved
+  verbatim to `docs/HISTORY.md`; `ROADMAP.md` is now one status list; release
+  notes are indexed in `docs/releases/README.md`; this pass is recorded in
+  `docs/MAINTENANCE.md`.
+
+## Verified for this checkpoint
+
+Desktop host, not a console:
+
+- Clean `RelWithDebInfo` build with the project's SDL2/FFmpeg stack: success,
+  **zero compiler warnings**.
+- **182 unit checks, 0 failed**, plus the `http_transport` CTest fixture
+  (`ctest`: 2/2 passed). Coverage includes screensaver activation and all seven
+  modes, theme round-trip and WCAG AA contrast in four palettes, chip-row
+  windowing, Jellyfin artwork on every path, `_ctime` vs `_mtime`, availability
+  ranking, sign-out rules and per-profile Home rows.
+- **Live Jellyfin client: PASS, 0 failures** against two mock servers with
+  distinct tokens and names (`tools/mock_jellyfin.py` on 18096/18097), covering
+  sign-in, rejection, libraries, paging, episodes, playback negotiation,
+  progress, and two independent servers.
+- **Measured playback** (desktop, llvmpipe): 1.9.0 and 1.9.1 both play a 70 s
+  H.264 stream to 70.4 s with 0 stalls; HEVC 1080p, a jittered server, a
+  mid-stream seek and five reopen cycles also had 0 stalls. Figures in
+  [QA.md](docs/QA.md).
+- **Rendered checks** through a local Xvfb/EGL session: the Black saver is
+  518,400 pixels of `#000000` in Light; Library at 130 % has no header overlap;
+  a nine-library server keeps the focused ninth chip fully visible.
+- `python3 tools/check_version.py`: version policy OK for 1.9.1, APP_VER 01.09.
+- **Release runs: success.**
+  [47456972730](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47456972730)
+  built and `pkg_validate`d Preview 2 from `07aa89c`, verified the title and
+  content IDs and production contents, ran the desktop tests and live Jellyfin
+  checks, created the tag at that commit, published the package and
+  re-downloaded the public asset to verify its checksum (`320bec7b…`). Preview
+  1's run [47452679948](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47452679948)
+  published the earlier package (`42530726…`) from `83a8cba` the same hour and
+  remains downloadable.
+
+## Not verified — do not claim these
+
+- **No PS4 hardware run.** Every package since 1.8.5 is console-unconfirmed.
+- **No local PS4 build.** This environment has no Docker/Podman or OpenOrbis
+  toolchain, so the package validation above is CI's; that artifact has not run
+  on a console.
+- **No real Jellyfin server.** The mock covers protocol shape, not a live
+  server's quirks or transcoding.
+- **Rendered checks are narrow**: Black saver, Library at 130 % and the server
+  chip row. The player screen and subtitles during playback were not rendered;
+  subtitles are unit tested only.
+- **Stress gaps:** a large populated catalogue in the UI, a mid-stream network
+  drop and reconnect, and DVD/AVI or 4K/60 fps fixtures were not exercised.
+- AvPlayer/NV12 hardware decoding, a paced no-frame fixture, per-frame GL cost
+  on console, PIN/Kids enforcement against a real account, and multi-server
+  behaviour on a real console all remain unverified.
+
+## Architecture
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the detailed version. The
+parts a maintainer must not break:
+
+- **Layers:** `src/core` (Stremio models, library, policy, resolver),
+  `src/providers` (native Jellyfin + connection store), `src/net` (HTTP,
+  images, byte sources), `src/torrent`, `src/render`, `src/ui`, `src/video`,
+  `src/platform`. Desktop and PS4 share everything above `src/platform`.
+- **Identity:** title `PRSM00001`, content
+  `IV0000-PRSM00001_00-PRISMPS4CLIENT01`, APP_VER `01.08` for 1.8.x, data
+  `/data/prism_ps4/`, log `/data/prism_ps4.log`. Never reintroduce Catalog
+  Stream's `CSTV12642`; CI fails the package if it appears.
+- **Provider neutrality:** a Jellyfin connection never changes the Stremio
+  account, Board, library or progress. Home merges permitted services, while
+  each service keeps its own page; playback reports progress only to the
+  connection that was played. Signing out of one service leaves the others and
+  Prism's collections untouched.
+- **Fail-closed policy:** cached, async, collection, alternate and screensaver
+  paths re-check the active profile's access policy after a policy edit. A
+  blocked service, library, age rating or unrated item must not survive in a
+  cached card.
+- **No uploads:** the torrent engine is download-only and keeps pieces in
+  memory; it never writes to the console drive or seeds.
+
+## Known issues and risks
+
+### Intermittent black screen on hardware (unresolved)
+
+The owner reported black video on some titles from 1.8.5 onward. No candidate
+fix below has been confirmed on a PS4; treat the issue as open.
+
+1. **1.8.5 regression.** The unified Home artwork cache could exhaust Piglet
+   direct memory alongside the decoder.
+2. **1.8.8/1.8.9 candidate fix.** Artwork cache bounded to 96 MB / 640 px wide;
+   the player releases all artwork textures before allocating its frame and
+   suspends uploads for the session; allocations and upload probes log GL
+   errors; an artwork epoch drops callbacks that outlive a player session.
+3. **1.8.10–1.8.13 candidate fix.** An 8-second no-frame watchdog built on a
+   verified presented-frame count, clock progress, seek reset, pause-aware
+   fired state and rate-limited logs; on timeout it pauses audio, records the
+   failure and offers the next ranked source. Diagnostics add `video-upload`,
+   `image-cache` and `video-format` events.
+4. **What is still needed.** A console run of the titles that were black, plus
+   `/data/prism_ps4/diagnostics.txt`; the export names dimensions, GL error
+   codes and whether a frame was presented. Without that, do not describe the
+   black screen as fixed.
+
+### Other open items
+
+- **Resident search memory grows** with every loaded server page; the request
+  count is bounded, the in-memory result set is not.
+- **Discover is not aggregated:** native Jellyfin libraries appear as entry
+  tiles, not as merged catalog rows.
+- **Stremio add-on search paging** is not implemented where an add-on exposes
+  `skip`.
+- **No native collection sync**, no season picker (every episode is listed), no
+  “next episode in 10 s” card, and no subtitle size/offset settings.
+- **NoTorrent 404 / `0x80951D78`** still needs a console diagnostics export;
+  do not guess a fix.
+- **Search result memory/limits** and **native collection sync** are the two
+  most likely sources of user-visible complaints on large accounts.
+
+## Next priorities
+
+1. Confirm or refute the black-screen fixes on hardware; publish a diagnostics
+   export with any failure.
+2. Aggregate permitted native libraries into Discover with sorting and
+   deduplication, keeping the current provider-neutral entry tiles.
+3. Make service details default to the shared resolver so every entry point
+   offers the same details and playback.
+4. Bound resident search memory (window or paginate the merged list).
+5. Stremio add-on search paging, then native collection sync and a season
+   picker.
+6. Keep a separate test-build title (`--test N`) so development packages install
+   beside the release.
+
+## Working rules
+
+- **Versions:** `VERSION` is `MAJOR.MINOR.PATCH`; APP_VER is `MAJOR.MINOR`, so a
+  patch release keeps the APP_VER and is reinstalled over the same title.
+  `tools/check_version.py` enforces this and requires
+  `docs/releases/<version>.md`; add one line to `package-history.txt` for every
+  published package and never edit an old line.
+- **Build and test:** `./build.sh desktop`, `./build.sh test`,
+  `python3 tools/check_version.py`. `./build.sh ps4` needs Docker/Podman (or
+  `--local` with `OO_PS4_TOOLCHAIN`); it validates the package and writes
+  `SHA256SUMS.txt`. See [BUILDING.md](BUILDING.md).
+- **Release:** GitHub Actions `.github/workflows/build.yml` builds the PS4
+  package and the desktop tests; a tag or a dispatch with `release_tag`
+  publishes only after both pass and re-downloads the asset to verify it.
+- **Do not:** rewrite published tags, release notes or package-history lines;
+  force-push; edit the PS4 title ID or data paths; claim hardware results that
+  were not observed.
+
+## Documentation map
+
+| File | Purpose |
+|---|---|
+| `README.md` | Product description, download, install, features, limitations, credits |
+| `BUILDING.md` | PS4 and desktop builds, version policy, tests, licences |
+| `ROADMAP.md` | One authoritative completed / partial / outstanding list |
+| `HANDOFF.md` | This file: current state, verified status, known bugs, next priorities |
+| `docs/HISTORY.md` | Dated release-by-release development archive |
+| `docs/ARCHITECTURE.md` | Layers, video, torrents, network safety, PS4 pitfalls |
+| `docs/DESIGN.md` | Identity, typography, colours, components, focus rules |
+| `docs/releases/README.md` | Release-notes index and immutable-record policy |
+| `docs/MAINTENANCE.md` | The maintenance pass: removed files, sizes, recommendations |
+| `docs/PREVIEW_2.md`, `docs/BOARD_SYNC.md`, `docs/PROVIDER_PORT_MAP.md` | Historical and provenance records |

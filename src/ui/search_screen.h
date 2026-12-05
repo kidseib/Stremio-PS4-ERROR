@@ -1,12 +1,21 @@
-// Search tab: an on-screen keyboard (left) and one row of results per add-on
-// catalog that supports searching (right). Searches after a short pause in
-// typing, like Stremio's TV app.
+// Search tab: a query field that opens the shared controller keyboard, a
+// source filter (All sources, Stremio, or one connected service), and results:
+// one row per searching Stremio catalog plus one row per Jellyfin server asked.
+//
+// 1.8.1: connected Jellyfin servers are searched natively (server-side
+// SearchTerm). Requests are bounded, cancellable and generation-checked, so an
+// old query can never overwrite a newer one, and a blocked or disabled service
+// is never asked and never shown. Independent of Unified Home.
 #pragma once
 
+#include "../providers/jellyfin.h"
 #include "card.h"
+#include "components.h"
 #include "screen.h"
 #include "tab_bar.h"
 
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -17,30 +26,48 @@ public:
 	void draw(Renderer &r) override;
 
 private:
-	enum Area { KEYBOARD, RESULTS, BAR };
-	struct Key {
-		std::string label, text; // text typed; "" for the special keys
-		int col, row, span;
-		float focus = 0;
+	enum Area { FIELD, RESULTS, BAR };
+	struct Service {
+		std::string id, label;
 	};
-	void build_keys();
-	int key_at(int col, int row) const;
-	void press_key(const Key &k);
-	void move_keyboard(int dx, int dy);
+
+	void open_editor();
 	void move_results(int dx, int dy);
 	void rebuild_rows();
+	void draw_empty(Renderer &r, bool searching);
+	void refresh_filters();
+	void run_search();
+	void load_more(const std::string &service_id);
+	void cycle_filter(int step);
+	bool service_allowed(const std::string &id) const;
+	bool stremio_offered() const; // Stremio is not hidden or blocked for this profile
+	int service_base() const { return stremio_offered() ? 2 : 1; }
+	CardRow row_for_service(const Service &service) const;
 
 	Fonts &fonts_;
 	Navigator &navigator_;
 	tabs::TabBar bar_{ tabs::SEARCH };
-	Area area_ = KEYBOARD;
-	std::vector<Key> keys_;
-	int key_ = 0;
+	Area area_ = FIELD;
 	std::string query_;
 	float search_delay_ = -1; // seconds until the typed query is searched
-	std::vector<CardRow> rows_;
+	std::vector<CardRow> rows_;      // assembled view (Stremio + services)
+	std::vector<CardRow> service_rows_; // one row per asked server
+	std::vector<Service> services_;  // permitted, enabled connections
+	int filter_ = 0;                 // 0 = All sources, 1 = Stremio, 2+ = services_[filter_-2]
+	std::string filter_signature_;
+	std::string policy_signature_;
+	int service_gen_ = 0;            // stale-answer guard for server requests
+	int service_loading_ = 0;        // requests still out
+	// Per-server cursor for results beyond the first bounded page. The UI never
+	// downloads a whole library: it asks the server for the next slice.
+	std::map<std::string, int> service_next_;
+	std::map<std::string, bool> service_more_;
+	std::map<std::string, bool> service_more_loading_;
+	std::string searched_query_;     // the query the current answers belong to
 	int row_ = 0;
 	float content_scroll_ = 0;
 	int seen_search_rev_ = -1;
 	float cursor_time_ = 0;
+	ui::Toast toast_;
+	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };

@@ -1,9 +1,14 @@
 #include "player_screen.h"
 
+#include "../core/diagnostics.h"
+
 #include "../core/charset.h"
 #include "../core/languages.h"
 #include "../core/stremio.h"
+#include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
 #include "../net/http.h"
+#include "../net/images.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
 #include "theme.h"
@@ -21,6 +26,16 @@ const double SEEK_STEP = 10.0;
 const double SEEK_APPLY_DELAY = 0.6; // wait for more presses before seeking
 const double OVERLAY_HIDE = 4.0;
 const double REPORT_EVERY = 1.0;
+
+// Numeric codec identity for the sanitized export: 1 H.264, 2 HEVC, 3 AV1,
+// 4 VP9, 5 other. The human-readable codec stays in the platform log.
+int codec_id(const std::string &codec) {
+	if (codec == "h264" || codec == "avc1") return 1;
+	if (codec == "hevc" || codec == "h265") return 2;
+	if (codec == "av1") return 3;
+	if (codec == "vp9") return 4;
+	return 5;
+}
 
 // Panel layout (right side).
 float panel_w() { return S(900); }
@@ -116,10 +131,22 @@ std::string tab_name(const std::string &lang) {
 
 PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 	: fonts_(fonts), nav_(nav), args_(args), player_(VideoPlayer::create()) {
-	const int64_t resume_ms = stremio().player_start(args_.meta_id, args_.video_id, args_.has_meta ? &args_.meta : nullptr);
-	session_ = true;
-	platform::log("player: open %s at %.1f s", urls::for_log(args_.stream.playable_url()).c_str(), resume_ms / 1000.0);
-	player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume_ms / 1000.0);
+	stremio().suspend_catalogs(true);
+	if (args_.provider_id.empty()) {
+		const int64_t resume_ms = stremio().player_start(args_.meta_id, args_.video_id,
+				args_.has_meta ? &args_.meta : nullptr);
+		session_ = true;
+		resume_ = resume_ms / 1000.0;
+	} else {
+		// A provider stream has its own resume position and history.
+		session_ = false;
+		resume_ = args_.resume_seconds;
+		if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
+			jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id,
+					(int64_t)(resume_ * 1000), false, "start", args_.media_play_method);
+		}
+	}
+	open_source(resume_);
 	overlay_timer_ = OVERLAY_HIDE;
 	pref_sub_lang_ = read_pref(PREF_SUB);
 	pref_audio_lang_ = read_pref(PREF_AUDIO);
@@ -128,9 +155,25 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 		if (aspect == ASPECTS[i].name) aspect_ = i;
 	}
 	rebuild_subtitle_options();
+}
 
-	// Subtitles from add-ons (OpenSubtitles etc.), matched to this file when
-	// the stream says which file it is.
+void PlayerScreen::open_source(double resume) {
+	state_since_ = platform::now();
+	last_state_ = VideoPlayer::IDLE;
+	outcome_recorded_ = false;
+	video_watchdog_.reset();
+	recovery_error_.clear();
+	playback_format_ = {};
+	playback_format_known_ = false;
+	format_probe_at_ = 0;
+	format_recorded_ = false;
+	diagnostics::record(diagnostics::Event::PlaybackStart, static_cast<int>(args_.stream.source),
+			hardware_, static_cast<int>(args_.stream.request_headers.size()));
+	player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume);
+
+	// Add-on subtitles are a Stremio feature; a provider stream keeps its own
+	// embedded tracks and does not query the Stremio add-ons.
+	if (args_.provider_id.empty()) {
 	std::weak_ptr<int> alive = alive_;
 	const std::string type = args_.type.empty() ? "movie" : args_.type;
 	stremio().request_subtitles(type, args_.video_id, &args_.stream, [this, alive](std::vector<SubtitleItem> &subs) {
@@ -139,12 +182,42 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 		rebuild_subtitle_options();
 		auto_select();
 	});
+	}
 }
 
+void PlayerScreen::export_diagnostics(const char *message) {
+	const bool saved = stremio().export_diagnostics();
+	toast_.show(saved ? message : "Could not export diagnostics", !saved);
+}
+
+bool PlayerScreen::try_fallback(bool force) {
+	if (next_fallback_ >= args_.fallback.size() || (!force && !player_->can_retry())) return false;
+	resume_ = std::max(resume_, player_->position());
+	args_.stream = args_.fallback[next_fallback_++];
+	// An in-flight subtitle reply for the old source must not update this one.
+	alive_ = std::make_shared<int>(0);
+	addon_subs_.clear();
+	audio_tracks_.clear();
+	sub_kind_ = SubtitleOption::OFF;
+	sub_id_ = -1;
+	audio_auto_done_ = false;
+	user_chose_audio_ = false;
+	pending_seek_ = -1;
+	player_.reset();
+	player_ = VideoPlayer::create();
+	rebuild_subtitle_options();
+	open_source(resume_);
+	toast_.show("Trying an alternate stream");
+	return true;
+}
+
+
 PlayerScreen::~PlayerScreen() {
+	diagnostics::record(diagnostics::Event::PlaybackEnd, static_cast<int>(last_state_));
 	if (session_) {
 		stremio().player_stop();
 	}
+	stremio().suspend_catalogs(false);
 }
 
 void PlayerScreen::show_overlay() {
@@ -156,7 +229,33 @@ void PlayerScreen::exit() {
 		session_ = false;
 		stremio().player_stop();
 	}
+	report_stop();
 	nav_.pop();
+}
+
+// Provider progress: the same throttle as Stremio's, but scoped to the
+// connection and item that were actually played.
+void PlayerScreen::report_time(int64_t time_ms, int64_t duration_ms, bool paused) {
+	if (args_.provider_id.empty()) {
+		stremio().player_time_changed(time_ms, duration_ms);
+		return;
+	}
+	if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
+		jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id, time_ms, paused,
+				"progress", args_.media_play_method);
+	}
+}
+
+void PlayerScreen::report_stop() {
+	if (args_.provider_id.empty()) return;
+	// A stream that never opened (or failed) has no position to report: sending
+	// Stopped at 0 would erase the resume point the server already had.
+	if (!player_ || player_->state() == VideoPlayer::FAILED || player_->state() == VideoPlayer::OPENING) return;
+	if (player_->position() <= 0.0) return;
+	if (const providers::Connection *connection = providers::store().find(args_.provider_id)) {
+		jellyfin::report_progress(*connection, args_.provider_item_id, args_.media_source_id,
+				(int64_t)(player_->position() * 1000), false, "stop", args_.media_play_method);
+	}
 }
 
 void PlayerScreen::queue_seek(double step) {
@@ -389,16 +488,94 @@ void PlayerScreen::update_menu(uint32_t pressed) {
 void PlayerScreen::update(double dt, uint32_t pressed) {
 	player_->update();
 	const VideoPlayer::State state = player_->state();
+	if (pressed & platform::BUTTON_SQUARE && !menu_open_) {
+		show_stats_ = !show_stats_;
+		next_stats_ = 0;
+	}
+	if (show_stats_ && platform::now() >= next_stats_) {
+		next_stats_ = platform::now() + 1;
+		stats_text_ = std::string(hardware_ ? "AvPlayer" : "FFmpeg") + "   " +
+				std::to_string(playback_format_.height) + "p   " + std::to_string(player_->presented_frames()) +
+				" presented   " + std::to_string((int)player_->position()) + " s";
+	}
 	if (state != last_state_) {
-		platform::log("player: state %d%s%s", (int)state, state == VideoPlayer::FAILED ? " - " : "", player_->error().c_str());
+		const double now = platform::now();
+		diagnostics::record(diagnostics::Event::PlaybackState, static_cast<int>(state),
+				static_cast<int>(last_state_), static_cast<int>((now - state_since_) * 1000));
+		state_since_ = now;
+		platform::log("player: state %d", static_cast<int>(state));
 		last_state_ = state;
+		if (state == VideoPlayer::FAILED) {
+			history_.record(args_.stream, hardware_, false, player_->detected_format());
+			outcome_recorded_ = true;
+		}
 		if (state == VideoPlayer::PAUSED) show_overlay();
 		if (state == VideoPlayer::ENDED) {
 			const int64_t d = (int64_t)(player_->duration() * 1000);
-			stremio().player_time_changed(d, d);
+			report_time(d, d, false);
 			exit();
 			return;
 		}
+	}
+	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK) && try_fallback()) return;
+
+	// Audio can run normally while the video decoder produces no frame at all,
+	// or stops producing after a first frame. That is the 1.8.5 black-picture
+	// shape; PLAYING, a valid texture, and a successful open are not evidence
+	// enough. Bound the wait, stop the audio, record numbers, and try the next
+	// ranked source if there is one. BUFFERING is included because a backend
+	// can keep its audio clock moving in that state; the watchdog itself waits
+	// for the clock to progress and resets if it stops.
+	if (recovery_error_.empty() && (state == VideoPlayer::PLAYING || state == VideoPlayer::BUFFERING)) {
+		if (!playback_format_known_ || (playback_format_.video.empty() && platform::now() >= format_probe_at_)) {
+			const smart::Format detected = player_->detected_format();
+			if (!detected.video.empty() || !playback_format_known_) playback_format_ = detected;
+			playback_format_known_ = true;
+			// AvPlayer can report PLAYING a little before its stream metadata
+			// arrives. Keep sampling an empty result without doing it every frame.
+			if (playback_format_.video.empty()) format_probe_at_ = platform::now() + 2.0;
+		}
+		if (!format_recorded_ && !playback_format_.video.empty()) {
+			diagnostics::record(diagnostics::Event::VideoFormat, codec_id(playback_format_.video),
+					playback_format_.height, hardware_);
+			format_recorded_ = true;
+		}
+		const smart::Format &format = playback_format_;
+		if (!outcome_recorded_ && player_->presented_frames() > 0 && state == VideoPlayer::PLAYING) {
+			history_.record(args_.stream, hardware_, true, format);
+			outcome_recorded_ = true;
+		}
+		if (video_watchdog_.update(dt, true, !format.video.empty(), player_->presented_frames(), player_->position())) {
+			const int waited = static_cast<int>(video_watchdog_.elapsed());
+			const int presented = static_cast<int>(std::min<uint64_t>(player_->presented_frames(), 1000000));
+			const int position_tenths = static_cast<int>(std::max(0.0, player_->position()) * 10.0);
+			diagnostics::record(diagnostics::Event::VideoNoFrame, waited, presented, position_tenths);
+			platform::log("playback: no video frame for %d s (codec %s, backend %s, presented %d, position %.1f, source %d)",
+					waited, format.video.empty() ? "unknown" : format.video.c_str(), hardware_ ? "avplayer" : "ffmpeg",
+					presented, player_->position(), static_cast<int>(args_.stream.source));
+			player_->pause();
+			history_.record(args_.stream, hardware_, false, format);
+			outcome_recorded_ = true;
+			if (try_fallback(true)) return;
+			recovery_error_ = "The stream reports " + (format.video.empty() ? std::string("a video") : format.video) +
+					" video, but no new video frame was presented for " + std::to_string(waited) +
+					" s. Audio was stopped. " +
+					(args_.provider_id.empty() ? "Press Circle to choose another stream." : "Press Circle to go back.");
+		}
+	} else if (recovery_error_.empty()) {
+		video_watchdog_.reset(); // pause/opening: wait the full timeout again
+	}
+	if (!recovery_error_.empty()) {
+		if (pressed & platform::BUTTON_BACK) {
+			exit();
+			return;
+		}
+		if (pressed & platform::BUTTON_TRIANGLE) export_diagnostics("Sanitized diagnostics saved to the data folder");
+		toast_.update(dt);
+		return;
+	}
+	if (state == VideoPlayer::FAILED && (pressed & platform::BUTTON_TRIANGLE)) {
+		export_diagnostics("Sanitized diagnostics saved to the data folder");
 	}
 	// Embedded tracks appear once the stream is open.
 	if (state == VideoPlayer::PLAYING || state == VideoPlayer::PAUSED || state == VideoPlayer::BUFFERING) {
@@ -441,7 +618,11 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		seek_timer_ -= dt;
 		if (seek_timer_ <= 0) {
 			player_->seek(pending_seek_);
-			stremio().player_seeked((int64_t)(pending_seek_ * 1000), (int64_t)(player_->duration() * 1000));
+			if (args_.provider_id.empty()) {
+				stremio().player_seeked((int64_t)(pending_seek_ * 1000), (int64_t)(player_->duration() * 1000));
+			} else {
+				report_time((int64_t)(pending_seek_ * 1000), (int64_t)(player_->duration() * 1000), state == VideoPlayer::PAUSED);
+			}
 			pending_seek_ = -1;
 		}
 	}
@@ -450,7 +631,7 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		report_timer_ -= dt;
 		if (report_timer_ <= 0) {
 			report_timer_ = REPORT_EVERY;
-			stremio().player_time_changed((int64_t)(player_->position() * 1000), (int64_t)(player_->duration() * 1000));
+			report_time((int64_t)(player_->position() * 1000), (int64_t)(player_->duration() * 1000), false);
 		}
 	}
 
@@ -589,6 +770,11 @@ void PlayerScreen::draw(Renderer &r) {
 		r.image_stretch(frame, vx, vy, vw, vh);
 	}
 
+	if (show_stats_) {
+		r.rect(S(24), S(24), fonts_.small.measure(stats_text_) + S(32), S(56), rgb(0x000000));
+		r.text(fonts_.small, stats_text_, S(40), S(62), rgb(0xFFFFFF));
+	}
+
 	// Status in the middle.
 	const VideoPlayer::State state = player_->state();
 	std::string status;
@@ -598,10 +784,16 @@ void PlayerScreen::draw(Renderer &r) {
 		case VideoPlayer::BUFFERING: status = "Buffering\xE2\x80\xA6"; break;
 		case VideoPlayer::PAUSED: status = "Paused"; break;
 		case VideoPlayer::FAILED:
-			status = player_->error() + "  \xC2\xB7  Press \xE2\x97\x8B to choose another stream";
+			status = player_->error() +
+					(args_.provider_id.empty() ? "  \xC2\xB7  Press \xE2\x97\x8B to choose another stream"
+												  : "  \xC2\xB7  Press \xE2\x97\x8B to go back");
 			error = true;
 			break;
 		default: break;
+	}
+	if (!recovery_error_.empty()) {
+		status = recovery_error_;
+		error = true;
 	}
 
 	if (frame.valid()) draw_subtitles(r, vx, vy, vw, vh);
@@ -617,10 +809,15 @@ void PlayerScreen::draw(Renderer &r) {
 			const std::string line = b.ellipsize(detail, W - 240);
 			r.text(b, line, (W - b.measure(line)) / 2, H / 2 + S(48), theme::BASE_CONTENT_MUTED);
 		}
+		if (error) {
+			Font &b = fonts_.small;
+			const std::string hint = "Press \xE2\x96\xB3 to export sanitized diagnostics";
+			r.text(b, hint, (W - b.measure(hint)) / 2, H / 2 + S(96), theme::BASE_CONTENT_MUTED);
+		}
 	}
 
 	// Bottom overlay: title, progress, times, hints.
-	if (overlay_ > 0.01f && state != VideoPlayer::FAILED && menu_ < 0.99f) {
+	if (overlay_ > 0.01f && state != VideoPlayer::FAILED && recovery_error_.empty() && menu_ < 0.99f) {
 		r.push(W / 2, H / 2, 1.0f, overlay_ * (1.0f - menu_));
 		r.vertical_fade(0, H - S(330), W, S(330), rgb(0x000000), 0.0f, 0.85f);
 		const float x = 120, right = W - 120;

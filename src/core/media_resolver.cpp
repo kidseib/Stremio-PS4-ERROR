@@ -1,0 +1,323 @@
+#include "media_resolver.h"
+
+#include "confirmed_matches.h"
+
+#include "access_policy.h"
+
+#include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
+#include "../providers/provider.h"
+#include "profile_controls.h"
+
+#include <algorithm>
+#include <cctype>
+
+namespace media_resolver {
+namespace {
+
+std::string fold(const std::string &text) {
+	std::string out;
+	out.reserve(text.size());
+	for (unsigned char c : text) out += (char)std::tolower(c);
+	return out;
+}
+
+bool is_movie_type(const std::string &type) { return type == "movie" || type == "Movie"; }
+bool is_series_type(const std::string &type) { return type == "series" || type == "Series"; }
+bool is_episode_type(const std::string &type) { return type == "episode" || type == "Episode"; }
+
+bool usable_imdb(const std::string &id) {
+	return id.rfind("tt", 0) == 0 && id.size() >= 9;
+}
+
+std::string item_kind(const jellyfin::Item &item) {
+	if (item.is_episode()) return "episode";
+	if (item.is_series()) return "series";
+	return "movie";
+}
+
+// One target answer per connection; the series case needs a second request.
+struct Pending {
+	int left = 0;
+	Outcome outcome;
+	bool finished = false;
+};
+
+void add_source(const providers::Connection &connection, const jellyfin::Item &item, const char *matched_by,
+		Confidence confidence, int64_t resume_ticks, Outcome &outcome) {
+	Source source;
+	source.connection_id = connection.id;
+	source.label = connection.label.empty() ? "Server" : connection.label;
+	source.item_id = item.id;
+	source.type = item_kind(item);
+	source.matched_by = matched_by;
+	source.season = item.season;
+	source.episode = item.episode;
+	source.resume_ticks = resume_ticks;
+	source.confidence = confidence;
+	outcome.sources.push_back(std::move(source));
+}
+
+const jellyfin::Item *pick_item(const std::vector<jellyfin::Item> &items, const Target &target) {
+	if (is_series_type(target.type) || is_episode_type(target.type)) {
+		// A series (or an episode request) is answered by the series item; the
+		// episode itself comes from one bounded episode list.
+		for (const jellyfin::Item &item : items) {
+			if (item.is_series()) return &item;
+		}
+		return nullptr;
+	}
+	for (const jellyfin::Item &item : items) {
+		if (!item.is_series() && !item.is_episode()) return &item;
+	}
+	return nullptr;
+}
+
+} // namespace
+
+bool Outcome::any_identified() const {
+	for (const Source &source : sources) {
+		if (source.confidence == Confidence::IDENTIFIED) return true;
+	}
+	return false;
+}
+
+int year_from_text(const std::string &text) {
+	for (size_t i = 0; i + 4 <= text.size(); i++) {
+		bool digits = true;
+		for (size_t j = 0; j < 4; j++) digits = digits && std::isdigit((unsigned char)text[i + j]);
+		if (!digits) continue;
+		const int year = std::stoi(text.substr(i, 4));
+		// Plausible release years only; a resolution or runtime is not a year.
+		if (year >= 1870 && year <= 2100) return year;
+	}
+	return 0;
+}
+
+bool title_only_match(const Target &target, const std::string &name, const std::string &type, int year) {
+	if (target.title.empty() || name.empty()) return false;
+	if (target.year <= 0 || year <= 0 || target.year != year) return false;
+	const bool same_kind = (is_movie_type(target.type) && !is_series_type(type) && !is_episode_type(type)) ||
+			(is_series_type(target.type) && is_series_type(type));
+	return same_kind && fold(target.title) == fold(name);
+}
+
+// A candidate is the same title and kind with at least one unknown year. It is
+// never merged or resumed automatically; the UI asks the owner, and a confirmed
+// answer is stored by confirmed_matches so the next visit is IDENTIFIED.
+bool candidate_match(const Target &target, const std::string &name, const std::string &type, int year) {
+	if (target.title.empty() || name.empty()) return false;
+	if (target.year > 0 && year > 0) return false; // both known: title_only_match decides
+	const bool same_kind = (is_movie_type(target.type) && !is_series_type(type) && !is_episode_type(type)) ||
+			(is_series_type(target.type) && is_series_type(type));
+	return same_kind && fold(target.title) == fold(name);
+}
+
+void rank(Outcome &outcome) {
+	std::stable_sort(outcome.sources.begin(), outcome.sources.end(), [](const Source &a, const Source &b) {
+		if (a.confidence != b.confidence) return a.confidence == Confidence::IDENTIFIED;
+		if ((a.resume_ticks > 0) != (b.resume_ticks > 0)) return a.resume_ticks > 0;
+		if (a.resume_ticks != b.resume_ticks) return a.resume_ticks > b.resume_ticks;
+		return a.label < b.label;
+	});
+}
+
+std::string describe(const Outcome &outcome) {
+	if (outcome.sources.empty()) return outcome.note.empty() ? "No other source" : outcome.note;
+	size_t title_only = 0, candidates = 0;
+	for (const Source &source : outcome.sources) {
+		title_only += source.confidence == Confidence::TITLE_ONLY;
+		candidates += source.confidence == Confidence::CANDIDATE;
+	}
+	std::string text = std::to_string(outcome.sources.size()) +
+			(outcome.sources.size() == 1 ? " source" : " sources");
+	if (title_only > 0) text += " · " + std::to_string(title_only) + " matched by title";
+	if (candidates > 0) text += " · " + std::to_string(candidates) + " to confirm";
+	return text;
+}
+
+void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
+	const profile_controls::Settings &rules = profile_controls::current();
+	std::vector<const providers::Connection *> eligible;
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled) continue;
+		if (!rules.can_open_service(connection.id)) continue;
+		if (!providers::supports(connection, providers::CAP_PLAY)) continue;
+		eligible.push_back(&connection);
+	}
+	if (eligible.empty()) {
+		Outcome none;
+		none.note = "No service is permitted for this profile.";
+		done(std::move(none));
+		return;
+	}
+	if (access_policy::any_library_restricted(rules)) {
+		// A server-wide match cannot prove which library an item belongs to, so
+		// Play Best does not guess. Direct provider browsing still works and is
+		// filtered by the allowlist there.
+		Outcome none;
+		none.note = "Library restrictions are on. Open the title on your service to play it.";
+		done(std::move(none));
+		return;
+	}
+	auto pending = std::make_shared<Pending>();
+	pending->left = (int)eligible.size();
+	const bool has_imdb = usable_imdb(target.imdb_id) || usable_imdb(target.meta_id);
+	const std::string imdb = usable_imdb(target.imdb_id) ? target.imdb_id : target.meta_id;
+	if (!has_imdb && (target.title.empty() || target.year <= 0)) {
+		Outcome none;
+		none.note = "This title has no id or year to match on.";
+		done(std::move(none));
+		return;
+	}
+
+	auto finish = [pending, alive, done]() {
+		if (alive.expired() || pending->finished) return;
+		if (--pending->left > 0) return;
+		pending->finished = true;
+		rank(pending->outcome);
+		if (pending->outcome.sources.empty() && pending->outcome.note.empty()) {
+			pending->outcome.note = "None of your services has this title.";
+		}
+		done(std::move(pending->outcome));
+	};
+
+	auto accept = [pending, target, alive, finish](const providers::Connection &connection,
+			const jellyfin::Item &item, const char *matched_by, Confidence confidence) {
+		if (alive.expired()) return;
+		const profile_controls::Settings &rules = profile_controls::current();
+		if (!access_policy::rating_allowed(rules, item.official_rating)) {
+			finish();
+			return;
+		}
+		if (!access_policy::library_id_allowed(rules, connection.id, item.library_id)) {
+			finish();
+			return;
+		}
+		// A saved position travels only to the same episode, never to a different
+		// cut or a neighbouring episode.
+		const bool same_episode = is_episode_type(target.type)
+				? (item.season == target.season && item.episode == target.episode)
+				: true;
+		add_source(connection, item, matched_by, confidence,
+				confidence == Confidence::IDENTIFIED && same_episode ? target.resume_ticks : 0,
+				pending->outcome);
+		finish();
+	};
+
+	for (const providers::Connection *c : eligible) {
+		const providers::Connection connection = *c;
+		auto handled = [pending, target, alive, finish, connection, accept](bool ok,
+				std::vector<jellyfin::Item> &items, const std::string &error) {
+			if (alive.expired()) return;
+			if (!ok) {
+				if (pending->outcome.note.empty()) pending->outcome.note = error;
+				finish();
+				return;
+			}
+			const jellyfin::Item *item = pick_item(items, target);
+			if (!item) {
+				finish();
+				return;
+			}
+			const profile_controls::Settings &rules = profile_controls::current();
+			if (!access_policy::library_id_allowed(rules, connection.id, item->library_id) ||
+					(!item->official_rating.empty() &&
+							!access_policy::rating_allowed(rules, item->official_rating))) {
+				finish();
+				return;
+			}
+			if (item->is_series()) {
+				if (target.season < 0) {
+					finish(); // a series page has no episode to play
+					return;
+				}
+				const int season = target.season, episode = target.episode;
+				const std::string series_library = item->library_id;
+				std::weak_ptr<int> guard = alive;
+				jellyfin::fetch_episodes(connection, item->id,
+						[guard, series_library, season, episode, connection, accept, finish](bool ok2,
+								std::vector<jellyfin::Item> &episodes, const std::string &) {
+							if (guard.expired()) return;
+							if (ok2) {
+								for (const jellyfin::Item &candidate : episodes) {
+									if (candidate.season == season && candidate.episode == episode) {
+										accept(connection, candidate, "series", Confidence::IDENTIFIED);
+										return;
+									}
+								}
+							}
+							finish();
+						});
+				return;
+			}
+			accept(connection, *item, "imdb", Confidence::IDENTIFIED);
+		};
+		const confirmed_matches::Match *confirmed = confirmed_matches::find(target.meta_id, connection.id);
+		if (confirmed) {
+			// The owner already chose this copy: ask for that exact item.
+			const confirmed_matches::Match mapping = *confirmed;
+			jellyfin::fetch_item(connection, mapping.item_id,
+					[pending, target, alive, finish, connection, accept](bool ok, jellyfin::Item &item,
+							const std::string &error) {
+						if (alive.expired()) return;
+						if (!ok) {
+							if (pending->outcome.note.empty()) pending->outcome.note = error;
+							finish();
+							return;
+						}
+						accept(connection, item, "confirmed", Confidence::IDENTIFIED);
+					});
+			continue;
+		}
+		if (has_imdb) {
+			jellyfin::find_by_imdb(connection, imdb, handled);
+		} else if (!target.title.empty()) {
+			// Legacy custom ids: one bounded server-side search, then a strict
+			// title/type/year check. Never a library walk.
+			jellyfin::search(connection, target.title, 8,
+					[pending, target, alive, finish, connection, accept](bool ok,
+							std::vector<jellyfin::Item> &items, const std::string &error) {
+						if (alive.expired()) return;
+						if (!ok) {
+							if (pending->outcome.note.empty()) pending->outcome.note = error;
+							finish();
+							return;
+						}
+						for (const jellyfin::Item &item : items) {
+							if (is_episode_type(target.type) && item.is_series() && target.season >= 0) {
+								Target series_target = target;
+								series_target.type = "series";
+								if (!title_only_match(series_target, item.name, "series", item.year)) continue;
+								const int season = target.season, episode = target.episode;
+								std::weak_ptr<int> guard = alive;
+								jellyfin::fetch_episodes(connection, item.id,
+										[guard, season, episode, connection, accept, finish](bool ok2,
+												std::vector<jellyfin::Item> &episodes, const std::string &) {
+											if (guard.expired()) return;
+											if (ok2) {
+												for (const jellyfin::Item &candidate : episodes) {
+													if (candidate.season == season && candidate.episode == episode) {
+														accept(connection, candidate, "title", Confidence::TITLE_ONLY);
+														return;
+													}
+												}
+											}
+											finish();
+										});
+								return;
+							}
+							if (title_only_match(target, item.name, item_kind(item), item.year)) {
+								accept(connection, item, "title", Confidence::TITLE_ONLY);
+								return;
+							}
+						}
+						finish();
+					});
+		} else {
+			finish();
+		}
+	}
+}
+
+} // namespace media_resolver

@@ -1,0 +1,44 @@
+// Per-profile eligibility (1.8.7): service access, library allowlists and age
+// ratings, with unknown ratings failing closed once a profile has a limit. The
+// rules are pure so every screen and the resolver can share one answer.
+#pragma once
+
+#include "profile_controls.h"
+
+#include <string>
+
+namespace access_policy {
+
+// Age of a certification ("G", "PG-13", "R", "TV-MA", "12", "FSK 16"), or -1
+// when it is not one this app understands. An empty certification is unknown.
+int rating_age(const std::string &certification);
+
+// True when a profile with `max_age` may see/play something rated
+// `certification`. With no limit everything passes. With a limit, an unknown
+// rating passes only when the profile explicitly allows unrated content.
+bool rating_allowed(const profile_controls::Settings &settings, const std::string &certification);
+
+// A library is allowed unless the profile disabled that exact library.
+bool library_allowed(const profile_controls::Settings &settings, const std::string &library_key);
+// True when the profile has at least one library restriction.
+bool any_library_restricted(const profile_controls::Settings &settings);
+// A shared path that cannot name the library ("" from a server-wide resume or
+// latest query) is allowed only while no library is restricted, so an unlisted
+// item cannot slip through while a child profile uses allowlists.
+bool library_id_allowed(const profile_controls::Settings &settings, const std::string &connection_id,
+		const std::string &library_id);
+std::string library_key(const std::string &connection_id, const std::string &library_id);
+void set_library_allowed(profile_controls::Settings &settings, const std::string &connection_id,
+		const std::string &library_id, bool allowed);
+
+// Stremio is a service like any other: BLOCKED removes it everywhere, HIDDEN
+// only removes its shortcuts.
+bool stremio_allowed(const profile_controls::Settings &settings);
+bool stremio_visible(const profile_controls::Settings &settings);
+
+// A compact, deterministic signature of every rule a cached screen depends on.
+// Screens compare it once in a while and rebuild when a profile edit lands, so
+// visible rows cannot outlive their permission.
+std::string fingerprint(const profile_controls::Settings &settings);
+
+} // namespace access_policy

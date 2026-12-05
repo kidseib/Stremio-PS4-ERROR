@@ -13,12 +13,33 @@
 
 struct BoardRow;
 
+// Where one card can be played. A merged title keeps every confident source:
+// Stremio (empty provider_id, routed through its details/meta ids) and each
+// Jellyfin connection that has the item (routed to that server only).
+struct CardSource {
+	std::string provider_id; // "" = Stremio
+	std::string item_id;     // provider item id
+	std::string label;       // server name, or "Stremio"
+	std::string meta_id, video_id, type; // Stremio routing
+	int64_t resume_ticks = 0;
+};
+
 struct Card {
 	std::string title, subtitle, badge;
 	float progress = 0;              // 0..1, 0 = no bar
 	std::vector<std::string> images; // artwork URLs, best first
+	std::vector<std::string> image_headers; // sent with artwork requests (provider tokens)
+	std::vector<std::string> backdrop; // wide artwork for the Home panel
+	std::vector<std::string> backdrop_headers; // auth for that server's backdrop
 	std::string meta_id, type;       // what the card opens
+	std::string imdb_id;             // the id the shared resolver matches on, when known
+	// Sources that can play this card (the unified shelf). Empty for an
+	// ordinary Stremio catalog card, which opens its details page instead.
+	std::vector<CardSource> sources;
 	std::string poster, release_info;
+	std::string overview; // synopsis from the source, when it reported one
+	std::string age_rating; // the source's certification, when it reported one
+	std::string library_id; // native library provenance, when the source reported one
 	float focus = 0;                 // animated 0..1
 
 	static Card from_meta(const MetaItem &m);
@@ -31,15 +52,31 @@ void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float
 // it, and the title and subtitle in poster_caption_h() below it (over the
 // artwork they'd clash with the title printed on most posters).
 inline float poster_caption_h() { return theme::S(84); }
-void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h);
+// Compact caption (title, then the episode line in small type) for Home's
+// denser rows.
+inline float poster_tile_caption_h() { return theme::S(74); }
+void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h, bool compact = false);
 
-// The poster grid of Library and Discover, between the screen margins: 8
-// columns at 100% UI scale, fewer and bigger posters at larger scales.
+// The poster grid of Library and Discover, between the screen margins. The
+// rail can collapse to an icon strip (1.7.0), so the grid asks the rail for its
+// current width every frame instead of assuming 208px: the columns, poster
+// size and right edge all follow the real content bounds.
+namespace tabs { // declared here, defined in tab_bar.h (avoids an include cycle)
+float content_left();
+float content_right();
+} // namespace tabs
+
 namespace poster_grid {
-inline int columns() { return std::clamp((int)std::lround(8 * 100.0 / theme::ui_scale_percent()), 5, 10); }
 inline float gap() { return theme::S(28); }
 inline float row_gap() { return theme::S(20); }
-inline float card_w() { return (1920 - 2 * 120 - (columns() - 1) * gap()) / columns(); }
+inline float area_w() { return tabs::content_right() - tabs::content_left(); }
+// Bigger posters at larger UI scales and one more column when the rail is
+// collapsed; never so many that a caption becomes unreadable.
+inline int columns() {
+	const float g = gap();
+	return std::clamp((int)std::lround((area_w() + g) / (theme::S(150) + g)), 5, 10);
+}
+inline float card_w() { return (area_w() - (columns() - 1) * gap()) / columns(); }
 inline float card_h() { return card_w() * 1.5f; } // posters are 2:3
 inline float cell_h() { return card_h() + poster_caption_h(); }
 inline float pitch() { return cell_h() + row_gap(); }
@@ -48,13 +85,15 @@ inline float pitch() { return cell_h() + row_gap(); }
 // A content type as a filter label: "movie" -> "Movies", "anime" -> "Anime".
 std::string type_label(const std::string &type);
 
-// Pushes the details screen for `c`.
-void open_details(const Card &c, Fonts &fonts, Navigator &nav);
+// Pushes the details screen for `c`. `play_best` asks it to start the
+// highest-ranked compatible source as soon as the add-ons answer.
+void open_details(const Card &c, Fonts &fonts, Navigator &nav, bool play_best = false);
 
 // A titled, horizontally scrolling row of cards; without cards it shows a
 // status line instead (loading, error).
 struct CardRow {
-	std::string title, status;
+	std::string title, status, key;
+	int revision = 0;
 	bool status_is_error = false;
 	std::vector<Card> cards;
 	int selected = 0;
@@ -74,9 +113,10 @@ struct CardRowLayout {
 
 // Index of the next row with cards after `from` in direction `step`, or -1.
 int next_row_with_cards(const std::vector<CardRow> &rows, int from, int step);
-// Keeps the selection, scroll and focus animation of rows (by title) that
+// Keeps the selection, scroll and focus animation of rows (by identity) that
 // existed before a rebuild.
 void carry_over(std::vector<CardRow> &rows, const std::vector<CardRow> &old);
+void carry_over(CardRow &row, const CardRow &old);
 float row_height(const CardRow &row, const CardRowLayout &l);
 // Animates card focus (`focused` = this row has the focus) and the scroll
 // that keeps the selected card in a `view` px wide window.

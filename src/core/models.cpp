@@ -1,5 +1,6 @@
 #include "models.h"
 
+#include "../net/urls.h"
 #include "../torrent/magnet.h"
 
 #include <algorithm>
@@ -126,20 +127,7 @@ std::string format_time(int64_t t) {
 	return buf;
 }
 
-std::string uri_encode(const std::string &s) {
-	static const char *keep = "-_.!~*'()";
-	std::string out;
-	char buf[4];
-	for (unsigned char c : s) {
-		if (isalnum(c) || strchr(keep, c)) {
-			out += (char)c;
-		} else {
-			snprintf(buf, sizeof(buf), "%%%02X", c);
-			out += buf;
-		}
-	}
-	return out;
-}
+std::string uri_encode(const std::string &s) { return urls::encode_component(s); }
 
 std::vector<std::string> wide_artwork(const std::string &id, const std::string &background, const std::string &poster) {
 	std::vector<std::string> urls;
@@ -165,8 +153,10 @@ LibraryItem LibraryItem::from_json(const Json &j) {
 	item.name = str(j["name"]);
 	item.type = str(j["type"]);
 	item.poster = str(j["poster"]);
+	item.certification = str(j["certification"]);
 	item.removed = j["removed"].as_bool();
 	item.temp = j["temp"].as_bool();
+	item.created_at = parse_time(j["_ctime"]);
 	item.mtime = parse_time(j["_mtime"]);
 	item.is_live_hint = j["behaviorHints"]["isLive"].as_bool();
 	item.default_video_id = str(j["behaviorHints"]["defaultVideoId"]);
@@ -195,6 +185,7 @@ LibraryItem LibraryItem::from_meta(const MetaItem &meta, int64_t now) {
 	Json d = Json::object();
 	d.set("_id", meta.id).set("name", meta.name).set("type", meta.type)
 			.set("poster", meta.poster.empty() ? Json() : Json(meta.poster)).set("posterShape", "poster")
+			.set("certification", meta.certification)
 			.set("removed", true).set("temp", true).set("_ctime", t).set("_mtime", t).set("state", state)
 			.set("behaviorHints", hints);
 	return from_json(d);
@@ -258,10 +249,19 @@ MetaItem MetaItem::from_json(const Json &j) {
 	m.type = str(j["type"]);
 	m.name = str(j["name"]);
 	m.poster = str(j["poster"]);
+	m.certification = str(j["certification"]);
 	m.background = str(j["background"]);
 	m.release_info = str(j["releaseInfo"]);
 	m.description = str(j["description"]);
 	m.default_video_id = str(j["behaviorHints"]["defaultVideoId"]);
+	m.released = str(j["released"]);
+	for (const Json &g : j["genres"].elements()) {
+		const std::string name = g.is_string() ? g.as_string() : str(g["name"]);
+		if (!name.empty()) m.genres.push_back(name);
+	}
+	// "runtime": "49 min" on Cinemeta, an integer elsewhere.
+	m.runtime = j["runtime"].is_number() ? (int)j["runtime"].as_int() : atoi(str(j["runtime"]).c_str());
+	m.imdb_rating = j["imdbRating"].is_number() ? j["imdbRating"].as_number() : atof(str(j["imdbRating"]).c_str());
 	for (const Json &v : j["videos"].elements()) {
 		Video video;
 		video.id = str(v["id"]);
@@ -279,10 +279,28 @@ MetaItem MetaItem::from_json(const Json &j) {
 	return m;
 }
 
-bool metas_from_response(const Json &result, std::vector<MetaItem> &out) {
+std::string MetaItem::info_line() const {
+	std::string line = release_info;
+	if (runtime > 0) {
+		const int hours = runtime / 60, minutes = runtime % 60;
+		std::string duration;
+		if (hours > 0) duration = std::to_string(hours) + "h";
+		if (minutes > 0) duration += (duration.empty() ? "" : " ") + std::to_string(minutes) + "m";
+		line += (line.empty() ? "" : "  \xC2\xB7  ") + duration;
+	}
+	if (!genres.empty()) {
+		std::string list = genres[0];
+		for (size_t i = 1; i < genres.size() && i < 3; i++) list += ", " + genres[i];
+		line += (line.empty() ? "" : "  \xC2\xB7  ") + list;
+	}
+	return line;
+}
+
+bool metas_from_response(const Json &result, std::vector<MetaItem> &out, size_t limit) {
 	const char *key = result.has("metas") ? "metas" : result.has("metasDetailed") ? "metasDetailed" : nullptr;
 	if (!key) return false;
 	for (const Json &m : result[key].elements()) { // null means empty
+		if (out.size() >= limit) break;
 		if (m.is_object()) out.push_back(MetaItem::from_json(m));
 	}
 	return true;
@@ -325,16 +343,19 @@ Addon Addon::from_json(const Json &d) {
 		if (c["extra"].is_array()) { // full form
 			for (const Json &e : c["extra"].elements()) {
 				if (!e["name"].is_string()) continue;
-				cat.extra.push_back({ e["name"].as_string(), e["isRequired"].as_bool(), (int)e["optionsLimit"].as_int(1),
+				cat.extra.push_back({ e["name"].as_string(), e["name"].as_string() != "skip" && e["isRequired"].as_bool(), (int)e["optionsLimit"].as_int(1),
 						strings(e["options"]) });
 			}
 		} else { // legacy short form
 			const std::vector<std::string> required = strings(c["extraRequired"]);
+			cat.has_required_extra = !required.empty();
 			// with the genres in their own field
 			for (const std::string &n : strings(c["extraSupported"])) {
 				cat.extra.push_back({ n, contains(required, n), 1, n == "genre" ? strings(c["genres"]) : std::vector<std::string>() });
 			}
 		}
+		cat.has_required_extra |= std::any_of(cat.extra.begin(), cat.extra.end(),
+				[](const ExtraProp &extra) { return extra.is_required; });
 		a.catalogs.push_back(cat);
 	}
 	return a;
@@ -372,8 +393,12 @@ bool Addon::is_resource_supported(const std::string &resource, const std::string
 std::string Addon::resource_url(const std::string &resource, const std::string &type, const std::string &id,
 		const std::vector<std::pair<std::string, std::string>> &extra) const {
 	static const std::string manifest = "/manifest.json";
-	if (transport_url.size() < manifest.size() ||
-			transport_url.compare(transport_url.size() - manifest.size(), manifest.size(), manifest) != 0) {
+	const size_t fragment = transport_url.find('#');
+	const size_t end = fragment == std::string::npos ? transport_url.size() : fragment;
+	const size_t query = transport_url.find('?');
+	const size_t path_end = query < end ? query : end;
+	if (path_end < manifest.size() ||
+			transport_url.compare(path_end - manifest.size(), manifest.size(), manifest) != 0) {
 		return ""; // legacy /stremio/v1 transports are not supported
 	}
 	std::string path = "/" + uri_encode(resource) + "/" + uri_encode(type) + "/" + uri_encode(id);
@@ -384,7 +409,8 @@ std::string Addon::resource_url(const std::string &resource, const std::string &
 			path += uri_encode(extra[i].first) + "=" + uri_encode(extra[i].second);
 		}
 	}
-	return transport_url.substr(0, transport_url.size() - manifest.size()) + path + ".json";
+	return transport_url.substr(0, path_end - manifest.size()) + path + ".json" +
+			transport_url.substr(path_end, end - path_end);
 }
 
 // --- MetaItem helpers ---------------------------------------------------------------
@@ -453,7 +479,10 @@ StreamItem StreamItem::from_json(const Json &j, const std::string &addon) {
 		s.source = EXTERNAL;
 	}
 	for (const auto &kv : j["behaviorHints"]["proxyHeaders"]["request"].items()) {
-		if (kv.second.is_string()) s.request_headers.push_back(kv.first + ": " + kv.second.as_string());
+		if (kv.second.is_string() && !kv.first.empty() && kv.first.find_first_of(":\r\n") == std::string::npos &&
+				kv.second.as_string().find_first_of("\r\n") == std::string::npos) {
+			s.request_headers.push_back(kv.first + ": " + kv.second.as_string());
+		}
 	}
 	const Json &hints = j["behaviorHints"];
 	s.filename = str(hints["filename"]);

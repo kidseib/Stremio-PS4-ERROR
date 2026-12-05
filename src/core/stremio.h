@@ -19,6 +19,28 @@ struct BoardRow {
 	std::vector<MetaItem> items;
 	bool loading = true;
 	std::string error;
+	int revision = 0;
+	size_t status_index = 0;
+};
+
+struct CatalogStatus {
+	std::string addon, name, title, type, id, mapping;
+	int weight = 0;
+	size_t order = 0; // one-based, zero for catalogs outside Board
+	bool visible = false, hidden = false, failed = false, unmatched = false;
+};
+
+struct BoardSyncStatus {
+	std::string source = "Waiting";
+	std::string message = "Waiting for account data";
+	size_t installed_addons = 0, invalid_weights = 0;
+	int64_t last_success = 0;
+	std::vector<CatalogStatus> catalogs;
+};
+
+struct AccountProfile {
+	std::string id, name;
+	bool pin = false, selected = false;
 };
 
 // Discover (stremio-core CatalogWithFilters): one add-on catalog at a time,
@@ -51,11 +73,38 @@ public:
 	// Desktop testing without an account: no Stremio API calls; a small
 	// sample library and the public Cinemeta add-on. Never saves a session.
 	void start_demo();
+	// Sample roster for checking the "Who's watching?" layout without an
+	// account. Development builds only; the PS4 package never contains it.
+	void start_demo_profiles();
+	bool demo_profiles() const { return demo_profiles_; }
 #endif
 
 	bool logged_in() const { return !auth_key_.empty(); }
 	std::string user_email() const { return user_["email"].as_string(""); }
+	// The active profile's id (the account owner's when master_id_ is empty).
+	std::string profile_id() const { return user_["_id"].as_string(master_id_); }
 	void logout();
+	std::string profile_label() const;
+	std::vector<AccountProfile> profiles() const;
+	// True once the account's profile list (names, PINs) has arrived.
+	bool profiles_known() const { return !profile_roster_.items().empty(); }
+	void switch_profile(const std::string &id, const std::string &pin);
+	bool switching_profile() const { return switching_profile_; }
+	const std::string &profile_error() const { return profile_error_; }
+
+	// "Who's watching?" on launch: pending until the picker (or a single-profile
+	// account) settles it. A successful switch bumps profile_switch_rev, which
+	// tells the shell not to ask again.
+	bool startup_profile_pending() const { return startup_profile_pending_; }
+	void request_startup_profile();
+	void mark_profile_ready() { startup_profile_pending_ = false; }
+
+	// "Remember last profile" (default off). When on, the picker preselects the
+	// last profile and signs in to it at launch, unless it is locked: a PIN is
+	// always asked for. Stored beside the session, per account.
+	bool remember_profile() const { return remember_profile_; }
+	void set_remember_profile(bool on);
+	const std::string &remembered_profile() const { return remembered_profile_; }
 
 	// QR / link login (stremio-core models/link.rs).
 	void start_link_login();
@@ -64,6 +113,11 @@ public:
 
 	// Library + add-ons, then the board and notifications.
 	void refresh();
+	void refresh_catalogs();
+	bool catalog_syncing() const { return pending_board_syncs_ > 0; }
+	const BoardSyncStatus &board_status() const { return board_status_; }
+	bool clear_catalog_cache();
+	bool export_diagnostics() const;
 
 	// stremio-core ContinueWatchingPreview: in-progress items plus items with
 	// new episodes, newest first.
@@ -88,6 +142,7 @@ public:
 	bool library_loaded() const { return library_loaded_; }
 	const std::string &library_error() const { return library_error_; }
 	const std::string &addons_error() const { return addons_error_; }
+	const std::string &board_error() const { return board_error_; }
 
 	// Meta details from the first add-on that provides them.
 	using MetaCallback = std::function<void(bool ok, const MetaItem &meta, const std::string &error)>;
@@ -121,28 +176,37 @@ public:
 	void player_time_changed(int64_t time_ms, int64_t duration_ms); // ~1/s while playing
 	void player_seeked(int64_t time_ms, int64_t duration_ms);
 	void player_stop();
+	void suspend_catalogs(bool suspend);
+	bool playing() const { return player_active_; }
 
 	// Main-thread tick (link polling).
 	void update(double dt);
 
 	// Bumped whenever the corresponding state changes.
 	int auth_rev = 0, library_rev = 0, board_rev = 0, notifications_rev = 0, search_rev = 0, discover_rev = 0;
+	// Bumped when a profile switch succeeds (see startup_profile_pending).
+	int profile_switch_rev = 0;
 
 private:
 	using ApiCallback = std::function<void(bool ok, const Json &result, const std::string &error)>;
 	void call_api(const std::string &method, const Json &body, ApiCallback cb);
 	void call_link_api(const std::string &method, const std::string &query, ApiCallback cb);
-	void fetch_json(const std::string &url, std::function<void(bool ok, const Json &json, const std::string &error)> cb);
+	void fetch_json(const std::string &url, std::function<void(bool ok, const Json &json, const std::string &error)> cb, bool stream_request = false);
 
 	void apply_auth(const Json &result);
 	void save_session();
+	void load_profile_prefs();
+	void save_profile_prefs();
+	void reset_account_data();
 	void sync_library();
 	void sync_addons();
-	void after_sync();
+	void sync_user();
+	void after_sync(bool board_dependency);
 #if defined(STREMIO_DEV)
 	void add_extra_addons(std::vector<std::string> urls, std::function<void()> done);
 #endif
 	void load_board();
+	void fetch_board_rows();
 	// Loads each row's catalog URL into its items; answers are dropped once
 	// `current` is false (a newer board / search). Bumps `rev` per answer.
 	void fetch_rows(std::vector<BoardRow> &rows, int &rev, std::function<bool()> current);
@@ -166,6 +230,17 @@ private:
 	bool demo_ = false;
 	std::string auth_key_;
 	Json user_;
+	Json board_cache_;
+	BoardSyncStatus board_status_;
+	bool user_sync_ok_ = false, profile_mismatch_ = false, library_syncing_ = false;
+	std::string master_key_, master_id_, profile_error_;
+	Json profile_roster_;
+	bool switching_profile_ = false;
+	bool startup_profile_pending_ = false;
+	bool remember_profile_ = false;
+	std::string remembered_profile_;
+	bool demo_profiles_ = false; // STREMIO_DEV fixture, see start_demo_profiles()
+	std::string board_error_;
 	int gen_ = 0; // bumped on logout: responses for the old session are dropped
 
 	std::map<std::string, LibraryItem> library_;
@@ -174,7 +249,7 @@ private:
 	std::vector<Addon> addons_;
 	bool addons_loaded_ = false;
 	std::string addons_error_;
-	int pending_syncs_ = 0;
+	int pending_board_syncs_ = 0;
 
 	struct Notif {
 		int count = 0;
@@ -182,9 +257,13 @@ private:
 	};
 	std::map<std::string, Notif> notifications_;
 	std::vector<BoardRow> board_;
+	int board_generation_ = 0;
+	size_t next_board_row_ = 0;
+	size_t board_requests_ = 0;
 
 	void push_library_item(LibraryItem item);
 	void player_push_throttled();
+	bool catalogs_suspended_ = false;
 	bool player_active_ = false;
 	LibraryItem player_item_;
 	std::string player_video_id_;

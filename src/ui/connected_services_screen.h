@@ -1,0 +1,62 @@
+// Settings > Connected services: every service Prism can use, in one place.
+//
+// Stremio is a service row beside each independent Jellyfin server, even when
+// it is the only connection, so the account is never a hidden prerequisite of
+// the native pages. Its row opens the dedicated Stremio hub when signed in and
+// the QR sign-in when not; Options signs out (twice, to confirm).
+//
+// Each saved server is one row. Cross/left/right enables or disables it,
+// Square shows or hides its rail shortcut, Options tests the saved session
+// against the server, Triangle removes it (twice, to confirm) — removing or
+// signing out of one service never touches another. "Add Jellyfin server"
+// runs the native sign-in: address, user name, password, then the server's own
+// authentication.
+#pragma once
+
+#include "screen.h"
+#include "tab_bar.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+class ConnectedServicesScreen : public Screen {
+public:
+	ConnectedServicesScreen(Fonts &fonts, Navigator &nav);
+	void update(double dt, uint32_t pressed) override;
+	void draw(Renderer &r) override;
+
+private:
+	struct Draft {
+		std::string url, user, password;
+	};
+	enum class Kind { ADD, STREMIO, SERVER };
+	struct Row {
+		Kind kind = Kind::SERVER;
+		bool enabled = true;
+		bool in_rail = true;
+		std::string id, label, detail, key;
+	};
+	void rebuild();
+	void activate();
+	void begin_add();
+	void ask_user(std::shared_ptr<Draft> draft);
+	void ask_password(std::shared_ptr<Draft> draft, const std::string &reason);
+	void sign_in(std::shared_ptr<Draft> draft);
+	void remove_selected();
+	void toggle_enabled();
+	void toggle_rail();
+	void test_selected();
+	void sign_out_stremio();
+	void open_stremio();
+	const Row *selected_row() const;
+
+	Fonts &fonts_;
+	Navigator &nav_;
+	std::vector<Row> rows_;
+	int index_ = 0;
+	std::string status_;
+	bool status_is_error_ = false;
+	float remove_armed_ = 0, sign_out_armed_ = 0;
+	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
+};

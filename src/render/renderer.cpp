@@ -7,18 +7,11 @@
 #include <cmath>
 #include <cstring>
 
-Color rgb(uint32_t hex, float alpha) {
-	return Color{ ((hex >> 16) & 0xFF) / 255.0f, ((hex >> 8) & 0xFF) / 255.0f, (hex & 0xFF) / 255.0f, alpha };
-}
-
-Color mix(const Color &a, const Color &b, float t) {
-	return Color{ a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t };
-}
-
 Texture make_texture(int width, int height, const uint8_t *rgba) {
 	Texture t;
 	t.width = width;
 	t.height = height;
+	for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {} // report only this allocation's result
 	glGenTextures(1, &t.id);
 	glBindTexture(GL_TEXTURE_2D, t.id);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
@@ -26,6 +19,14 @@ Texture make_texture(int width, int height, const uint8_t *rgba) {
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	const GLenum error = glGetError();
+	if (error != GL_NO_ERROR || t.id == 0) {
+		// Piglet does not throw: without this check an out-of-memory upload left
+		// a black texture and the player looked healthy (1.8.5 PS4 regression).
+		platform::log("renderer: %dx%d texture failed (GL 0x%04X)", width, height, error);
+		if (t.id != 0) glDeleteTextures(1, &t.id);
+		return Texture();
+	}
 	return t;
 }
 
@@ -293,6 +294,29 @@ const Texture &Renderer::ramp(const Color &c) {
 		px[y * 4 + 3] = (uint8_t)y;
 	}
 	return ramps_[key] = make_texture(1, 256, px.data());
+}
+
+// A 256x1 texture: rgb = the fade colour, alpha = 0..1 left to right.
+const Texture &Renderer::ramp_h(const Color &c) {
+	const uint32_t key = ((uint32_t)(c.r * 255) << 16) | ((uint32_t)(c.g * 255) << 8) | (uint32_t)(c.b * 255);
+	auto it = ramps_h_.find(key);
+	if (it != ramps_h_.end()) {
+		return it->second;
+	}
+	std::vector<uint8_t> px(256 * 4);
+	for (int x = 0; x < 256; x++) {
+		px[x * 4 + 0] = (uint8_t)(c.r * 255);
+		px[x * 4 + 1] = (uint8_t)(c.g * 255);
+		px[x * 4 + 2] = (uint8_t)(c.b * 255);
+		px[x * 4 + 3] = (uint8_t)x;
+	}
+	return ramps_h_[key] = make_texture(256, 1, px.data());
+}
+
+void Renderer::horizontal_fade(float x, float y, float w, float h, const Color &c, float alpha_left, float alpha_right) {
+	const float u0 = std::clamp(alpha_left, 0.0f, 1.0f) * 255.0f / 256.0f + 0.5f / 256.0f;
+	const float u1 = std::clamp(alpha_right, 0.0f, 1.0f) * 255.0f / 256.0f + 0.5f / 256.0f;
+	quad(IMAGE, ramp_h(c).id, Color{ 1, 1, 1, c.a }, x, y, w, h, u0, 0.5f, u1, 0.5f);
 }
 
 void Renderer::vertical_fade(float x, float y, float w, float h, const Color &c, float alpha_top, float alpha_bottom) {

@@ -1,66 +1,148 @@
 name: Build
 
+# Every branch that matters builds a package: working on develop used to run
+# nothing at all, because only main and v* tags were listed here.
 on:
   push:
-    branches: [main]
+    branches: [main, develop, "freebuff/**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp into the package (default: VERSION)"
+        required: false
+      release_tag:
+        description: "Publish a release with this tag, e.g. ps4-1.4.0-preview.1"
+        required: false
+      prerelease:
+        description: "Mark the release as a prerelease"
+        type: boolean
+        default: true
 
 permissions:
   contents: write # attach packages to releases
+
+concurrency:
+  # A push may cancel an older test build, but never a release run: its tag
+  # must not be left half-published.
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && inputs.release_tag == '' }}
 
 jobs:
   ps4:
     name: PS4 package
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      app_ver: ${{ steps.version.outputs.app_ver }}
     steps:
       - uses: actions/checkout@v4
 
-      # FFmpeg takes most of the build time and only changes with its script
-      # or the build image.
+      # A release is named after its tag: v1.4.0 builds prism-ps4-1.4.0.pkg
+      # and shows 1.4.0 in Settings. A manual run may override the version.
+      - name: Version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          if [ -n "${INPUT_VERSION:-}" ]; then
+            version="$INPUT_VERSION"
+          fi
+          if [ -n "$version" ]; then
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::'$version' isn't MAJOR.MINOR.PATCH"
+              exit 1
+            fi
+            echo "$version" > VERSION
+          fi
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          echo "app_ver=$(awk -F. '{ printf "%02d.%02d", $1, $2 }' VERSION)" >> "$GITHUB_OUTPUT"
+
+      # APP_VER is MAJOR.MINOR (PATCH is display-only). A new MAJOR.MINOR is the
+      # normal installable update; a patch release keeps the APP_VER and is
+      # reinstalled over the same title. Refuse a version that is older than, or
+      # identical to, the published one, and require a changelog for every build.
+      - name: Version policy
+        run: python3 tools/check_version.py
+
+      # The desktop and PS4 builds keep separate source lists; fail before the
+      # expensive package build if a shared source was added to only one.
+      - name: Source lists agree
+        run: python3 tools/check_sources.py
+
+      # FFmpeg and HarfBuzz take most of the build time and only change with
+      # their scripts or the build image.
       - name: Cache FFmpeg
         uses: actions/cache@v4
         with:
           path: ffmpeg_ps4/install
           key: ffmpeg-ps4-${{ hashFiles('tools/build_ffmpeg_ps4.sh', 'tools/docker/Dockerfile') }}
 
-      # A release is named after its tag: v1.0.3 builds stremio-ps4-1.0.3.pkg
-      # and shows 1.0.3 in Settings, whatever VERSION says.
       - name: Cache HarfBuzz
         uses: actions/cache@v4
         with:
           path: harfbuzz_ps4/install
           key: harfbuzz-ps4-${{ hashFiles('tools/build_harfbuzz_ps4.sh', 'tools/docker/Dockerfile') }}
 
-      - name: Version from the tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Builds the pinned image (LLVM 18 + OpenOrbis 0.5.4 + OpenSSL 1.1 for
+      # PkgTool.Core), builds FFmpeg/HarfBuzz if the caches missed, links the
+      # self, packages, then runs PkgTool.Core pkg_validate and writes the
+      # checksum. A package that fails validation stops the run here.
+      - name: Build and validate package
+        run: ./build.sh ps4
+
+      - name: Verify package metadata and production contents
+        env:
+          APP_VER: ${{ steps.version.outputs.app_ver }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Tag $GITHUB_REF_NAME isn't vMAJOR.MINOR.PATCH" >&2
+          set -euo pipefail
+          version="$(cat VERSION)"
+          pkg="build_ps4/prism-ps4-${version}.pkg"
+          test -f "$pkg"
+          test -f build_ps4/SHA256SUMS.txt
+          test -f build_ps4/pkg/sce_sys/param.sfo
+          # Prism's own title must survive every build. It must never carry
+          # Catalog Stream's identity, which would install over that app.
+          grep -a -q PRSM00001 build_ps4/pkg/sce_sys/param.sfo
+          grep -a -q 'IV0000-PRSM00001_00-PRISMPS4CLIENT01' build_ps4/pkg/sce_sys/param.sfo
+          if grep -a -q CSTV12642 build_ps4/pkg/sce_sys/param.sfo; then
+            echo "::error::package still carries Catalog Stream's title ID CSTV12642"
             exit 1
           fi
-          echo "$version" > VERSION
-
-      - name: Build
-        run: ./build.sh ps4
+          # APP_VER is what the console compares on update.
+          grep -a -q "$APP_VER" build_ps4/pkg/sce_sys/param.sfo || {
+            echo "::error::param.sfo does not carry APP_VER $APP_VER"; exit 1; }
+          # The package must never contain the developer demo session or its
+          # fixtures (STREMIO_DEV is a desktop-only build flag).
+          if strings -a build_ps4/pkg/eboot.bin | grep -E -q 'STREMIO_PS4_DEMO|demo@example.com|demo-owner'; then
+            echo "::error::developer demo fixtures leaked into the PS4 eboot"; exit 1
+          fi
+          # The published filename is the rebranded one, and the checksum names it.
+          grep -q "prism-ps4-${version}.pkg" build_ps4/SHA256SUMS.txt
+          cat build_ps4/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          ls -l "$pkg" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
-          name: stremio-ps4
-          path: build_ps4/stremio-ps4-*.pkg
-
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: build_ps4/stremio-ps4-*.pkg
+          name: prism-ps4-${{ steps.version.outputs.version }}
+          path: |
+            build_ps4/prism-ps4-*.pkg
+            build_ps4/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
 
   desktop:
     name: Desktop build and tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
@@ -69,11 +151,144 @@ jobs:
           sudo apt-get install -y --no-install-recommends cmake g++ pkg-config libsdl2-dev libgles-dev \
             libfreetype-dev libharfbuzz-dev libcurl4-openssl-dev libavformat-dev libavcodec-dev libswscale-dev \
             libswresample-dev libavutil-dev
+      - name: Source lists agree
+        run: python3 tools/check_sources.py
       - name: Build
         run: ./build.sh desktop
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
+      # The native Jellyfin client over the real HTTP backend, against a local
+      # mock server: sign-in, libraries, paging, episodes, playback, progress.
+      - name: Native provider client (live HTTP)
+        run: |
+          set -euo pipefail
+          python3 tools/mock_jellyfin.py 8096 &
+          server=$!
+          python3 tools/mock_jellyfin.py 8097 --token other-token --name "Mock Two" &
+          second=$!
+          trap 'kill $server $second' EXIT
+          for i in $(seq 1 50); do
+            if curl -s -o /dev/null http://127.0.0.1:8096/Users/user-1/Views &&
+               curl -s -o /dev/null http://127.0.0.1:8097/Users/user-1/Views; then break; fi
+            sleep 0.2
+          done
+          ./build/jellyfin_live http://127.0.0.1:8096 http://127.0.0.1:8097
       - name: Build with developer tools
         run: |
           rm -rf build
           ./build.sh desktop --dev
+
+  release:
+    name: Publish release
+    # A package is only published after BOTH the PS4 validation and the desktop
+    # tests succeeded, and never from a cancelled or failed run.
+    needs: [ps4, desktop]
+    if: ${{ !cancelled() && !failure() && (startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != '') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags, to prove the release tag is this exact commit
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-ps4-${{ needs.ps4.outputs.version }}
+          path: dist
+
+      # The tag must resolve to the source that built the package. An existing
+      # tag is never moved: if it points somewhere else, stop before publishing.
+      - name: Verify release tag
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            existing="$(git rev-list -n1 "$TAG")"
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::tag $TAG already points at $existing, not this build's $GITHUB_SHA. Refusing to move it."
+              exit 1
+            fi
+            echo "Tag $TAG already points at $GITHUB_SHA."
+          else
+            echo "Tag $TAG does not exist yet; it will be created at $GITHUB_SHA."
+          fi
+
+      - name: Release notes
+        env:
+          VERSION: ${{ needs.ps4.outputs.version }}
+          APP_VER: ${{ needs.ps4.outputs.app_ver }}
+        run: |
+          set -euo pipefail
+          {
+            echo "**Prism** $VERSION for PS4 — an unofficial Stremio client. Title ID \`PRSM00001\`, APP_VER \`$APP_VER\`."
+            echo
+            echo "Built and validated in GitHub Actions run [$GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) from \`$GITHUB_SHA\`."
+            echo "The package passed \`PkgTool.Core pkg_validate\`; its public download is re-checked against the checksum below before this job finishes."
+            echo
+            # The changelog for a version lives with the source it describes.
+            if [ -f "docs/releases/$VERSION.md" ]; then cat "docs/releases/$VERSION.md"; fi
+            echo
+            echo '### Package'
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+            echo
+            echo '### App identity'
+            echo 'Title ID `PRSM00001`, Content ID `IV0000-PRSM00001_00-PRISMPS4CLIENT01`, data folder `/data/prism_ps4/`.'
+            echo 'Prism is its own title from 1.6.0: it installs beside Catalog Stream and older Prism packages instead of replacing them. From 1.6.1 it owns `/data/prism_ps4/`; on first launch it copies the Stremio session, profiles, Jellyfin connections and settings from `/data/catalog_stream_ps4/` without touching that folder, so you do not sign in again.'
+            echo 'The 1.6.1 keyboard and the Jellyfin session fix are described in the changelog above.'
+            echo
+            echo '### Install'
+            echo '1. Copy the `.pkg` to the root of a USB drive as `prism-ps4.pkg` (FAT32, exFAT).'
+            echo '2. On the PS4, enable GoldHEN and open **Settings → Debug Settings → Game → Package Installer**.'
+            echo '3. Install, then launch **Prism** from the home screen.'
+            echo
+            echo '### Rollback'
+            echo 'Keep the previous preview package available as a file on the console. If this build has a playback regression, reinstall the last package that worked for you; the release notes identify the known-good rollback for this version.'
+            echo
+            echo '### Feedback'
+            echo 'Report the step, the HTTP status or exact on-screen error, and export `/data/prism_ps4/diagnostics.txt`.'
+            echo 'Nothing here has been checked on a console unless this note says so.'
+          } > release-body.md
+          cat release-body.md
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+          # Never let the tag land on the default branch HEAD.
+          target_commitish: ${{ github.sha }}
+          name: Prism ${{ needs.ps4.outputs.version }}
+          body_path: release-body.md
+          prerelease: ${{ github.ref_type != 'tag' || inputs.prerelease }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/prism-ps4-*.pkg
+            dist/SHA256SUMS.txt
+            docs/screenshots/home-hero.png
+            docs/screenshots/home-collapsed.png
+            docs/screenshots/profiles.png
+            docs/screenshots/details.png
+            docs/screenshots/sources.png
+            docs/screenshots/search.png
+            docs/screenshots/library.png
+            docs/screenshots/settings.png
+
+      # A release is only shipped if the public download matches what was built.
+      - name: Verify the published download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p published
+          gh release download "$TAG" --pattern 'prism-ps4-*.pkg' --dir published --clobber
+          sha256sum published/prism-ps4-*.pkg
+          ( cd published && sha256sum -c ../dist/SHA256SUMS.txt )
+          # The tag must name this exact source. The tag is created by the Publish
+          # step moments ago, so it is not in the clone that actions/checkout made
+          # before it existed: fetch it first, or the lookup fails and this job
+          # goes red even though the asset verified.
+          git fetch --force --quiet origin "refs/tags/$TAG:refs/tags/$TAG"
+          test "$(git rev-list -n1 "refs/tags/$TAG")" = "$GITHUB_SHA"
+          echo "Verified: $TAG -> $GITHUB_SHA, published package matches dist/SHA256SUMS.txt."

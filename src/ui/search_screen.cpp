@@ -1,108 +1,450 @@
 #include "search_screen.h"
 
+#include "../core/media_resolver.h"
+#include "../core/access_policy.h"
+#include "../core/profile_controls.h"
+#include "../core/unified.h"
 #include "../core/stremio.h"
+#include "../net/images.h"
 #include "../platform/platform.h"
+#include "../providers/connection_store.h"
+#include "../providers/provider.h"
 #include "components.h"
+#include "keyboard_screen.h"
+#include "nav_policy.h"
+#include "provider_play.h"
+#include "source_picker.h"
 #include "theme.h"
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace {
 
 using theme::S;
 
 const float W = 1920;
-const float MARGIN_X = 120;
-float content_top() { return S(150); }
-const int KEY_COLS = 6, KEY_ROWS = 7; // a-z and 0-9, then Space / Delete / Clear
-float key_gap() { return S(8); }
+float margin_x() { return tabs::content_left(); }
+float content_top() { return S(118); }
 float query_h() { return S(72); }
-float keys_top() { return content_top() + query_h() + S(24); }
-// Smaller at large UI scales, so the keyboard and its hints fit above the tab bar.
-float key() {
-	const float fit = (tabs::content_bottom() - S(50) - keys_top() - KEY_ROWS * key_gap()) / KEY_ROWS;
-	return std::min(S(64), fit);
-}
-float kb_w() { return KEY_COLS * key() + (KEY_COLS - 1) * key_gap(); }
-float results_x() { return MARGIN_X + kb_w() + S(64); }
-float view_w() { return W - MARGIN_X - results_x(); }
+float filter_y() { return content_top() + query_h() + S(12); }
+float filter_h() { return S(40); }
+float hints_y() { return filter_y() + filter_h() + S(18); }
+float results_top() { return hints_y() + S(74); }
+float view_w() { return tabs::content_right() - margin_x(); }
 CardRowLayout layout() { return { S(330), S(186), S(22), S(56), S(290), S(100) }; }
 const float SEARCH_DELAY = 0.6f;
+const int SERVICE_RESULTS = 60;
+
+Card card_for(const providers::Connection &connection, const jellyfin::Item &item) {
+	Card card;
+	card.title = item.name;
+	card.subtitle = item.is_series() ? "Series" : std::to_string(item.year > 0 ? item.year : 0);
+	if (item.is_series()) card.subtitle = item.year > 0 ? std::to_string(item.year) : "Series";
+	card.type = item.is_series() ? "series" : "movie";
+	card.meta_id = item.id;
+	card.imdb_id = item.imdb_id;
+	card.age_rating = item.official_rating;
+	card.library_id = item.library_id;
+	if (!item.image_tag.empty()) {
+		card.images.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id));
+		card.image_headers = jellyfin::auth_headers(connection);
+	}
+	CardSource source;
+	source.provider_id = connection.id;
+	source.item_id = item.id;
+	source.label = connection.label;
+	source.type = item.is_series() ? "series" : "movie";
+	source.meta_id = item.id;
+	card.sources.push_back(std::move(source));
+	return card;
+}
 
 } // namespace
 
 SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
-	build_keys();
 	// Come back to the last search (e.g. after opening a result).
 	query_ = stremio().search_query();
+	refresh_filters();
 	rebuild_rows();
 }
 
-void SearchScreen::build_keys() {
-	const std::string chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-	for (int i = 0; i < (int)chars.size(); i++) {
-		const std::string c(1, chars[i]);
-		keys_.push_back({ c, c, i % KEY_COLS, i / KEY_COLS, 1 });
+void SearchScreen::refresh_filters() {
+	const profile_controls::Settings &rules = profile_controls::current();
+	std::vector<Service> next;
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled) continue;
+		if (!rules.can_open_service(connection.id)) continue;
+		if (!providers::supports(connection, providers::CAP_SEARCH)) continue;
+		next.push_back({ connection.id, connection.label.empty() ? "Server" : connection.label });
 	}
-	const int last = (int)chars.size() / KEY_COLS;
-	keys_.push_back({ "Space", " ", 0, last, 2 });
-	keys_.push_back({ "Delete", "", 2, last, 2 });
-	keys_.push_back({ "Clear", "", 4, last, 2 });
+	std::string signature;
+	for (const Service &service : next) signature += service.id + ";";
+	if (signature != filter_signature_ || (filter_ == 1 && !stremio_offered())) {
+		filter_signature_ = signature;
+		services_ = std::move(next);
+		if (filter_ >= service_base() && filter_ - service_base() >= (int)services_.size()) filter_ = 0;
+		if (filter_ == 1 && !stremio_offered()) filter_ = 0;
+	}
 }
 
-int SearchScreen::key_at(int col, int row) const {
-	for (int i = 0; i < (int)keys_.size(); i++) {
-		const Key &k = keys_[i];
-		if (k.row == row && col >= k.col && col < k.col + k.span) return i;
-	}
-	return -1;
+bool SearchScreen::stremio_offered() const {
+	// HIDDEN removes the rail shortcut, not the source: a hidden Stremio is
+	// still searched when the profile permits its content.
+	return access_policy::stremio_allowed(profile_controls::current());
 }
 
-void SearchScreen::press_key(const Key &k) {
-	if (k.label == "Delete") {
-		if (!query_.empty()) query_.pop_back();
-	} else if (k.label == "Clear") {
-		query_.clear();
-	} else if (query_.size() < 60) {
-		query_ += k.text;
-	}
-	cursor_time_ = 0;
-	search_delay_ = SEARCH_DELAY;
+bool SearchScreen::service_allowed(const std::string &id) const {
+	if (!profile_controls::current().can_open_service(id)) return false;
+	const providers::Connection *connection = providers::store().find(id);
+	return connection && connection->enabled;
 }
 
-void SearchScreen::move_keyboard(int dx, int dy) {
-	const Key &k = keys_[key_];
-	if (dx != 0) {
-		const int col = dx > 0 ? k.col + k.span : k.col - 1;
-		if (col >= KEY_COLS) { // off the right edge: into the results
-			const int first = next_row_with_cards(rows_, -1, 1);
-			if (first >= 0) {
-				area_ = RESULTS;
-				if (rows_[row_].cards.empty()) row_ = first;
-			}
-			return;
+void SearchScreen::cycle_filter(int step) {
+	const int count = (stremio_offered() ? 2 : 1) + (int)services_.size();
+	if (count <= 1) return;
+	filter_ = (filter_ + step + count) % count;
+	run_search();
+}
+
+void SearchScreen::open_editor() {
+	std::weak_ptr<int> alive = alive_;
+	navigator_.push(std::make_unique<TextEntryScreen>(fonts_, navigator_, "Search",
+			"Type a title, or part of one. Square on this screen switches source.", query_, false,
+			[this, alive](bool accepted, const std::string &text) {
+				if (!accepted || alive.expired()) return; // Cancel keeps the previous query
+				query_ = text;
+				search_delay_ = 0.01f; // search as soon as the keyboard closes
+			}, true));
+}
+
+void SearchScreen::run_search() {
+	refresh_filters();
+	searched_query_ = query_;
+	const int gen = ++service_gen_;
+	service_rows_.clear();
+	service_loading_ = 0;
+	service_next_.clear();
+	service_more_.clear();
+	service_more_loading_.clear();
+	// Stremio is asked when it is part of the selected sources. Its own search
+	// covers the catalogs of the signed-in account.
+	const bool want_stremio = stremio_offered() && filter_ <= 1;
+	if (want_stremio) {
+		if (query_ != stremio().search_query()) stremio().search(query_);
+	} else {
+		stremio().search(std::string()); // clear rows this filter must not show
+	}
+	if (query_.empty()) {
+		rebuild_rows();
+		return;
+	}
+	std::vector<Service> asked;
+	if (filter_ == 0) {
+		asked.assign(services_.begin(), services_.end());
+	} else if (filter_ >= service_base()) {
+		const int index = filter_ - service_base();
+		if (index >= 0 && index < (int)services_.size()) asked.push_back(services_[index]);
+	}
+	// Every permitted server is searched, not the first six. Three requests are
+	// in flight at a time and the next is queued as one finishes, so adding a
+	// server widens the search without turning one query into a fan-out.
+	struct Queue {
+		std::vector<Service> pending;
+		std::size_t next = 0;
+		int active = 0;
+	};
+	auto queue = std::make_shared<Queue>();
+	queue->pending = asked;
+	std::weak_ptr<int> alive = alive_;
+	auto pump = std::make_shared<std::function<void()>>();
+	std::weak_ptr<std::function<void()>> weak_pump = pump;
+	*pump = [this, alive, gen, queue, weak_pump]() {
+		if (alive.expired() || gen != service_gen_) return;
+		auto again = weak_pump.lock();
+		if (!again) return;
+		while (queue->active < 3 && queue->next < queue->pending.size()) {
+			const Service service = queue->pending[queue->next++];
+			const providers::Connection *connection = providers::store().find(service.id);
+			if (!connection || !service_allowed(service.id)) continue;
+			const providers::Connection copy = *connection;
+			queue->active++;
+			service_loading_++;
+			jellyfin::search(copy, query_, SERVICE_RESULTS,
+					[this, alive, gen, copy, queue, again](bool ok, std::vector<jellyfin::Item> &items,
+							const std::string &error) {
+						queue->active = std::max(0, queue->active - 1);
+						if (alive.expired() || gen != service_gen_) return; // stale answer
+						service_loading_ = std::max(0, service_loading_ - 1);
+						CardRow row;
+						row.key = "service:" + copy.id;
+						row.title = copy.label;
+						row.revision = gen;
+												if (!ok) {
+							row.status = error.empty() ? "This server did not answer" : error;
+							row.status_is_error = true;
+						} else {
+										for (const jellyfin::Item &item : items) {
+						const profile_controls::Settings &rules = profile_controls::current();
+						if (!access_policy::rating_allowed(rules, item.official_rating)) continue;
+						if (!access_policy::library_id_allowed(rules, copy.id, item.library_id)) continue;
+						row.cards.push_back(card_for(copy, item));
+					}
+							service_next_[copy.id] = (int)items.size();
+							service_more_[copy.id] = (int)items.size() >= SERVICE_RESULTS;
+							if (service_more_[copy.id]) {
+								Card more;
+								more.title = "Load more";
+								more.subtitle = copy.label;
+								more.type = "load-more";
+								more.meta_id = "search-more:" + copy.id;
+								more.badge = "Next " + std::to_string(SERVICE_RESULTS);
+								row.cards.push_back(std::move(more));
+							}
+							if (row.cards.empty()) row.status = "No matches on this server.";
+						}
+						bool replaced = false;
+						for (CardRow &existing : service_rows_) {
+							if (existing.key == row.key) {
+								existing = std::move(row);
+								replaced = true;
+								break;
+							}
+						}
+						if (!replaced) service_rows_.push_back(std::move(row));
+						rebuild_rows();
+						(*again)(); // keep the next queued server moving
+					});
 		}
-		const int i = key_at(col, k.row);
-		if (i >= 0) key_ = i;
-		return;
+	};
+	(*pump)();
+	rebuild_rows();
+}
+
+void SearchScreen::load_more(const std::string &service_id) {
+	const auto cursor = service_next_.find(service_id);
+	if (cursor == service_next_.end() || !service_more_[service_id] || service_more_loading_[service_id]) return;
+	const providers::Connection *connection = providers::store().find(service_id);
+	if (!connection || !service_allowed(service_id)) return;
+	const providers::Connection copy = *connection;
+	const int gen = service_gen_;
+	const int start = cursor->second;
+	service_more_loading_[service_id] = true;
+	// Show the request on the card itself instead of leaving a dead row.
+	for (CardRow &row : service_rows_) {
+		if (row.key != "service:" + service_id) continue;
+		for (Card &card : row.cards) {
+			if (card.type == "load-more") card.subtitle = "Loading\xE2\x80\xA6";
+		}
 	}
-	const int rows = keys_.back().row + 1;
-	const int row = k.row + dy;
-	if (row >= rows) {
-		area_ = BAR;
-		return;
+	rebuild_rows();
+	std::weak_ptr<int> alive = alive_;
+	jellyfin::search_page(copy, query_, start, SERVICE_RESULTS,
+			[this, alive, gen, service_id, start, copy](bool ok, std::vector<jellyfin::Item> &items,
+					const std::string &error) {
+				if (alive.expired() || gen != service_gen_) return;
+				service_more_loading_[service_id] = false;
+				if (!service_allowed(service_id)) return; // profile/service changed while in flight
+				CardRow *row = nullptr;
+				for (CardRow &candidate : service_rows_) {
+					if (candidate.key == "service:" + service_id) {
+						row = &candidate;
+						break;
+					}
+				}
+				if (!row) return;
+				row->cards.erase(std::remove_if(row->cards.begin(), row->cards.end(),
+								[](const Card &card) { return card.type == "load-more"; }),
+						row->cards.end());
+				std::set<std::string> seen;
+				for (const Card &card : row->cards) seen.insert(card.meta_id);
+				if (ok) {
+					for (const jellyfin::Item &item : items) {
+						const profile_controls::Settings &rules = profile_controls::current();
+						if (!access_policy::rating_allowed(rules, item.official_rating)) continue;
+						if (!access_policy::library_id_allowed(rules, copy.id, item.library_id)) continue;
+						if (!seen.insert(item.id).second) continue;
+						row->cards.push_back(card_for(copy, item));
+					}
+					service_next_[service_id] = start + (int)items.size();
+					service_more_[service_id] = (int)items.size() >= SERVICE_RESULTS;
+					if (service_more_[service_id]) {
+						Card more;
+						more.title = "Load more";
+						more.subtitle = copy.label;
+						more.type = "load-more";
+						more.meta_id = "search-more:" + service_id;
+						more.badge = "Next " + std::to_string(SERVICE_RESULTS);
+						row->cards.push_back(std::move(more));
+					}
+					if (row->cards.empty()) row->status = "No matches on this server.";
+				} else {
+					// Keep the cursor: the next press retries the same page rather
+					// than skipping matches the server never delivered.
+					Card retry;
+					retry.title = "Try again";
+					retry.subtitle = copy.label;
+					retry.type = "load-more";
+					retry.meta_id = "search-more:" + service_id;
+					retry.badge = "Try again";
+					row->cards.push_back(std::move(retry));
+					if (!error.empty()) toast_.show(error, true);
+				}
+				rebuild_rows();
+			});
+}
+
+void SearchScreen::rebuild_rows() {
+	Stremio &s = stremio();
+	policy_signature_ = access_policy::fingerprint(profile_controls::current());
+	seen_search_rev_ = s.search_rev;
+	std::vector<CardRow> rows;
+	if (filter_ <= 1 && stremio_offered()) {
+		for (const BoardRow &b : s.search_results()) {
+			CardRow row;
+			if (CardRow::from_board(b, "Searching\xE2\x80\xA6", "Couldn't search this catalog: ", row)) rows.push_back(row);
+		}
 	}
-	if (row < 0) return;
-	const int i = key_at(k.col, row);
-	if (i >= 0) key_ = i;
+	if (filter_ != 1) {
+		const profile_controls::Settings &rules = profile_controls::current();
+		for (const CardRow &row : service_rows_) {
+			const std::string id = row.key.rfind("service:", 0) == 0 ? row.key.substr(8) : std::string();
+			if (id.empty() || !service_allowed(id)) continue; // a cached row cannot outlive permission
+			if (filter_ >= service_base() && row.key != "service:" + services_[filter_ - service_base()].id) continue;
+			// Remove a blocked library before the merge sees any of its fields.
+			CardRow usable = row;
+			usable.cards.erase(std::remove_if(usable.cards.begin(), usable.cards.end(),
+									[&rules, &id](const Card &card) {
+										if (card.type == "load-more") return false;
+										return !access_policy::library_id_allowed(rules, id, card.library_id);
+									}),
+					usable.cards.end());
+			if (usable.cards.empty()) continue;
+			rows.push_back(std::move(usable));
+		}
+	}
+	// Unified search (filter "All sources"): one row of confidently matched
+	// titles that both Stremio and a server returned, keeping every source.
+	if (filter_ == 0 && !rows.empty()) {
+		const profile_controls::Settings &rules = profile_controls::current();
+		std::vector<unified::Item> items;
+		std::vector<const Card *> by_item;
+		for (const CardRow &row : rows) {
+			if (row.key.rfind("service:", 0) != 0) {
+				for (const Card &card : row.cards) {
+					if (card.type == "load-more") continue;
+					if (!access_policy::rating_allowed(rules, card.age_rating)) continue;
+					unified::Item entry;
+					entry.kind = unified::Kind::STREMIO;
+					entry.item_id = card.meta_id;
+					entry.meta_id = card.meta_id;
+					entry.title = card.title;
+					entry.type = card.type;
+					entry.year = media_resolver::year_from_text(card.release_info.empty() ? card.subtitle : card.release_info);
+					if (card.imdb_id.rfind("tt", 0) == 0) entry.imdb_id = card.imdb_id;
+					else if (card.meta_id.rfind("tt", 0) == 0) entry.imdb_id = card.meta_id;
+					items.push_back(entry);
+					by_item.push_back(&card);
+				}
+			} else if (!row.cards.empty()) {
+				// A server row holds every match from that server; each card is one
+				// candidate for a merged "Best matches" card. The paging control is
+				// not a title and never enters the merge.
+				for (const Card &card : row.cards) {
+					if (card.type == "load-more") continue;
+					if (!access_policy::rating_allowed(rules, card.age_rating)) continue;
+					unified::Item entry;
+					entry.kind = unified::Kind::CONNECTION;
+					entry.connection_id = card.sources.empty() ? "" : card.sources[0].provider_id;
+					entry.connection_label = row.title;
+					entry.item_id = card.meta_id;
+					entry.title = card.title;
+					entry.type = card.type;
+					entry.imdb_id = card.imdb_id;
+					entry.year = media_resolver::year_from_text(card.release_info.empty() ? card.subtitle : card.release_info);
+					items.push_back(entry);
+					by_item.push_back(&card);
+				}
+			}
+		}
+		std::vector<Card> merged;
+		// Unique results too, not only the overlapping ones: a title only one
+		// source has is still a search result. Matched titles keep every source
+		// and sort first because the grouping is stable and the merged row is
+		// built from all groups.
+		for (const unified::Group &group : unified::group(items, items.size())) {
+			Card card;
+			card.title = group.primary.title;
+			card.type = group.primary.type;
+			card.meta_id = group.primary.item_id;
+			card.imdb_id = group.primary.imdb_id;
+			card.badge = std::to_string(group.sources.size()) + " sources";
+			for (size_t i = 0; i < items.size() && i < by_item.size(); i++) {
+				bool member = false;
+				for (const unified::Item &candidate : group.sources) {
+					member = member || (candidate.item_id == items[i].item_id &&
+							candidate.connection_id == items[i].connection_id);
+				}
+				if (!member) continue;
+				const Card &source_card = *by_item[i];
+				if (card.images.empty()) card.images = source_card.images;
+				if (card.image_headers.empty()) card.image_headers = source_card.image_headers;
+				if (card.age_rating.empty() && !source_card.age_rating.empty()) card.age_rating = source_card.age_rating;
+				if (source_card.sources.empty()) {
+					CardSource stremio;
+					stremio.meta_id = source_card.meta_id;
+					stremio.item_id = source_card.meta_id;
+					stremio.type = source_card.type;
+					stremio.label = "Stremio";
+					card.sources.push_back(std::move(stremio));
+				} else {
+					for (const CardSource &source : source_card.sources) card.sources.push_back(source);
+				}
+			}
+			if (!card.sources.empty()) merged.push_back(std::move(card));
+		}
+		if (!merged.empty()) {
+			CardRow row;
+			row.key = "unified-search";
+			row.title = "All matches";
+			row.cards = std::move(merged);
+			rows.insert(rows.begin(), std::move(row));
+		}
+	}
+	// Age and library policy apply to every row this screen built, not only to
+	// Home. A cached service row keeps its cards but loses the ones the current
+	// profile may not see.
+	for (CardRow &row : rows) {
+		const profile_controls::Settings &rules = profile_controls::current();
+		const std::string service_id = row.key.rfind("service:", 0) == 0 ? row.key.substr(8) : std::string();
+		row.cards.erase(std::remove_if(row.cards.begin(), row.cards.end(),
+								[&rules, &service_id](const Card &card) {
+									if (card.type == "load-more") return false; // paging control, not a title
+									if (!access_policy::rating_allowed(rules, card.age_rating)) return true;
+									if (!service_id.empty() &&
+											!access_policy::library_id_allowed(rules, service_id, card.library_id))
+										return true;
+									return false;
+								}),
+				row.cards.end());
+	}
+	carry_over(rows, rows_);
+	rows_.swap(rows);
+	const int first = next_row_with_cards(rows_, -1, 1);
+	if (area_ == RESULTS && (row_ >= (int)rows_.size() || rows_[row_].cards.empty())) row_ = std::max(0, first);
+	if (area_ == RESULTS && first < 0) area_ = FIELD;
 }
 
 void SearchScreen::move_results(int dx, int dy) {
+	if (rows_.empty()) {
+		area_ = FIELD;
+		return;
+	}
 	CardRow &row = rows_[row_];
 	if (dx != 0) {
 		if (dx < 0 && row.selected == 0) {
-			area_ = KEYBOARD; // off the left edge: back to the keyboard
+			area_ = FIELD;
 			return;
 		}
 		row.selected = std::clamp(row.selected + dx, 0, (int)row.cards.size() - 1);
@@ -111,124 +453,188 @@ void SearchScreen::move_results(int dx, int dy) {
 	const int target = next_row_with_cards(rows_, row_, dy);
 	if (target >= 0) {
 		row_ = target;
-	} else if (dy > 0) {
+	} else if (dy < 0) {
+		area_ = FIELD;
+	} else {
 		area_ = BAR;
 	}
 }
 
-void SearchScreen::rebuild_rows() {
-	Stremio &s = stremio();
-	seen_search_rev_ = s.search_rev;
-	std::vector<CardRow> rows;
-	for (const BoardRow &b : s.search_results()) {
-		CardRow row;
-		if (CardRow::from_board(b, "Searching\xE2\x80\xA6", "Couldn't search this catalog: ", row)) rows.push_back(row);
-	}
-	carry_over(rows, rows_); // keep the position in rows that are still there
-	rows_.swap(rows);
-	// Until the user is in the results, focus (and scrolling) stays on the
-	// first row with cards, whichever row's results arrive first.
-	const int first = next_row_with_cards(rows_, -1, 1);
-	if (area_ != RESULTS || row_ >= (int)rows_.size() || rows_[row_].cards.empty()) row_ = std::max(0, first);
-	if (area_ == RESULTS && first < 0) area_ = KEYBOARD;
-}
-
 void SearchScreen::update(double dt, uint32_t pressed) {
+	const std::string filters_before = filter_signature_;
+	refresh_filters();
+	if (filter_signature_ != filters_before) rebuild_rows();
+	const std::string policy = access_policy::fingerprint(profile_controls::current());
+	if (policy != policy_signature_) rebuild_rows();
 	if (stremio().search_rev != seen_search_rev_) rebuild_rows();
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 
+	// Square cycles which sources a search covers, matching the chips.
+	if (pressed & platform::BUTTON_SQUARE) {
+		cycle_filter(1);
+		search_delay_ = -1;
+		return;
+	}
+
 	if (area_ == BAR) {
+		pressed &= ~platform::BUTTON_BACK; // on the rail: Back stays inert
+		if (pressed & platform::BUTTON_RIGHT) {
+			const int first = next_row_with_cards(rows_, -1, 1);
+			area_ = first >= 0 ? RESULTS : FIELD;
+			if (first >= 0 && (row_ >= (int)rows_.size() || rows_[row_].cards.empty())) row_ = first;
+			return;
+		}
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
-		if (pressed & platform::BUTTON_UP) area_ = KEYBOARD;
-	} else if (area_ == KEYBOARD) {
-		if (pressed & platform::BUTTON_LEFT) move_keyboard(-1, 0);
-		if (pressed & platform::BUTTON_RIGHT) move_keyboard(1, 0);
-		if (pressed & platform::BUTTON_UP) move_keyboard(0, -1);
-		if (pressed & platform::BUTTON_DOWN) move_keyboard(0, 1);
-		if (pressed & platform::BUTTON_ACCEPT) press_key(keys_[key_]);
-		// ○ deletes while typing, like a backspace; on an empty query it does nothing.
-		if ((pressed & platform::BUTTON_BACK) && !query_.empty()) {
-			query_.pop_back();
-			search_delay_ = SEARCH_DELAY;
+	} else if (area_ == FIELD) {
+		if (pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_OPTIONS)) {
+			open_editor();
+			return;
+		}
+		if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT)) {
+			cycle_filter((pressed & platform::BUTTON_LEFT) ? -1 : 1);
+			return;
+		}
+		if (pressed & (platform::BUTTON_DOWN)) {
+			const int first = next_row_with_cards(rows_, -1, 1);
+			if (first >= 0) {
+				area_ = RESULTS;
+				if (row_ >= (int)rows_.size() || rows_[row_].cards.empty()) row_ = first;
+			} else {
+				area_ = BAR;
+			}
+		}
+		// Back on an untouched field focuses the rail, as in 1.5.0; it never
+		// opens the keyboard by itself.
+		if (pressed & platform::BUTTON_BACK) {
+			if (nav::focuses_rail({ false })) area_ = BAR;
 		}
 	} else {
 		if (pressed & platform::BUTTON_LEFT) move_results(-1, 0);
 		if (pressed & platform::BUTTON_RIGHT) move_results(1, 0);
 		if (pressed & platform::BUTTON_UP) move_results(0, -1);
 		if (pressed & platform::BUTTON_DOWN) move_results(0, 1);
-		if (pressed & platform::BUTTON_BACK) area_ = KEYBOARD;
+		if (pressed & platform::BUTTON_BACK) area_ = BAR;
 		if ((pressed & platform::BUTTON_ACCEPT) && area_ == RESULTS) {
-			const CardRow &row = rows_[row_];
-			open_details(row.cards[row.selected], fonts_, navigator_);
+			if (row_ < (int)rows_.size() && !rows_[row_].cards.empty()) {
+				const Card card = rows_[row_].cards[rows_[row_].selected];
+				if (card.type == "load-more") {
+					load_more(card.meta_id.substr(std::string("search-more:").size()));
+					return;
+				}
+				if (card.sources.size() > 1) {
+					navigator_.push(std::make_unique<SourcePickerScreen>(fonts_, navigator_, card.title, card, card.sources));
+				} else if (!card.sources.empty()) {
+					Card copy = card;
+					const CardSource source = card.sources[0];
+					if (!service_allowed(source.provider_id)) {
+						toast_.show("That service is not allowed for this profile", true);
+					} else {
+						provider_play::open(fonts_, navigator_, copy, source,
+								[this](const std::string &error) { toast_.show(error, true); }, alive_);
+					}
+				} else {
+					open_details(card, fonts_, navigator_);
+				}
+			}
 		}
 	}
 
 	if (search_delay_ > 0) {
 		search_delay_ -= (float)dt;
-		if (search_delay_ <= 0 && query_ != stremio().search_query()) stremio().search(query_);
+		if (search_delay_ <= 0) {
+			run_search();
+			search_delay_ = -1;
+		}
 	}
 	cursor_time_ += (float)dt;
+	toast_.update((float)dt);
 
-	for (int i = 0; i < (int)keys_.size(); i++) {
-		keys_[i].focus = ui::approach(keys_[i].focus, (area_ == KEYBOARD && i == key_) ? 1.0f : 0.0f, dt);
-	}
 	for (int r = 0; r < (int)rows_.size(); r++) update_row(rows_[r], area_ == RESULTS && r == row_, layout(), view_w(), dt);
-	// Keep the focused row in view.
 	float top = 0;
 	for (int i = 0; i < row_ && i < (int)rows_.size(); i++) top += row_height(rows_[i], layout());
-	content_scroll_ = ui::follow(content_scroll_, top, layout().height, tabs::content_bottom() - content_top(), dt);
+	content_scroll_ = ui::follow(content_scroll_, top, layout().height, tabs::content_bottom() - results_top(), dt);
 	bar_.update(dt, area_ == BAR);
 }
 
-void SearchScreen::draw(Renderer &r) {
-	// Results (drawn first: the header and keyboard bands cover the overflow).
-	if (rows_.empty()) {
-		const bool searching = search_delay_ > 0 || query_ != stremio().search_query();
-		const std::string hint = query_.empty() ? "Search for movies and series with the keyboard"
-				: searching ? "" : "No results for \"" + query_ + "\"";
-		r.text(fonts_.body, fonts_.body.ellipsize(hint, view_w()), results_x(), content_top() + S(40), theme::BASE_CONTENT_MUTED);
+void SearchScreen::draw_empty(Renderer &r, bool searching) {
+	const float w = std::min(view_w(), S(820));
+	const float h = S(210);
+	const float x = margin_x() + (view_w() - w) / 2;
+	const float y = results_top() + std::max(0.0f, (tabs::content_bottom() - results_top() - h) / 2) - S(30);
+	std::string title, lead, hint;
+	if (query_.empty()) {
+		title = "Search everything you can watch";
+		lead = "Press \xC3\x97 on the field above to type with the controller keyboard.";
+		hint = stremio_offered() ? "Square switches between Stremio, a server, or all sources."
+															 : "Square switches between a service and all sources.";
+	} else if (searching) {
+		title = "Searching" + std::string(1 + (int)(cursor_time_ * 2.0f) % 3, '.');
+		lead = "Asking the selected sources for \"" + query_ + "\".";
+		hint = "Results appear row by row as each add-on and server answers.";
+	} else {
+		title = "No results";
+		lead = "Nothing matched \"" + query_ + "\".";
+		hint = "Check the spelling, or press Square to search a different source.";
 	}
-	float y = content_top() - content_scroll_;
+	r.rounded_rect(x, y, w, h, theme::radius_box(), theme::BASE_200.with_alpha(0.85f));
+	r.text(fonts_.section, title, x + (w - fonts_.section.measure(title)) / 2, y + S(62), theme::BASE_CONTENT);
+	const std::string lead_shown = fonts_.body.ellipsize(lead, w - S(48));
+	r.text(fonts_.body, lead_shown, x + (w - fonts_.body.measure(lead_shown)) / 2, y + S(108), theme::BASE_CONTENT_MUTED);
+	const std::string hint_shown = fonts_.small.ellipsize(hint, w - S(48));
+	r.text(fonts_.small, hint_shown, x + (w - fonts_.small.measure(hint_shown)) / 2, y + S(152), theme::BASE_CONTENT_MUTED);
+}
+
+void SearchScreen::draw(Renderer &r) {
+	const bool searching = search_delay_ > 0 || (filter_ <= 1 && query_ != stremio().search_query()) ||
+			(service_loading_ > 0);
+	if (rows_.empty()) draw_empty(r, searching);
+	float y = results_top() - content_scroll_;
 	for (const CardRow &row : rows_) {
 		const float h = row_height(row, layout());
-		if (y < tabs::content_bottom() && y + h > 0) draw_row(r, fonts_, row, layout(), results_x(), y, view_w());
+		if (y < tabs::content_bottom() && y + h > results_top()) draw_row(r, fonts_, row, layout(), margin_x(), y, view_w());
 		y += h;
 	}
 
-	// Left band: query + keyboard (covers cards scrolled to the left).
-	r.rect(0, content_top() - S(10), results_x() - S(24), tabs::content_bottom() - content_top() + S(10), theme::BASE_100);
-	r.rect(0, 0, W, content_top() - S(10), theme::BASE_100);
-	r.text(fonts_.page_header, "Search", MARGIN_X, S(96), theme::BASE_CONTENT);
+	const float edge = W - tabs::content_right();
+	r.horizontal_fade(tabs::content_right(), results_top(), edge, tabs::content_bottom() - results_top(), theme::BASE_100, 0.0f, 1.0f);
 
-	// The query field (daisyUI input): ringed while typing.
-	const float ring = area_ == KEYBOARD ? 1.0f : 0.0f;
-	ui::begin_focus(r, MARGIN_X, content_top(), kb_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
-	r.rounded_rect(MARGIN_X, content_top(), kb_w(), query_h(), theme::radius_field(), theme::BASE_200);
+	// Header band: the query field and the source filter, over scrolled results.
+	r.rect(0, 0, W, results_top() - S(12), theme::BASE_100);
+	r.text(fonts_.page_header, "Search", margin_x(), S(96), theme::BASE_CONTENT);
+
+	const float ring = area_ == FIELD ? 1.0f : 0.0f;
+	ui::begin_focus(r, margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
+	r.rounded_rect(margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), theme::BASE_200);
 	r.pop();
-	const float qx = MARGIN_X + S(20), qy = content_top() + query_h() / 2 + S(10);
+	const float qx = margin_x() + S(20), qy = content_top() + query_h() / 2 + S(10);
 	if (query_.empty()) {
-		r.text(fonts_.card_title, "Type a title", qx, qy, theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.card_title, "Press \xC3\x97 to type", qx, qy, theme::BASE_CONTENT_MUTED);
 	} else {
-		const std::string shown = query_.size() > 26 ? "\xE2\x80\xA6" + query_.substr(query_.size() - 25) : query_;
+		const std::string shown = fonts_.card_title.ellipsize(query_, view_w() - S(48));
 		r.text(fonts_.card_title, shown, qx, qy, theme::BASE_CONTENT);
-		if (std::fmod(cursor_time_, 1.0f) < 0.6f) {
-			r.rect(qx + fonts_.card_title.measure(shown) + S(3), content_top() + S(18), S(3), query_h() - S(36), theme::PRIMARY);
-		}
 	}
 
-	for (const Key &k : keys_) {
-		const float x = MARGIN_X + k.col * (key() + key_gap());
-		const float ky = keys_top() + k.row * (key() + key_gap());
-		const float w = k.span * key() + (k.span - 1) * key_gap();
-		const float f = k.focus;
-		ui::begin_focus(r, x, ky, w, key(), theme::radius_field(), f);
-		r.rounded_rect(x, ky, w, key(), theme::radius_field(), mix(theme::BASE_200, theme::PRIMARY, 0.35f * f));
-		Font &font = k.span > 1 ? fonts_.body : fonts_.card_title;
-		r.text(font, k.label, x + (w - font.measure(k.label)) / 2, ky + key() / 2 + font.size() * 0.36f, theme::BASE_CONTENT);
-		r.pop(); // keys stay bright: the whole keyboard is one control
+	// Source chips. The selected one is clear; the rest are quiet.
+	std::vector<std::string> labels{ "All sources" };
+	if (stremio_offered()) labels.push_back("Stremio");
+	for (const Service &service : services_) labels.push_back(service.label);
+	float cx = margin_x();
+	const float cy = filter_y();
+	for (int i = 0; i < (int)labels.size(); i++) {
+		const bool on = i == filter_;
+		const float cw = fonts_.small.measure(labels[i]) + S(30);
+		if (cx + cw > tabs::content_right()) break;
+		r.rounded_rect(cx, cy, cw, filter_h(), filter_h() / 2,
+				on ? theme::PRIMARY.with_alpha(0.22f) : theme::BASE_200.with_alpha(0.75f));
+		r.text(fonts_.small, labels[i], cx + S(15), cy + S(26), on ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);
+		cx += cw + S(10);
 	}
-	const float hint_y = keys_top() + (keys_.back().row + 1) * (key() + key_gap()) + S(30);
-	ui::hints(r, fonts_.small, { { "\xE2\x97\x8B", "Delete" }, { "\xE2\x96\xB6", "Results" } }, MARGIN_X, hint_y);
 
+	std::vector<ui::Hint> hints = { { "\xC3\x97", "Type" }, { "\xE2\x96\xA1", "Source" } };
+	if (next_row_with_cards(rows_, -1, 1) >= 0) hints.push_back({ "\xE2\x96\xB6", "Results" });
+	hints.push_back({ "\xE2\x97\x8B", "Rail" });
+	ui::hints(r, fonts_.small, hints, margin_x(), hints_y());
+
+	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 	bar_.draw(r, fonts_);
 }

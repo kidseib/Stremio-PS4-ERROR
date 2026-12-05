@@ -1,4 +1,4 @@
-// Settings tab: account (sign out), UI scale, video player choice, build info.
+// Settings tab: profile, account (sign out), UI scale, video player choice, build info.
 #pragma once
 
 #include "screen.h"
@@ -14,7 +14,7 @@ public:
 	void draw(Renderer &r) override;
 
 private:
-	enum Action { SIGN_OUT, UI_SCALE, VIDEO_PLAYER };
+	enum Action { PROFILE, REMEMBER_PROFILE, SIGN_OUT, CATALOG_SETTINGS, PLAYBACK_SETTINGS, CONNECTED_SERVICES, HOME_ROWS, THEME, UI_SCALE, RAIL_MODE, PROFILE_CONTROLS, DISPLAY, VIDEO_PLAYER, ABOUT };
 	struct Item {
 		Action action;
 		std::string label, value;
@@ -24,6 +24,7 @@ private:
 	void refresh_items();
 	void activate();
 	void step_scale(int steps);
+	void step_rail(int steps);
 
 	Fonts &fonts_;
 	Navigator &navigator_;

@@ -12,7 +12,8 @@
 int64_t parse_time(const Json &v);
 std::string format_time(int64_t unix_seconds);
 
-// Percent-encodes like stremio-core's URI_COMPONENT_ENCODE_SET.
+// Percent-encodes like stremio-core's URI_COMPONENT_ENCODE_SET. Kept as the
+// public/test seam; the implementation is urls::encode_component.
 std::string uri_encode(const std::string &s);
 
 std::vector<std::string> wide_artwork(const std::string &id, const std::string &background, const std::string &poster);
@@ -22,8 +23,10 @@ std::vector<std::string> poster_artwork(const std::string &id, const std::string
 // stremio-core types::library::LibraryItem
 struct LibraryItem {
 	std::string id, name, type, poster;
+	std::string certification; // "" when the account's metadata has none
 	bool removed = false, temp = false;
 	int64_t mtime = 0;
+	int64_t created_at = 0;
 	bool is_live_hint = false;
 	std::string default_video_id;
 	// LibraryItemState (times in ms)
@@ -70,16 +73,24 @@ struct MetaItem {
 	static std::string video_label(const Video &v); // "S1 · E3  Title"
 
 	std::string id, type, name, poster, background, release_info, description, default_video_id;
+	std::string certification;
+	std::string released;            // "2024-05-01", "" if missing
+	std::vector<std::string> genres;
+	int runtime = 0;                 // minutes, 0 = unknown
+	double imdb_rating = 0;          // 0 = not rated
 	std::vector<Video> videos; // sorted by season, episode
 
 	static MetaItem from_json(const Json &j);
+	// "2024  ·  2h 14m  ·  Drama, Crime  ·  IMDb 8.4" from whatever is known;
+	// empty parts are left out.
+	std::string info_line() const;
 	std::vector<std::string> landscape_images() const { return wide_artwork(id, background, poster); }
 	std::vector<std::string> poster_images() const { return poster_artwork(id, poster); }
 };
 
 // Items of a catalog ResourceResponse: {"metas": [...]} or {"metasDetailed": [...]}.
 // Returns false if the response is neither.
-bool metas_from_response(const Json &result, std::vector<MetaItem> &out);
+bool metas_from_response(const Json &result, std::vector<MetaItem> &out, size_t limit = SIZE_MAX);
 
 struct ExtraProp {
 	std::string name;
@@ -91,6 +102,7 @@ struct ExtraProp {
 struct Catalog {
 	std::string type, id, name;
 	std::vector<ExtraProp> extra;
+	bool has_required_extra = false;
 	const ExtraProp *extra_prop(const std::string &name) const;
 	// ManifestCatalog::is_extra_supported for a list of extra names.
 	bool are_extra_names_supported(const std::vector<std::string> &names) const;

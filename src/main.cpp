@@ -1,7 +1,9 @@
-// Stremio PS4: native PS4 client (OpenOrbis homebrew), also buildable on
+// Prism (formerly Stremio PS4): native PS4 client (OpenOrbis homebrew), also buildable on
 // desktop with SDL2 for development. See README.md.
 
+#include "core/data_migration.h"
 #include "core/stremio.h"
+#include "providers/connection_store.h"
 #include "net/http.h"
 #include "net/images.h"
 #include "platform/platform.h"
@@ -9,6 +11,11 @@
 #include "render/renderer.h"
 #include "ui/home_screen.h"
 #include "ui/login_screen.h"
+#include "ui/prism.h"
+#include "ui/player_screen.h"
+#include "ui/profile_screen.h"
+#include "ui/screensaver.h"
+#include "ui/tab_bar.h"
 #include "ui/theme.h"
 
 #include <algorithm>
@@ -26,11 +33,14 @@ const double REPEAT_DELAY = 0.4, REPEAT_INTERVAL = 0.12;
 // auto-repeat for the directions.
 class InputRepeater {
 public:
-	uint32_t update(uint32_t held, double now) {
+	// `repeat_back` is only set by screens that opt in (the on-screen keyboard,
+	// where Circle is backspace with hold-to-repeat).
+	uint32_t update(uint32_t held, double now, bool repeat_back) {
 		uint32_t pressed = held & ~previous_;
+		const uint32_t repeatable = platform::DIRECTIONS | (repeat_back ? (uint32_t)platform::BUTTON_BACK : 0u);
 		for (int bit = 0; bit < 32; bit++) {
 			const uint32_t b = 1u << bit;
-			if (!(platform::DIRECTIONS & b)) {
+			if (!(repeatable & b)) {
 				continue;
 			}
 			if (pressed & b) {
@@ -48,6 +58,16 @@ private:
 	uint32_t previous_ = 0;
 	double next_repeat_[32] = {};
 };
+
+// 1.9.0: Prism does not require a Stremio account. Any enabled native
+// connection is a complete way in; without either, sign-in remains the first
+// screen because there is nothing to browse yet.
+bool has_enabled_service() {
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (connection.enabled) return true;
+	}
+	return false;
+}
 
 bool load_fonts(Fonts &f) {
 	auto font = [](const char *file) { return platform::asset_path(std::string("fonts/") + file); };
@@ -76,13 +96,25 @@ int main() {
 		platform::log("platform init failed");
 		return 1;
 	}
+	// 1.6.1 keeps Prism's data in its own folder. Copy the user files the shared
+	// 1.6.0 folder holds, once, without touching the original folder.
+	{
+		const migration::Result moved = migration::migrate_legacy_data(platform::legacy_data_dir(), platform::data_dir());
+		if (moved.ran || !moved.complete) platform::log("data migration: %s", moved.detail.c_str());
+	}
+	// The folder holds the Stremio session and Jellyfin tokens; tighten files an
+	// older build may have written with a default umask.
+	platform::harden_data_dir(platform::data_dir());
 	Renderer renderer;
 	static Fonts fonts; // large (glyph atlases); keep off the stack
 	bool ok = renderer.init(WIDTH, HEIGHT);
 	platform::log("renderer init: %d", ok);
 	theme::load_ui_scale();
+	theme::load_palette();
+	tabs::load_rail_mode();
 	ok = ok && load_fonts(fonts);
 	platform::log("fonts: %d", ok);
+	providers::load_store();
 	ok = ok && http::init(HTTP_WORKERS);
 	platform::log("http: %d", ok);
 	if (!ok) {
@@ -101,13 +133,15 @@ int main() {
 #if defined(STREMIO_DEV)
 	if (!s.logged_in() && getenv("STREMIO_PS4_DEMO")) {
 		s.start_demo();
+		if (getenv("STREMIO_PS4_DEMO_PROFILES")) s.start_demo_profiles();
 	}
 #endif
-	platform::log("Stremio PS4 %s", APP_VERSION);
+	platform::log("Prism %s (unofficial Stremio client)", APP_VERSION);
 	platform::log("ready");
 
-	// Screen stack: sign-in or Home at the bottom (switched whenever the session
-	// changes), with Details and Player pushed on top.
+	// Screen stack: Home at the bottom when there is a Stremio session or any
+	// enabled native service, otherwise sign-in; Details and Player are pushed
+	// on top. The stack is rebuilt whenever the session changes.
 	struct Stack : Navigator {
 		std::vector<std::unique_ptr<Screen>> screens;
 		std::vector<std::unique_ptr<Screen>> to_push;
@@ -134,8 +168,22 @@ int main() {
 		}
 	} stack;
 	int seen_auth_rev = -1;
+	int seen_switch_rev = s.profile_switch_rev;
+	Screen *shown = nullptr;
 	int frames = 0;
+	// Launch splash: the Prism lockup over the app for a moment, then it fades
+	// out. It also covers the first profile/catalog requests.
+	double splash_left = 1.7;
 	InputRepeater input;
+	// 1.8.6 screensaver: idle time is counted only away from playback. Any
+	// controller input dismisses it and is consumed, so waking never also
+	// activates the control under the cursor; the screen stack is untouched, so
+	// the exact focus comes back.
+	screensaver::Settings saver = screensaver::load();
+	// Wall-clock inactivity: see screensaver::idle_seconds(). The splash time
+	// counts, so the first activation is a full timeout after launch.
+	double saver_reload = 0, last_activity = platform::now(), saver_since = 0;
+	bool saver_active = false, saver_preview = false;
 	double last = platform::now();
 	uint32_t held = 0;
 	while (platform::poll(held) && !platform::should_quit()) {
@@ -144,26 +192,116 @@ int main() {
 		last = now;
 
 		http::poll();
+		// images::update() owns the playback gate (images::g_playback), so the
+		// Stremio-only player flag must not decide this for provider playback.
 		images::update();
 		s.update(dt);
 		if (s.auth_rev != seen_auth_rev) {
+			const bool switched = s.profile_switch_rev != seen_switch_rev;
 			seen_auth_rev = s.auth_rev;
+			seen_switch_rev = s.profile_switch_rev;
 			stack.clear(); // destroy old screens first (stops link polling / playback)
+			shown = nullptr;
 			if (s.logged_in()) {
-				stack.screens.push_back(std::unique_ptr<Screen>(new HomeScreen(fonts, stack)));
+				// A fresh session asks who is watching; a profile switch does not.
+				if (!switched) s.request_startup_profile();
+				if (s.startup_profile_pending()) {
+					stack.screens.push_back(std::unique_ptr<Screen>(new ProfileScreen(fonts, stack, true)));
+				} else {
+					stack.screens.push_back(std::unique_ptr<Screen>(new HomeScreen(fonts, stack)));
+				}
 				s.refresh();
+			} else if (has_enabled_service()) {
+				// Signed out of Stremio, or never signed in: the native services are
+				// still a complete library, so Prism opens Home instead of blocking
+				// on an account it does not need.
+				stack.screens.push_back(std::unique_ptr<Screen>(new HomeScreen(fonts, stack)));
 			} else {
-				stack.screens.push_back(std::unique_ptr<Screen>(new LoginScreen(fonts)));
+				stack.screens.push_back(std::unique_ptr<Screen>(new LoginScreen(fonts, stack)));
 			}
 		}
 
+#if defined(STREMIO_DEV)
+		if (frames == 0) {
+			const char *fixture = getenv("PRISM_QA_FIXTURE");
+			if (fixture && std::string(fixture).rfind("http://127.0.0.1:", 0) == 0) {
+				PlayerScreen::Args args;
+				args.provider_id = "local-qa-fixture";
+				args.title = "Playback fixture";
+				args.stream.source = StreamItem::URL;
+				args.stream.url = fixture;
+				stack.screens.push_back(std::make_unique<PlayerScreen>(fonts, stack, args));
+			}
+		}
+#endif
 		Screen &top = *stack.screens.back();
-		top.update(dt, input.update(held, now));
+		uint32_t pressed = input.update(held, now, top.wants_back_repeat());
+		if (held != 0) last_activity = now;
+
+		saver_reload -= dt;
+		if (saver_reload <= 0 && !dynamic_cast<PlayerScreen *>(&top)) { // settings changed elsewhere are picked up
+			saver = screensaver::load();
+			saver_reload = 2.0;
+		}
+		PlayerScreen *player = dynamic_cast<PlayerScreen *>(&top);
+		if (!saver_active && screensaver::take_preview()) {
+			saver_active = true;
+			saver_since = now;
+			saver_preview = true;
+			last_activity = now;
+		}
+		if (saver_active && saver_preview && now - saver_since >= 8.0) {
+			saver_active = false; // a preview returns on its own
+			saver_preview = false;
+			last_activity = now;
+		}
+		if (saver_active && (pressed != 0 || held != 0)) {
+			// Consumed: the press only wakes Prism, so the control under the
+			// cursor is not also activated. The stack and focus are untouched.
+			saver_active = false;
+			saver_preview = false;
+			platform::log("screensaver: controller wake");
+			pressed = 0;
+			last_activity = now;
+		}
+		double saver_wait = saver.timeout_minutes * 60.0;
+#if defined(STREMIO_DEV)
+		// The desktop harness can shorten the wait to prove activation/wake.
+		if (const char *fast = getenv("STREMIO_PS4_SAVER_SECONDS")) saver_wait = std::max(0.5, atof(fast));
+#endif
+		// Never over active playback. A paused player may rest only when the
+		// owner allowed "While paused"; the overlay sits over the paused frame and
+		// the player keeps its state. The PlayerScreen, not a service flag, is the
+		// truth about what is on screen.
+		const bool player_open = player != nullptr;
+		const bool player_paused = player && player->paused();
+		if (!saver_active && screensaver::should_activate(screensaver::idle_seconds(now, last_activity), saver_wait, saver, splash_left <= 0.0,
+				player_open, player_paused)) {
+			saver_active = true;
+			saver_since = now;
+			platform::log("screensaver: %s after %.1f s idle", screensaver::mode_name(saver.mode), now - last_activity);
+		}
+		top.update(dt, pressed);
 		renderer.begin_frame(theme::BASE_100);
+		if (!player_open) prism::theme_backdrop(renderer);
 		top.draw(renderer);
+		if (saver_active) {
+			const float fade = (float)std::min(1.0, (now - saver_since) / 0.6);
+			screensaver::draw(renderer, fonts, saver, now - saver_since, fade);
+		}
+		if (splash_left > 0) {
+			const float t = (float)(splash_left / 1.7);
+			const float alpha = std::min(1.0f, t / 0.32f); // hold, then fade
+			prism::splash(renderer, fonts, alpha, 1.0f - t);
+			splash_left -= dt;
+		}
 		renderer.end_frame();
 		platform::present();
 		stack.apply();
+		if (!stack.screens.empty() && stack.screens.back().get() != shown) {
+			shown = stack.screens.back().get();
+			shown->on_show();
+		}
 		if (++frames == 1) platform::log("first frame drawn");
 	}
 #if !defined(STREMIO_PS4)

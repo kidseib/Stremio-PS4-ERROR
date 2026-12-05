@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace platform {
 
@@ -51,8 +52,23 @@ void viewport(int &x, int &y, int &w, int &h);
 void log(const char *fmt, ...);
 
 // Writable folder for the session and settings (ends with '/').
-// PS4: /data/stremio_ps4/   Desktop: $XDG_DATA_HOME/stremio_ps4/ (~/.local/share)
+// PS4: /data/prism_ps4/   Desktop: $XDG_DATA_HOME/prism_ps4/ (~/.local/share)
 std::string data_dir();
+
+// The folder Prism 1.6.0 and the Catalog Stream title used (ends with '/'):
+// /data/catalog_stream_ps4/ on PS4, the matching folder under the XDG data
+// home on desktop. Read-only to the migration; never created here.
+std::string legacy_data_dir();
+
+// Names directly under `path`, excluding '.' and '..'. False when the folder
+// cannot be read. Used by the one-time data migration.
+bool list_dir(const std::string &path, std::vector<std::string> &names);
+
+// Restricts the data folder and the files directly inside it to 0700/0600,
+// because they hold the Stremio session and Jellyfin tokens. Where the /data
+// filesystem honours POSIX bits (desktop), other users cannot read them; the
+// PS4 mount is not verified to enforce them. Called once at startup.
+void harden_data_dir(const std::string &dir);
 
 // Wall-clock time, seconds since the Unix epoch.
 int64_t unix_time();
@@ -60,6 +76,7 @@ int64_t unix_time();
 bool read_file(const std::string &path, std::string &out);
 bool write_file(const std::string &path, const std::string &data);
 bool remove_file(const std::string &path);
+bool replace_file(const std::string &source, const std::string &destination);
 
 #if defined(STREMIO_PS4)
 // Loads libSceGnmDriver (AvPlayer's H.264 decoder needs it). Once loaded, the

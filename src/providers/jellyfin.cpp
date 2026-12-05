@@ -1,0 +1,684 @@
+#include "jellyfin.h"
+
+#include "../net/urls.h"
+#include "../platform/platform.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdarg>
+#include <cstdio>
+
+namespace jellyfin {
+
+// Defined with the other error helpers below; the request plumbing above uses
+// it to tell a refused session from a wrong password.
+std::string request_error_for(const http::Response &response, const std::string &fallback);
+
+namespace {
+
+std::string format(const char *fmt, ...) {
+	char buffer[512];
+	va_list args;
+	va_start(args, fmt);
+	vsnprintf(buffer, sizeof(buffer), fmt, args);
+	va_end(args);
+	return buffer;
+}
+
+// Days since 1970-01-01 for a civil date (Howard Hinnant's algorithm).
+int64_t days_from_civil(int64_t y, unsigned m, unsigned d) {
+	y -= m <= 2;
+	const int64_t era = (y >= 0 ? y : y - 399) / 400;
+	const unsigned yoe = (unsigned)(y - era * 400);
+	const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+	const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	return era * 146097 + (int64_t)doe - 719468;
+}
+
+std::string ticks_to_mmss(int64_t ticks) {
+	const int64_t seconds = ticks / 10000000;
+	return format("%lld:%02lld", (long long)(seconds / 60), (long long)(seconds % 60));
+}
+
+// A value safe to place inside the MediaBrowser scheme's quoted fields: no
+// quote can end the value early and no CR/LF can split the header.
+std::string quoted(const std::string &value) {
+	std::string out;
+	out.reserve(value.size());
+	for (char c : value) {
+		if (c == '"' || c == '\\' || c == '\r' || c == '\n') continue;
+		out += c;
+	}
+	return out;
+}
+
+// The request path without its query string, for one safe log line.
+
+std::string path_for_log(const std::string &path) {
+	const size_t query = path.find('?');
+	return query == std::string::npos ? path : path.substr(0, query);
+}
+
+// Reads one item from the API's JSON shape.
+Item item_from(const Json &j) {
+	Item item;
+	item.id = j["Id"].as_string();
+	item.name = j["Name"].as_string();
+	item.type = j["Type"].as_string();
+	item.overview = j["Overview"].as_string();
+	item.official_rating = j["OfficialRating"].as_string();
+	item.library_id = j["ParentId"].as_string();
+	item.series_id = j["SeriesId"].as_string();
+	item.series_name = j["SeriesName"].as_string();
+	item.imdb_id = j["ProviderIds"]["Imdb"].as_string();
+	item.tmdb_id = j["ProviderIds"]["Tmdb"].as_string();
+	item.series_imdb_id = j["SeriesProviderIds"]["Imdb"].as_string();
+	item.series_tmdb_id = j["SeriesProviderIds"]["Tmdb"].as_string();
+	item.year = (int)j["ProductionYear"].as_int(0);
+	item.date_created = parse_created(j["DateCreated"].as_string());
+	item.season = j["ParentIndexNumber"].is_number() ? (int)j["ParentIndexNumber"].as_int() : -1;
+	item.episode = j["IndexNumber"].is_number() ? (int)j["IndexNumber"].as_int() : -1;
+	item.runtime_ticks = j["RunTimeTicks"].as_int(0);
+	item.image_tag = j["ImageTags"]["Primary"].as_string();
+	if (j["BackdropImageTags"].is_array() && j["BackdropImageTags"].size() > 0) {
+		item.backdrop_tag = j["BackdropImageTags"][(size_t)0].as_string();
+	}
+	const Json &user = j["UserData"];
+	item.position_ticks = user["PlaybackPositionTicks"].as_int(0);
+	item.played = user["Played"].as_bool(false);
+	return item;
+}
+
+// The common request/response plumbing: one GET or POST, callback only with a
+// parsed answer or a readable error. Every request carries the connection's
+// Authorization header and nothing that identifies the token in the URL.
+void request(const Connection &c, const std::string &method, const std::string &path, const std::string &body,
+		std::function<void(bool, const http::Response &, const std::string &)> done) {
+	http::Request r;
+	r.method = method;
+	r.url = c.base_url + path;
+	r.headers = auth_headers(c);
+	if (!body.empty()) {
+		r.body = body;
+		r.headers.push_back("Content-Type: application/json");
+	}
+	r.max_body = 16 * 1024 * 1024;
+	const std::string logged_path = path_for_log(path);
+	http::send(r, [done, method, logged_path](http::Response &res) {
+		if (!res.ok()) {
+			// Status and path only: no token, no body, no credentials.
+			platform::log("jellyfin: %s %s -> %s", method.c_str(), logged_path.c_str(),
+					res.error.empty() ? std::to_string(res.status).c_str() : res.error.c_str());
+		}
+		done(res.ok(), res, res.ok() ? std::string() : request_error_for(res, "The server did not answer"));
+	});
+}
+
+} // namespace
+
+// --- pure helpers -----------------------------------------------------------------
+
+int64_t parse_created(const std::string &iso) {
+	int y = 0, m = 0, d = 0, h = 0, mi = 0, s = 0;
+	if (sscanf(iso.c_str(), "%d-%d-%dT%d:%d:%d", &y, &m, &d, &h, &mi, &s) < 3) return 0;
+	if (y < 1900 || m < 1 || m > 12 || d < 1 || d > 31 || h < 0 || h > 23 || mi < 0 || mi > 59 ||
+			s < 0 || s > 60)
+		return 0;
+	return days_from_civil(y, (unsigned)m, (unsigned)d) * 86400 + h * 3600 + mi * 60 + s;
+}
+
+std::string login_authorization(const std::string &device_id, const std::string &version) {
+	return authorization_header(device_id, version, std::string());
+}
+
+std::string authorization_header(const std::string &device_id, const std::string &version, const std::string &token) {
+	std::string header = "Authorization: MediaBrowser Client=\"Prism\", Device=\"PlayStation 4\", DeviceId=\"" +
+			quoted(device_id) + "\", Version=\"" + quoted(version) + "\"";
+	// The token is present only after a successful sign-in. Current Jellyfin
+	// reads it here; X-Emby-Token is legacy from 10.11 and off by default in 12.
+	if (!token.empty()) header += ", Token=\"" + quoted(token) + "\"";
+	return header;
+}
+
+std::vector<std::string> auth_headers(const Connection &connection) {
+	return { authorization_header(connection.device_id, APP_VERSION, connection.token) };
+}
+
+const char *SESSION_REJECTED_MESSAGE = "The server rejected this session's token. Sign in again to renew it.";
+
+bool session_rejected(const std::string &message) {
+	return message == SESSION_REJECTED_MESSAGE;
+}
+
+bool parse_auth(const std::string &body, Auth &out, std::string &error) {
+	error.clear();
+	Json j = Json::parse(body);
+	if (j.is_null() || !j.is_object()) {
+		error = "The server's answer was not readable";
+		return false;
+	}
+	out.token = j["AccessToken"].as_string();
+	out.user_id = j["User"]["Id"].as_string();
+	out.user_name = j["User"]["Name"].as_string();
+	out.server_name = j["ServerName"].as_string();
+	out.server_version = j["ServerVersion"].as_string();
+	if (out.token.empty() || out.user_id.empty()) {
+		error = "The server did not return a session. Check the username and password.";
+		return false;
+	}
+	return true;
+}
+
+bool parse_views(const std::string &body, std::vector<Library> &out) {
+	Json j = Json::parse(body);
+	if (j.is_null() || !j["Items"].is_array()) return false;
+	out.clear();
+	for (const Json &v : j["Items"].elements()) {
+		Library lib;
+		lib.id = v["Id"].as_string();
+		lib.name = v["Name"].as_string();
+		lib.type = v["CollectionType"].as_string();
+		// A mixed Movies+Shows library has no CollectionType. It is the library
+		// type a household is most likely to create, and 1.6.3 dropped it here,
+		// so a server appeared to have only its first category.
+		if (lib.type.empty() && !lib.name.empty()) lib.type = "mixed";
+		if (lib.id.empty() || lib.type == "playlists") continue; // folders of folders
+		out.push_back(std::move(lib));
+	}
+	return true;
+}
+
+bool parse_items(const std::string &body, std::vector<Item> &out) {
+	Json j = Json::parse(body);
+	if (j.is_null() || !j["Items"].is_array()) return false;
+	out.clear();
+	for (const Json &v : j["Items"].elements()) {
+		Item item = item_from(v);
+		if (!item.id.empty()) out.push_back(std::move(item));
+	}
+	return true;
+}
+
+bool parse_item(const std::string &body, Item &out) {
+	Json j = Json::parse(body);
+	if (j.is_null() || !j.is_object() || j["Id"].as_string().empty()) return false;
+	out = item_from(j);
+	return true;
+}
+
+bool parse_playback(const std::string &body, std::vector<MediaSource> &out) {
+	Json j = Json::parse(body);
+	if (j.is_null() || !j["MediaSources"].is_array()) return false;
+	out.clear();
+	for (const Json &s : j["MediaSources"].elements()) {
+		MediaSource m;
+		m.id = s["Id"].as_string();
+		m.name = s["Name"].as_string();
+		m.container = s["Container"].as_string();
+		m.direct_url = s["DirectStreamUrl"].as_string();
+		m.transcoding_url = s["TranscodingUrl"].as_string();
+		m.runtime_ticks = s["RunTimeTicks"].as_int(0);
+		m.supports_direct_play = s["SupportsDirectPlay"].as_bool(false);
+		m.supports_direct_stream = s["SupportsDirectStream"].as_bool(false);
+		// DirectPlay is untouched bytes; DirectStream is the server remuxing the
+		// container/protocol (still ordinary HTTP bytes, still seekable). A
+		// Transcode URL is HLS, which the byte reader cannot read, so it is
+		// labelled honestly rather than treated as a playable route.
+		if (m.supports_direct_play) m.play_method = "DirectPlay";
+		else if (m.supports_direct_stream) m.play_method = "DirectStream";
+		else m.play_method = "Transcode";
+		if (m.play_method == "Transcode") m.direct_url.clear();
+		// A source is only usable when it says how to reach the bytes.
+		out.push_back(std::move(m));
+	}
+	return true;
+}
+
+std::string views_path(const std::string &user_id) { return "/Users/" + user_id + "/Views"; }
+
+std::string items_path_typed(const std::string &user_id, const std::string &library_id, int start, int limit,
+		const std::string &item_type) {
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=" +
+			(item_type == "Movie" || item_type == "Series" ? item_type : std::string("Movie,Series")) +
+			"&Fields=ProductionYear,Overview,OfficialRating,DateCreated,"
+			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
+			"ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&SortBy=SortName&SortOrder=Ascending&StartIndex=" +
+			std::to_string(std::max(0, start)) + "&Limit=" + std::to_string(std::max(1, limit)) +
+			(library_id.empty() ? std::string() : "&ParentId=" + library_id);
+}
+
+std::string items_path(const std::string &user_id, const std::string &library_id, int start, int limit) {
+	return items_path_typed(user_id, library_id, start, limit, std::string());
+}
+
+std::string latest_path(const std::string &user_id, const std::string &library_id, int limit) {
+	return latest_path(user_id, library_id, 0, limit);
+}
+
+std::string latest_path(const std::string &user_id, const std::string &library_id, int start, int limit) {
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,OfficialRating,DateCreated,"
+			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
+			"ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&SortBy=DateCreated&SortOrder=Descending" +
+			(library_id.empty() ? std::string() : "&ParentId=" + library_id) +
+			"&StartIndex=" + std::to_string(std::max(0, start)) +
+			"&Limit=" + std::to_string(std::max(1, limit));
+}
+
+std::string resume_path(const std::string &user_id, int limit) {
+	return "/Users/" + user_id + "/Items/Resume?MediaTypes=Video&Fields=ProductionYear,Overview,OfficialRating,"
+			"RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&ImageTypeLimit=1&"
+			"EnableImageTypes=Primary,Backdrop&Limit=" + std::to_string(std::max(1, limit));
+}
+
+std::string episodes_path(const std::string &user_id, const std::string &series_id) {
+	return "/Shows/" + series_id + "/Episodes?UserId=" + user_id +
+			"&Fields=ProductionYear,Overview,OfficialRating,RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
+			"EnableImageTypes=Primary,Backdrop&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Ascending";
+}
+
+std::string item_path(const std::string &user_id, const std::string &item_id) {
+	return "/Users/" + user_id + "/Items/" + item_id + "?Fields=ProductionYear,Overview,OfficialRating,RunTimeTicks,SeriesId,"
+			"IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&EnableImageTypes=Primary,Backdrop";
+}
+
+std::string search_path(const std::string &user_id, const std::string &term, int limit) {
+	// The first request is bounded so a query never pulls a whole library in
+	// one answer; Search continues from its cursor when the owner asks for more.
+	return search_page_path(user_id, term, 0, std::min(std::max(1, limit), 60));
+}
+
+std::string search_page_path(const std::string &user_id, const std::string &term, int start, int limit) {
+	// Server-side SearchTerm; the same fields the grids ask for, so a result
+	// card is built from the answer without a second request. The cursor is the
+	// server's own StartIndex, never an offset into a locally downloaded list.
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
+			"Overview,OfficialRating,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
+			"SeriesProviderIds&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&"
+			"SortBy=SortName&SortOrder=Ascending&SearchTerm=" + urls::encode_unreserved(term) +
+			"&StartIndex=" + std::to_string(std::max(0, start)) +
+			"&Limit=" + std::to_string(std::min(std::max(1, limit), 200));
+}
+
+std::string provider_lookup_path(const std::string &user_id, const std::string &provider, const std::string &id, int limit) {
+	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
+			"Overview,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
+			"SeriesProviderIds&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&"
+			"AnyProviderIdEquals=" + urls::encode_unreserved(provider + "." + id) +
+			"&Limit=" + std::to_string(std::min(std::max(1, limit), 20));
+}
+
+std::string image_path(const std::string &item_id, const std::string &tag, int max_width, bool backdrop) {
+	std::string path = "/Items/" + item_id + "/Images/" + (backdrop ? "Backdrop/0" : "Primary") + "?maxWidth=" +
+			std::to_string(max_width) + "&quality=90";
+	if (!tag.empty()) path += "&tag=" + tag;
+	return path;
+}
+
+std::string artwork_url(const std::string &base_url, const std::string &item_id, const std::string &tag,
+		int max_width, bool backdrop, const std::string &scope) {
+	std::string url = base_url + image_path(item_id, tag, max_width, backdrop);
+	url += url.find('?') == std::string::npos ? "?" : "&";
+	url += "prism=" + scope;
+	return url;
+}
+
+std::string progress_body(const std::string &item_id, const std::string &media_source_id, int64_t position_ticks,
+		bool paused, const std::string &play_method) {
+	Json j = Json::object();
+	j.set("ItemId", item_id);
+	if (!media_source_id.empty()) j.set("MediaSourceId", media_source_id);
+	j.set("PositionTicks", position_ticks);
+	j.set("IsPaused", paused);
+	j.set("IsMuted", false);
+	j.set("PlayMethod", play_method.empty() ? "DirectPlay" : play_method);
+	j.set("CanSeek", true);
+	return j.dump();
+}
+
+// A 401 on an authenticated request is not a wrong password: the sign-in
+// already succeeded, so the token itself was refused (revoked device, a
+// restored server, or a server that dropped legacy token headers). Keep the
+// two cases distinguishable in the UI.
+std::string request_error_for(const http::Response &response, const std::string &fallback) {
+	if (response.error.empty() && response.status == 401) return SESSION_REJECTED_MESSAGE;
+	return error_for(response, fallback);
+}
+
+std::string error_for(const http::Response &response, const std::string &fallback) {
+	if (!response.error.empty()) {
+		const std::string e = response.error;
+		if (e.find("resolve") != std::string::npos || e.find("Could not resolve") != std::string::npos) {
+			return "Couldn't find that server. Check the address.";
+		}
+		if (e.find("timed out") != std::string::npos || e.find("timeout") != std::string::npos) {
+			return "The server took too long to answer. Check that it is on and reachable.";
+		}
+		if (e.find("SSL") != std::string::npos || e.find("certificate") != std::string::npos ||
+				e.find("TLS") != std::string::npos) {
+			return "The server's certificate could not be verified. Use a trusted HTTPS certificate.";
+		}
+		if (e.find("connect") != std::string::npos) {
+			return "Couldn't reach the server. Check the address and port.";
+		}
+		return fallback + " (" + e + ")";
+	}
+	switch (response.status) {
+		case 401: return "The server rejected this sign-in. Check the username and password.";
+		case 403: return "This account is not allowed to open that on this server.";
+		case 404: return "The server does not have that (check the address and base path).";
+		case 429: return "The server is asking us to slow down. Try again shortly.";
+		default:
+			if (response.status >= 500) return "The server had an internal error. Try again shortly.";
+			if (response.status >= 400) return "The server refused the request (" + std::to_string(response.status) + ").";
+			return fallback;
+	}
+}
+
+std::string server_label(const std::string &base_url) {
+	std::string s = base_url;
+	const size_t scheme = s.find("://");
+	if (scheme != std::string::npos) s.erase(0, scheme + 3);
+	const size_t slash = s.find('/');
+	if (slash != std::string::npos) s.erase(slash);
+	return s.empty() ? "Jellyfin" : s;
+}
+
+// --- Item helpers -----------------------------------------------------------------
+
+std::string Item::episode_label() const {
+	std::string label;
+	if (season >= 0 && episode > 0) label = "S" + std::to_string(season) + " \xC2\xB7 E" + std::to_string(episode);
+	else if (episode > 0) label = "E" + std::to_string(episode);
+	if (runtime_ticks > 0) {
+		label += label.empty() ? "" : "  \xC2\xB7  ";
+		label += ticks_to_mmss(runtime_ticks);
+	}
+	return label;
+}
+
+double Item::progress() const {
+	if (runtime_ticks <= 0 || position_ticks <= 0) return 0.0;
+	return std::min(1.0, (double)position_ticks / (double)runtime_ticks);
+}
+
+int Item::minutes_left() const {
+	if (runtime_ticks <= 0) return 0;
+	const int64_t left = std::max<int64_t>(0, runtime_ticks - position_ticks);
+	return (int)(left / 10000000 / 60);
+}
+
+// --- Async API --------------------------------------------------------------------
+
+void login(const Connection &connection, const std::string &username, const std::string &password, AuthDone done) {
+	Json body = Json::object();
+	body.set("Username", username);
+	body.set("Pw", password);
+	http::Request r;
+	r.method = "POST";
+	r.url = connection.base_url + "/Users/AuthenticateByName";
+	r.headers.push_back(login_authorization(connection.device_id, APP_VERSION));
+	r.headers.push_back("Content-Type: application/json");
+	r.body = body.dump();
+	r.max_body = 1024 * 1024;
+	http::send(r, [done](http::Response &res) {
+		if (!res.ok()) {
+			Auth none;
+			done(false, none, error_for(res, "Could not sign in"));
+			return;
+		}
+		Auth auth;
+		std::string error;
+		if (!parse_auth(res.body, auth, error)) {
+			done(false, auth, error);
+			return;
+		}
+		done(true, auth, std::string());
+	});
+}
+
+void fetch_views(const Connection &connection, ViewsDone done) {
+	request(connection, "GET", views_path(connection.user_id), std::string(),
+			[connection, done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Library> views;
+				if (!ok) {
+					done(false, views, error);
+					return;
+				}
+				if (!parse_views(res.body, views)) {
+					done(false, views, "The server's library list was not readable");
+					return;
+				}
+				done(true, views, std::string());
+			});
+}
+
+void fetch_items(const Connection &connection, const std::string &library_id, int start, int limit, ItemsDone done) {
+	request(connection, "GET", items_path(connection.user_id, library_id, start, limit), std::string(),
+			[done, library_id](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's item list was not readable");
+					return;
+				}
+				for (Item &item : items) item.library_id = library_id;
+				done(true, items, std::string());
+			});
+}
+
+void fetch_items_typed(const Connection &connection, const std::string &library_id,
+		const std::string &item_type, int start, int limit, ItemsDone done) {
+	// Items from a typed library request belong to that library by construction.
+	request(connection, "GET", items_path_typed(connection.user_id, library_id, start, limit, item_type), std::string(),
+			[done, library_id](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's item list was not readable");
+					return;
+				}
+				for (Item &item : items) item.library_id = library_id;
+				done(true, items, std::string());
+			});
+}
+
+void fetch_latest(const Connection &connection, const std::string &library_id, int limit, ItemsDone done) {
+	fetch_latest_page(connection, library_id, 0, limit, std::move(done));
+}
+
+void fetch_latest_page(const Connection &connection, const std::string &library_id, int start, int limit,
+		ItemsDone done) {
+	request(connection, "GET", latest_path(connection.user_id, library_id, start, limit), std::string(),
+			[done, library_id](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's recent titles were not readable");
+					return;
+				}
+				for (Item &item : items) item.library_id = library_id;
+				done(true, items, std::string());
+			});
+}
+
+void fetch_resume(const Connection &connection, int limit, ItemsDone done) {
+	request(connection, "GET", resume_path(connection.user_id, limit), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's resume list was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void search(const Connection &connection, const std::string &term, int limit, ItemsDone done) {
+	search_page(connection, term, 0, limit, std::move(done));
+}
+
+void search_page(const Connection &connection, const std::string &term, int start, int limit, ItemsDone done) {
+	if (term.empty()) {
+		std::vector<Item> empty;
+		done(true, empty, std::string());
+		return;
+	}
+	request(connection, "GET", search_page_path(connection.user_id, term, start, limit), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's search answer was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void find_by_imdb(const Connection &connection, const std::string &imdb_id, ItemsDone done) {
+	std::vector<Item> none;
+	if (imdb_id.rfind("tt", 0) != 0) {
+		done(true, none, std::string());
+		return;
+	}
+	request(connection, "GET", provider_lookup_path(connection.user_id, "Imdb", imdb_id, 5), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's identifier lookup was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done) {
+	request(connection, "GET", episodes_path(connection.user_id, series_id), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<Item> items;
+				if (!ok) {
+					done(false, items, error);
+					return;
+				}
+				if (!parse_items(res.body, items)) {
+					done(false, items, "The server's episode list was not readable");
+					return;
+				}
+				done(true, items, std::string());
+			});
+}
+
+void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done) {
+	request(connection, "GET", item_path(connection.user_id, item_id), std::string(),
+			[done](bool ok, const http::Response &res, const std::string &error) {
+				Item item;
+				if (!ok) {
+					done(false, item, error);
+					return;
+				}
+				if (!parse_item(res.body, item)) {
+					done(false, item, "The server's item was not readable");
+					return;
+				}
+				done(true, item, std::string());
+			});
+}
+
+void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done) {
+	Json body = Json::object();
+	body.set("UserId", connection.user_id);
+	body.set("StartTimeTicks", 0);
+	body.set("IsPlayback", true);
+	body.set("AutoOpenLiveStream", true);
+	body.set("MaxStreamingBitrate", 120000000);
+	request(connection, "POST", "/Items/" + item_id + "/PlaybackInfo?UserId=" + connection.user_id, body.dump(),
+			[connection, item_id, done](bool ok, const http::Response &res, const std::string &error) {
+				std::vector<MediaSource> sources;
+				if (!ok) {
+					done(false, sources, error);
+					return;
+				}
+				if (!parse_playback(res.body, sources)) {
+					done(false, sources, "The server did not offer a playable source");
+					return;
+				}
+				for (MediaSource &s : sources) {
+					// Some servers report a source as direct-playable without naming the
+					// stream route. Jellyfin's documented static form is the fallback;
+					// the token still travels only in the header.
+					if (s.direct_url.empty() && s.supports_direct_play) {
+						s.direct_url = "/Videos/" + item_id + "/stream?static=true&mediaSourceId=" +
+								(s.id.empty() ? item_id : s.id);
+						s.play_method = "DirectPlay";
+					}
+					if (!s.direct_url.empty() && s.direct_url.rfind("http", 0) != 0) s.direct_url = connection.base_url + s.direct_url;
+					if (!s.transcoding_url.empty() && s.transcoding_url.rfind("http", 0) != 0) {
+						s.transcoding_url = connection.base_url + s.transcoding_url;
+					}
+				}
+				// Direct play first; a source without a route is not a candidate.
+				std::stable_sort(sources.begin(), sources.end(), [](const MediaSource &a, const MediaSource &b) {
+					return a.has_direct_url() && !b.has_direct_url();
+				});
+				done(true, sources, std::string());
+			});
+}
+
+void test_connection(const Connection &connection, std::function<void(bool ok, const std::string &detail)> done) {
+	request(connection, "GET", "/Users/Me", std::string(),
+			[connection, done](bool ok, const http::Response &res, const std::string &error) {
+				if (ok) {
+					const Json me = Json::parse(res.body);
+					const std::string name = me["Name"].as_string();
+					done(true, name.empty() ? std::string("Signed in.") : "Signed in as " + name + ".");
+					return;
+				}
+				if (res.error.empty() && res.status == 403) {
+					done(false, "The server knows this account but does not let it use the server.");
+					return;
+				}
+				done(false, error);
+			});
+}
+
+void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
+		int64_t position_ms, bool paused, const char *event, const std::string &play_method) {
+	if (item_id.empty()) return;
+	const std::string path = std::string(event) == "start" ? "/Sessions/Playing"
+			: std::string(event) == "stop"                 ? "/Sessions/Playing/Stopped"
+														   : "/Sessions/Playing/Progress";
+	const std::string method = play_method == "DirectStream" ? "DirectStream" : "DirectPlay";
+	const std::string body = progress_body(item_id, media_source_id, position_ms * 10000, paused, method);
+	http::Request r;
+	r.method = "POST";
+	r.url = connection.base_url + path;
+	r.headers = auth_headers(connection);
+	r.headers.push_back("Content-Type: application/json");
+	r.body = body;
+	r.max_body = 256 * 1024;
+	http::send(r, [](http::Response &res) {
+		if (!res.ok()) platform::log("jellyfin: progress report failed (%d)", res.status);
+	});
+}
+
+} // namespace jellyfin

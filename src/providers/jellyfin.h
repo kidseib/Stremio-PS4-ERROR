@@ -1,0 +1,188 @@
+// Native Jellyfin client: authentication, libraries, items, episodes,
+// playback negotiation and progress reports. No hosted add-on, no companion
+// server, no middleware — the PS4 talks to the user's own Jellyfin server.
+//
+// The token travels in the standard Jellyfin Authorization header (the
+// MediaBrowser scheme) on every request, including artwork and the video
+// stream, and is never put in a URL. That is the only scheme current servers
+// accept: since Jellyfin 10.11 the old X-Emby-Token header is legacy and on
+// 12.x it is refused unless legacy authorization is turned on, which is why
+// signing in succeeded while every following request answered 401. Direct
+// play is preferred; a server transcode URL is only used when the caller asks
+// for it and the server offered one (HLS is not routed through the byte
+// reader).
+//
+// Fields are mapped to milliseconds in the UI layer (Jellyfin uses 10,000
+// ticks per millisecond).
+#pragma once
+
+#include "../core/json.h"
+#include "../net/http.h"
+#include "connection_store.h"
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace jellyfin {
+
+using providers::Connection;
+
+struct Auth {
+	std::string token, user_id, user_name, server_name, server_version;
+};
+
+struct Library {
+	// type is the server's CollectionType: "movies", "tvshows", "mixed",
+	// "boxsets", "music", ... A library the user created as "Mixed Movies and
+	// Shows" has no CollectionType at all; parse_views calls that "mixed",
+	// because refusing it is what made 1.6.3 show only a server's first
+	// category.
+	std::string id, name, type;
+	bool browsable() const { return type.empty() || type == "movies" || type == "tvshows" || type == "mixed"; }
+	bool is_mixed() const { return type.empty() || type == "mixed"; }
+};
+
+struct Item {
+	std::string id, name, type;      // "Movie", "Series", "Episode", ...
+	std::string overview, series_id, series_name;
+	// The server's certification ("PG-13", "TV-MA", "FSK 12"), "" when unknown.
+	std::string official_rating;
+	// Provider ids as the server reports them. They are what a merged title
+	// may be matched on across sources; a missing id is never guessed from a
+	// title alone.
+	// The library (view) this item was listed under, when the server reports
+	// it; used to honour a profile's library allowlist in shared paths.
+	std::string library_id;
+	std::string imdb_id, tmdb_id, series_imdb_id, series_tmdb_id;
+	std::string image_tag, backdrop_tag;
+	int year = 0;
+	// DateCreated, epoch seconds; 0 when the server did not report one.
+	int64_t date_created = 0;
+	int season = -1, episode = -1;
+	int64_t runtime_ticks = 0;       // 10,000 per millisecond
+	int64_t position_ticks = 0;      // resume position
+	bool played = false;
+	bool is_series() const { return type == "Series"; }
+	bool is_episode() const { return type == "Episode"; }
+	// "S2 · E5", or "" for a movie.
+	std::string episode_label() const;
+	double progress() const;         // 0..1
+	int minutes_left() const;
+};
+
+struct MediaSource {
+	std::string id, name, container, direct_url, transcoding_url;
+	std::string play_method;         // "DirectPlay", "DirectStream", "Transcode"
+	int64_t runtime_ticks = 0;
+	bool supports_direct_play = false;
+	bool supports_direct_stream = false;
+	bool has_direct_url() const { return !direct_url.empty(); }
+	// Only a transcode (HLS) route is left. The byte reader cannot open a
+	// playlist/segment stream, so the UI must say so instead of failing later.
+	bool transcode_only() const { return play_method == "Transcode"; }
+};
+
+// --- pure helpers (unit tested) ---------------------------------------------------
+
+// A server's DateCreated ("2024-05-01T12:34:56.0000000Z") as epoch seconds.
+// Returns 0 for a missing or malformed value: an unknown date is never replaced
+// with "now", because Home's Recently Added must not invent a timestamp.
+int64_t parse_created(const std::string &iso);
+
+// Authorization header used to sign in: Jellyfin's MediaBrowser scheme with
+// the client and device identity, and no token yet.
+std::string login_authorization(const std::string &device_id, const std::string &version);
+// The same scheme with this connection's token. Accepted by every Jellyfin
+// release, including those where X-Emby-Token was removed.
+std::string authorization_header(const std::string &device_id, const std::string &version, const std::string &token);
+// Headers for an authenticated request (the token is only ever a header).
+std::vector<std::string> auth_headers(const Connection &connection);
+
+// The message used when an authenticated request answers 401: the token was
+// refused, not the password (the server already accepted the sign-in).
+extern const char *SESSION_REJECTED_MESSAGE;
+bool session_rejected(const std::string &message);
+
+bool parse_auth(const std::string &body, Auth &out, std::string &error);
+bool parse_views(const std::string &body, std::vector<Library> &out);
+bool parse_items(const std::string &body, std::vector<Item> &out);
+bool parse_item(const std::string &body, Item &out);
+bool parse_playback(const std::string &body, std::vector<MediaSource> &out);
+
+std::string views_path(const std::string &user_id);
+std::string items_path(const std::string &user_id, const std::string &library_id, int start, int limit);
+// Newest titles of one library (a server home row).
+std::string latest_path(const std::string &user_id, const std::string &library_id, int limit);
+std::string latest_path(const std::string &user_id, const std::string &library_id, int start, int limit);
+// In-progress items across every library the account can see.
+std::string resume_path(const std::string &user_id, int limit);
+std::string episodes_path(const std::string &user_id, const std::string &series_id);
+std::string item_path(const std::string &user_id, const std::string &item_id);
+// Server-side search: Jellyfin does the matching, Prism never pages a whole
+// library to filter it locally.
+std::string search_path(const std::string &user_id, const std::string &term, int limit);
+// The same query at an explicit cursor. The first page keeps the 60-item
+// request bound; later pages continue the server's ordering, so Search can
+// reach every match without downloading a library. At most 200 per request.
+std::string search_page_path(const std::string &user_id, const std::string &term, int start, int limit);
+// Lookup by a provider id ("Imdb"/"Tmdb") for Watch Later recovery.
+std::string provider_lookup_path(const std::string &user_id, const std::string &provider, const std::string &id, int limit);
+std::string image_path(const std::string &item_id, const std::string &tag, int max_width, bool backdrop);
+// Full artwork URL: image_path under `base_url`, with an opaque `scope` added
+// as a query parameter (the decoded-texture cache keys on the URL, and two
+// accounts on one host must not share an entry). Handles existing query
+// strings, so the result always has exactly one '?'.
+std::string artwork_url(const std::string &base_url, const std::string &item_id, const std::string &tag,
+		int max_width, bool backdrop, const std::string &scope);
+std::string progress_body(const std::string &item_id, const std::string &media_source_id, int64_t position_ticks,
+		bool paused, const std::string &play_method);
+// A message for the UI: what actually went wrong, not "request failed".
+std::string error_for(const http::Response &response, const std::string &fallback);
+// A friendly server label from a base URL ("192.168.1.5:8096").
+std::string server_label(const std::string &base_url);
+
+using AuthDone = std::function<void(bool ok, const Auth &auth, const std::string &error)>;
+using ViewsDone = std::function<void(bool ok, std::vector<Library> &views, const std::string &error)>;
+using ItemsDone = std::function<void(bool ok, std::vector<Item> &items, const std::string &error)>;
+using ItemDone = std::function<void(bool ok, Item &item, const std::string &error)>;
+using PlaybackDone = std::function<void(bool ok, std::vector<MediaSource> &sources, const std::string &error)>;
+
+// Signs in. `connection.base_url` and `connection.device_id` are used.
+void login(const Connection &connection, const std::string &username, const std::string &password, AuthDone done);
+void fetch_views(const Connection &connection, ViewsDone done);
+void fetch_items(const Connection &connection, const std::string &library_id, int start, int limit, ItemsDone done);
+// 1.8.7: the same cursor with a server-side type filter ("Movie", "Series",
+// or "" for both), so Movies and Shows can page separately without downloading
+// the other type and hiding it on the client.
+void fetch_items_typed(const Connection &connection, const std::string &library_id,
+		const std::string &item_type, int start, int limit, ItemsDone done);
+void fetch_latest(const Connection &connection, const std::string &library_id, int limit, ItemsDone done);
+// The same DateCreated-descending list, paged: the only correct source for a
+// "Recently Added" shelf larger than one page.
+void fetch_latest_page(const Connection &connection, const std::string &library_id, int start, int limit,
+		ItemsDone done);
+void fetch_resume(const Connection &connection, int limit, ItemsDone done);
+void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done);
+void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done);
+void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done);
+void search(const Connection &connection, const std::string &term, int limit, ItemsDone done);
+void search_page(const Connection &connection, const std::string &term, int start, int limit, ItemsDone done);
+// Matches a Stremio library entry (IMDb id) against this server. Empty answer
+// is normal: the server does not have the title.
+void find_by_imdb(const Connection &connection, const std::string &imdb_id, ItemsDone done);
+
+// Probes a saved session with GET /Users/Me and reports a sentence for the UI:
+// signed in as …, token rejected, account not allowed, or the transport error.
+void test_connection(const Connection &connection, std::function<void(bool ok, const std::string &detail)> done);
+
+// Playback session lifecycle (fire and forget). `event` is "start", "progress"
+// or "stop"; failures are logged at most once per call and never interrupt
+// playback.
+// `play_method` is what actually served the bytes (DirectPlay/DirectStream), so
+// the server's dashboard shows the truth rather than always DirectPlay.
+void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
+		int64_t position_ms, bool paused, const char *event, const std::string &play_method = "DirectPlay");
+
+} // namespace jellyfin

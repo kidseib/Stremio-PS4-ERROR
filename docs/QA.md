@@ -1,0 +1,195 @@
+# Prism 1.9.1 — QA report
+
+The 1.9.1 pass was a quality-control release: no new providers, no player
+rewrite, no feature expansion. It compared the playback path against 1.9.0 and
+1.8.17, fixed the reported hardware bugs, and put regression coverage around
+what could break silently.
+
+Everything below was run on the desktop build. Nothing here is a claim about a
+PS4 console; the gaps are listed in [Not verified](#not-verified).
+
+- **Baseline:** 1.9.0 Preview 2 (`c757426`).
+- **Compared:** 1.8.17 (`b89ee73`), 1.9.0 (`c757426`), the 1.9.1 playback change
+  (`cbd7968`) and the audit fixes (`07aa89c`). `bfe7fb2` is a later refactor
+  that renders byte-identical frames and was not benchmarked.
+- **Environment:** Ubuntu 24.04 x86-64, SDL2 2.30, Mesa 25.2 (llvmpipe),
+  960x540 window, software GLES, FFmpeg 60.31.
+- **Fixtures:** local H.264 720p/90 MB (`sustained.mp4`), HEVC 1080p/88 MB
+  (`jitter-hevc.mp4`), served over HTTP with byte ranges.
+
+## Playback performance (P0)
+
+A harness opens a real stream through `video_ffmpeg`, presents every decoded
+frame and reports first-frame latency, playback position, progress stalls,
+longest gap between progress updates, 95th-percentile frame time and RSS. Each
+build played the same 70-second stream on the same machine:
+
+| Build | First frame | Position at 70 s | Stalls | Longest gap | Frame p95 | RSS at 10 s → end |
+|---|---|---|---|---|---|---|
+| 1.9.0 (`c757426`) | 0.064 s | 70.44 s | 0 | 0.158 s | 16.9 ms | 219.9 → 226.4 MiB |
+| 1.9.1 (`cbd7968`) | 0.094 s | 70.41 s | 0 | 0.034 s | 16.9 ms | 216.6 → 225.7 MiB |
+| 1.8.17 (`b89ee73`)* | 0.147 s | 70.03 s | 0 | 0.107 s | 27.5 ms | 217.3 → 226.7 MiB |
+
+Both 1.9.x builds decode in real time: the position tracks wall clock within
+0.5 s over 70 s and neither stalls. Frame time is identical (the software
+renderer, not the player, sets the floor). 1.9.1's longest progress gap is 4.6
+times shorter in this trial; that figure is jitter-sensitive and should be read
+as "no regression", not as a speed-up. Memory growth is comparable (6.5 vs
+9.1 MiB over the minute, peak 2.6 MiB lower on 1.9.1). The 30 ms first-frame
+difference is inside run-to-run noise.
+
+\* The 1.8.17 row is an earlier trial from the same harness and fixture, run on a
+machine that was also doing other work (its frame p95 is 10 ms worse for that
+reason). Use its stall and position figures, not its timing.
+
+What changed in the playback path:
+
+- Board, catalogue and artwork work is suspended for the whole playback lease,
+  not just for Stremio playback; the lease is nested so a second begin does not
+  end the first (epoch guards unchanged).
+- Play Best skips a source that recently failed and only records success after
+  a verified picture. A watchdog failure supersedes an earlier success, and
+  when every candidate recently failed it says so instead of relaunching a dead
+  link.
+- The player reports upload count, skipped late frames and clock-vs-picture
+  drift in the FFmpeg diagnostics, behind a read-only Square overlay. This is
+  the evidence a hardware run needs; it changes no timing.
+
+Not changed: watchdog thresholds, the 96 MiB artwork budget, decoder thread
+choice, buffering policy. No measurement justified touching them.
+
+## Stress matrix (P4)
+
+| Case | Result |
+|---|---|
+| H.264 720p, 70 s, seek to 65 s at half time | 0 stalls, longest gap 0.079 s, position 100.03 s after the 70 s window, frame p95 17.0 ms, RSS 229 MiB |
+| H.264 720p, five open/close cycles (0, 5, 10, 15, 20 s offsets) | first frame 0.072–0.290 s, 0 stalls in every cycle, RSS 218 → 223 MiB with a 228 MiB peak; no monotonic climb across the five opens |
+| HEVC 1080p, 60 s | opened in 1.0 s, 0 stalls, position 58.82 s, longest gap 0.050 s, frame p95 17.4 ms, 1200 texture uploads with 0 failures, RSS 301 MiB |
+| H.264 720p over a jittered server (8–40 ms sleep per 64 KiB) | 0 stalls, position 59.05 s of 60, longest gap 0.073 s, frame p95 17.0 ms, RSS 224 MiB |
+
+The jitter server delivers roughly 1.6–8 MB/s with continuous variance, so the
+range reader spends the whole run chasing the buffer; playback still tracked
+the clock. The HEVC run shows the decoder's larger working set (≈300 MiB) but
+no drift and no failed uploads.
+
+Not exercised: subtitle rendering during playback (the subtitle parser is unit
+tested, but no rendered subtitle run), a large populated catalogue in the UI, a
+network drop and reconnect mid-stream, and DVD/AVI or 4K/60 fps fixtures.
+
+## Account and catalogue sync (P1)
+
+The report was "a second Stremio account does not get its categories/rows". The
+login and profile identity path was traced end to end: account session, profile
+id, add-on manifests, Board order and visibility, per-profile settings, cache
+keys and refresh. Two distinct accounts with different catalogues were exercised
+through the Stremio facade with different Board payloads.
+
+One real defect was found and fixed: a Board payload that arrives *after* cached
+rows were built (a fresh login, an account switch, or a remote Board reset) left
+the previous ordering and visibility in place, so the second account could show
+the first account's rows. A live Board reset now clears the obsolete cached
+ordering and visibility before the new rows are built, and per-profile settings
+are keyed by the active profile so they cannot cross accounts.
+
+The user-side cause is still **unconfirmed**: without the tester's account there
+is no way to prove their specific case was this cache path rather than, for
+example, an add-on missing from the second account's manifest. What is now
+guaranteed is that a Board answer replaces stale state instead of being merged
+into it, and that switching profiles re-reads the per-profile settings.
+
+## Hardware bug fixes (P2)
+
+**Jellyfin backdrops.** Every browse and metadata request now asks for
+`EnableImageTypes=Primary,Backdrop` (`items`, `latest`, `resume`, `episodes`,
+`item`, `search`, `provider_lookup`), so Jellyfin returns
+`BackdropImageTags`. The server home and the poster grid draw the focused
+item's wide artwork through its connection headers instead of the empty native
+backdrop. Unit tests assert every path, and the live client checks the returned
+tag against the mock server.
+
+**Screensavers.** Inactivity is wall-clock (`idle_seconds(now, last_activity)`),
+not accumulated frame time, so a stalled or slow frame no longer postpones the
+screensaver. Activation is one pure `should_activate()` covering the timeout,
+the splash gate, the paused-video rule and the disabled mode; it is gated on an
+actually paused player, not on Stremio's `playing()` flag, so a native Jellyfin
+video blocks it too. All seven modes draw and the first wake press is consumed.
+Rendered check: with Light selected, Black screen writes 518,400 pixels of
+exactly `#000000` (it used to paint the light canvas colour).
+
+**Library.** The title, the type chips and the sort control are three separate
+rows, the grid starts below them, and the chip row windows by whole chips. At
+130 % UI scale the header no longer overlaps the grid.
+
+**Search keyboard.** Circle closes the controller keyboard, keeps the typed
+query, runs the search and then returns focus to the search field; the next
+Circle reaches the rail. Password and address fields keep Circle as backspace.
+
+**Recently Added.** Uses Jellyfin `DateCreated` or Stremio `_ctime` only;
+`_mtime` (which moves on every progress write) is never an addition date.
+Entries without a date are omitted, the row sorts newest first and deduplicates
+by id.
+
+**Themes.** Stock, Light, Dark and Purple Nebula are four palettes over the same
+mutable tokens; Settings → Appearance · Theme applies and saves on Left/Right
+and Cross restores Stock. The choice persists in `theme.txt`. Every palette is
+now checked for WCAG AA contrast on body, muted, primary, accent, warning and
+error roles by `tests/test_theme.cpp`.
+
+**Server categories.** The server screen used to stop drawing at the first chip
+that did not fit and never scrolled, so with many libraries the focused category
+could be off-screen. It now windows by whole chips (`src/ui/chip_window.h`,
+unit-tested), and the labels are measured once per library list and UI scale
+rather than every frame. Rendered check: nine libraries at 130 % scale, focus
+moved to the ninth — the row scrolled to `Movies … Foreign` with the focused
+pill fully visible and nothing clipped. A server that renamed its three
+libraries without changing how many there are was reproduced too: after a
+refresh the chips and the row title showed the new names instead of the old
+labels.
+
+## Regression coverage added
+
+| Area | Test |
+|---|---|
+| Screensaver timing and gating | `tests/test_screensaver.cpp` (monotonic idle, every boundary, paused video) |
+| Theme round-trip and contrast | `tests/test_theme.cpp` (new) |
+| Chip-row windowing | `tests/test_chip_window.cpp` (new) |
+| Jellyfin artwork request on every path | `tests/test_providers.cpp` |
+| `_ctime` vs `_mtime` | `tests/test_models.cpp` |
+| Play Best failure memory | `tests/test_stream_selection.cpp` |
+| Board reset and profile cache | `tests/test_stremio.cpp` |
+
+`stremio_ps4_tests`: **182 checks, 0 failed**. `ctest`: 2/2. Live HTTP client
+against two local Jellyfin mocks: `PASS (0 failures)`. Desktop build: zero
+warnings. `tools/check_version.py`, `tools/check_sources.py` and
+`git diff --check` pass.
+
+## Delivery
+
+Two 1.9.1 previews were published from this pass; the checksum record lives in
+[`releases/package-history.txt`](releases/package-history.txt) and the package
+table in [`../HANDOFF.md`](../HANDOFF.md). Preview 1 (`83a8cba`) was superseded
+within the hour by Preview 2 (`07aa89c`), which carries the audit fixes and the
+corrected release note. Both are 40,304,640 bytes with APP_VER `01.09` and title
+`PRSM00001`. Two later commits are in neither package: `bfe7fb2` caches the
+chip layout (its rendered frame is byte-identical) and `38b3653` moves that
+cache's invalidation to the library callback after a same-count rename was
+reproduced as stale. Because the package measures every frame, neither commit
+changes what it does.
+
+CI builds and validates the package with `PkgTool.Core pkg_validate` before
+publishing; each release job re-checks the public download against its checksum.
+
+## Not verified
+
+- Any PS4 hardware behaviour: controller input, HDMI output, AvPlayer, thermal
+  and sustained console performance, install on firmware. The owner tests these.
+- A real Jellyfin server: everything here uses the repository's mock. HTTPS,
+  self-signed certificates, a slow server and a large real library are untested.
+- The tester's second Stremio account. The cache-reset fix addresses a defect
+  that can produce the reported symptom; it is not proof of their root cause.
+- The stress cases listed as not exercised above: rendered subtitles, a large
+  populated catalogue in the UI, a mid-stream network drop, and DVD/AVI or
+  4K/60 fps fixtures.
+- YouTube or any other provider work: out of scope for this pass.
+- The desktop numbers use llvmpipe software rendering at 960x540. They compare
+  builds to each other; they are not a frame-rate prediction for the console.

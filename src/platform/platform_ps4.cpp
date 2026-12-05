@@ -11,6 +11,9 @@
 #include <orbis/UserService.h>
 #include <orbis/libkernel.h>
 
+#include <dirent.h>
+#include <sys/stat.h>
+
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -37,7 +40,7 @@ bool g_system_service = false;
 
 namespace {
 
-const char *LOG_PATH = "/data/stremio_ps4.log";
+const char *LOG_PATH = "/data/prism_ps4.log";
 const double FRAME_SECONDS = 1.0 / 60.0;
 
 FILE *g_log = nullptr;
@@ -162,7 +165,7 @@ bool init(int width, int height) {
 	g_log = fopen(LOG_PATH, "w");
 	g_width = width;
 	g_height = height;
-	log("Stremio PS4 starting");
+	log("Prism starting");
 	// FreeType is a system module that must be loaded before FT_Init_FreeType.
 	log("FreeType module: 0x%08X", sceSysmoduleLoadModule(ORBIS_SYSMODULE_FREETYPE_OL));
 	const int ss = sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
@@ -280,7 +283,7 @@ void log(const char *fmt, ...) {
 	va_start(ap, fmt);
 	vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
-	printf("[stremio_ps4] %s\n", buf);
+	printf("[prism] %s\n", buf);
 	if (g_log) {
 		fprintf(g_log, "%s\n", buf);
 		fflush(g_log);
@@ -314,12 +317,40 @@ bool should_quit() {
 }
 
 std::string data_dir() {
-	// Versions named "Stremio TV" used /data/stremio_tv: move it, keeping the
-	// session and settings.
-	OrbisKernelStat st;
-	if (sceKernelStat("/data/stremio_ps4", &st) != 0) sceKernelRename("/data/stremio_tv", "/data/stremio_ps4");
-	sceKernelMkdir("/data/stremio_ps4", 0777); // fine if it exists
-	return "/data/stremio_ps4/";
+	sceKernelMkdir("/data/prism_ps4", 0700); // fine if it exists
+	chmod("/data/prism_ps4", 0700);          // 1.6.2 and earlier created it 0777
+	return "/data/prism_ps4/";
+}
+
+void harden_data_dir(const std::string &dir) {
+	chmod(dir.c_str(), 0700);
+	DIR *folder = opendir(dir.c_str());
+	if (!folder) return;
+	while (dirent *entry = readdir(folder)) {
+		if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+		const std::string path = dir + entry->d_name;
+		struct stat info;
+		if (stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode)) chmod(path.c_str(), 0600);
+	}
+	closedir(folder);
+}
+
+std::string legacy_data_dir() {
+	// Only a path: the migration reads it and must never modify it.
+	return "/data/catalog_stream_ps4/";
+}
+
+bool list_dir(const std::string &path, std::vector<std::string> &names) {
+	names.clear();
+	DIR *dir = opendir(path.c_str());
+	if (!dir) return false;
+	while (dirent *entry = readdir(dir)) {
+		const std::string name = entry->d_name;
+		if (name == "." || name == "..") continue;
+		names.push_back(name);
+	}
+	closedir(dir);
+	return true;
 }
 
 int64_t unix_time() {
@@ -348,11 +379,18 @@ bool write_file(const std::string &path, const std::string &data) {
 	if (!f) return false;
 	const bool ok = fwrite(data.data(), 1, data.size(), f) == data.size();
 	fclose(f);
+	// The session and tokens live here: never world-readable, even if the file
+	// already existed from an older build that used fopen's default mode.
+	chmod(path.c_str(), 0600);
 	return ok;
 }
 
 bool remove_file(const std::string &path) {
 	return ::remove(path.c_str()) == 0;
+}
+
+bool replace_file(const std::string &source, const std::string &destination) {
+	return ::rename(source.c_str(), destination.c_str()) == 0;
 }
 
 } // namespace platform

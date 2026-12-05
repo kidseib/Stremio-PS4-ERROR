@@ -1,9 +1,12 @@
-// Details for one title: description, episode list (series) and the streams
-// for the selected video from all add-ons. Picking a playable stream opens
-// the player (stremio-core MetaDetails).
+// Details for one title: a full-bleed cinematic backdrop, the synopsis, the
+// Play Best / All Sources actions, the episode list (series) and the ranked
+// streams for the selected video from all add-ons. Picking a stream opens the
+// player (stremio-core MetaDetails).
 #pragma once
 
 #include "../core/models.h"
+#include "../core/stream_selection.h"
+#include "card.h"
 #include "components.h"
 #include "screen.h"
 
@@ -16,6 +19,7 @@ public:
 	struct Target {
 		std::string meta_id, type, name, poster, release_info;
 		std::vector<std::string> images;
+		bool play_best = false; // start the best compatible source once streams arrive
 	};
 	DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target);
 	void update(double dt, uint32_t pressed) override;
@@ -29,7 +33,31 @@ private:
 	};
 	void on_meta(const MetaItem &meta);
 	void load_streams(const std::string &video_id);
-	void play(const StreamItem &stream);
+	void play(size_t index);
+	// Play Best: the highest-ranked credible source, or a ranked manual list
+	// with the reason when nothing is credible.
+	void play_best();
+	void maybe_autoplay();
+	// 1.8.1 Watch Later recovery: when this title is identified by IMDb, ask the
+	// permitted servers whether they already hold it, and offer those sources
+	// without changing the Stremio library entry.
+	void resolve_native();
+	void open_native_sources();
+	// 1.8.7: one source list. Native sources sit at the top of the same list as
+	// the add-on streams, with their server, compatibility and resume state;
+	// both are chosen from the same column and Play Best ranks both.
+	int source_row_count() const { return (int)native_sources_.size() + (int)visible_.size(); }
+	void play_native_source(int index);
+	bool playable_rating() const; // this profile's age policy vs. the loaded meta
+	bool try_native(); // true when it played one, or told the owner to choose
+	void remember_native(const CardSource &source); // explicit confirmation, persisted
+	// Provider-neutral Play Best: a confident native source resumes the owner's
+	// position unless the add-on offers a Recommended stream.
+	int native_best() const;
+	bool prefer_native(int stream_index) const;
+	int action_count() const { return 4; } // play best, sources, watch later, favorite
+	void toggle_collection(bool favorite);
+	int best_index() const;
 	void toggle_library();
 	// One row of a list: a title, an optional second line, greyed out if
 	// `muted`.
@@ -39,16 +67,22 @@ private:
 		std::string badge; // optional, at the right end of line 1
 		Color badge_bg;
 		std::string note; // optional, muted, before the badge (e.g. the size)
+		std::string tag;  // optional compatibility pill at the start of line 2
+		Color tag_bg, tag_fg;
 	};
 	void draw_list(Renderer &r, ListState &list, const std::vector<ListRow> &rows, int active, float x, float y, float w,
 			float h);
-	// Add-on filter above the streams (a small tab bar): All, then each add-on
-	// in the order they answered. Shown once two or more have streams.
-	bool has_filter() const { return addons_.size() > 1; }
+	// 1.9.0 source filters: resolution is the primary row (All, 4K, 1080p,
+	// 720p, 480p, Other), always present. The add-on/provider filter is
+	// secondary: L1/R1 cycles it, and the current choice is named beside the
+	// chips, so it never competes with resolution for the D-pad.
+	bool has_filter() const { return true; }
 	void set_filter(int filter);
-	void refilter(); // rebuilds visible_ from streams_ and filter_
+	void refilter(); // rebuilds visible_ from streams_, filter_ and addon_filter_
 	void draw_filter(Renderer &r, float x, float y, float w);
 	std::vector<float> filter_widths(); // per chip
+	void draw_actions(Renderer &r, float x, float y);
+	const char *action_label(int index) const;
 
 	Fonts &fonts_;
 	Navigator &nav_;
@@ -62,14 +96,36 @@ private:
 	std::string video_id_;
 
 	std::vector<StreamItem> streams_;
+	std::vector<smart::Assessment> assessments_;
+	smart::Settings smart_settings_ = smart::load_settings();
+	smart::History history_;
+	bool show_unsupported_ = false, stream_selection_moved_ = false;
+	std::string provider_error_;
 	std::vector<std::string> addons_;
-	int filter_ = 0;           // 0 = All, else addons_[filter_ - 1]
-	std::vector<int> visible_; // indices into streams_ that pass the filter
+	int filter_ = 0;           // resolution bucket: 0 All, 1 4K, 2 1080p, 3 720p, 4 480p, 5 Other
+	int addon_filter_ = 0;     // 0 = all add-ons, else addons_[addon_filter_ - 1]
+	std::vector<int> visible_; // indices into streams_ that pass both filters
 	bool filter_focused_ = false;
 	std::vector<float> filter_focus_;
 	float filter_scroll_ = 0;
-	bool streams_loading_ = false;
+	bool streams_loading_ = false, streams_done_ = false;
 	std::string streams_status_;
+
+	// Actions row (Play Best / All Sources) above the lists.
+	int action_ = 0;
+	bool actions_focused_ = true;
+	float action_focus_[5] = {};
+	bool play_best_pending_ = false; // a triangle press asked for one-click play
+	bool saved_watch_later_ = false, saved_favorite_ = false;
+	std::string play_best_note_;     // why Play Best did not start anything
+
+	// Native sources for the same title, from the permitted servers only.
+	std::vector<CardSource> native_sources_;
+	Card native_card_;
+	int native_gen_ = 0;
+	int native_title_only_ = 0; // sources matched by title/year, not by an id
+	bool native_loading_ = false;
+	std::string native_note_;
 
 	ListState episodes_list_, streams_list_;
 	int column_ = 1; // 0 = episodes, 1 = streams

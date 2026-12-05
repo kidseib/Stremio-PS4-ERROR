@@ -1,5 +1,7 @@
 #include "magnet.h"
 
+#include "../net/urls.h"
+
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -18,21 +20,6 @@ std::string url_decode(const std::string &s) {
 			out += ' ';
 		} else {
 			out += s[i];
-		}
-	}
-	return out;
-}
-
-std::string url_encode(const std::string &s) {
-	static const char *hex = "0123456789ABCDEF";
-	std::string out;
-	for (unsigned char c : s) {
-		if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-			out += (char)c;
-		} else {
-			out += '%';
-			out += hex[c >> 4];
-			out += hex[c & 15];
 		}
 	}
 	return out;
@@ -103,7 +90,7 @@ bool parse_magnet(const std::string &url, Magnet &out) {
 std::string make_magnet(const std::string &info_hash_hex, int file_index, const std::vector<std::string> &trackers) {
 	std::string url = "magnet:?xt=urn:btih:" + info_hash_hex;
 	if (file_index >= 0) url += "&so=" + std::to_string(file_index);
-	for (const std::string &t : trackers) url += "&tr=" + url_encode(t);
+	for (const std::string &t : trackers) url += "&tr=" + urls::encode_unreserved(t);
 	return url;
 }
 

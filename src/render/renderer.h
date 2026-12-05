@@ -22,9 +22,14 @@ struct Color {
 	Color with_alpha(float alpha) const { return Color{ r, g, b, a * alpha }; }
 };
 
-// 0xRRGGBB -> Color
-Color rgb(uint32_t hex, float alpha = 1.0f);
-Color mix(const Color &a, const Color &b, float t);
+// 0xRRGGBB -> Color. Inline because the theme tokens use it in their
+// initialisers, and the unit tests link the token code without a renderer.
+inline Color rgb(uint32_t hex, float alpha = 1.0f) {
+	return Color{ ((hex >> 16) & 0xFF) / 255.0f, ((hex >> 8) & 0xFF) / 255.0f, (hex & 0xFF) / 255.0f, alpha };
+}
+inline Color mix(const Color &a, const Color &b, float t) {
+	return Color{ a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t };
+}
 
 struct Texture {
 	GLuint id = 0;
@@ -59,6 +64,11 @@ public:
 	void round_corners(float x, float y, float w, float h, float radius, const Color &background);
 	// Vertical fade of `c` from alpha_top to alpha_bottom (e.g. card shading).
 	void vertical_fade(float x, float y, float w, float h, const Color &c, float alpha_top, float alpha_bottom);
+	// Horizontal fade of `c` from alpha_left to alpha_right (cinematic scrims).
+	void horizontal_fade(float x, float y, float w, float h, const Color &c, float alpha_left, float alpha_right);
+	// Solid triangle; batched with rectangles of the same colour. Public so the
+	// brand mark can be drawn with geometry instead of an image.
+	void triangle(float x0, float y0, float x1, float y1, float x2, float y2, const Color &c);
 	// Text with its baseline at y. Returns the advance width.
 	float text(Font &font, const std::string &utf8, float x, float baseline, const Color &c);
 
@@ -96,9 +106,9 @@ private:
 	// Starts a new batch unless the current one matches and has room.
 	void batch(Kind kind, GLuint texture, const Color &c, size_t vertices);
 	void transform_point(float &x, float &y) const;
-	void triangle(float x0, float y0, float x1, float y1, float x2, float y2, const Color &c);
 	void corner_fan(float cx, float cy, float r, int corner, bool inside, const Color &c);
 	const Texture &ramp(const Color &c);
+	const Texture &ramp_h(const Color &c);
 
 	Program programs_[3];
 	int width_ = 1920, height_ = 1080;
@@ -109,6 +119,7 @@ private:
 	std::vector<Transform> transforms_;
 	Color backdrop_;
 	std::map<uint32_t, Texture> ramps_; // fade textures by colour
+	std::map<uint32_t, Texture> ramps_h_; // horizontal fade textures by colour
 	int draw_calls_ = 0;
 	int last_draw_calls_ = 0;
 };

@@ -17,11 +17,29 @@ TEST(models_uri_encode) {
 	CHECK_EQ(uri_encode("\xC3\xA9"), "%C3%A9");
 }
 
+TEST(models_library_item_uses_creation_date) {
+	// 1.9.1 Recently Added: _ctime is when a title entered the library. _mtime
+	// moves on every progress write and must never promote an old title.
+	const Json j = Json::parse(R"({"_id":"tt2","name":"A Movie","type":"movie",
+		"_ctime":"2026-09-01T00:00:00.000Z","_mtime":"2026-10-01T00:00:00.000Z",
+		"state":{"timeOffset":0,"duration":0}})");
+	const LibraryItem item = LibraryItem::from_json(j);
+	CHECK_EQ(item.created_at, parse_time(Json("2026-09-01T00:00:00.000Z")));
+	CHECK_EQ(item.mtime, parse_time(Json("2026-10-01T00:00:00.000Z")));
+	CHECK(item.mtime > item.created_at);
+	// An item without _ctime has no addition date at all (never a guess).
+	const Json no_date = Json::parse(R"({"_id":"tt3","name":"No Date","type":"movie",)"
+			R"("_mtime":"2026-10-01T00:00:00.000Z","state":{}})");
+	CHECK_EQ(LibraryItem::from_json(no_date).created_at, (int64_t)0);
+}
+
 TEST(models_library_item) {
 	const Json j = Json::parse(R"({"_id":"tt0903747","name":"Breaking Bad","type":"series","removed":false,"temp":false,
 		"_mtime":"2026-10-01T00:00:00.000Z","state":{"video_id":"tt0903747:2:5","timeOffset":1800000,"duration":2700000,
 		"lastWatched":"2026-10-01T00:00:00.000Z","timesWatched":0},"extraField":"kept"})");
 	const LibraryItem item = LibraryItem::from_json(j);
+	CHECK_EQ(item.created_at, (int64_t)0);
+	CHECK(item.mtime > 0);
 	CHECK_EQ(item.id, "tt0903747");
 	CHECK_NEAR(item.progress(), 2.0 / 3.0, 1e-5);
 	CHECK_EQ(item.minutes_left(), 15);
@@ -99,6 +117,13 @@ TEST(models_addon_resources) {
 	Addon legacy = a;
 	legacy.transport_url = "https://old.example/stremio/v1";
 	CHECK_EQ(legacy.resource_url("stream", "movie", "tt1"), "");
+}
+
+TEST(addon_catalog_url_keeps_manifest_query_and_port) {
+	Addon addon;
+	addon.transport_url = "https://addon.example:8081/config/manifest.json?mode=test#unused";
+	CHECK_EQ(addon.resource_url("catalog", "movie", "top"),
+			"https://addon.example:8081/config/catalog/movie/top.json?mode=test");
 }
 
 TEST(models_streams) {

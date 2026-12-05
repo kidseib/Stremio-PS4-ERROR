@@ -15,6 +15,7 @@
 
 #include "nv12.h"
 
+#include "../core/diagnostics.h"
 #include "../net/byte_source.h"
 #include "../platform/platform.h"
 #include "../platform/threads.h"
@@ -401,6 +402,7 @@ public:
 	}
 
 	State state() const override { return state_; }
+	smart::Format detected_format() const override { return detected_format_; }
 	double position() const override {
 		if (!handle_ || !started_) return start_ms_ / 1000.0;
 		return sceAvPlayerCurrentTime(handle_) / 1000.0;
@@ -409,6 +411,7 @@ public:
 	std::string error() const override { return error_; }
 	std::string source_status() const override { return stream_ ? stream_->reader->status() : std::string(); }
 	const Texture &frame() const override { return texture_; }
+	uint64_t presented_frames() const override { return presented_; }
 
 private:
 	void fail(const std::string &message) {
@@ -485,6 +488,12 @@ private:
 			if (sceAvPlayerGetStreamInfo(handle_, i, &info) < 0) continue;
 			duration_ = std::max(duration_, info.duration / 1000.0);
 			if (info.type == SCE_AVPLAYER_VIDEO) {
+				// AvPlayer is the MP4/H.264 path. Record the track so the screen can
+				// tell a real audio-only file from a video stream that never presents
+				// a frame (the black-picture failure); a missing frame then gets
+				// bounded instead of hidden behind working audio.
+				detected_format_.video = "h264";
+				detected_format_.height = static_cast<int>(info.details.video.height);
 				platform::log("avplayer: video %ux%u, %.0f s", info.details.video.width, info.details.video.height,
 						info.duration / 1000.0);
 			} else if (info.type == SCE_AVPLAYER_AUDIO) {
@@ -510,6 +519,8 @@ private:
 			w = ready_w_;
 			h = ready_h_;
 		}
+		const bool probe = uploads_ == 0 || uploads_ % 300 == 0; // first frame and every ~10 s
+		for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {} // clear earlier draw errors
 		if (texture_.valid() && texture_.width == w && texture_.height == h) {
 			glBindTexture(GL_TEXTURE_2D, texture_.id);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buffers_[front_]);
@@ -517,6 +528,22 @@ private:
 			if (texture_.valid()) glDeleteTextures(1, &texture_.id);
 			texture_ = make_texture(w, h, buffers_[front_]);
 		}
+		const GLenum error = glGetError();
+		const bool ok = texture_.valid() && error == GL_NO_ERROR;
+		if (!ok) failed_uploads_++;
+		const bool report = probe || failed_uploads_ == 1 || (failed_uploads_ > 0 && failed_uploads_ % 30 == 0);
+		if (report) {
+			platform::log("avplayer: RGBA upload %dx%d, texture %s, GL 0x%04X, upload %llu, failed %d", w, h,
+					ok ? "ready" : "FAILED", error, (unsigned long long)uploads_, failed_uploads_);
+			diagnostics::record(diagnostics::Event::VideoUpload, w, h, (int)error);
+		}
+		if (ok) {
+			presented_++;
+		} else if (texture_.valid()) { // recreate on the next due frame
+			glDeleteTextures(1, &texture_.id);
+			texture_ = Texture();
+		}
+		uploads_++;
 	}
 
 	static void *audio_entry(void *p) {
@@ -565,7 +592,8 @@ private:
 		const uint32_t pitch = v.pitch ? v.pitch : align_up(v.width, 64);
 		const int w = (int)(v.width - v.cropLeftOffset - v.cropRightOffset) & ~1;
 		const int h = (int)(v.height - v.cropTopOffset - v.cropBottomOffset) & ~1;
-		if (++frames == 1) platform::log("avplayer: video %ux%u", v.width, v.height);
+		if (++frames == 1) platform::log("avplayer: video %ux%u NV12 -> RGBA %dx%d", v.width, v.height, w, h);
+		else if (frames % 300 == 0) platform::log("avplayer: decoded %d frames", frames);
 		if (w <= 0 || h <= 0 || w > MAX_FRAME_W || h > MAX_FRAME_H) return true;
 		const uint8_t *y_plane = (const uint8_t *)vf.pData;
 		const uint8_t *uv_plane = y_plane + (size_t)pitch * v.height;
@@ -637,9 +665,12 @@ private:
 			}
 		}
 		frame_ready_ = false;
+		presented_ = 0;
+		failed_uploads_ = 0;
 		started_ = false;
 		user_paused_ = false;
 		duration_ = 0;
+		detected_format_ = {};
 		state_ = IDLE;
 	}
 
@@ -667,7 +698,11 @@ private:
 	int ready_ = 0, front_ = 1; // indices; the video thread owns the third
 	int ready_w_ = 0, ready_h_ = 0;
 	bool frame_ready_ = false;
+	uint64_t uploads_ = 0;
+	uint64_t presented_ = 0;
+	int failed_uploads_ = 0;
 	Texture texture_;
+	smart::Format detected_format_;
 
 };
 

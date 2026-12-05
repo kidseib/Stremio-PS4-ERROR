@@ -1,4 +1,4 @@
-# Building Stremio PS4
+# Building Prism
 
 This repository builds two things:
 
@@ -13,7 +13,7 @@ Requirements: Linux x86-64 with Docker or Podman, and an internet connection.
 ./build.sh ps4
 ```
 
-The result is `build_ps4/stremio-ps4-<version>.pkg`. The first run builds the
+The result is `build_ps4/prism-ps4-<version>.pkg`. The first run builds the
 build image and FFmpeg, which takes about 10 minutes. FFmpeg is cached in
 `ffmpeg_ps4/` and reused after that.
 
@@ -44,8 +44,15 @@ export OO_PS4_TOOLCHAIN=/path/to/OpenOrbis/PS4Toolchain
 ./build.sh ps4 --local
 ```
 
+`tools/check_sources.py` runs in CI before both builds and fails if
+`CMakeLists.txt` and `Makefile.ps4` disagree about a shared source file; run it
+yourself after adding a `.cpp`.
+
 This runs `tools/build_ffmpeg_ps4.sh` and `tools/build_harfbuzz_ps4.sh` once,
-then `make -f Makefile.ps4`.
+then `make -f Makefile.ps4`. It finishes by validating the package with the
+toolchain's own `PkgTool.Core pkg_validate` and writing
+`build_ps4/SHA256SUMS.txt`, so a broken package is never mistaken for a
+release. `make -f Makefile.ps4 validate` repeats that on an existing build.
 
 ## Versions and releases
 
@@ -53,19 +60,77 @@ The version lives in `VERSION` (`major.minor.patch`). It's shown in
 Settings, and the PS4 package's version is derived from it (`01.00` for
 1.0.x).
 
-GitHub Actions (`.github/workflows/build.yml`) builds the package on every
-push. Pushing a tag such as `v1.0.3` builds `stremio-ps4-1.0.3.pkg` (the
-version comes from the tag, not from `VERSION`) and attaches it to a GitHub
-release. To release:
+**Version policy (enforced).** `make -f Makefile.ps4 check-version` — run by
+`build.sh` and by the workflow — calls `tools/check_version.py`, which requires:
 
-1. Update `VERSION` to the new version and commit, so local builds match.
-2. Tag the commit you want to release (usually the latest on `main`) and
-   push the tag:
+- `VERSION` is `MAJOR.MINOR.PATCH` and the package is
+  `prism-ps4-<VERSION>.pkg`;
+- APP_VER is `MM.mm` from MAJOR.MINOR, so a new MAJOR.MINOR is what makes the
+  console accept a package as an update of `PRSM00001`;
+- the new version is not older than the last line of
+  `docs/releases/package-history.txt`; rebuilding the exact published version is
+  allowed for a re-run, and a patch bump over it keeps the APP_VER and is
+  reinstalled over the same title;
+- `docs/releases/<version>.md` exists, because the workflow appends it to the
+  release notes.
+
+Append one line to `docs/releases/package-history.txt` for every published
+package (`version  app_ver  filename  sha256`) and never edit a published line:
+it is the record of a shipped asset.
+
+GitHub Actions (`.github/workflows/build.yml`) is the release pipeline; it
+runs on pushes to `main`, `develop` and `freebuff/**`, on `v*` tags, on pull
+requests, and on manual dispatch. Every run builds the PS4 package inside the
+pinned Docker image, validates it with `PkgTool.Core pkg_validate`, checks that
+the title and content IDs are still `PRSM00001` and
+`IV0000-PRSM00001_00-PRISMPS4CLIENT01` (and never Catalog Stream's
+`CSTV12642`), and uploads the package and
+`SHA256SUMS.txt` as the `prism-ps4-<version>` artifact (kept 90 days). It also
+rejects a package whose `eboot.bin` contains the demo-session fixture strings,
+so development data cannot ship. A
+second job builds the desktop app and runs the unit tests. FFmpeg and HarfBuzz
+are cached, so a warm run packages in a few minutes.
+
+Branches that only need a testable build need no tag: push, then download the
+artifact from the run.
+
+To publish a release, either push a `v*` tag (stable, named after the tag) or
+dispatch the workflow by hand for a preview:
+
+```sh
+gh workflow run build.yml --ref develop \
+  -f version=1.3.0 -f release_tag=ps4-1.3.0-preview.1 -f prerelease=true
+```
+
+A manual run uses the same pinned image and publishes the built package, its
+`SHA256SUMS.txt` and the main screenshots to
+the given tag as a prerelease. The last step downloads the published package
+again and checks its SHA256 against the built file, so a release that appears
+in the list has a verified asset. The changelog in `docs/releases/<version>.md`
+is appended to the release notes; add one for each version.
+
+### Screenshots
+
+`.github/workflows/screenshots.yml` builds the developer app, runs it under
+Xvfb with Mesa's software renderer, drives the tabs with `STREMIO_PS4_SCRIPT`
+and uploads the PNGs as the `screenshots` artifact. It is manual only (Actions
+→ Screenshots → Run workflow, or `gh workflow run screenshots.yml --ref develop`).
+GitHub only offers a workflow for manual dispatch once its file exists on the
+default branch (`develop`); the run renders whichever ref it is dispatched
+with. An older copy also exists on `main`, which is otherwise a stale mirror.
+
+To release a stable version:
+
+1. Update `VERSION`, add `docs/releases/<version>.md`, append the new line to
+   `docs/releases/package-history.txt` after the package is published, then
+   commit on `develop`.
+2. Tag the commit you want to release (the latest on `develop`) and push the
+   tag:
 
    ```sh
-   git checkout main && git pull
-   git tag v1.0.4
-   git push origin v1.0.4
+   git checkout develop && git pull
+   git tag v1.8.18
+   git push origin v1.8.18
    ```
 
 ## Desktop build
@@ -140,15 +205,17 @@ readahead behaves as during playback.
 
 ## Debugging on the console
 
-- **App log:** `/data/stremio_ps4.log`. Every line is flushed immediately,
-  so it survives crashes.
+- **App log:** `/data/prism_ps4.log`. Every line is flushed immediately, so it
+  survives crashes.
 - **Kernel log:** `nc <ps4-ip> 3232`, served by GoldHEN. Crash reports
   there show the exception, the thread name and the loaded system modules.
 - **System libraries:** `curl -Q DECRYPT ftp://<ps4-ip>:2121/system/common/lib/X.sprx`
   downloads a system library decrypted, so you can read its imports.
-- **Data folder:** `/data/stremio_ps4/` holds the session, the remembered
-  subtitle and audio languages, and the video player choice from Settings
-  (`player.cfg`).
+- **Data folder:** `/data/prism_ps4/` holds the session, profiles, Jellyfin
+  connections, the remembered subtitle and audio languages, and the video
+  player choice from Settings (`player.cfg`). 1.6.1 and later keep it at mode
+  `0700`; the legacy `/data/catalog_stream_ps4/` is only read once, during the
+  first-launch copy.
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app is built
 and the PS4 pitfalls it works around.
@@ -157,7 +224,8 @@ and the PS4 pitfalls it works around.
 
 | Path | Contents |
 |---|---|
-| `src/core` | Stremio logic: API, library, add-ons, player rules, JSON, subtitles |
+| `src/core` | Stremio logic: API, library, add-ons, player rules, access policy, JSON, subtitles |
+| `src/providers` | Native Jellyfin client and the versioned connection store |
 | `src/net` | HTTP (curl / libSceHttp), images, the byte sources video is read from (parallel range reader for HTTP) |
 | `src/torrent` | Torrent engine: trackers, DHT, peer wire, piece picking, memory cache |
 | `src/render` | OpenGL ES 2 renderer, FreeType fonts with fallbacks, HarfBuzz shaping, bidi |
@@ -171,11 +239,11 @@ and the PS4 pitfalls it works around.
 | `third_party/fonttools` | fontTools licence (`tools/otf2ttf.py` is adapted from it) |
 | `tests` | Unit tests, fake platform / HTTP layers |
 | `tools` | FFmpeg and HarfBuzz build scripts, CJK font converter, Docker build image, `torrent_fetch` |
-| `docs` | Architecture and design notes |
+| `docs` | Architecture, design, roadmap, release notes and their history |
 
 ## Licences of bundled components
 
-Stremio PS4 itself is licensed under the GNU GPL v3.0 ([LICENSE](LICENSE)).
+Prism itself is licensed under the GNU GPL v3.0 ([LICENSE](LICENSE)).
 
 - **FFmpeg** is built as LGPL 2.1 (no GPL parts) and linked statically. The
   LGPL 2.1 is compatible with the GPL v3.0. Publishing the complete source
@@ -203,3 +271,25 @@ Stremio PS4 itself is licensed under the GNU GPL v3.0 ([LICENSE](LICENSE)).
   `src/core` is ported from [stremio-core](https://github.com/Stremio/stremio-core),
   MIT, Copyright © 2019 SmartCode OOD
   (`third_party/stremio-core/LICENSE.md`).
+
+
+## Native provider tests
+
+The Jellyfin client is covered twice:
+
+- **Unit tests** (`tests/test_providers.cpp`, part of `ctest`): URL
+  normalising, the connection store (round trip, atomic save, corrupt file,
+  independent ids, rail filtering), API parsing and the exact request shapes.
+- **Live HTTP test** (`jellyfin_live`) against a local mock server, exercising
+  sign-in, rejection, libraries, paging, episodes, playback negotiation and
+  progress over real libcurl:
+
+      python3 tools/mock_jellyfin.py 8096 &
+      python3 tools/mock_jellyfin.py 8097 --token other-token --name "Mock Two" &
+      ./build/jellyfin_live http://127.0.0.1:8096 http://127.0.0.1:8097
+
+  With the second URL the test also covers two independent servers: separate
+  tokens, a token refused by the other server, and stable ids when both
+  servers share a display name. CI runs this in the desktop job. The mock also stands in for a real server
+  when rendering provider screenshots (`tools/demo_addon.py` for Stremio,
+  `tools/mock_jellyfin.py` for Jellyfin).
