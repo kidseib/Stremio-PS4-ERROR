@@ -1010,15 +1010,19 @@ private:
 			}
 			err = av_read_frame(fmt, pkt);
 			if (err < 0) {
-				if (err == AVERROR_EOF || avio_feof(fmt->pb)) {
+				// A short read at the end of the downloaded window looks like EOF
+				// to the demuxer. If the range reader itself failed, this is an
+				// interrupted source, not the end of the film: reporting ENDED
+				// would drop the viewer back instead of offering a fallback.
+				const std::string reader_error = reader_ ? reader_->error() : "";
+				if ((err == AVERROR_EOF || avio_feof(fmt->pb)) && reader_error.empty()) {
 					if (vdec) { avcodec_send_packet(vdec, nullptr); drain(vdec, true); avcodec_flush_buffers(vdec); }
 					if (adec) { avcodec_send_packet(adec, nullptr); drain(adec, false); avcodec_flush_buffers(adec); }
 					eof_ = true;
 					continue;
 				}
 				if (!abort_) {
-					const std::string why = reader_ ? reader_->error() : "";
-					fail("Stream interrupted: " + (why.empty() ? av_error(err) : why));
+					fail("Stream interrupted: " + (reader_error.empty() ? av_error(err) : reader_error));
 				}
 				break;
 			}
