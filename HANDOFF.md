@@ -112,8 +112,9 @@ The full bug ledger, reproductions and per-item verification status are in
 **Checks.** 201 unit checks, 2/2 CTest fixtures, zero-warning desktop build, and
 `check_version.py` / `check_sources.py` pass. Rendered sessions run again under
 Mesa **softpipe**: the earlier SIGILL was this VM's llvmpipe LLVM 20 JIT, not the
-app. Home, Details, Discover, Search, Library, Settings, the profile picker/PIN
-and the empty-roster state were captured. Playback integration over HTTP with
+app. Home, Details, Discover, Search, Settings, the profile picker/PIN and the
+empty-roster state were captured; Library did not render in this pass and is not
+claimed. Playback integration over HTTP with
 byte ranges: repeated resume runs first frame 0.035–0.163 s, H.264 50 s soak
 0 stalls and 0.18 s longest gap, HEVC 1080p
 jitter 1 gap of 0.69 s, 302-redirect source 3/3, range-ignoring server reports

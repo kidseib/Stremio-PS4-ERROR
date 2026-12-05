@@ -654,7 +654,7 @@ private:
 				// The index seek failed. Try a verified rewind to the start rather
 				// than dropping to a target the demuxer never reached; only move
 				// the clock once that rewind actually succeeded.
-				platform::log("ffmpeg: seek to %.1f s failed (%s)", target, av_error(seek_err));
+				platform::log("ffmpeg: seek to %.1f s failed (%s)", target, av_error(seek_err).c_str());
 				const int rewind = vi >= 0 ? av_seek_frame(fmt, vi, 0, AVSEEK_FLAG_BACKWARD)
 										: av_seek_frame(fmt, -1, 0, AVSEEK_FLAG_BACKWARD);
 				if (rewind >= 0) {
@@ -663,8 +663,10 @@ private:
 					audio_end_ = 0;
 					wall_pts_ = 0;
 				} else {
-					platform::log("ffmpeg: cannot rewind either; leaving the position alone");
-					skip_until = target; // never show pre-target frames as playback
+					// Nothing moved. Do not pretend: fail playback instead of showing a
+					// black picture while the clock runs to the target.
+					skip_until = target;
+					fail("This stream can't be seeked. Play from the start instead.");
 				}
 			} else {
 				skip_until = target;
@@ -880,6 +882,17 @@ private:
 				av_frame_unref(frame);
 			}
 		};
+		// A full decoder returns EAGAIN: receive its frames and retry the same
+		// packet instead of dropping a picture or an audio frame.
+		auto send_packet = [&](AVCodecContext *ctx, AVPacket *packet, bool video) {
+			int sent = AVERROR(EAGAIN);
+			for (int tries = 0; tries < 100 && sent == AVERROR(EAGAIN); tries++) {
+				sent = avcodec_send_packet(ctx, packet);
+				if (sent == AVERROR(EAGAIN)) drain(ctx, video);
+			}
+			if (sent >= 0) drain(ctx, video);
+			else platform::log("ffmpeg: %s packet rejected: %s", video ? "video" : "audio", av_error(sent).c_str());
+		};
 
 		if ((err = avformat_find_stream_info(fmt, nullptr)) < 0) {
 			const std::string why = reader_ ? reader_->error() : "";
@@ -1009,24 +1022,8 @@ private:
 				}
 				break;
 			}
-			if (pkt->stream_index == vi) {
-				// A full decoder returns EAGAIN: receive its frames and retry the
-				// same packet instead of dropping the picture.
-				int sent = AVERROR(EAGAIN);
-				for (int tries = 0; tries < 100 && sent == AVERROR(EAGAIN); tries++) {
-					sent = avcodec_send_packet(vdec, pkt);
-					if (sent == AVERROR(EAGAIN)) drain(vdec, true);
-				}
-				if (sent >= 0) drain(vdec, true);
-				else platform::log("ffmpeg: video packet rejected: %s", av_error(sent));
-			} else if (pkt->stream_index == ai) {
-				int sent = AVERROR(EAGAIN);
-				for (int tries = 0; tries < 100 && sent == AVERROR(EAGAIN); tries++) {
-					sent = avcodec_send_packet(adec, pkt);
-					if (sent == AVERROR(EAGAIN)) drain(adec, false);
-				}
-				if (sent >= 0) drain(adec, false);
-			}
+			if (pkt->stream_index == vi) send_packet(vdec, pkt, true);
+			else if (pkt->stream_index == ai) send_packet(adec, pkt, false);
 			else if (pkt->stream_index == si && sdec) on_subtitle();
 			av_packet_unref(pkt);
 		}
