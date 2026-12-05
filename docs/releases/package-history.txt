@@ -43,3 +43,9 @@
 
 # 1.9.0 Preview 2 (ps4-1.9.0-preview.2) — audited build replacing Preview 1
 1.9.0 01.09  prism-ps4-1.9.0.pkg  69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391
+
+# 1.9.1 QA Preview 1 (ps4-1.9.1-preview.1) — from 83a8cba
+1.9.1 01.09  prism-ps4-1.9.1.pkg  4253072682eed54fb01284087c59389a0da35d0912d607deb09c66688783c410
+
+# 1.9.1 QA Preview 2 (ps4-1.9.1-preview.2) — audited build replacing Preview 1; from 07aa89c
+1.9.1 01.09  prism-ps4-1.9.1.pkg  320bec7b4f0b4024bd059fc881dc43284e9bd9fbac158936910746e571eacb64

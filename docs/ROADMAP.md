@@ -1,12 +1,27 @@
 # Roadmap
 
-One authoritative status list for Prism, as of the 1.9.0 checkpoint
-(4 December 2026). Nothing here is promised. Dated release notes live in
+One authoritative status list for Prism, as of the 1.9.1 QA checkpoint
+(5 December 2026). Nothing here is promised. Dated release notes live in
 [`releases/`](releases/README.md); the long-form development log is
 [`HISTORY.md`](HISTORY.md).
 
 ## Completed
 
+- **Quality control (1.9.1):** playback measured against 1.9.0 and 1.8.17 before
+  changing anything (a real 70-second stream through the FFmpeg player, with
+  frame time, stalls, clock drift and RSS); background catalogue, Board and
+  artwork work suspended for the whole playback lease; Play Best remembers
+  recent failures and refuses when every source just failed; a read-only player
+  statistics overlay for hardware evidence. The reported bugs are fixed:
+  Jellyfin wide artwork on every browse path, wall-clock screensavers gated on
+  a paused player, Library header rows and chip windowing, Search Circle
+  dismissal that keeps the query, Recently Added on genuine creation dates, and
+  Stock/Light/Dark/Purple Nebula themes with persisted tokens. A Board answer
+  now replaces stale cached rows instead of being merged into them, so a second
+  account cannot inherit the first account's ordering. The server screen scrolls
+  its category chips by whole chips, so focused categories stay visible. Unit
+  coverage grew to 182 checks including theme contrast, chip windowing and
+  artwork requests. See [QA.md](QA.md).
 - **Independent services (1.9.0):** Stremio is optional. Home opens with only a
   Jellyfin connection; Settings → Connected services lists Stremio beside every
   server; signing out of one service never removes another. Prism's settings,

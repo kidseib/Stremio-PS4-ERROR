@@ -16,7 +16,8 @@ Per-release verification status is in each note and summarised in
 
 | Version | Package | Status | Summary |
 |---|---|---|---|
-| 1.9.0 | `ps4-1.9.0-preview.2` | **Current** | Independent media center: Stremio optional, four-row Home, resolution-first sources, availability-aware Play Best, native cinematic hero; Preview 2 fixes local profiles, DateCreated paging, sign-out rules and authenticated backdrops |
+| 1.9.1 | `ps4-1.9.1-preview.2` | **Current** | QA pass: playback measured against 1.9.0, Board-reset cache fix, Jellyfin backdrops on every path, monotonic screensavers, Library rows, Search Circle dismissal, genuine addition dates, four themes, server chip row. Preview 1 was superseded within the hour by this audited build |
+| 1.9.0 | `ps4-1.9.0-preview.2` | **Rollback** | Independent media center: Stremio optional, four-row Home, resolution-first sources, availability-aware Play Best, native cinematic hero; Preview 2 fixes local profiles, DateCreated paging, sign-out rules and authenticated backdrops |
 | 1.8.17 | `ps4-1.8.17-preview.1` | **Rollback (newest)** | Search/library policy closure: server search enforces library ids before merging, `OfficialRating`, HIDDEN Stremio stays searchable, native Home rows under an allowlist |
 | 1.8.16 | `ps4-1.8.16-preview.1` | Superseded by 1.8.17 | Cached-row enforcement for Home collections and Library |
 | 1.8.15 | `ps4-1.8.15-preview.1` | Superseded by 1.8.17 | Cached screens rebuild on policy changes; hub visibility and age filter |
