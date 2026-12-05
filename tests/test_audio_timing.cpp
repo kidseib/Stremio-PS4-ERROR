@@ -1,0 +1,44 @@
+// The audio master clock must only move backwards on a seek (which resets it
+// explicitly), never because a frame had no timestamp or a container restarted
+// its timestamps.
+#include "../src/video/audio_timing.h"
+#include "test.h"
+
+TEST(audio_clock_advances_by_the_written_samples) {
+	const auto a = video::advance_audio_clock(10.0, 480, 48000, 10.0, 0);
+	CHECK(a.end > 10.009 && a.end < 10.011);
+	CHECK(!a.dropped);
+}
+
+TEST(audio_clock_without_a_timestamp_continues_instead_of_jumping_back) {
+	// pts < 0 used to produce end = -1 + duration, which pulled the master
+	// clock (and therefore position()) back to zero.
+	const auto a = video::advance_audio_clock(-1.0, 480, 48000, 42.0, 0);
+	CHECK(a.end > 42.009 && a.end < 42.011);
+	CHECK(!a.dropped);
+}
+
+TEST(audio_clock_ignores_a_timestamp_restart) {
+	const auto a = video::advance_audio_clock(0.5, 480, 48000, 120.0, 0);
+	CHECK(a.end > 120.009 && a.end < 120.011);
+}
+
+TEST(audio_clock_accepts_a_small_backward_delay) {
+	// Resampler delay can make a timestamp a few milliseconds early; that is
+	// not a discontinuity and must not stretch the clock.
+	const auto a = video::advance_audio_clock(9.98, 480, 48000, 10.0, 0);
+	CHECK(a.end > 9.989 && a.end < 9.991);
+}
+
+TEST(audio_frames_before_the_seek_target_are_dropped) {
+	const auto before = video::advance_audio_clock(5.0, 480, 48000, 5.0, 30.0);
+	CHECK(before.dropped);
+	const auto at = video::advance_audio_clock(30.5, 480, 48000, 30.5, 30.0);
+	CHECK(!at.dropped);
+}
+
+TEST(audio_clock_survives_a_zero_length_frame) {
+	const auto a = video::advance_audio_clock(7.0, 0, 48000, 7.0, 0);
+	CHECK(a.end == 7.0);
+	CHECK(!a.dropped);
+}

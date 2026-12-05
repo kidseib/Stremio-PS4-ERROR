@@ -10,6 +10,7 @@
 #include "video_player.h"
 
 #include "nv12.h"
+#include "audio_timing.h"
 
 #include "../core/diagnostics.h"
 #include "../core/languages.h"
@@ -721,8 +722,16 @@ private:
 			}
 		};
 		std::vector<int16_t> audio_buf;
+		int swr_rate = 0, swr_format = -1, swr_channels = 0;
 		auto on_audio = [&]() {
 			const double pts = pts_of(ai);
+			// Rebuild the resampler when the stream's format changes. A stale
+			// SwrContext rejects the new layout and, because it was only created
+			// once, audio used to stop for the rest of the film.
+			if (swr && (swr_rate != frame->sample_rate || swr_format != (int)frame->format ||
+						swr_channels != frame->ch_layout.nb_channels)) {
+				swr_free(&swr);
+			}
 			if (!swr) {
 				AVChannelLayout out = AV_CHANNEL_LAYOUT_STEREO;
 				if (swr_alloc_set_opts2(&swr, &out, AV_SAMPLE_FMT_S16, RATE, &frame->ch_layout,
@@ -730,19 +739,26 @@ private:
 					swr_free(&swr);
 					return;
 				}
+				swr_rate = frame->sample_rate;
+				swr_format = (int)frame->format;
+				swr_channels = frame->ch_layout.nb_channels;
 			}
 			const int max_out = swr_get_out_samples(swr, frame->nb_samples);
 			if (max_out <= 0) return;
 			audio_buf.resize((size_t)max_out * CHANNELS);
 			uint8_t *out[1] = { reinterpret_cast<uint8_t *>(audio_buf.data()) };
 			const int got = swr_convert(swr, out, max_out, (const uint8_t **)frame->extended_data, frame->nb_samples);
-			if (got <= 0) return;
-			const double end = pts + got / (double)RATE;
-			if (pts >= 0 && end < skip_until) return;
+			if (got < 0) { // rebuild on the next frame instead of losing the audio track
+				swr_free(&swr);
+				return;
+			}
+			if (got == 0) return;
+			const video::AudioAdvance advance = video::advance_audio_clock(pts, got, RATE, audio_end_.load(), skip_until);
+			if (advance.dropped) return;
 			threads::Lock lock(mutex_);
 			if (gen != generation_ || !audio_ok_) return;
 			audio_.write(audio_buf.data(), got);
-			audio_end_ = end;
+			audio_end_ = advance.end;
 		};
 		auto on_subtitle = [&]() {
 			AVSubtitle sub;
