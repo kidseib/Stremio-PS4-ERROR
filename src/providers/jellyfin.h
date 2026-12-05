@@ -207,4 +207,9 @@ void test_connection(const Connection &connection, std::function<void(bool ok, c
 void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
 		int64_t position_ms, bool paused, const char *event, const std::string &play_method = "DirectPlay");
 
+// Marks the item played (or not) on the server. This is the server's own watched
+// state, so Prism's Mark watched can stay in step where the API supports it.
+void set_played(const Connection &connection, const std::string &item_id, bool played,
+                std::function<void(bool ok, const std::string &error)> done = {});
+
 } // namespace jellyfin

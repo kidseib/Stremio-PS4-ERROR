@@ -1,6 +1,6 @@
 // Per-profile saved titles across providers (1.8.4).
 //
-// Watch Later and Favorites are Prism's own collections, so a title from any
+// Every collection is Prism's own, so a title from any
 // source — a Stremio meta or a copy on one connected server — can be saved the
 // same way. Entries keep the routing needed to open them again: the Stremio meta
 // id when there is one, otherwise the provider and item id. Native provider
@@ -16,7 +16,11 @@
 
 namespace collections {
 
-enum class Kind { WatchLater, Favorites };
+// Prism-owned, provider-independent collections. Watched and HiddenProgress
+// reuse the same per-profile store: "contains" means the title is watched, or
+// hidden from Continue Watching, so one persistence path serves every action
+// the universal quick menu offers.
+enum class Kind { WatchLater, Favorites, Library, Watched, HiddenProgress };
 
 struct Entry {
 	std::string meta_id;     // Stremio meta id, when the title came from Stremio

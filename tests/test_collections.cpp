@@ -68,3 +68,33 @@ TEST(collections_are_per_profile) {
 	use_profile("owner");
 	CHECK(collections::list(collections::Kind::Favorites).size() == 1);
 }
+
+TEST(collections_library_watched_and_hidden_are_independent) {
+        const std::string path = "/tmp/prism-collections-test4.json";
+        std::remove(path.c_str());
+        collections::set_store_path_for_tests(path);
+        use_profile("owner");
+        const collections::Entry movie = entry("tt9", "", "");
+        CHECK(collections::add(collections::Kind::Library, movie));
+        CHECK(collections::add(collections::Kind::Watched, movie));
+        CHECK(collections::add(collections::Kind::HiddenProgress, movie));
+        CHECK(collections::contains(collections::Kind::Library, movie));
+        CHECK(collections::contains(collections::Kind::Watched, movie));
+        CHECK(collections::contains(collections::Kind::HiddenProgress, movie));
+        CHECK(!collections::contains(collections::Kind::WatchLater, movie));
+        CHECK(!collections::contains(collections::Kind::Favorites, movie));
+        // Unwatching removes only that state; the library copy stays.
+        CHECK(collections::remove(collections::Kind::Watched, movie));
+        CHECK(!collections::contains(collections::Kind::Watched, movie));
+        CHECK(collections::contains(collections::Kind::Library, movie));
+        // Reload from disk: all three lists survive independently.
+        collections::clear_for_tests();
+        CHECK(collections::contains(collections::Kind::Library, movie));
+        CHECK(collections::contains(collections::Kind::HiddenProgress, movie));
+        CHECK(!collections::contains(collections::Kind::Watched, movie));
+        // Another profile sees none of it.
+        use_profile("guest");
+        CHECK(collections::list(collections::Kind::Library).empty());
+        CHECK(collections::list(collections::Kind::Watched).empty());
+        CHECK(collections::list(collections::Kind::HiddenProgress).empty());
+}

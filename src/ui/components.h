@@ -76,4 +76,30 @@ private:
 	float time_ = 0;
 };
 
+// Universal quick-action menu (Triangle on a card). One component for every
+// screen, so a saved title behaves the same wherever it is met.
+class QuickMenu {
+public:
+        enum class Action { PlayBest, WatchLater, Favorites, Library, RemoveProgress, Watched, Details, Sources };
+        struct Item {
+                Action action = Action::Details;
+                std::string label;
+                bool checked = false; // already in the collection / already watched
+                bool enabled = true;
+        };
+        void open(std::vector<Item> items);
+        void close() { active_ = false; }
+        bool active() const { return active_; }
+        // Returns the chosen action index, or -1 (still open, or closed by Back).
+        int update(double dt, uint32_t pressed);
+        void draw(Renderer &r, Fonts &fonts) const;
+
+private:
+        std::vector<Item> items_;
+        int selected_ = 0;
+        bool active_ = false;
+        float anim_ = 0;
+        std::vector<float> focus_;
+};
+
 } // namespace ui

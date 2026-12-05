@@ -734,6 +734,19 @@ void test_connection(const Connection &connection, std::function<void(bool ok, c
 			});
 }
 
+void set_played(const Connection &connection, const std::string &item_id, bool played,
+                std::function<void(bool ok, const std::string &error)> done) {
+        if (item_id.empty() || connection.user_id.empty()) {
+                if (done) done(false, "No server item to update.");
+                return;
+        }
+        const std::string path = "/Users/" + connection.user_id + "/PlayedItems/" + item_id;
+        request(connection, played ? "POST" : "DELETE", path, std::string(),
+                        [done](bool ok, const http::Response &res, const std::string &error) {
+                                if (done) done(ok, ok ? std::string() : (error.empty() ? "The server refused the change." : error));
+                        });
+}
+
 void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
 		int64_t position_ms, bool paused, const char *event, const std::string &play_method) {
 	if (item_id.empty()) return;

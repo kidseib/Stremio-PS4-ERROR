@@ -60,8 +60,9 @@ private:
 	// position unless the add-on offers a Recommended stream.
 	int native_best() const;
 	bool prefer_native(int stream_index) const;
-	int action_count() const { return 4; } // play best, sources, watch later, favorite
-	void toggle_collection(bool favorite);
+	int action_count() const { return 6; } // play best, sources, watch later, favorite, library, watched
+	void toggle_collection(bool favorite, bool library = false);
+	void toggle_watched();
 	int best_index() const;
 	void toggle_library();
 	// One row of a list: a title, an optional second line, greyed out if
@@ -119,9 +120,9 @@ private:
 	// Actions row (Play Best / All Sources) above the lists.
 	int action_ = 0;
 	bool actions_focused_ = true;
-	float action_focus_[5] = {};
+	float action_focus_[6] = {};
 	bool play_best_pending_ = false; // a triangle press asked for one-click play
-	bool saved_watch_later_ = false, saved_favorite_ = false;
+	bool saved_watch_later_ = false, saved_favorite_ = false, saved_library_ = false, watched_ = false;
 	std::string play_best_note_;     // why Play Best did not start anything
 
 	// Native sources for the same title, from the permitted servers only.

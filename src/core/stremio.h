@@ -179,6 +179,9 @@ public:
 	void request_streams(const std::string &type, const std::string &video_id, StreamsCallback on_addon,
 			std::function<void()> on_done);
 	const LibraryItem *library_item(const std::string &id) const;
+	// Marks an existing library entry watched/unwatched. Returns false when the
+	// title is not in the Stremio library, so the caller can say so truthfully.
+	bool set_watched(const std::string &meta_id, const std::string &video_id, bool watched);
 
 	// The library page (stremio-core LibraryWithFilters): items that aren't
 	// removed, of `type` ("" = all types), in `sort` order.

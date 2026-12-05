@@ -2,6 +2,7 @@
 // rows of them used by Home and Search, plus opening a card's details.
 #pragma once
 
+#include "../core/collections.h"
 #include "../core/models.h"
 #include "screen.h"
 #include "theme.h"
@@ -91,6 +92,11 @@ inline float pitch() { return cell_h() + row_gap(); }
 
 // A content type as a filter label: "movie" -> "Movies", "anime" -> "Anime".
 std::string type_label(const std::string &type);
+
+// The Prism-owned collection record for a card. A merged card has no single
+// provider, so it is identified by its Stremio meta id; a server-only card by
+// the one server copy that made it.
+collections::Entry collection_entry(const Card &c);
 
 // Pushes the details screen for `c`. `play_best` asks it to start the
 // highest-ranked compatible source as soon as the add-ons answer.

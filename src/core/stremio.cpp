@@ -1580,6 +1580,19 @@ void Stremio::player_stop() {
 	fetch_board_rows();
 }
 
+bool Stremio::set_watched(const std::string &meta_id, const std::string &video_id, bool watched) {
+        auto it = library_.find(meta_id);
+        if (it == library_.end()) return false;
+        LibraryItem &item = it->second;
+        if (item.type == "series" && !video_id.empty()) item.video_id = video_id;
+        item.flagged_watched = watched ? 1 : 0;
+        item.times_watched = watched ? std::max(1, item.times_watched) : 0;
+        item.time_offset = watched ? 0 : 1;
+        item.last_watched = platform::unix_time();
+        push_library_item(item);
+        return true;
+}
+
 void Stremio::player_push_throttled() {
 	if (platform::now() - player_last_push_ >= PUSH_TO_LIBRARY_EVERY_SECONDS) {
 		player_last_push_ = platform::now();

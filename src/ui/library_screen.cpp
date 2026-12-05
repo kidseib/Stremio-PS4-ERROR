@@ -56,20 +56,11 @@ void LibraryScreen::rebuild(bool keep_selection) {
 	seen_collections_rev_ = collections::revision();
 	seen_library_rev_ = s.library_rev;
 	seen_notifications_rev_ = s.notifications_rev;
-	// A blocked Stremio contributes no library cards, collections or
-	// continuation: nothing from it is read into this screen.
-	if (!access_policy::stremio_allowed(profile_controls::current())) {
-		cards_.clear();
-		chips_.clear();
-		status_ = "Stremio is blocked for this profile. Your services still work.";
-		status_is_error_ = true;
-		zone_ = FILTERS;
-		return;
-	}
-
-	// Chips: "All", one per type in the library, then the sort orders.
-	const std::vector<std::string> types = s.library_types();
-	const bool collection = g_type == "@watchlater" || g_type == "@favorites";
+	// Stremio is optional. A blocked or signed-out account loses its own
+	// library types, but Prism's collections still open here.
+	const bool stremio_ok = access_policy::stremio_allowed(profile_controls::current());
+	const std::vector<std::string> types = stremio_ok ? s.library_types() : std::vector<std::string>();
+	const bool collection = g_type == "@watchlater" || g_type == "@favorites" || g_type == "@library";
 	if (g_type == "@continue" || collection) {
 		// These chips are Prism's own, not Stremio library types.
 	} else if (std::find(types.begin(), types.end(), g_type) == types.end()) {
@@ -80,12 +71,15 @@ void LibraryScreen::rebuild(bool keep_selection) {
 	chips.push_back({ "Continue", "@continue" });
 	chips.push_back({ "Watch later", "@watchlater" });
 	chips.push_back({ "Favorites", "@favorites" });
+	chips.push_back({ "Library", "@library" });
 	for (const std::string &t : types) chips.push_back({ type_label(t), t });
-	for (int i = 0; i < 3; i++) {
-		Chip c;
-		c.label = SORT_LABELS[i];
-		c.sort = i;
-		chips.push_back(c);
+	if (stremio_ok) {
+		for (int i = 0; i < 3; i++) {
+			Chip c;
+			c.label = SORT_LABELS[i];
+			c.sort = i;
+			chips.push_back(c);
+		}
 	}
 	const std::string focused_chip = chip_ < (int)chips_.size() ? chips_[chip_].label : "";
 	chip_ = 0;
@@ -128,7 +122,8 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			cards_ = continue_cards_;
 		}
 	} else if (collection) {
-		const collections::Kind kind = g_type == "@favorites" ? collections::Kind::Favorites : collections::Kind::WatchLater;
+		const collections::Kind kind = g_type == "@favorites" ? collections::Kind::Favorites
+				: g_type == "@library" ? collections::Kind::Library : collections::Kind::WatchLater;
 		const profile_controls::Settings &rules = profile_controls::current();
 		for (const collections::Entry &e : collections::list(kind)) {
 			if (!access_policy::rating_allowed(rules, e.rating)) continue;
@@ -157,10 +152,11 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		}
 		if (cards_.empty()) {
 			status_ = g_type == "@favorites" ? "No favorites yet. Open a title and choose Favorite."
+				: g_type == "@library" ? "Nothing saved yet. Press Triangle on a card and choose Add to Library."
 											  : "Watch later is empty. Open a title and choose Watch later.";
 		}
-	} else if (!s.logged_in()) {
-		status_ = "Choose Continue, Watch later or Favorites, or browse a server from the sidebar.";
+	} else if (!s.logged_in() || !stremio_ok) {
+		status_ = "Stremio is blocked or signed out. Watch later, Favorites and Library still work; browse a server from the sidebar.";
 	} else if (!s.library_loaded()) {
 		status_ = "Loading your library\xE2\x80\xA6";
 	} else if (!s.library_error().empty()) {

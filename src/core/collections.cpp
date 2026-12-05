@@ -15,7 +15,7 @@ namespace {
 struct Store {
 	bool loaded = false;
 	std::string loaded_profile;
-	std::map<std::string, std::vector<Entry>> lists; // "watch_later", "favorites"
+	std::map<std::string, std::vector<Entry>> lists; // by key()
 	int revision = 0;
 };
 
@@ -37,7 +37,16 @@ std::string profile_id() {
 	return profile_controls::active_profile_id();
 }
 
-const char *key(Kind kind) { return kind == Kind::WatchLater ? "watch_later" : "favorites"; }
+const char *key(Kind kind) {
+        switch (kind) {
+                case Kind::WatchLater: return "watch_later";
+                case Kind::Favorites: return "favorites";
+                case Kind::Library: return "library";
+                case Kind::Watched: return "watched";
+                case Kind::HiddenProgress: return "hidden_progress";
+        }
+        return "watch_later";
+}
 
 Json encode(const Entry &e) {
 	Json o = Json::object();
@@ -118,7 +127,7 @@ void load() {
 		}
 	}
 	if (!mine.is_object()) return;
-	for (const char *k : { "watch_later", "favorites" }) {
+	for (const char *k : { "watch_later", "favorites", "library", "watched", "hidden_progress" }) {
 		const Json &list = mine[k];
 		if (!list.is_array()) continue;
 		std::vector<Entry> entries;
@@ -149,7 +158,7 @@ bool save() {
 	if (profile_id() != "local") last_profile = profile_id();
 	Json mine = profiles[profile_id()];
 	if (!mine.is_object()) mine = Json::object();
-	for (const char *k : { "watch_later", "favorites" }) {
+	for (const char *k : { "watch_later", "favorites", "library", "watched", "hidden_progress" }) {
 		Json list = Json::array();
 		auto it = s.lists.find(k);
 		if (it != s.lists.end()) {

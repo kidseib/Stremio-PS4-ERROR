@@ -1,5 +1,7 @@
 #include "components.h"
 
+#include "../platform/platform.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -162,6 +164,67 @@ void Toast::draw(Renderer &r, Font &font, float cx, float y) const {
 	status(r, x + pad + dot / 2, y + h / 2, tone);
 	r.text(font, text_, x + pad + dot + font.size() * 0.6f, centred_baseline(font, y + h / 2), theme::BASE_CONTENT);
 	r.pop();
+}
+
+void QuickMenu::open(std::vector<Item> items) {
+        items_ = std::move(items);
+        selected_ = 0;
+        active_ = !items_.empty();
+        anim_ = 0;
+        focus_.assign(items_.size(), 0.0f);
+}
+
+int QuickMenu::update(double dt, uint32_t pressed) {
+        if (!active_) return -1;
+        anim_ = std::min(1.0f, anim_ + (float)dt * 7.0f);
+        focus_.resize(items_.size(), 0.0f);
+        if (pressed & platform::BUTTON_BACK) {
+                close();
+                return -1;
+        }
+        if (pressed & platform::BUTTON_UP) selected_ = std::max(0, selected_ - 1);
+        if (pressed & platform::BUTTON_DOWN) selected_ = std::min((int)items_.size() - 1, selected_ + 1);
+        for (size_t i = 0; i < focus_.size(); i++) {
+                focus_[i] = approach(focus_[i], (int)i == selected_ ? 1.0f : 0.0f, dt);
+        }
+        if ((pressed & platform::BUTTON_ACCEPT) && selected_ < (int)items_.size() && items_[selected_].enabled) {
+                close();
+                return selected_;
+        }
+        return -1;
+}
+
+void QuickMenu::draw(Renderer &r, Fonts &fonts) const {
+        if (!active_ || items_.empty()) return;
+        const float item_h = S(58), gap = S(6), pad = S(22), header = S(52);
+        float widest = S(300);
+        for (const Item &item : items_) widest = std::max(widest, fonts.body.measure(item.label) + S(150));
+        const float w = std::min(S(560), widest);
+        const float h = header + (float)items_.size() * (item_h + gap) + pad;
+        const float screen_w = S(1920), screen_h = S(1080);
+        const float x = screen_w - w - S(56), y = (screen_h - h) / 2;
+        r.push(screen_w / 2, screen_h / 2, 1.0f, anim_);
+        r.rounded_rect(x - 2, y - 2, w + 4, h + 4, theme::radius_box() + 2,
+                        mix(theme::BASE_100, theme::PRIMARY, 0.45f).with_alpha(0.85f));
+        r.rounded_rect(x, y, w, h, theme::radius_box(), mix(theme::BASE_200, theme::BASE_100, 0.25f).with_alpha(0.97f));
+        r.text(fonts.section, "Actions", x + pad, y + S(34), theme::BASE_CONTENT);
+        float iy = y + header;
+        for (size_t i = 0; i < items_.size(); i++) {
+                const Item &item = items_[i];
+                const bool focused = (int)i == selected_;
+                if (focused) {
+                        r.rounded_rect(x + S(10), iy, w - S(20), item_h, theme::radius_field(),
+                                        mix(theme::BASE_300, theme::PRIMARY, 0.30f));
+                }
+                const Color tone = item.enabled ? theme::BASE_CONTENT : theme::BASE_CONTENT_MUTED;
+                r.text(fonts.body, item.label, x + pad, iy + S(37), tone);
+                if (item.checked) {
+                        ui::badge(r, fonts.small, "On", x + w - pad - ui::badge_width(fonts.small, "On"), iy + S(15),
+                                        theme::ACCENT, theme::ACCENT_CONTENT);
+                }
+                iy += item_h + gap;
+        }
+        r.pop();
 }
 
 } // namespace ui

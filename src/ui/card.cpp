@@ -1,5 +1,7 @@
 #include "card.h"
 
+#include <cctype>
+
 #include "../core/stremio.h"
 #include "../net/images.h"
 #include "components.h"
@@ -22,6 +24,29 @@ Card Card::from_meta(const MetaItem &m) {
 	c.release_info = m.release_info;
 	c.age_rating = m.certification;
 	return c;
+}
+
+collections::Entry collection_entry(const Card &c) {
+        collections::Entry e;
+        e.meta_id = c.meta_id;
+        e.type = c.type;
+        e.title = c.title;
+        e.rating = c.age_rating;
+        e.poster = c.images.empty() ? c.poster : c.images.front();
+        e.poster_headers = c.image_headers;
+        for (size_t i = 0; i + 3 < c.release_info.size(); i++) {
+                if (std::isdigit((unsigned char)c.release_info[i]) && std::isdigit((unsigned char)c.release_info[i + 1]) &&
+                                std::isdigit((unsigned char)c.release_info[i + 2]) && std::isdigit((unsigned char)c.release_info[i + 3])) {
+                        e.year = std::stoi(c.release_info.substr(i, 4));
+                        break;
+                }
+        }
+        if (c.sources.size() == 1 && !c.sources[0].provider_id.empty()) {
+                e.provider_id = c.sources[0].provider_id;
+                e.item_id = c.sources[0].item_id;
+                e.meta_id = c.sources[0].meta_id.empty() ? c.meta_id : c.sources[0].meta_id;
+        }
+        return e;
 }
 
 std::string type_label(const std::string &type) {

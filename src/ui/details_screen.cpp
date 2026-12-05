@@ -357,6 +357,8 @@ void DetailsScreen::resolve_native() {
 	saved.title = target_.name;
 	saved_watch_later_ = collections::contains(collections::Kind::WatchLater, saved);
 	saved_favorite_ = collections::contains(collections::Kind::Favorites, saved);
+	saved_library_ = collections::contains(collections::Kind::Library, saved);
+	watched_ = collections::contains(collections::Kind::Watched, saved);
 	native_sources_.clear();
 	native_card_ = Card();
 	native_loading_ = false;
@@ -586,7 +588,7 @@ const char *DetailsScreen::action_label(int index) const {
 	return "Sources";
 }
 
-void DetailsScreen::toggle_collection(bool favorite) {
+void DetailsScreen::toggle_collection(bool favorite, bool library) {
 	collections::Entry entry;
 	entry.rating = has_meta_ ? meta_.certification : std::string();
 	entry.meta_id = target_.meta_id;
@@ -594,16 +596,44 @@ void DetailsScreen::toggle_collection(bool favorite) {
 	entry.title = target_.name.empty() ? meta_.name : target_.name;
 	entry.year = media_resolver::year_from_text(meta_.release_info);
 	entry.poster = target_.poster.empty() ? meta_.poster : target_.poster;
-	bool &flag = favorite ? saved_favorite_ : saved_watch_later_;
-	const collections::Kind kind = favorite ? collections::Kind::Favorites : collections::Kind::WatchLater;
+	bool &flag = library ? saved_library_ : favorite ? saved_favorite_ : saved_watch_later_;
+	const collections::Kind kind = library ? collections::Kind::Library
+	                : favorite ? collections::Kind::Favorites : collections::Kind::WatchLater;
+	const char *on = library ? "Saved to Library" : favorite ? "Saved to Favorites" : "Saved to Watch later";
+	const char *off = library ? "Removed from Library" : favorite ? "Removed from Favorites" : "Removed from Watch later";
 	if (collections::contains(kind, entry)) {
 		collections::remove(kind, entry);
 		flag = false;
-		toast_.show(favorite ? "Removed from Favorites" : "Removed from Watch later");
+		toast_.show(off);
 	} else if (collections::add(kind, entry)) {
 		flag = true;
-		toast_.show(favorite ? "Saved to Favorites" : "Saved to Watch later");
+		toast_.show(on);
 	}
+}
+
+void DetailsScreen::toggle_watched() {
+	collections::Entry entry;
+	entry.meta_id = target_.meta_id;
+	entry.type = target_.type;
+	entry.title = target_.name.empty() ? meta_.name : target_.name;
+	entry.rating = has_meta_ ? meta_.certification : std::string();
+	entry.year = media_resolver::year_from_text(meta_.release_info);
+	entry.poster = target_.poster.empty() ? meta_.poster : target_.poster;
+	const bool watched = !collections::contains(collections::Kind::Watched, entry);
+	if (watched) collections::add(collections::Kind::Watched, entry);
+	else collections::remove(collections::Kind::Watched, entry);
+	watched_ = watched;
+	// Where the service has a watched flag, keep it in step; where it does not,
+	// the Prism collection still records the choice.
+	if (has_meta_) {
+		const std::string id = meta_.id.empty() ? target_.meta_id : meta_.id;
+		stremio().set_watched(id, video_id_, watched);
+	}
+	for (const CardSource &source : native_sources_) {
+		if (const providers::Connection *connection = providers::store().find(source.provider_id))
+			jellyfin::set_played(*connection, source.item_id, watched);
+	}
+	toast_.show(watched ? "Marked watched" : "Marked unwatched");
 }
 
 void DetailsScreen::update(double dt, uint32_t pressed) {
@@ -666,6 +696,10 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 				toggle_collection(false);
 			} else if (action_ == 3) {
 				toggle_collection(true);
+			} else if (action_ == 4) {
+				toggle_collection(false, true);
+			} else if (action_ == 5) {
+				toggle_watched();
 			}
 		}
 	} else if (filter_focused_) {
@@ -839,12 +873,15 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 	const float h = action_h();
 	const float gap = S(16);
-	const std::string labels[4] = { action_label(0), action_label(1), action_label(2), action_label(3) };
-	const float widths[4] = {
+	const std::string labels[6] = { action_label(0), action_label(1), action_label(2), action_label(3),
+		action_label(4), action_label(5) };
+	const float widths[6] = {
 		std::max(S(250), fonts_.card_title.measure("Finding best\xE2\x80\xA6") + S(86)),
 		std::max(S(196), fonts_.card_title.measure("Sources") + S(64)),
 		std::max(S(196), fonts_.card_title.measure(labels[2]) + S(56)),
 		std::max(S(180), fonts_.card_title.measure(labels[3]) + S(56)),
+		std::max(S(160), fonts_.card_title.measure(labels[4]) + S(56)),
+		std::max(S(190), fonts_.card_title.measure(labels[5]) + S(56)),
 	};
 	float bx = x;
 	for (int i = 0; i < action_count(); i++) {

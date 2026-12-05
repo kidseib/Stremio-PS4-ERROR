@@ -7,6 +7,7 @@
 
 #include "../core/unified.h"
 #include "card.h"
+#include "components.h"
 #include "screen.h"
 #include "tab_bar.h"
 
@@ -48,6 +49,9 @@ private:
 	Card prism_card(const unified::Group &group) const;
 	void play_provider_card(const Card &c);
 	void play_source(const Card &card, const CardSource &source);
+	// Triangle: one menu for every card, whatever provider it came from.
+	void open_card_menu(const Card &c);
+	void card_menu_action(int index, const Card &c);
 	// A card that exists only on native services has no Stremio meta to open,
 	// so its details page is the provider's own; that page offers the shared
 	// All sources action, keeping the entry point independent of the source.
@@ -97,6 +101,10 @@ private:
 	std::map<std::string, std::vector<unified::Item>> collections_by_kind_;
 	int pool_gen_ = 0;
 	std::map<std::string, std::vector<unified::Group>> category_groups_;
+	ui::QuickMenu card_menu_;
+	ui::Toast toast_;
+	Card card_menu_card_;
+	std::vector<ui::QuickMenu::Item> card_menu_items_;
 	std::string unified_signature_, unified_status_, provider_error_;
 	int unified_gen_ = 0;
 	float unified_check_ = 0;

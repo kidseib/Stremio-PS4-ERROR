@@ -497,7 +497,23 @@ void HomeScreen::rebuild_prism_grouping() {
 		}
 		return out;
 	};
-	const std::vector<unified::Item> watching = eligible(interleave(cw_by_source_));
+	std::vector<unified::Item> watching = eligible(interleave(cw_by_source_));
+	// "Remove from Continue watching" is a Prism preference, not a server edit:
+	// drop the title from every source's resume shelf until it is played again.
+	const std::vector<collections::Entry> hidden = collections::list(collections::Kind::HiddenProgress);
+	if (!hidden.empty()) {
+		watching.erase(std::remove_if(watching.begin(), watching.end(), [&hidden](const unified::Item &item) {
+			collections::Entry e;
+			e.meta_id = item.meta_id;
+			e.provider_id = item.kind == unified::Kind::CONNECTION ? item.connection_id : "";
+			e.item_id = item.kind == unified::Kind::CONNECTION ? item.item_id : "";
+			for (const collections::Entry &h : hidden) {
+				if (!h.meta_id.empty() && h.meta_id == e.meta_id) return true;
+				if (!h.provider_id.empty() && h.provider_id == e.provider_id && h.item_id == e.item_id) return true;
+			}
+			return false;
+		}), watching.end());
+	}
 	const std::vector<unified::Item> pool = eligible(interleave(pool_by_source_));
 	category_groups_["continue-watching"] = unified::group(watching, watching.size());
 	// Recently Added is ordered by the source's real addition time, newest
@@ -823,6 +839,12 @@ void HomeScreen::move(int dx, int dy) {
 }
 
 void HomeScreen::update(double dt, uint32_t pressed) {
+	toast_.update(dt);
+	if (card_menu_.active()) {
+		const int choice = card_menu_.update(dt, pressed);
+		if (choice >= 0) card_menu_action(choice, card_menu_card_);
+		return;
+	}
 	Stremio &s = stremio();
 	if (s.library_rev != seen_library_rev_ || s.board_rev != seen_board_rev_ ||
 			s.notifications_rev != seen_notifications_rev_) {
@@ -898,21 +920,16 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 				open_details(c, fonts_, navigator_);
 			}
 		}
-		// Triangle is the one-click path: open the title and play its best
-		// compatible source as soon as the add-ons answer. A service card has no
-		// Stremio sources, so it plays on its own server.
+		// Triangle opens the universal action menu. It is the same menu on every
+		// screen, so managing a title never depends on where it was found.
 		if ((pressed & platform::BUTTON_TRIANGLE) && focused_card()) {
 			Card c = *focused_card();
 			if (c.type == "view-all") {
-				// Triangle plays; on the View all card it opens the catalog instead.
 				const std::string key = c.meta_id.substr(c.meta_id.find(':') + 1);
 				navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_, c.subtitle,
 						ViewAllScreen::mode_from_key(key))));
-			} else if (!c.sources.empty()) {
-				play_provider_card(c);
 			} else {
-				if (!c.backdrop.empty()) c.images = c.backdrop;
-				open_details(c, fonts_, navigator_, true);
+				open_card_menu(c);
 			}
 		}
 	}
@@ -986,6 +1003,85 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 }
 
 // --- drawing -----------------------------------------------------------------------
+
+void HomeScreen::open_card_menu(const Card &c) {
+        const collections::Entry entry = collection_entry(c);
+        std::vector<ui::QuickMenu::Item> items;
+        items.push_back({ ui::QuickMenu::Action::PlayBest, "Play Best", false, true });
+        const bool later = collections::contains(collections::Kind::WatchLater, entry);
+        items.push_back({ ui::QuickMenu::Action::WatchLater, later ? "Remove from Watch Later" : "Add to Watch Later", later, true });
+        const bool favorite = collections::contains(collections::Kind::Favorites, entry);
+        items.push_back({ ui::QuickMenu::Action::Favorites, favorite ? "Remove from Favorites" : "Add to Favorites", favorite, true });
+        const bool saved = collections::contains(collections::Kind::Library, entry);
+        items.push_back({ ui::QuickMenu::Action::Library, saved ? "Remove from Library" : "Add to Library", saved, true });
+        if (c.progress > 0) items.push_back({ ui::QuickMenu::Action::RemoveProgress, "Remove from Continue Watching", false, true });
+        const bool watched = collections::contains(collections::Kind::Watched, entry);
+        items.push_back({ ui::QuickMenu::Action::Watched, watched ? "Mark Unwatched" : "Mark Watched", watched, true });
+        items.push_back({ ui::QuickMenu::Action::Details, "View Details", false, true });
+        items.push_back({ ui::QuickMenu::Action::Sources, "View All Sources", false, !c.sources.empty() || !c.meta_id.empty() });
+        card_menu_card_ = c;
+        card_menu_items_ = items;
+        card_menu_.open(std::move(items));
+}
+
+void HomeScreen::card_menu_action(int index, const Card &c) {
+        const collections::Entry entry = collection_entry(c);
+        if (index < 0 || index >= (int)card_menu_items_.size()) return;
+        const ui::QuickMenu::Action action = card_menu_items_[index].action;
+        auto toggle = [&](collections::Kind kind, const char *on, const char *off) {
+                if (collections::contains(kind, entry)) {
+                        collections::remove(kind, entry);
+                        toast_.show(off);
+                } else {
+                        collections::add(kind, entry);
+                        toast_.show(on);
+                }
+        };
+        switch (action) {
+                case ui::QuickMenu::Action::PlayBest:
+                        if (!c.sources.empty() && c.sources.size() == 1 && !c.sources[0].provider_id.empty() && c.meta_id.empty()) {
+                                play_provider_card(c);
+                        } else if (!c.sources.empty() && c.meta_id.empty()) {
+                                play_provider_card(c);
+                        } else {
+                                Card play = c;
+                                if (!play.backdrop.empty()) play.images = play.backdrop;
+                                open_details(play, fonts_, navigator_, true);
+                        }
+                        break;
+                case ui::QuickMenu::Action::WatchLater: toggle(collections::Kind::WatchLater, "Saved to Watch later", "Removed from Watch later"); break;
+                case ui::QuickMenu::Action::Favorites: toggle(collections::Kind::Favorites, "Saved to Favorites", "Removed from Favorites"); break;
+                case ui::QuickMenu::Action::Library: toggle(collections::Kind::Library, "Saved to Library", "Removed from Library"); break;
+                case ui::QuickMenu::Action::RemoveProgress:
+                        collections::add(collections::Kind::HiddenProgress, entry);
+                        toast_.show("Removed from Continue watching");
+                        rebuild_rows();
+                        break;
+                case ui::QuickMenu::Action::Watched: {
+                        const bool watched = !collections::contains(collections::Kind::Watched, entry);
+                        if (watched) collections::add(collections::Kind::Watched, entry);
+                        else collections::remove(collections::Kind::Watched, entry);
+                        for (const CardSource &source : c.sources) {
+                                if (source.provider_id.empty()) {
+                                        if (!source.meta_id.empty()) stremio().set_watched(source.meta_id, source.video_id, watched);
+                                } else if (const providers::Connection *connection = providers::store().find(source.provider_id)) {
+                                        jellyfin::set_played(*connection, source.item_id, watched);
+                                }
+                        }
+                        toast_.show(watched ? "Marked watched" : "Marked unwatched");
+                        break;
+                }
+                case ui::QuickMenu::Action::Details:
+                case ui::QuickMenu::Action::Sources:
+                        if (c.meta_id.empty() && !c.sources.empty()) open_native_details(c);
+                        else {
+                                Card detail = c;
+                                if (!detail.backdrop.empty()) detail.images = detail.backdrop;
+                                open_details(detail, fonts_, navigator_);
+                        }
+                        break;
+        }
+}
 
 void HomeScreen::draw(Renderer &r) {
 	const float x = left();
@@ -1112,7 +1208,7 @@ void HomeScreen::draw(Renderer &r) {
 	r.vertical_fade(0, footer_top() - S(18), W, S(74), theme::BASE_100, 0.0f, 0.86f);
 	r.rect(0, footer_top(), W, 1080 - footer_top(), theme::BASE_100.with_alpha(0.80f));
 	r.rect(0, footer_top(), W, S(1), theme::HIGHLIGHT.with_alpha(0.07f));
-	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Details" }, { "\xE2\x96\xB3", "Play best" },
+	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Details" }, { "\xE2\x96\xB3", "Actions" },
 		{ "\xE2\x96\xA1", "Refresh catalogs" } };
 	ui::hints(r, fonts_.small, hints, x, footer_top() + S(36));
 
