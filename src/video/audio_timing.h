@@ -15,7 +15,7 @@ struct AudioAdvance {
 };
 
 // `samples` are output samples at `rate`; `previous_end` is the clock before
-// this frame; `skip_until` is the seek target (0 during normal playback).
+// this frame; `skip_until` is the last seek target (0 before any seek).
 inline AudioAdvance advance_audio_clock(double pts, int samples, int rate, double previous_end, double skip_until) {
 	AudioAdvance out;
 	const double duration = rate > 0 && samples > 0 ? samples / static_cast<double>(rate) : 0.0;
@@ -41,8 +41,8 @@ inline AudioAdvance advance_audio_clock(double pts, int samples, int rate, doubl
 		// timeline would leave every picture queued until media time caught up.
 		if (out.end < previous_end - 0.5) out.end = previous_end + duration;
 	}
-			out.dropped = false;
-		return out;
+	out.dropped = false;
+	return out;
 }
 
 } // namespace video

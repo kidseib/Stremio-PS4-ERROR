@@ -158,6 +158,8 @@ void ProfileScreen::update(double dt, uint32_t pressed) {
 	Stremio &s = stremio();
 	time_ += (float)dt;
 	appear_ = ui::approach(appear_, 1.0f, dt);
+	if (tiles_.empty() && s.startup_profile_pending()) roster_wait_ += (float)dt;
+	if (!tiles_.empty()) roster_wait_ = 0;
 	if (s.auth_rev != seen_auth_rev_) { // the roster (or the active profile) changed
 		seen_auth_rev_ = s.auth_rev;
 		rebuild();
@@ -274,10 +276,13 @@ void ProfileScreen::draw(Renderer &r) {
 		// Only claim to be loading while a request can still fill the grid. An
 		// account with a single profile (or no roster at all) used to sit on
 		// "Loading your profiles…" forever with no way to understand why.
-		const bool loading = s.switching_profile() || (s.startup_profile_pending() && s.profile_error().empty());
+		const bool loading = s.switching_profile() ||
+				(s.startup_profile_pending() && s.profile_error().empty() && roster_wait_ < 10.0f);
 		const std::string line = !s.profile_error().empty() ? s.profile_error()
 				: loading ? std::string("Loading your profiles\xE2\x80\xA6")
-						  : std::string("No profiles were returned for this account.");
+						  : s.startup_profile_pending() || s.switching_profile()
+								? std::string("Couldn't load profiles. Continue as " + s.profile_label() + ".")
+								: std::string("No profiles were returned for this account.");
 		r.text(fonts_.card_title, line, (W - fonts_.card_title.measure(line)) / 2, grid_top() + S(80),
 				theme::BASE_CONTENT_MUTED);
 		const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Continue as " + s.profile_label() } };

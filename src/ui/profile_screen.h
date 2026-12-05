@@ -52,5 +52,6 @@ private:
 	int seen_auth_rev_ = -1;
 	int seen_switch_rev_ = -1;
 	float appear_ = 0;
+	float roster_wait_ = 0; // seconds spent with no roster and a pending request
 	bool auto_tried_ = false; // "remember last profile" is decided once per launch
 };

@@ -20,7 +20,7 @@
 // Board revision belongs to without writing the account's id to a log.
 inline std::string profile_fingerprint(const std::string &id) {
 	if (id.empty()) return "-none-";
-	uint64_t hash = 1469598103934665603ull;
+	uint64_t hash = 14695981039346656037ull; // FNV-1a offset basis
 	for (unsigned char c : id) {
 		hash ^= c;
 		hash *= 1099511628211ull;

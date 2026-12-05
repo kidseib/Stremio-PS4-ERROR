@@ -114,9 +114,10 @@ The full bug ledger, reproductions and per-item verification status are in
 Mesa **softpipe**: the earlier SIGILL was this VM's llvmpipe LLVM 20 JIT, not the
 app. Home, Details, Discover, Search, Library, Settings, the profile picker/PIN
 and the empty-roster state were captured. Playback integration over HTTP with
-byte ranges: 7 resume opens first frame 0.035–0.163 s, H.264 50 s soak 0 stalls
-and 0.18 s longest gap, HEVC 1080p jitter 1 gap of 0.69 s, 302-redirect source
-3/3, range-ignoring server fails with a clear message.
+byte ranges: repeated resume runs first frame 0.035–0.163 s, H.264 50 s soak
+0 stalls and 0.18 s longest gap, HEVC 1080p
+jitter 1 gap of 0.69 s, 302-redirect source 3/3, range-ignoring server reports
+the reader's clear message.
 
 **Not verified.** PS4 hardware, live Stremio/Jellyfin accounts, live profile
 switching (the demo switch is a no-op), and end-to-end audio-device behaviour;
