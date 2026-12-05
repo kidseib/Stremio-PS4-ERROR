@@ -10,7 +10,7 @@ build (SDL2) used only for development and regression testing.
   and retired; release tags are the version checkpoints and rollback points.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.2 QA Preview 4 (Preview 5 in validation) — see below.
+- **Current package:** 1.9.2 QA Preview 5 — see below.
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
   [docs/releases/package-history.txt](docs/releases/package-history.txt).
@@ -36,8 +36,9 @@ afterwards. History is not rewritten and nothing is force-pushed.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current | `ps4-1.9.2-preview.4` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `d87dce2fef155eb5c00d36847e285a03f420e79d9b4d9abd1d65a95c53655599` |
-| Rollback, previous 1.9.2 | `ps4-1.9.2-preview.3` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `4cf1346a9841f69580904e829378de16e206ab3af718b7e2e7cda670a7023f94` |
+| Current | `ps4-1.9.2-preview.5` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `9dbb11de0e564c237c6d192e0f702a20cf373b04f898f3f8135aa5a44fc64f3e` |
+| Rollback, previous 1.9.2 | `ps4-1.9.2-preview.4` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `d87dce2fef155eb5c00d36847e285a03f420e79d9b4d9abd1d65a95c53655599` |
+| Rollback, older 1.9.2 | `ps4-1.9.2-preview.3` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `4cf1346a9841f69580904e829378de16e206ab3af718b7e2e7cda670a7023f94` |
 | Rollback, newest | `ps4-1.9.1-preview.2` | `prism-ps4-1.9.1.pkg` | 40,304,640 | `320bec7b4f0b4024bd059fc881dc43284e9bd9fbac158936910746e571eacb64` |
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
@@ -51,9 +52,15 @@ Preview 2 was cancelled by the workflow's concurrency group before it
 published, so it has no package or tag. Preview 3 (from `7d752bb`) did publish
 (40,370,176 bytes, SHA256 `4cf1346a…`) and was superseded by Preview 4. Preview 4 (from `15c1cfb`, run
 [47472053066](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47472053066))
-is the build to install: its run passed every step, including the
-published-download verification, and an independent download hashes to
-`d87dce2f…`.
+published `d87dce2f…`.
+
+**Install Preview 5.** It is built from `7ef136d` (run
+[47480170056](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47480170056)):
+every step passed, including the published-download verification, and an
+independent download is 40,370,176 bytes with SHA256
+`9dbb11de0e564c237c6d192e0f702a20cf373b04f898f3f8135aa5a44fc64f3e`, matching the
+published `SHA256SUMS.txt`. It adds the resume/seek, decoder backpressure,
+profile-picker and diagnostics fixes on top of Preview 4.
 
 1.9.1 is a quality-control pass: it fixes the reported hardware bugs and
 measures playback instead of rewriting it. Preview 1 (from `83a8cba`, run

@@ -58,3 +58,6 @@
 
 # 1.9.2 QA Preview 4 (ps4-1.9.2-preview.4) — final build of the first phase from 15c1cfb; Preview 2 was cancelled before publishing
 1.9.2 01.09  prism-ps4-1.9.2.pkg  d87dce2fef155eb5c00d36847e285a03f420e79d9b4d9abd1d65a95c53655599
+
+# 1.9.2 QA Preview 5 (ps4-1.9.2-preview.5) — phase-2 build from 7ef136d (resume seeks, backpressure, picker and diagnostics)
+1.9.2 01.09  prism-ps4-1.9.2.pkg  9dbb11de0e564c237c6d192e0f702a20cf373b04f898f3f8135aa5a44fc64f3e
