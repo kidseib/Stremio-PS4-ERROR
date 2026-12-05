@@ -11,11 +11,6 @@ namespace prism {
 namespace {
 const float W = 1920, H = 1080;
 
-// The three lights of the brand.
-const Color CYAN = theme::PRIMARY;
-const Color VIOLET = theme::SECONDARY;
-const Color AQUA = theme::ACCENT;
-
 // Triangle inset about its centroid: a cheap outline without line primitives.
 void inset(float &x0, float &y0, float &x1, float &y1, float &x2, float &y2, float amount) {
 	const float cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3;
@@ -38,7 +33,7 @@ void mark(Renderer &r, float x, float y, float s, float alpha, float focus) {
 	// A soft halo while focused.
 	if (focus > 0.02f) {
 		r.rounded_rect(x - s * 0.08f, y - s * 0.08f, s * 1.16f, s * 1.16f, s * 0.26f,
-				mix(CYAN, VIOLET, 0.4f).with_alpha(0.22f * focus * alpha));
+				mix(theme::PRIMARY, theme::SECONDARY, 0.4f).with_alpha(0.22f * focus * alpha));
 	}
 
 	// Edge light: a slightly larger triangle behind the body.
@@ -48,9 +43,9 @@ void mark(Renderer &r, float x, float y, float s, float alpha, float focus) {
 
 	// Three facets: cyan, violet, and a deep base that grounds the shape.
 	const float midx = x + s * 0.50f, midy = y + s * 0.74f;
-	r.triangle(ax, ay, blx, bry, midx, midy, mix(CYAN, theme::HIGHLIGHT, 0.18f).with_alpha(alpha));
-	r.triangle(ax, ay, midx, midy, brx, bry, mix(VIOLET, theme::HIGHLIGHT, 0.10f).with_alpha(alpha));
-	r.triangle(blx, bry, midx, midy, brx, bry, mix(theme::BASE_300, VIOLET, 0.45f).with_alpha(alpha));
+	r.triangle(ax, ay, blx, bry, midx, midy, mix(theme::PRIMARY, theme::HIGHLIGHT, 0.18f).with_alpha(alpha));
+	r.triangle(ax, ay, midx, midy, brx, bry, mix(theme::SECONDARY, theme::HIGHLIGHT, 0.10f).with_alpha(alpha));
+	r.triangle(blx, bry, midx, midy, brx, bry, mix(theme::BASE_300, theme::SECONDARY, 0.45f).with_alpha(alpha));
 
 	// An inner glass window catches the light.
 	float ix0 = ax, iy0 = ay, ix1 = blx, iy1 = bry, ix2 = brx, iy2 = bry;
@@ -62,7 +57,7 @@ void mark(Renderer &r, float x, float y, float s, float alpha, float focus) {
 	r.rect(x + s * 0.02f, y + s * split, s * 0.46f, beam, theme::HIGHLIGHT.with_alpha(0.85f * alpha));
 	const float out_x = x + s * 0.52f;
 	const float out_w = s * 0.46f;
-	const Color beams[3] = { CYAN, VIOLET, AQUA };
+	const Color beams[3] = { theme::PRIMARY, theme::SECONDARY, theme::ACCENT };
 	for (int i = 0; i < 3; i++) {
 		const float by = y + s * (0.44f + i * 0.13f);
 		r.rect(out_x, by, out_w, beam, beams[i].with_alpha(0.90f * alpha));
@@ -126,11 +121,34 @@ bool backdrop(Renderer &r, const std::vector<std::string> &images, float left, f
 
 void empty_backdrop(Renderer &r) {
 	r.rect(0, 0, W, H, theme::BASE_100);
-	// Washes from the brand lights. They span the full width and fade only
+	// Washes from the palette's lights. They span the full width and fade only
 	// vertically: a narrower panel would leave a visible rectangular seam, which
 	// is exactly what a no-artwork screen must not look like.
-	r.vertical_fade(0, 0, W, H * 0.78f, mix(theme::BASE_100, CYAN, 0.34f), 0.50f, 0.0f);
-	r.vertical_fade(0, H * 0.24f, W, H * 0.76f, mix(theme::BASE_100, VIOLET, 0.28f), 0.0f, 0.42f);
+	r.vertical_fade(0, 0, W, H * 0.78f, mix(theme::BASE_100, theme::PRIMARY, 0.34f), 0.50f, 0.0f);
+	r.vertical_fade(0, H * 0.24f, W, H * 0.76f, mix(theme::BASE_100, theme::SECONDARY, 0.28f), 0.0f, 0.42f);
+}
+
+void theme_backdrop(Renderer &r) {
+	r.rect(0, 0, W, H, theme::BASE_100);
+	// One full-screen wash per theme. These are plain quads (the renderer has no
+	// gradient path and no shader compiler on PS4), so a themed canvas costs no
+	// more than the clear plus three draw calls; no texture or shader is added.
+	switch (theme::palette()) {
+		case theme::Palette::PurpleNebula:
+			r.horizontal_fade(0, 0, W * 0.72f, H, mix(theme::BASE_100, theme::PRIMARY, 0.40f), 0.55f, 0.0f);
+			r.horizontal_fade(W * 0.28f, 0, W * 0.72f, H, mix(theme::BASE_100, theme::SECONDARY, 0.38f), 0.0f, 0.48f);
+			r.vertical_fade(0, H * 0.48f, W, H * 0.52f, mix(theme::BASE_100, theme::ACCENT, 0.22f), 0.0f, 0.30f);
+			break;
+		case theme::Palette::Light:
+			r.vertical_fade(0, 0, W, H * 0.70f, mix(theme::BASE_100, theme::PRIMARY, 0.055f), 0.75f, 0.0f);
+			r.vertical_fade(0, H * 0.40f, W, H * 0.60f, mix(theme::BASE_100, theme::SECONDARY, 0.045f), 0.0f, 0.55f);
+			break;
+		case theme::Palette::Dark:
+			r.vertical_fade(0, 0, W, H * 0.60f, mix(theme::BASE_100, theme::PRIMARY, 0.045f), 0.60f, 0.0f);
+			break;
+		case theme::Palette::Stock:
+			break; // the original ink canvas; artwork supplies the colour
+	}
 }
 
 void splash(Renderer &r, Fonts &fonts, float alpha, float progress) {
@@ -148,11 +166,11 @@ void splash(Renderer &r, Fonts &fonts, float alpha, float progress) {
 		r.text(font, one, cx, H / 2 + theme::S(62), theme::BASE_CONTENT);
 		cx += font.measure(one) + font.size() * 0.18f;
 	}
-	const std::string tag = "A premium Stremio client for PS4";
+	const std::string tag = "An independent media hub for PS4";
 	r.text(fonts.body, tag, (W - fonts.body.measure(tag)) / 2, H / 2 + theme::S(104), theme::BASE_CONTENT_MUTED);
 	const float bar_w = theme::S(240), bar_x = (W - bar_w) / 2, bar_y = H / 2 + theme::S(152);
 	r.rounded_rect(bar_x, bar_y, bar_w, theme::S(4), theme::S(2), theme::BASE_300);
-	r.rounded_rect(bar_x, bar_y, std::max(theme::S(4), bar_w * std::clamp(progress, 0.0f, 1.0f)), theme::S(4), theme::S(2), CYAN);
+	r.rounded_rect(bar_x, bar_y, std::max(theme::S(4), bar_w * std::clamp(progress, 0.0f, 1.0f)), theme::S(4), theme::S(2), theme::PRIMARY);
 	r.text(fonts.small, "Unofficial — not affiliated with Stremio or Sony", (W - fonts.small.measure("Unofficial — not affiliated with Stremio or Sony")) / 2,
 			H - theme::S(56), theme::BASE_CONTENT_MUTED);
 	r.pop();

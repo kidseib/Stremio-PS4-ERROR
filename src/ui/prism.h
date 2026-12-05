@@ -37,8 +37,15 @@ void glass(Renderer &r, float x, float y, float w, float h, float radius, float 
 bool backdrop(Renderer &r, const std::vector<std::string> &images, float left, float strength = 1.0f,
 		const std::vector<std::string> &headers = {});
 
-// The generated fallback backdrop: ink with two soft light washes.
+// The generated fallback backdrop: the palette's canvas with two soft light
+// washes.
 void empty_backdrop(Renderer &r);
+
+// A quiet full-screen canvas in the active palette. Purple Nebula uses wide
+// purple/pink/blue washes; Light and Dark use a faint one; Stock stays ink.
+// Called once per frame before the top screen draws, so screens that do not
+// cover the canvas still belong to the theme. Three quads at most.
+void theme_backdrop(Renderer &r);
 
 // Launch splash: the mark, the wordmark and a loading hairline. `alpha` is the
 // overlay opacity (1 = fully covering), `progress` 0..1 draws the hairline.

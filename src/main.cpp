@@ -110,6 +110,7 @@ int main() {
 	bool ok = renderer.init(WIDTH, HEIGHT);
 	platform::log("renderer init: %d", ok);
 	theme::load_ui_scale();
+	theme::load_palette();
 	tabs::load_rail_mode();
 	ok = ok && load_fonts(fonts);
 	platform::log("fonts: %d", ok);
@@ -179,7 +180,9 @@ int main() {
 	// activates the control under the cursor; the screen stack is untouched, so
 	// the exact focus comes back.
 	screensaver::Settings saver = screensaver::load();
-	double saver_reload = 0, idle_seconds = 0, saver_since = 0;
+	// Wall-clock inactivity: see screensaver::idle_seconds(). The splash time
+	// counts, so the first activation is a full timeout after launch.
+	double saver_reload = 0, last_activity = platform::now(), saver_since = 0;
 	bool saver_active = false, saver_preview = false;
 	double last = platform::now();
 	uint32_t held = 0;
@@ -220,8 +223,8 @@ int main() {
 
 		Screen &top = *stack.screens.back();
 		uint32_t pressed = input.update(held, now, top.wants_back_repeat());
-		if (held != 0) idle_seconds = 0;
-		else idle_seconds += dt;
+		if (held != 0) last_activity = now;
+		const double idle = screensaver::idle_seconds(now, last_activity);
 		saver_reload -= dt;
 		if (saver_reload <= 0) { // settings changed elsewhere are picked up
 			saver = screensaver::load();
@@ -232,34 +235,40 @@ int main() {
 			saver_active = true;
 			saver_since = now;
 			saver_preview = true;
+			last_activity = now;
 		}
 		if (saver_active && saver_preview && now - saver_since >= 8.0) {
 			saver_active = false; // a preview returns on its own
 			saver_preview = false;
-			idle_seconds = 0;
+			last_activity = now;
 		}
 		if (saver_active && (pressed != 0 || held != 0)) {
-			saver_active = false; // consumed: the press only wakes Prism
+			// Consumed: the press only wakes Prism, so the control under the
+			// cursor is not also activated. The stack and focus are untouched.
+			saver_active = false;
 			pressed = 0;
-			idle_seconds = 0;
+			last_activity = now;
 		}
 		double saver_wait = saver.timeout_minutes * 60.0;
 #if defined(STREMIO_DEV)
 		// The desktop harness can shorten the wait to prove activation/wake.
 		if (const char *fast = getenv("STREMIO_PS4_SAVER_SECONDS")) saver_wait = std::max(0.5, atof(fast));
 #endif
-		// Never over active playback. A paused player counts when the owner
-		// allowed "While paused"; the overlay sits over the paused frame and the
-		// player keeps its state.
-		const bool player_may_rest = player && player->paused() && saver.on_pause;
-		if (!saver_active && saver.mode != screensaver::Mode::Disabled && !splash_left &&
-				(idle_seconds > 0 || player_may_rest) && idle_seconds >= saver_wait &&
-				((!player && !s.playing()) || player_may_rest)) {
+		// Never over active playback. A paused player may rest only when the
+		// owner allowed "While paused"; the overlay sits over the paused frame and
+		// the player keeps its state. The PlayerScreen, not a service flag, is the
+		// truth about what is on screen.
+		const bool player_open = player != nullptr;
+		const bool player_paused = player && player->paused();
+		if (!saver_active && screensaver::should_activate(idle, saver_wait, saver, splash_left <= 0.0,
+				player_open, player_paused)) {
 			saver_active = true;
 			saver_since = now;
+			platform::log("screensaver: %s after %.1f s idle", screensaver::mode_name(saver.mode), idle);
 		}
 		top.update(dt, pressed);
 		renderer.begin_frame(theme::BASE_100);
+		prism::theme_backdrop(renderer);
 		top.draw(renderer);
 		if (saver_active) {
 			const float fade = (float)std::min(1.0, (now - saver_since) / 0.6);

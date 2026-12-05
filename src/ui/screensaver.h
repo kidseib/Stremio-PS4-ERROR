@@ -46,6 +46,23 @@ bool save(const Settings &settings);
 // Wall-clock label for the clock ("21:04"); empty when unavailable.
 std::string clock_label();
 
+// Inactivity is measured on the wall clock, not accumulated from frame dt: a
+// slow frame, a long image decode or a stalled present must not stretch a
+// ten-minute timeout into twenty. `last_activity` is the time of the most
+// recent controller input; 0 or a clock that jumped backwards reads as busy.
+inline double idle_seconds(double now, double last_activity) {
+	if (last_activity <= 0.0 || now < last_activity) return 0.0;
+	return now - last_activity;
+}
+
+inline bool should_activate(double idle, double wait_seconds, const Settings &settings,
+		bool splash_done, bool player_open, bool player_paused) {
+	if (!splash_done || settings.mode == Mode::Disabled) return false;
+	if (player_open && !(player_paused && settings.on_pause)) return false;
+	if (wait_seconds < 0.0) return false;
+	return idle >= wait_seconds;
+}
+
 // One cached poster: the URL plus the provider headers it needs (empty for
 // Stremio). Artwork comes from every permitted source, not only Stremio.
 struct Art {
