@@ -52,6 +52,22 @@ int reading_before(const std::string &text, const char *unit, int limit, double 
 	return amount >= 1 && amount <= limit ? static_cast<int>(amount) : 0;
 }
 
+// Release names often carry the frame size instead of a "1080p" tag
+// ("1920x1080", "3840x2160"). Read it, rather than rating the source Unknown
+// and leaving Play Best unable to offer it.
+int dimension_height(const std::string &text) {
+	for (size_t x = text.find('x'); x != std::string::npos; x = text.find('x', x + 1)) {
+		size_t start = x, end = x + 1;
+		while (start > 0 && std::isdigit(static_cast<unsigned char>(text[start - 1]))) --start;
+		while (end < text.size() && std::isdigit(static_cast<unsigned char>(text[end]))) ++end;
+		if (x - start < 3 || end - x - 1 < 3) continue; // a resolution, not "4x4"
+		const int width = std::atoi(text.substr(start, x - start).c_str());
+		const int height = std::atoi(text.substr(x + 1, end - x - 1).c_str());
+		if (width >= 640 && height >= 240 && width > height && height <= 4320) return height;
+	}
+	return 0;
+}
+
 std::string source_key(const StreamItem &s) {
 	const std::string source = s.playable_url();
 	uint8_t digest[20];
@@ -128,11 +144,12 @@ Format advertised_format(const StreamItem &s) {
 	const std::string text = lowercase(s.name.substr(0, 512) + " " + s.description.substr(0, 1024) + " " +
 			s.filename.substr(0, 512) + " " + url_path.substr(url_path.find_last_of('/') + 1, 256));
 	Format f;
-	if (contains(text, "2160p") || contains(text, "4k")) f.height = 2160;
+	if (contains(text, "2160p") || contains(text, "4k") || contains(text, "uhd")) f.height = 2160;
 	else if (contains(text, "1440p")) f.height = 1440;
 	else if (contains(text, "1080p")) f.height = 1080;
 	else if (contains(text, "720p")) f.height = 720;
 	else if (contains(text, "480p")) f.height = 480;
+	if (!f.height) f.height = dimension_height(text);
 	f.fps = reading_before(text, "fps", 240, 1);
 	f.kbps = reading_before(text, "mbps", 300000, 1000);
 	if (!f.kbps) f.kbps = reading_before(text, "kbps", 300000, 1);

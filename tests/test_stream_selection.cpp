@@ -40,6 +40,28 @@ TEST(stream_selection_uses_hints_without_inventing_compatibility) {
 	CHECK(smart::assess_format(StreamItem(), false).rating == Rating::Unsupported);
 }
 
+TEST(stream_selection_reads_frame_dimensions_from_release_names) {
+	using smart::Rating;
+	// Many releases carry the frame size rather than a "1080p" tag. Those used to
+	// be Unknown, so Play Best would not offer them at all.
+	const auto dimensions = smart::advertised_format(source("Movie.2023.1920x1080.BluRay.x264.AAC.MP4"));
+	CHECK_EQ(dimensions.height, 1080);
+	CHECK_EQ(dimensions.video, std::string("h264"));
+	CHECK_EQ(dimensions.container, std::string("mp4"));
+	CHECK_EQ(dimensions.audio, std::string("aac"));
+	CHECK(smart::assess_format(source("Movie.2023.1920x1080.h264.mp4.aac"), false).rating == Rating::Recommended);
+
+	const auto uhd = smart::advertised_format(source("Movie.2023.3840x2160.BluRay.x265.MKV"));
+	CHECK_EQ(uhd.height, 2160);
+	CHECK(smart::assess_format(source("Movie.2023.3840x2160.BluRay.x265.MKV"), false).rating == Rating::MayStutter);
+
+	// Not every pair of numbers is a resolution.
+	CHECK_EQ(smart::advertised_format(source("Movie.2023.2160x90.weird")).height, 0);
+	CHECK_EQ(smart::advertised_format(source("2001x2002")).height, 0);
+	// An explicit tag still wins over a dimension-looking URL token.
+	CHECK_EQ(smart::advertised_format(source("720p h264 mp4 aac 1920x1080")).height, 720);
+}
+
 TEST(stream_selection_detected_media_can_correct_mislabeled_sources) {
 	using smart::Rating;
 	const auto falsely_advertised = source("1080p H264 AAC MP4");
