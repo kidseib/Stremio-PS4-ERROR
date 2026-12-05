@@ -849,7 +849,13 @@ void Stremio::load_board() {
 	} else if (user_sync_ok_ || demo_) {
 		reason = demo_ ? "Demo add-ons" : "No Board preferences returned for this profile. Showing add-on defaults.";
 	}
-	if (!weights && addons_error_.empty() && same_profile && session_matches && same_inventory &&
+	const bool live_defaults = user_sync_ok_ && !malformed && (live.is_null() || live.size() == 0);
+	if (live_defaults && session_matches && addons_error_.empty()) {
+		board_cache_ = Json();
+		platform::remove_file(board_cache_path());
+		board_status_.last_success = 0;
+	}
+	if (!live_defaults && !weights && addons_error_.empty() && same_profile && session_matches && same_inventory &&
 			(complete_weights(saved, catalogs.size()) || complete_weights(saved, legacy.size()))) {
 		weights = &saved;
 		hold = false;

@@ -156,6 +156,7 @@ LibraryItem LibraryItem::from_json(const Json &j) {
 	item.certification = str(j["certification"]);
 	item.removed = j["removed"].as_bool();
 	item.temp = j["temp"].as_bool();
+	item.created_at = parse_time(j["_ctime"]);
 	item.mtime = parse_time(j["_mtime"]);
 	item.is_live_hint = j["behaviorHints"]["isLive"].as_bool();
 	item.default_video_id = str(j["behaviorHints"]["defaultVideoId"]);

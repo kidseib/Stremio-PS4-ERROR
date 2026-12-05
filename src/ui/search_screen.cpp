@@ -116,7 +116,7 @@ void SearchScreen::open_editor() {
 				if (!accepted || alive.expired()) return; // Cancel keeps the previous query
 				query_ = text;
 				search_delay_ = 0.01f; // search as soon as the keyboard closes
-			}));
+			}, true));
 }
 
 void SearchScreen::run_search() {

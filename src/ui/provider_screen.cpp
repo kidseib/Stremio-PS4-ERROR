@@ -94,6 +94,10 @@ Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
 		card.images.push_back(url);
 		card.image_headers = jellyfin::auth_headers(c);
 	}
+	if (!item.backdrop_tag.empty()) {
+		card.backdrop.push_back(jellyfin::artwork_url(c.base_url, item.id, item.backdrop_tag, 1280, true, c.id));
+		card.backdrop_headers = jellyfin::auth_headers(c);
+	}
 	card.meta_id = item.id;
 	card.type = item.type;
 	card.age_rating = item.official_rating;
@@ -808,7 +812,14 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 }
 
 void ProviderScreen::draw(Renderer &r) {
-	prism::empty_backdrop(r);
+	const Card *focused = nullptr;
+	if (view_ == GRID && selected_ >= 0 && selected_ < (int)cards_.size()) focused = &cards_[selected_];
+	if (view_ == HOME && row_ >= 0 && row_ < (int)rows_.size()) {
+		const HomeRow &row = rows_[row_];
+		if (row.selected >= 0 && row.selected < (int)row.cards.size()) focused = &row.cards[row.selected];
+	}
+	if (focused && !focused->backdrop.empty()) prism::backdrop(r, focused->backdrop, margin_x(standalone_), 1, focused->backdrop_headers);
+	else prism::empty_backdrop(r);
 	const float x = margin_x(standalone_);
 	const float w = view_w(standalone_);
 	const std::string provider = providers::kind_name(connection_.kind);

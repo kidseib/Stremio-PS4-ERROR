@@ -57,9 +57,9 @@ float glyph_width(Font &font, const std::string &one) { return font.measure(one)
 } // namespace
 
 TextEntryScreen::TextEntryScreen(Fonts &fonts, Navigator &nav, std::string title, std::string prompt,
-		std::string initial, bool password, Done done)
+		std::string initial, bool password, Done done, bool submit_on_back)
 	: fonts_(fonts), nav_(nav), title_(std::move(title)), prompt_(std::move(prompt)), text_(std::move(initial)),
-	  password_(password), done_(std::move(done)) {
+	  password_(password), done_(std::move(done)), submit_on_back_(submit_on_back) {
 	build_keys();
 	caret_ = text_.size(); // typing continues after any text the caller supplied
 }
@@ -254,7 +254,10 @@ void TextEntryScreen::update(double dt, uint32_t pressed) {
 
 	// Circle is backspace, always. An empty field does nothing; leaving is the
 	// explicit Cancel key, so Back can never discard typed text by accident.
-	if (pressed & platform::BUTTON_BACK) backspace();
+	if (pressed & platform::BUTTON_BACK) {
+		if (submit_on_back_) { submit(); return; }
+		backspace();
+	}
 	if (pressed & platform::BUTTON_L1) move_caret(-1);
 	if (pressed & platform::BUTTON_R1) move_caret(1);
 	if (pressed & platform::BUTTON_TRIANGLE) insert_text(" ");

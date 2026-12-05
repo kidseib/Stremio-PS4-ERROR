@@ -270,6 +270,27 @@ TEST(stremio_board_restart_failures_and_account_isolation) {
 	CHECK_EQ(board_requests(), size_t(1));
 }
 
+TEST(stremio_board_live_reset_discards_old_hidden_rows) {
+	fake::reset();
+	board_session();
+	bool reset = false;
+	fake::handler = [&](const http::Request &request) {
+		if (ends_with(request.url, "/getUser"))
+			return fake::api_result(board_user(reset ? Json::array() : Json(Json::Array{ -1, 2 })));
+		return answer(request);
+	};
+	Stremio s;
+	s.init();
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(s.board().size(), size_t(1));
+	reset = true;
+	s.refresh();
+	fake::settle();
+	CHECK_EQ(s.board().size(), size_t(2));
+	CHECK(!fake::files.count("/fake/board-cache.json"));
+}
+
 TEST(stremio_board_maps_legacy_required_extra_weights) {
 	fake::reset();
 	board_session();

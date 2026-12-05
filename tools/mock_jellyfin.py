@@ -199,6 +199,9 @@ class Handler(BaseHTTPRequestHandler):
                     items = [m for m in MOVIES if m.get("OfficialRating") in ("G", "PG")]
                 elif parent == "lib-docs":
                     items = [m for m in MOVIES if m.get("OfficialRating") in ("PG", "PG-13")]
+            enabled = query.get("EnableImageTypes", ["Primary,Backdrop"])[0].split(",")
+            if "Backdrop" not in enabled:
+                items = [{k: v for k, v in item.items() if k != "BackdropImageTags"} for item in items]
             if provider_id or term:
                 limit = int((query.get("Limit") or ["0"])[0] or 0)
                 self.send_json({"Items": items[:limit] if limit else items})

@@ -111,6 +111,7 @@ int main(int argc, char **argv) {
 	});
 	check(wait_for([&] { return items_done; }), "movie page answers");
 	check(items.size() > 30, "the Movies library pages far beyond the old thirty-title ceiling");
+	check(!items.empty() && !items.front().backdrop_tag.empty(), "browse includes a wide artwork tag");
 	bool has_progress = false, movie_has_series = false;
 	for (const jellyfin::Item &i : items) {
 		has_progress = has_progress || i.progress() > 0;

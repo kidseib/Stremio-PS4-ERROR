@@ -329,6 +329,7 @@ void SettingsScreen::refresh_items() {
 			if (home.home_row_enabled(key)) shown++;
 		items.push_back({ HOME_ROWS, "Home rows", std::to_string(shown) + " of 4 shown" });
 	}
+	items.push_back({ THEME, "Appearance · Theme", theme::palette_name(theme::palette()) });
 	items.push_back({ UI_SCALE, "UI scale",
 		std::string(pct > theme::UI_SCALE_MIN ? "\xE2\x97\x80  " : "") + std::to_string(pct) + "%" +
 				(pct < theme::UI_SCALE_MAX ? "  \xE2\x96\xB6" : "") });
@@ -391,6 +392,8 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<AboutScreen>(fonts_, navigator_));
 	} else if (action == CATALOG_SETTINGS) {
 		navigator_.push(std::make_unique<CatalogSettingsScreen>(fonts_, navigator_));
+	} else if (action == THEME) {
+		if (!theme::set_palette(theme::Palette::Stock)) bar_.show_toast("Could not save theme");
 	} else if (action == UI_SCALE) {
 		step_scale((100 - theme::ui_scale_percent()) / theme::UI_SCALE_STEP); // Cross: back to 100%
 	} else if (action == RAIL_MODE) {
@@ -423,6 +426,12 @@ void SettingsScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_UP) index_ = std::max(0, index_ - 1);
 		if (pressed & platform::BUTTON_DOWN) index_ = std::min((int)items_.size() - 1, index_ + 1);
 		if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) sign_out_armed_ = 0;
+		if (items_[index_].action == THEME && (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT))) {
+			const int step = pressed & platform::BUTTON_LEFT ? -1 : 1;
+			const int count = theme::palette_count();
+			if (!theme::set_palette(static_cast<theme::Palette>(((int)theme::palette() + step + count) % count)))
+				bar_.show_toast("Could not save theme");
+		}
 		if (items_[index_].action == UI_SCALE) {
 			if (pressed & platform::BUTTON_LEFT) step_scale(-1);
 			if (pressed & platform::BUTTON_RIGHT) step_scale(1);

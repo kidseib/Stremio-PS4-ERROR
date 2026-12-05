@@ -75,7 +75,7 @@ unified::Item stremio_entry(const LibraryItem &item) {
 	if (!images.empty()) entry.image_url = images.front();
 	const std::vector<std::string> wide = item.landscape_images();
 	if (!wide.empty()) entry.backdrop_url = wide.front();
-	entry.added_at = item.mtime;
+	entry.added_at = item.temp || item.removed ? 0 : item.created_at;
 	return entry;
 }
 

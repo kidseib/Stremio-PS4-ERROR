@@ -22,6 +22,8 @@ TEST(models_library_item) {
 		"_mtime":"2026-10-01T00:00:00.000Z","state":{"video_id":"tt0903747:2:5","timeOffset":1800000,"duration":2700000,
 		"lastWatched":"2026-10-01T00:00:00.000Z","timesWatched":0},"extraField":"kept"})");
 	const LibraryItem item = LibraryItem::from_json(j);
+	CHECK_EQ(item.created_at, (int64_t)0);
+	CHECK(item.mtime > 0);
 	CHECK_EQ(item.id, "tt0903747");
 	CHECK_NEAR(item.progress(), 2.0 / 3.0, 1e-5);
 	CHECK_EQ(item.minutes_left(), 15);

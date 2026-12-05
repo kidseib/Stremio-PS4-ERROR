@@ -26,6 +26,7 @@ struct LibraryItem {
 	std::string certification; // "" when the account's metadata has none
 	bool removed = false, temp = false;
 	int64_t mtime = 0;
+	int64_t created_at = 0;
 	bool is_live_hint = false;
 	std::string default_video_id;
 	// LibraryItemState (times in ms)

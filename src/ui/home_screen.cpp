@@ -330,7 +330,7 @@ unified::Item stremio_entry(const LibraryItem &item) {
 	if (!wide.empty()) entry.backdrop_url = wide.front();
 	// Stremio's library modification time is a real timestamp for the entry;
 	// it is what the account's own "recently added" ordering uses.
-	entry.added_at = item.mtime;
+	entry.added_at = item.temp || item.removed ? 0 : item.created_at;
 	return entry;
 }
 

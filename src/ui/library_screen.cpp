@@ -31,8 +31,8 @@ using namespace poster_grid;
 float title_baseline() { return S(72); }
 float chip_h() { return S(52); }
 float chip_gap() { return S(12); }
-float chips_cy() { return S(78); } // centred on the title
-float grid_top() { return S(118); }
+float chips_cy() { return S(142); }
+float grid_top() { return S(207); }
 float view_h() { return tabs::content_bottom() - grid_top(); }
 
 const char *SORT_LABELS[] = { "Recent", "A\xE2\x80\x93Z", "Most watched" }; // Stremio::LibrarySort order
@@ -96,14 +96,14 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		if (chips[i].label == focused_chip) chip_ = (int)i;
 	}
 	// Types from the left, after the title; sort orders against the right edge.
-	float x = margin_x() + fonts_.page_header.measure("Library") + S(48);
+	float x = margin_x();
 	for (Chip &c : chips) {
 		c.w = ui::chip_width(fonts_.body, c.label);
 		if (c.sort >= 0) continue;
 		c.x = x;
 		x += c.w + chip_gap();
 	}
-	x = W - margin_x();
+	x = tabs::content_right();
 	for (auto it = chips.rbegin(); it != chips.rend() && it->sort >= 0; ++it) {
 		x -= it->w;
 		it->x = x;
@@ -488,10 +488,15 @@ void LibraryScreen::draw(Renderer &r) {
 	// Header band (covers cards scrolled under it): title and filter chips.
 	r.rect(0, 0, W, grid_top() - S(24), theme::BASE_100);
 	r.text(fonts_.page_header, "Library", margin_x(), title_baseline(), theme::BASE_CONTENT);
+	float shift = 0;
+	if (chip_ >= 0 && chip_ < (int)chips_.size() && chips_[chip_].sort < 0)
+		shift = std::max(0.0f, chips_[chip_].x + chips_[chip_].w - tabs::content_right());
 	for (int pass = 0; pass < 2; pass++) { // the focused chip last, over its neighbours
 		for (const Chip &c : chips_) {
 			if ((pass == 0) == (c.focus > 0.5f)) continue;
-			ui::chip(r, fonts_.body, c.label, c.x, chips_cy() - chip_h() / 2, c.w, chip_h(), chip_active(c), c.focus);
+			const float x = c.x - (c.sort < 0 ? shift : 0);
+			if (x < margin_x() || x + c.w > tabs::content_right() + 0.1f) continue;
+			ui::chip(r, fonts_.body, c.label, x, (c.sort < 0 ? chips_cy() : S(64)) - chip_h() / 2, c.w, chip_h(), chip_active(c), c.focus);
 		}
 	}
 
