@@ -1,6 +1,9 @@
 
 # Prism Alpha 1.2.2 (ps4-alpha-1.2.2), unified collections and playback fixes
 
+[Download prism-ps4-alpha-1.2.2.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.2/prism-ps4-alpha-1.2.2.pkg)
+(SHA256 `aff84130a69f8e5ab0ce0c9b325e38d08ad41bd0d55aec70ec6b1c71c717f07a`).
+
 Alpha 1.2.2 makes Prism a single media center rather than a Stremio client with
 server screens attached. A title is the same title wherever it is met: Home,
 Discover, Search, Library, Watch Later, Favorites, catalog grids and Details all
