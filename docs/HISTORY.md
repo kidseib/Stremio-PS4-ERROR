@@ -4,6 +4,10 @@ This is the long-form development archive, moved out of `HANDOFF.md` so the hand
 
 Release notes and package checksums are indexed in [`releases/README.md`](releases/README.md) and [`releases/package-history.txt`](releases/package-history.txt).
 
+Branch names here are historical. Development moved from `develop` to `main` on
+5 December 2026; commands quoted in these entries name the branch that existed
+when they were written.
+
 ---
 
 ## 1.8.17 — search and library policy closure

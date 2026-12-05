@@ -147,18 +147,29 @@ link.
 
 ### Branches
 
-| Branch | State | Recommendation |
-|---|---|---|
-| `develop` | default branch, current, green CI | Keep authoritative |
-| `main` | 2 commits ahead of the old fork point, about 90 behind `develop` at this checkpoint; its two commits (a version bump and the screenshot workflow) are already superseded on `develop` | Retire or fast-forward later; do not develop on it |
-| `preview-2` | fully merged into `develop` | Safe to delete (kept for now) |
-| `prism-1.7.0` | fully merged into `develop` | Safe to delete (kept for now) |
-| `board-sync` | fully merged into `develop` | Safe to delete (kept for now) |
-| `release-assets/ps4-1.2.0-preview.1/.2/.3` | unmerged, asset-only commits holding the 1.2.0 packages | **Keep** — unique release history |
+`main` is the only permanent branch and the repository default. Release tags
+are the version checkpoints and the rollback points; `docs/releases/README.md`
+maps every tag to its package.
 
-No branch, tag, release or package was deleted in this pass. The three merged
-branches are recommendations only: deletion is irreversible enough, and cheap
-enough to postpone, that the owner should make that call.
+| Ref | State | Policy |
+|---|---|---|
+| `main` | authoritative, green CI | Develop here |
+| `release-assets/ps4-1.2.0-preview.1/.2/.3` | asset-only commits holding the 1.2.0 packages | **Keep** — those release notes download them by commit SHA |
+| `develop`, `board-sync`, `preview-2`, `prism-1.7.0` | retired 5 December 2026; each tip kept as a tag of the same name | Do not recreate as branches |
+
+#### Consolidation, 5 December 2026
+
+`develop` was merged into `main` (`cca5bb6`) with the old `main` and `develop`
+as parents; the merged tree is identical to `5289bbd`, so no source, build or
+test behaviour changed. Nothing was rebased or force-pushed. The two conflicts
+were resolved toward `develop`: `VERSION`, where 1.9.1 supersedes the old
+`main`'s 1.1.0, and `screenshots.yml`, where the current workflow supersedes
+the first copy added to `main` for manual dispatch. The three fully merged
+branches were deleted only after their tips were tagged, and their tags keep
+the `blob/<branch>/...` links in the 1.2.0 release notes working.
+
+A temporary branch is allowed only for work that cannot go straight to `main`;
+it must be opened as a pull request, merged, and deleted afterwards.
 
 ### Tags and releases
 
@@ -174,10 +185,10 @@ which. `package-history.txt` is still the authoritative checksum record.
   and a publish job that only runs after both jobs pass and re-downloads the
   asset). `screenshots.yml` is a manual visual-evidence tool. They share apt
   package lists but run different jobs, so no consolidation was warranted.
-- **Triggers are deliberate.** `build.yml` builds `develop`, `main`,
-  `freebuff/**`, `v*` tags and pull requests; the `freebuff/**` entry was added
-  on purpose so agent branches produce a testable package. This costs CI time
-  but is documented policy, so it was left alone.
+- **Triggers are deliberate.** `build.yml` builds `main` and `v*` tags, and runs
+  on pull requests so a temporary branch is checked before it lands. `develop`
+  and `freebuff/**` were removed with the consolidation: there is one
+  development branch, and agent work reaches CI through a pull request.
 - **Changes made:** `screenshots.yml` now has a per-ref concurrency group, so
   two manual runs on the same ref queue instead of repeating the same 45-minute
   Xvfb/Mesa render in parallel. Both `build.yml` jobs now run
@@ -201,7 +212,7 @@ All commands were run in this checkout after the changes:
 | Live Jellyfin | two `mock_jellyfin.py` servers on 18096/18097, then `jellyfin_live` | **PASS, 0 failures** |
 | Version policy | `python3 tools/check_version.py` | OK: 1.8.17, APP_VER 01.08 |
 | Published asset | downloaded `prism-ps4-1.8.17.pkg` + `SHA256SUMS.txt`, `sha256sum -c` | **OK**, 40,304,640 bytes |
-| CI on the pushed tree | run [47386484715](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47386484715) in this series | **success**: PS4 package built, `pkg_validate`d, metadata-checked and uploaded as an artifact; desktop build, unit tests, live Jellyfin and dev build passed; publish skipped. Each later push runs the same pipeline; the latest green Build run on `develop` is the current evidence. |
+| CI on the pushed tree | run [47386484715](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47386484715) in this series | **success**: PS4 package built, `pkg_validate`d, metadata-checked and uploaded as an artifact; desktop build, unit tests, live Jellyfin and dev build passed; publish skipped. Each later push runs the same pipeline; the latest green Build run on the current branch is the current evidence. |
 
 **Not run locally:** a PS4 package build (no Docker/Podman or OpenOrbis
 toolchain) and any rendered UI check (no X server/Xvfb/EGL device). CI supplied

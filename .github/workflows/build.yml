@@ -1,10 +1,11 @@
 name: Build
 
-# Every branch that matters builds a package: working on develop used to run
-# nothing at all, because only main and v* tags were listed here.
+# main is the only development branch: every push there builds and validates a
+# package, a v* tag publishes a release, and pull requests run the same jobs so
+# a temporary branch is verified before it lands.
 on:
   push:
-    branches: [main, develop, "freebuff/**"]
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:

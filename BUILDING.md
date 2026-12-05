@@ -79,8 +79,8 @@ package (`version  app_ver  filename  sha256`) and never edit a published line:
 it is the record of a shipped asset.
 
 GitHub Actions (`.github/workflows/build.yml`) is the release pipeline; it
-runs on pushes to `main`, `develop` and `freebuff/**`, on `v*` tags, on pull
-requests, and on manual dispatch. Every run builds the PS4 package inside the
+runs on pushes to `main`, on `v*` tags, on pull requests (so a temporary
+branch is checked before it lands) and on manual dispatch. Every run builds the PS4 package inside the
 pinned Docker image, validates it with `PkgTool.Core pkg_validate`, checks that
 the title and content IDs are still `PRSM00001` and
 `IV0000-PRSM00001_00-PRISMPS4CLIENT01` (and never Catalog Stream's
@@ -91,14 +91,14 @@ so development data cannot ship. A
 second job builds the desktop app and runs the unit tests. FFmpeg and HarfBuzz
 are cached, so a warm run packages in a few minutes.
 
-Branches that only need a testable build need no tag: push, then download the
-artifact from the run.
+Work that only needs a testable build needs no tag: push to `main`, then
+download the artifact from the run.
 
 To publish a release, either push a `v*` tag (stable, named after the tag) or
 dispatch the workflow by hand for a preview:
 
 ```sh
-gh workflow run build.yml --ref develop \
+gh workflow run build.yml --ref main \
   -f version=1.3.0 -f release_tag=ps4-1.3.0-preview.1 -f prerelease=true
 ```
 
@@ -114,21 +114,21 @@ is appended to the release notes; add one for each version.
 `.github/workflows/screenshots.yml` builds the developer app, runs it under
 Xvfb with Mesa's software renderer, drives the tabs with `STREMIO_PS4_SCRIPT`
 and uploads the PNGs as the `screenshots` artifact. It is manual only (Actions
-→ Screenshots → Run workflow, or `gh workflow run screenshots.yml --ref develop`).
+→ Screenshots → Run workflow, or `gh workflow run screenshots.yml --ref main`).
 GitHub only offers a workflow for manual dispatch once its file exists on the
-default branch (`develop`); the run renders whichever ref it is dispatched
-with. An older copy also exists on `main`, which is otherwise a stale mirror.
+default branch, which is `main`; the run renders whichever ref it is
+dispatched with.
 
 To release a stable version:
 
 1. Update `VERSION`, add `docs/releases/<version>.md`, append the new line to
    `docs/releases/package-history.txt` after the package is published, then
-   commit on `develop`.
-2. Tag the commit you want to release (the latest on `develop`) and push the
+   commit on `main`.
+2. Tag the commit you want to release (the latest on `main`) and push the
    tag:
 
    ```sh
-   git checkout develop && git pull
+   git checkout main && git pull
    git tag v1.8.18
    git push origin v1.8.18
    ```

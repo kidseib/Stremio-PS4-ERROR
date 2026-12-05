@@ -41,8 +41,9 @@ with provider-neutral tiles rather than an aggregate native-library grid; the
 open items are in [ROADMAP.md](docs/ROADMAP.md), and the playback situation is
 in [HANDOFF.md](HANDOFF.md).
 
-`develop` is the authoritative branch. Download a published release, not a
-branch build.
+`main` is the authoritative branch and the only development branch; `develop`
+was merged into it and retired in December 2026. Download a published release,
+not a branch build.
 
 ## Screenshots
 

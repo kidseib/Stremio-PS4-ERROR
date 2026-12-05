@@ -5,14 +5,36 @@ C++17 codebase builds the PS4 package (OpenOrbis, Piglet, FFmpeg) and a desktop
 build (SDL2) used only for development and regression testing.
 
 - **Repository:** https://github.com/kidseib/Stremio-PS4-ERROR
-- **Authoritative branch:** `develop`, also the repository's default branch.
-  `main` is an old mirror, about 90 commits behind; do not start work there.
+- **Authoritative branch:** `main`, the repository's default branch and its only
+  permanent development branch. `develop` was merged into it on 5 December 2026
+  and retired; release tags are the version checkpoints and rollback points.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
 - **Current package:** 1.9.1 QA Preview 2 — see below.
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
   [docs/releases/package-history.txt](docs/releases/package-history.txt).
+
+## Repository consolidation (5 December 2026)
+
+`main` is now the single development branch and the repository default; work no
+longer happens on `develop`. This was a merge, not a rewrite: `cca5bb6` has the
+old `main` and `develop` as parents and its merged tree is identical to
+`5289bbd`, so every commit, tag and release is still reachable.
+
+- Audited before retiring anything: `board-sync`, `preview-2` and
+  `prism-1.7.0` held no commit that `develop` did not already have.
+- Each retired tip is kept as a tag of the same name, so old
+  `blob/<branch>/...` links and `git checkout <branch>` still resolve:
+  `develop` (`5289bbd`), `board-sync` (`c643c8b`), `preview-2` (`aa3b926`),
+  `prism-1.7.0` (`237736b`). The branches themselves are gone.
+- `release-assets/ps4-1.2.0-preview.1/.2/.3` stay: they hold the only copies of
+  the 1.2.0 packages, which those release notes download by commit SHA. They
+  are asset stores, not development branches.
+- Going forward: commit to `main`, let CI build and validate the package, tag
+  the commit to publish. A temporary branch is allowed only for work that
+  cannot go straight to `main`, and must be merged and deleted afterwards.
+  History is not rewritten and nothing is force-pushed.
 
 ## Current package and rollback
 
