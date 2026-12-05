@@ -70,3 +70,9 @@
 
 # 1.9.2 QA Preview 8 (ps4-1.9.2-preview.8) — final phase-3 build from dc4a05f (Home merged rows, prewarmed certifications)
 1.9.2 01.09  prism-ps4-1.9.2.pkg  a5f81cd36732262003afdcc7c344286419490c30c6fb3d070f6fa47e202af955
+
+# 1.9.2 QA Preview 9 (ps4-1.9.2-preview.9) — phase-4 build from bdfeccc (short connection loss recovery, Board weight-source diagnostics)
+1.9.2 01.09  prism-ps4-1.9.2.pkg  ca19680302d8ff94b2ac93a8b1cba06d42be42ab33c82c1dd9fb2d5565215101
+
+# 1.9.2 QA Preview 10 (ps4-1.9.2-preview.10) — phase-4 build from ece5477 (interrupted source reports FAILED, not ENDED)
+1.9.2 01.09  prism-ps4-1.9.2.pkg  e6764167e5fef38735628776727e01184966615f2ece71dc08a501f9fd353f07

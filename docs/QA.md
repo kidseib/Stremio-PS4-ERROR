@@ -8,9 +8,10 @@ Five cycles were completed; each one found the cause before changing code, added
 a regression test, and re-ran the whole suite. Everything below is a desktop
 result; the PS4-specific gaps are listed at the end of this section.
 
-- **Baseline:** `b6e6ace` (phase 2); phase 3 started at `8cbf27c` on `main`.
+- **Baseline:** phase 2 started at `b6e6ace`; phase 3 at `8cbf27c`; phase 4 at
+  the Preview 8 commit `dc4a05f`.
 - **Environment:** Ubuntu 24.04 x86-64, RelWithDebInfo, zero-warning build;
-  206 unit checks, 2/2 CTest fixtures after phase 3.
+  208 unit checks, 2/2 CTest fixtures after phase 4.
 
 ### Bug ledger
 
@@ -88,15 +89,16 @@ which is a harness artifact, not a player hang).
 
 ### Package
 
-`ps4-1.9.2-preview.8` from `dc4a05f` (run 47487633783) published
+`ps4-1.9.2-preview.10` from `ece5477` (run 47496485618) published
 `prism-ps4-1.9.2.pkg`: 40,370,176 bytes, SHA256
-`a5f81cd36732262003afdcc7c344286419490c30c6fb3d070f6fa47e202af955`. The
+`e6764167e5fef38735628776727e01184966615f2ece71dc08a501f9fd353f07`. The
 run's own published-download verification passed, and an independent download
-was hashed against the published `SHA256SUMS.txt`. Preview 7 (`fb134f79…`,
-from `c6ad51d`) and Preview 6 (`6655620d…`, from `5a856e5`) are retained for
-rollback; Preview 5 (`9dbb11de…`), Preview 4 (`d87dce2f…`), Preview 3
-(`4cf1346a…`) and Preview 1 (`d08a1406…`) were also published and superseded;
-Preview 2 was cancelled. See [package-history.txt](releases/package-history.txt).
+was hashed against the published `SHA256SUMS.txt`. Preview 9 (`ca196803…`,
+from `bdfeccc`) and Preview 8 (`a5f81cd3…`, from `dc4a05f`) are retained for
+rollback; Preview 7 (`fb134f79…`), Preview 6 (`6655620d…`), Preview 5
+(`9dbb11de…`), Preview 4 (`d87dce2f…`), Preview 3 (`4cf1346a…`) and Preview 1
+(`d08a1406…`) were also published and superseded; Preview 2 was cancelled. See
+[package-history.txt](releases/package-history.txt).
 
 ### Phase 3 — five more cycles (Preview 6)
 
@@ -141,6 +143,40 @@ sharing the CPU, which is a software-decoder contention result, not a console
 prediction. The 130 % Settings render and Library render are in the phase-3
 artefact set; no PS4 frame-rate claim is made from either.
 
+### Phase 4 — continuous playback, outages and Kids Mode breadth (Preview 10)
+
+Phase 4 started from Preview 8 (`dc4a05f`). Every run below used one decoder at a
+time, Mesa softpipe, the same 12-minute H.264 720p and HEVC 1080p files over
+the local byte-range server, and the same 960x540 benchmark window. The files
+were made by stream-copying the existing 4-minute and 90-second fixtures, not
+re-encoded, so the picture content and audio are unchanged from phase 3.
+
+| # | Severity | Finding | Reproduction | Root cause | Fix | Before / after |
+|---|---|---|---|---|---|---|
+| 34 | Playback pauses (P1) | No clock-progress pause or presented-frame freeze reproduced in one continuous file. The old HEVC stalls are not comparable: the fixture and the CPU contention both changed, so their cause was not isolated | `bench2 continuous <url> 600` on a 12-minute H.264 720p file, then the HEVC 1080p file, one at a time; a 120 s rerun added presented-frame gaps (`frame_gaps`, `longest_frame_gap`, `freeze`) | Phase 3 re-opened the 90-second HEVC file every ~90 s and decoded it beside a second softpipe session. Phase 4 changed both conditions at once (no reopen, one decoder), so neither is proven to be the cause | No code change for this finding; the harness plays past the old fixture end without reopening and now measures new presented frames, not only the audio clock | 600 s H.264: first 0.045 s, 0 clock stalls, longest gap 0.314 s, position 607.05 s, A/V skew 0–30 ms. HEVC: first 0.060 s, 0 clock stalls, 0.338 s, position 602.27 s, skew 1–40 ms. 120 s frame-gap reruns: H.264 0 gaps >0.5 s, longest frame gap/freeze 0.255 s/0; HEVC 0 gaps, 0.287 s/0. The A/V figure is the app's `clock minus frame` sample (audio playout clock `audio_end_ - queued` minus presented video PTS, every 300 uploads), not an independent audio-device measurement. Phase 3 looped runs: 6 stalls/0.751 s and 16/1.526 s |
+| 35 | HTTP interruption (P1) | A dropped connection permanently failed the reader: the stream stopped, and after the server returned, a seek landed on its target and stayed frozen | Kill the HTTP server 20 s into a 120 s run, restore it 10 s later, seek from 60 s to 90 s | `RangeReader` retried a block only three times at 300 ms, then latched `error_`; every later read returned -1. Restoring the server could not clear it, so the seek had no data to read | Treat a connection-level failure (`got < 0`) as recoverable for up to 15 s of retry time, retrying every 500 ms while the 24-block read-ahead supplies picture; an in-flight request can add its own curl connect/low-speed timeout. HTTP answers, auth/rate limits and size changes keep their existing bounded failure | Before: after the cut, `block 31 … Couldn't connect`, reader failed, seek to 90 s printed position 90.00 and never advanced. After: `block 31 … waiting for the server`, downloads resumed on restore, the seek to 90 s reached 150.73 s, 0 stalls, longest gap 0.176 s, first frame 0.039 s |
+| 36 | Truncated body (P2) | A connection cut mid-body was already reported as an error, not a short success; a fresh request on a new connection can use the source again | Real libcurl against a fixture that sends `Content-Length: 100`, writes 10 bytes and closes | `http::RangeConnection` propagated the transfer error; the RangeReader failure was the separate defect above | Added the `/cut` fixture to the real-transport test (no production change) | `fetch` returned -1 with an error; a new request returned 206 and `cde`; CTest transport fixture passes |
+| 37 | Play Best fallback (P1) | A failing first source surfaces a readable error with no picture; a known-good second source opens at the saved position and plays. Both an immediate 404 and a source that dies after buffered playback were run | `bench2 fallback` with a 404 first URL, and `bench2 fallbackmid` with a server killed a few seconds into playback; 12-minute H.264 second URL | Player fails the source normally; `PlayerScreen::try_fallback` opens the next ranked source at the saved position when the state is FAILED and Back was not pressed | No code change; existing fallback used. The mid-playback run initially exposed finding 41, which is fixed | Immediate 404: state FAILED (6), `Stream provider returned HTTP 404`, position 0, no frame; second first frame 0.067 s, position 5.10 s. Mid-playback cut after fix: state FAILED (6), `Stream interrupted: Couldn't connect to server`, position 65.73 s; second first frame 0.079 s, position 70.69 s after 5 s, 0 stalls |
+| 38 | Secondary profile (P0, open) | The live website ordering/naming defect is still not reproduced; the diagnostics now say whether weights came from the server, cache or manifest, and what shape the server returned | Read `getUser.premiumPrefs.catalogWeights.board` through `load_board`, the per-profile cache and the rendered rows | The Board path maps signed manifest ordinals to row position (`-n` = hidden), uses `entry[1]` as the custom name, sorts by position and renders `BoardRow::title`; a fallback previously said only `Fallback` whether the server returned `null` or a malformed/incomplete answer | Added `Board weights: server/cache/manifest` and `Server weights: missing/empty/array/invalid` to the sanitized diagnostics export and the Board log (no account ids, tokens or URLs) | Unit test: live server weights -> `server`/`array`; a user without `catalogWeights` -> `manifest`/`missing`; exported file contains no email. **No affected account has been tested, so the live report stays open.** Needed from an affected account: the exported `diagnostics.txt` `Board source/weights/result` lines and the Board log line |
+| 39 | Kids Mode (P0) | The 24-per-sync certification fetch does reach later titles across syncs even when the first 24 never return a rating; a known all-ages title becomes allowed when its rating arrives and an unknown one stays blocked in the policy (the rendered Home/Library row was not captured) | 30-item fake library whose first 24 metas have no certification and whose last 6 return `G`; two `refresh()` calls | The per-session request set skips ids already asked about, so the next sync starts after them; the 24-per-sync cap only bounds one pass | No code change; regression test added | First pass: 24 meta requests, item 1 and item 25 unrated. Second pass: 30 requests, item 25 `G`, item 1 still empty; `rating_allowed(kid, "G")` true, `rating_allowed(kid, "")` false |
+| 40 | Memory (P2) | RSS after close does not grow monotonically across cycles; the working set varies with driver/allocator state and HEVC is higher than H.264 | `bench2 memcycles`: H.264 3x60 s, HEVC 5x45 s, RSS sampled during playback and immediately after `player.reset()` | Each cycle allocates a decoder, frame pool and softpipe textures; not all pages are returned to the OS immediately, so post-close RSS is an upper bound, not a leak proof | No leak fix claimed | H.264 closed 199.7 → 206.9 → 221.0 MB (pre-fix phase-4 baseline: 203.4 → 213.9 → 218.1); play 262.2 → 279.1 MB. HEVC 5 cycles closed 299.3, 312.2, 310.2, 339.0, 321.3 MB; play 358.8, 372.9, 386.1, 396.0, 378.3 MB — the fifth cycle was lower than the fourth, so no sustained per-cycle growth was proven |
+| 41 | Interrupted source end state (P1) | When the range reader failed after buffered data ran out, the player reported ENDED rather than FAILED: the viewer was dropped back as if the film finished, with no error and no fallback prompt | Kill the server mid-playback, let the 24-block read-ahead drain, then inspect the player state; `bench2 fallbackmid` | The demuxer surfaced the failed read as EOF. The decode loop treated any EOF as the real end of the file before checking `reader_->error()`, so a network death became `eof_` and then ENDED | In the EOF branch, fail with the reader's error when the reader has one; only a clean EOF ends the stream | Before: `state=5` (ENDED), empty error, position 71.22 s; the second source was only opened because the harness did it. After: `state=6` (FAILED), `Stream interrupted: Couldn't connect to server`, position 65.73 s; second source opened at 65.73 and played to 70.69 |
+
+**Phase 4 limits.** The interruption test covers a connection-level outage that
+lasts 10 s, not a hung server, DNS failure, HTTP 5xx or retry time beyond the
+15 s grace; an in-flight curl request can extend the wall-clock wait. The
+transport fixture's `/cut` case covers a truncated body but not an indefinite
+stall. The 600 s runs measured clock-progress gaps; the presented-frame gap and
+freeze metric was added afterwards and measured on 120 s runs, not on the full
+ten minutes. A/V skew is the player's own audio-clock-minus-frame sample. Play
+Best's fallback was exercised player-level, not through the rendered UI; Back on the error overlay was verified by reading
+`PlayerScreen::update` (FAILED + Back skips fallback and exits), not by pressing
+it on a console or in the VM. Profile switching remains a fake-API/demo proof
+only. `memcycles` samples RSS immediately after teardown; allocator retention
+and softpipe caches mean these numbers bound the leak question rather than
+settle it. Details of the live profile report still require an affected
+account's sanitized diagnostics.
+
 ### Not verified in 1.9.2 (updated after phase 3)
 
 - No PS4 hardware: decoder behaviour, AvPlayer, HDMI, controller and sustained
@@ -155,12 +191,15 @@ artefact set; no PS4 frame-rate claim is made from either.
   reports inherited ratings.
 - No live Kids Mode session on a real account: PIN protection and visibility
   rules are tested, but a household's actual library was not available.
-- No continuous ten-minute single file: the endurance fixture is looped, so
-  transitions are included and the longest continuous segment is the fixture
-  length. HEVC numbers are from concurrent software decoding, not hardware.
-- No HTTP timeout or automatic source fallback run: redirects, byte ranges,
-  wrong offsets, ignored ranges and denied ranges are covered; a stalled server
-  and play-best fallback were not exercised in this pass.
+- No PS4 hardware timing: the phase-4 continuous runs played a 12-minute file
+  under Mesa softpipe, so frame pacing and decoder throughput are not console
+  predictions. Hardware decoding is still unexercised.
+- No hung-server, DNS-failure or >15 s outage test: the phase-4 cut dropped a
+  live connection for 10 s and the reader recovered; HTTP 5xx still follows the
+  bounded retry path. No stalled-server timeout run was made.
+- No rendered Play Best fallback: the 404-then-good-source sequence was run at
+  the player level; the error overlay's Back behaviour was code-read, not
+  pressed on a console or in the VM. No real account profile switch.
 - No end-to-end audio-device run: the clock rule is unit-tested; the resampler
   rebuild compiles but was not heard.
 
