@@ -151,15 +151,11 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 		done(std::move(none));
 		return;
 	}
-	if (access_policy::any_library_restricted(rules)) {
-		// A server-wide match cannot prove which library an item belongs to, so
-		// Play Best does not guess. Direct provider browsing still works and is
-		// filtered by the allowlist there.
-		Outcome none;
-		none.note = "Library restrictions are on. Open the title on your service to play it.";
-		done(std::move(none));
-		return;
-	}
+	// Library allowlists are enforced per item below (and again for a series'
+	// episodes): an item whose provenance cannot be proven is refused there.
+	// Refusing every server up front would disable Play Best for the whole
+	// household as soon as one library is hidden, even for titles that are in
+	// an allowed library.
 	auto pending = std::make_shared<Pending>();
 	pending->left = (int)eligible.size();
 	const bool has_imdb = usable_imdb(target.imdb_id) || usable_imdb(target.meta_id);
