@@ -93,7 +93,7 @@ void LoginScreen::draw(Renderer &r) {
 		if (choice_ == choice) ui::end_focus(r, x, by, bw, bh, theme::radius_field(), 1.0f);
 		by += bh + gap;
 	};
-	button(1, "Connect a media server", "Jellyfin, without a Stremio account");
+	button(1, "Connect a media server", "Jellyfin, Emby or Plex, without a Stremio account");
 	if (can_continue()) {
 		button(2, "Continue to Prism", "Your connected services are ready");
 	}

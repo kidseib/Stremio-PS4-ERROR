@@ -19,7 +19,8 @@ namespace providers {
 //
 // Emby shares Jellyfin's API shape and is routed through the same client.
 // Plex has its own JSON adapter mapped onto the shared item/source shapes.
-// YouTube remains a named pipeline slot until its client exists.
+// YouTube uses its own InnerTube client and is searched from the Search tab;
+// it is not a stored connection, so it is not in the connection store.
 enum Capability : unsigned {
 	CAP_BROWSE = 1u << 0,   // libraries, items, artwork, pagination
 	CAP_PLAY = 1u << 1,     // a directly playable source

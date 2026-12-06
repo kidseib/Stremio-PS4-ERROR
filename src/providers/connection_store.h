@@ -1,4 +1,4 @@
-// Saved provider connections: native Jellyfin servers (and later Plex/Emby),
+// Saved provider connections: native Jellyfin, Emby and Plex servers,
 // independent of the Stremio session.
 //
 // One file, `<data dir>/connections.json`, versioned and written atomically
@@ -25,16 +25,15 @@
 
 namespace providers {
 
-// Implemented providers come first. PLEX, EMBY and YOUTUBE name the pipeline
-// slots a future client plugs into; they carry no capability and cannot be
-// created from the UI until their client exists, so a stored file that names
+// Implemented providers come first. YOUTUBE names a client that is searched
+// from its own row and is not stored as a connection; a stored file that names
 // one is parsed but never routed.
 enum class Kind { STREMIO, JELLYFIN, PLEX, EMBY, YOUTUBE };
 
 const char *kind_name(Kind kind); // "Stremio", "Jellyfin", "Plex", "Emby", "YouTube"
 // True for the kinds this build can actually talk to.
 bool implemented(Kind kind);
-// True for a self-hosted media server (Jellyfin today, Plex/Emby later).
+// True for a self-hosted media server (Jellyfin, Emby or Plex).
 bool is_server(Kind kind);
 
 struct Connection {
