@@ -423,6 +423,7 @@ void DetailsScreen::resolve_native() {
 							native_card_.title = item.name;
 							native_card_.type = converted.type;
 							native_card_.meta_id = target_.meta_id;
+							if (native_card_.overview.empty()) native_card_.overview = item.overview;
 						}
 						if (target_.type == "series" && meta_.videos.empty() && !native_episodes_requested_)
 							load_native_episodes();
@@ -464,6 +465,7 @@ void DetailsScreen::resolve_native() {
 		native_card_.subtitle = meta_.release_info;
 		native_card_.type = target_.type;
 		native_card_.meta_id = target_.meta_id;
+		native_card_.overview = target_.overview;
 		for (const CardSource &source : native_sources_) {
 			if (!source.rating.empty()) native_card_.age_rating = source.rating;
 		}
@@ -1165,11 +1167,12 @@ void DetailsScreen::draw(Renderer &r) {
 		const float by = S(192) - fonts_.body.size() * 0.36f - ui::badge_height(fonts_.small) / 2;
 		ui::badge(r, fonts_.small, "In library", bx, by, theme::ACCENT, theme::ACCENT_CONTENT);
 	}
-	if (!meta_error_.empty() && !has_meta_) {
+	if (!meta_error_.empty() && !has_meta_ && target_.provider_id.empty() && native_sources_.empty()) {
 		r.text(fonts_.body, "Couldn't load details: " + meta_error_, MARGIN, S(236), theme::ERROR);
 	}
+	const std::string &synopsis = description_.empty() ? native_card_.overview : description_;
 	float sy = S(232);
-	for (const std::string &line : fonts_.body.wrap(description_, S(980), 3)) {
+	for (const std::string &line : fonts_.body.wrap(synopsis, S(980), 3)) {
 		r.text(fonts_.body, line, MARGIN, sy, theme::fade(theme::BASE_CONTENT, 0.94f));
 		sy += S(31);
 	}

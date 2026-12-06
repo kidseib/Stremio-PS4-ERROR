@@ -17,7 +17,7 @@
 class DetailsScreen : public Screen {
 public:
 	struct Target {
-		std::string meta_id, type, name, poster, release_info;
+		std::string meta_id, type, name, poster, release_info, overview;
 		std::vector<std::string> images, image_headers;
 		// An episode to open directly (autoplay after the previous one).
 		std::string video_id;

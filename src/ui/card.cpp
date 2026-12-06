@@ -296,6 +296,7 @@ void open_details(const Card &c, Fonts &fonts, Navigator &nav, bool play_best) {
 	t.name = c.title;
 	t.poster = c.poster;
 	t.release_info = c.release_info;
+	t.overview = c.overview;
 	t.images = c.images;
 	if (!c.backdrop.empty()) {
 		t.images = c.backdrop;
