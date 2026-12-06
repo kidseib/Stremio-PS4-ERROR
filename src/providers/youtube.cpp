@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
 
 namespace youtube {
 namespace {
@@ -14,6 +15,36 @@ const char *kWebAgent =
                 "Safari/537.36";
 const char *kClientVersion = "2.20250923.01.00";
 const char *kApi = "https://www.youtube.com/youtubei/v1/";
+
+// The browser client searches. Playback is negotiated with the mobile and
+// visionOS clients: YouTube refuses a WEB player request from a fresh session
+// with LOGIN_REQUIRED, while these clients answer when they carry a visitor id.
+struct Profile {
+        const char *name;
+        int id;
+        const char *version;
+        const char *user_agent;
+        const char *device_make;
+        const char *device_model;
+        const char *os_name;
+        const char *os_version;
+        int sdk;
+};
+
+const char *kVisionAgent =
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 "
+                "Safari/605.1.15";
+const char *kIosAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
+const char *kAndroidAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip";
+
+const Profile kProfiles[] = {
+        { "VISIONOS", 101, "1.02", kVisionAgent, "Apple", "RealityDevice17,1", "visionOS", "26.5.23O471", 0 },
+        { "IOS", 5, "20.10.4", kIosAgent, "Apple", "iPhone16,2", "iPhone", "18.3.2.22D82", 0 },
+        { "ANDROID", 3, "20.10.38", kAndroidAgent, nullptr, nullptr, "Android", "11", 30 },
+        { "WEB", 1, "2.20250923.01.00", kWebAgent, nullptr, nullptr, nullptr, nullptr, 0 },
+};
+
+std::string g_visitor;
 
 std::string text_of(const Json &value) {
         if (value.is_string()) return value.as_string();
@@ -73,6 +104,18 @@ const Json *best_height(const std::vector<const Json *> &formats, int max_height
 }
 
 } // namespace
+
+bool parse_visitor(const std::string &body, std::string &out) {
+        out.clear();
+        std::string text = body;
+        if (text.rfind(")]}'", 0) == 0) text.erase(0, 4);
+        Json root = Json::parse(text);
+        if (root.is_null()) return false;
+        const Json &value = root[0][2][0][0][13];
+        if (!value.is_string()) return false;
+        out = value.as_string();
+        return !out.empty();
+}
 
 bool parse_search(const std::string &body, std::vector<Video> &out, std::string &error) {
         error.clear();
@@ -203,38 +246,124 @@ void search(const std::string &term, int limit, SearchDone done) {
 }
 
 void resolve(const std::string &video_id, int max_height, StreamDone done) {
-        Json client = Json::object();
-        client.set("clientName", "WEB");
-        client.set("clientVersion", kClientVersion);
-        client.set("hl", "en");
-        client.set("gl", "US");
-        Json context = Json::object();
-        context.set("client", client);
-        Json body = Json::object();
-        body.set("context", context);
-        body.set("videoId", video_id);
-        body.set("contentCheckOk", true);
-        body.set("racyCheckOk", true);
-        http::Request request;
-        request.method = "POST";
-        request.url = std::string(kApi) + "player?prettyPrint=false";
-        request.body = body.dump();
-        request.headers = { "Content-Type: application/json", std::string("User-Agent: ") + kWebAgent,
-                "X-YouTube-Client-Name: 1", std::string("X-YouTube-Client-Version: ") + kClientVersion,
-                "Origin: https://www.youtube.com" };
-        request.max_body = 8 * 1024 * 1024;
-        http::send(request, [done, max_height](http::Response &response) {
-                Stream stream;
-                std::string error;
-                if (!response.ok()) {
-                        done(false, stream, response.error.empty() ? "YouTube did not answer" : response.error);
+        struct State {
+                std::string video_id;
+                int max_height = 0;
+                StreamDone done;
+                std::string visitor;
+                size_t profile = 0;
+                Stream muxed;
+                bool has_muxed = false;
+                std::string last_error;
+                bool finished = false;
+        };
+        auto state = std::make_shared<State>();
+        state->video_id = video_id;
+        state->max_height = max_height;
+        state->done = std::move(done);
+
+        auto finish = [state](bool ok, Stream stream, const std::string &error) {
+                if (state->finished) return;
+                state->finished = true;
+                state->done(ok, stream, error);
+        };
+
+        auto try_next = std::make_shared<std::function<void()>>();
+        *try_next = [state, finish, try_next]() {
+                if (state->finished) return;
+                if (state->profile >= sizeof(kProfiles) / sizeof(kProfiles[0])) {
+                        if (state->has_muxed) {
+                                finish(true, state->muxed, std::string());
+                                return;
+                        }
+                        finish(false, Stream(),
+                                        state->last_error.empty()
+                                                        ? "YouTube offered no muxed H.264/AAC or HLS stream for this video"
+                                                        : state->last_error);
                         return;
                 }
-                if (!parse_player(response.body, stream, error, max_height)) {
-                        done(false, stream, error);
-                        return;
+                const Profile &profile = kProfiles[state->profile++];
+                Json client = Json::object();
+                client.set("clientName", profile.name);
+                client.set("clientVersion", profile.version);
+                client.set("hl", "en");
+                client.set("gl", "US");
+                if (profile.device_make) client.set("deviceMake", profile.device_make);
+                if (profile.device_model) client.set("deviceModel", profile.device_model);
+                if (profile.os_name) client.set("osName", profile.os_name);
+                if (profile.os_version) client.set("osVersion", profile.os_version);
+                if (profile.sdk > 0) client.set("androidSdkVersion", profile.sdk);
+                client.set("userAgent", profile.user_agent);
+                if (!state->visitor.empty()) client.set("visitorData", state->visitor);
+                Json context = Json::object();
+                context.set("client", client);
+                Json body = Json::object();
+                body.set("context", context);
+                body.set("videoId", state->video_id);
+                body.set("contentCheckOk", true);
+                body.set("racyCheckOk", true);
+
+                http::Request request;
+                request.method = "POST";
+                request.url = std::string(kApi) + "player?prettyPrint=false";
+                request.body = body.dump();
+                request.headers = { "Content-Type: application/json",
+                        std::string("User-Agent: ") + profile.user_agent,
+                        "X-YouTube-Client-Name: " + std::to_string(profile.id),
+                        std::string("X-YouTube-Client-Version: ") + profile.version,
+                        "Origin: https://www.youtube.com" };
+                if (!state->visitor.empty()) request.headers.push_back("X-Goog-Visitor-Id: " + state->visitor);
+                request.max_body = 8 * 1024 * 1024;
+                http::send(request, [state, profile, finish, try_next](http::Response &response) {
+                        if (state->finished) return;
+                        if (!response.ok()) {
+                                state->last_error = response.error.empty() ? "YouTube did not answer" : response.error;
+                                (*try_next)();
+                                return;
+                        }
+                        Stream stream;
+                        std::string error;
+                        if (!parse_player(response.body, stream, error, state->max_height)) {
+                                state->last_error = error;
+                                (*try_next)();
+                                return;
+                        }
+                        stream.user_agent = profile.user_agent;
+                        if (!stream.hls.empty()) {
+                                finish(true, stream, std::string()); // HLS is the most complete route
+                                return;
+                        }
+                        if (!stream.url.empty()) {
+                                if (!state->has_muxed) {
+                                        state->muxed = stream;
+                                        state->has_muxed = true;
+                                }
+                                (*try_next)(); // another client may still offer HLS
+                                return;
+                        }
+                        // Separate video and audio: keep trying for a muxed or HLS copy.
+                        state->last_error =
+                                        "YouTube offered only separate video and audio streams for this video";
+                        (*try_next)();
+                });
+        };
+
+        if (!g_visitor.empty()) {
+                state->visitor = g_visitor;
+                (*try_next)();
+                return;
+        }
+        http::Request visitor_request;
+        visitor_request.url = "https://www.youtube.com/sw.js_data";
+        visitor_request.headers = { std::string("User-Agent: ") + kWebAgent, "Cookie: SOCS=CAI" };
+        visitor_request.max_body = 1024 * 1024;
+        http::send(visitor_request, [state, try_next](http::Response &response) {
+                std::string visitor;
+                if (response.ok() && parse_visitor(response.body, visitor)) {
+                        g_visitor = visitor;
+                        state->visitor = visitor;
                 }
-                done(true, stream, std::string());
+                (*try_next)();
         });
 }
 

@@ -31,6 +31,9 @@ struct Stream {
 
 // Pure parsers, unit tested against captured InnerTube replies.
 bool parse_search(const std::string &body, std::vector<Video> &out, std::string &error);
+// Reads the visitor id from YouTube's `sw.js_data` reply. A player request
+// without it is refused with LOGIN_REQUIRED by every InnerTube client.
+bool parse_visitor(const std::string &body, std::string &out);
 bool parse_player(const std::string &body, Stream &out, std::string &error, int max_height = 720);
 
 using SearchDone = std::function<void(bool ok, std::vector<Video> &videos, const std::string &error)>;

@@ -2,6 +2,15 @@
 
 #include "test.h"
 
+TEST(youtube_reads_the_visitor_id_from_sw_json) {
+        std::string visitor;
+        CHECK(youtube::parse_visitor(R"()]}'
+[[0,0,[[[0,0,0,0,0,0,0,0,0,0,0,0,0,"CgtVISITOR123"]]]]])", visitor));
+        CHECK_EQ(visitor, std::string("CgtVISITOR123"));
+        CHECK(!youtube::parse_visitor("not json", visitor));
+        CHECK(visitor.empty());
+}
+
 TEST(youtube_search_reads_nested_video_renderers) {
         const std::string body =
                         R"({"contents":{"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":)"
