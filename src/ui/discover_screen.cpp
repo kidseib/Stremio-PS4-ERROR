@@ -54,7 +54,11 @@ bool all_years(const std::vector<std::string> &options) {
 }
 
 std::string card_key(const Card &c) {
-        return c.meta_id.empty() ? c.title + "|" + c.release_info : c.meta_id;
+        // Server-local item ids are only unique inside one server. Two servers can
+        // both call a film "7"; the provider id keeps focus and selection apart.
+        const std::string base = c.meta_id.empty() ? c.title + "|" + c.release_info : c.meta_id;
+        if (c.sources.empty() || c.sources.front().provider_id.empty()) return base;
+        return base + "|" + c.sources.front().provider_id + "|" + c.sources.front().item_id;
 }
 
 unified::Item card_entry(const Card &c) {
@@ -135,6 +139,8 @@ void merge_card(Card &into, const Card &from) {
         if (into.overview.empty()) into.overview = from.overview;
         if (into.age_rating.empty()) into.age_rating = from.age_rating;
         if (into.progress <= 0) into.progress = from.progress;
+        if (into.badge.empty() && into.sources.size() > 1)
+                into.badge = std::to_string(into.sources.size()) + " sources";
 }
 
 } // namespace

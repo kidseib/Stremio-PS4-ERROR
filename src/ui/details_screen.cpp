@@ -847,11 +847,12 @@ void DetailsScreen::toggle_watched() {
 	else collections::remove(collections::Kind::Watched, entry);
 	watched_ = watched;
 	// Where the service has a watched flag, keep it in step; where it does not,
-	// the Prism collection still records the choice. A server-only title must
-	// never send its local item id to Stremio.
-	if (has_meta_ && target_.provider_id.empty()) {
+	// the Prism collection still records the choice. A merged card carries both
+	// Stremio metadata and server sources, so provider_id being set is not a
+	// reason to skip Stremio. A server-only local item id is never sent.
+	if (has_meta_) {
 		const std::string id = meta_.id.empty() ? target_.meta_id : meta_.id;
-		stremio().set_watched(id, video_id_, watched);
+		if (media_resolver::valid_imdb_id(id)) stremio().set_watched(id, video_id_, watched);
 	}
 	bool played_direct = false;
 	for (const CardSource &source : native_sources_) {

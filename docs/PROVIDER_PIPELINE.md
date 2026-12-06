@@ -14,6 +14,7 @@ turning every screen into a provider switch.
 | `Card` / `CardSource` | one card with every playable source; `CardSource` names the provider and item |
 | `provider_play` | negotiation, codec policy, fallback and progress for one chosen source |
 | `collections` | per-profile saved state keyed by the shared meta id, independent of any account |
+| `Discover` | one poster grid; server latest titles merge into Stremio catalogue cards with every source |
 
 Plex, Emby and YouTube are already names in `providers::Kind` and report no
 capability until a client exists. A stored connection of one of those kinds is
@@ -46,8 +47,9 @@ metadata and `MediaSource` routes, and the existing screens stay unchanged.
 ## YouTube through the PlayTube fork
 
 [PlaytubePS4](https://github.com/LowganDev/PlaytubePS4) is a GPL-3.0 C++17
-YouTube client for PS4. Prism is also GPL-3.0, so code can be reused with
-attribution and source availability. Its useful layers are:
+YouTube client for PS4 (1.3.0 at the time of this review). Prism is also
+GPL-3.0, so code can be reused with attribution and source availability. Its
+useful layers are:
 
 - `src/youtube/client.*`, `parse.*`, `streams.*`: InnerTube requests, format
   selection, H.264 video plus AAC audio, muxed 360p fallback, HLS for live, and
