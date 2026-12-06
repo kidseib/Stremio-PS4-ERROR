@@ -22,6 +22,7 @@ Card Card::from_meta(const MetaItem &m) {
 	c.images = m.landscape_images();
 	c.backdrop = m.landscape_images();
 	c.meta_id = m.id;
+	if (m.id.rfind("tt", 0) == 0) c.imdb_id = m.id;
 	c.type = m.type;
 	c.poster = m.poster;
 	c.release_info = m.release_info;

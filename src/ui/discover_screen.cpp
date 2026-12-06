@@ -57,48 +57,6 @@ std::string card_key(const Card &c) {
         return c.meta_id.empty() ? c.title + "|" + c.release_info : c.meta_id;
 }
 
-unified::Item stremio_entry(const MetaItem &m) {
-        unified::Item e;
-        e.kind = unified::Kind::STREMIO;
-        e.connection_label = "Stremio";
-        e.item_id = m.id;
-        e.meta_id = m.id;
-        e.title = m.name;
-        e.type = m.type;
-        e.year = media_resolver::year_from_text(m.release_info);
-        e.age_rating = m.certification;
-        if (m.id.rfind("tt", 0) == 0) e.imdb_id = m.id;
-        if (!m.poster_images().empty()) e.image_url = m.poster_images().front();
-        if (!m.landscape_images().empty()) e.backdrop_url = m.landscape_images().front();
-        return e;
-}
-
-unified::Item server_entry(const providers::Connection &connection, const jellyfin::Item &item) {
-        unified::Item e;
-        e.kind = unified::Kind::CONNECTION;
-        e.connection_id = connection.id;
-        e.connection_label = connection.label.empty() ? jellyfin::server_label(connection.base_url) : connection.label;
-        e.item_id = item.id;
-        e.title = item.name;
-        e.type = item.is_series() ? "series" : "movie";
-        e.imdb_id = item.imdb_id;
-        e.tmdb_id = item.tmdb_id;
-        e.tvdb_id = item.tvdb_id;
-        e.series_imdb_id = item.series_imdb_id;
-        e.series_tmdb_id = item.series_tmdb_id;
-        e.series_tvdb_id = item.series_tvdb_id;
-        e.year = item.year;
-        e.age_rating = item.official_rating;
-        e.overview = item.overview;
-        e.position_ticks = item.position_ticks;
-        e.progress = (float)item.progress();
-        e.added_at = item.date_created;
-        if (!item.image_tag.empty())
-                e.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 600, false, connection.id);
-        e.backdrop_url = jellyfin::artwork_backdrop(connection.base_url, item, 1280, connection.id);
-        return e;
-}
-
 unified::Item card_entry(const Card &c) {
         unified::Item e;
         e.kind = unified::Kind::CONNECTION;
@@ -151,6 +109,34 @@ Card server_card(const providers::Connection &connection, const jellyfin::Item &
         return c;
 }
 
+// A server copy and a Stremio catalogue entry are one title on Discover. Keep
+// the richer Stremio card but carry every server source into it, so the
+// universal Details screen and Play Best see all of them.
+void merge_card(Card &into, const Card &from) {
+        for (const CardSource &source : from.sources) {
+                bool duplicate = false;
+                for (const CardSource &existing : into.sources) {
+                        if (existing.provider_id == source.provider_id && existing.item_id == source.item_id) {
+                                duplicate = true;
+                                break;
+                        }
+                }
+                if (!duplicate) into.sources.push_back(source);
+        }
+        if (into.images.empty() && !from.images.empty()) {
+                into.images = from.images;
+                into.image_headers = from.image_headers;
+                into.poster = from.poster;
+        }
+        if (into.backdrop.empty() && !from.backdrop.empty()) {
+                into.backdrop = from.backdrop;
+                into.backdrop_headers = from.backdrop_headers;
+        }
+        if (into.overview.empty()) into.overview = from.overview;
+        if (into.age_rating.empty()) into.age_rating = from.age_rating;
+        if (into.progress <= 0) into.progress = from.progress;
+}
+
 } // namespace
 
 DiscoverScreen::DiscoverScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
@@ -198,12 +184,21 @@ void DiscoverScreen::rebuild() {
 		cards_.push_back(std::move(service));
 	}
 	native_count_ = (int)cards_.size();
-	for (Card c : server_cards_) {
-		auto f = focus.find(card_key(c));
-		if (f != focus.end()) c.focus = f->second;
-		cards_.push_back(std::move(c));
+	// Several servers can offer the same film; one Discover card carries all of
+	// their copies.
+	std::vector<Card> native;
+	for (const Card &source : server_cards_) {
+		bool merged = false;
+		for (Card &existing : native) {
+			if (unified::same_title(card_entry(existing), card_entry(source))) {
+				merge_card(existing, source);
+				merged = true;
+				break;
+			}
+		}
+		if (!merged) native.push_back(source);
 	}
-	stremio_start_ = (int)cards_.size();
+	std::vector<Card> catalogue;
 	if (stremio_on) {
 		for (const MetaItem &m : d.items) {
 			if (!access_policy::rating_allowed(rules, access_policy::effective_certification(m.id, m.certification))) continue;
@@ -214,10 +209,35 @@ void DiscoverScreen::rebuild() {
 				const int n = s.notification_count(item->id);
 				if (n > 0) c.badge = std::to_string(n) + " new";
 			}
-			auto f = focus.find(card_key(c));
-			if (f != focus.end()) c.focus = f->second;
-			cards_.push_back(std::move(c));
+			catalogue.push_back(std::move(c));
 		}
+	}
+	// The catalogue entry is the primary card: it has the Stremio metadata and
+	// order. A server copy of the same title joins its source list instead of
+	// appearing twice.
+	std::vector<bool> consumed(native.size(), false);
+	for (Card &c : catalogue) {
+		for (size_t i = 0; i < native.size(); i++) {
+			if (consumed[i]) continue;
+			if (unified::same_title(card_entry(c), card_entry(native[i]))) {
+				merge_card(c, native[i]);
+				consumed[i] = true;
+				break;
+			}
+		}
+	}
+	for (size_t i = 0; i < native.size(); i++) {
+		if (consumed[i]) continue;
+		Card &c = native[i];
+		auto f = focus.find(card_key(c));
+		if (f != focus.end()) c.focus = f->second;
+		cards_.push_back(std::move(c));
+	}
+	stremio_start_ = (int)cards_.size();
+	for (Card &c : catalogue) {
+		auto f = focus.find(card_key(c));
+		if (f != focus.end()) c.focus = f->second;
+		cards_.push_back(std::move(c));
 	}
 	selected_ = 0;
 	for (size_t i = 0; i < cards_.size(); i++) {
@@ -376,16 +396,9 @@ void DiscoverScreen::ensure_server_cards() {
         }
         const int generation = ++server_gen_;
         server_loading_ = (int)eligible.size();
-        auto seen = std::make_shared<std::vector<unified::Item>>();
-        if (access_policy::stremio_allowed(rules)) {
-                for (const MetaItem &m : stremio().discover().items) {
-                        if (access_policy::rating_allowed(rules, access_policy::effective_certification(m.id, m.certification)))
-                                seen->push_back(stremio_entry(m));
-                }
-        }
         for (const providers::Connection &connection : eligible) {
                 jellyfin::fetch_latest(connection, "", 12,
-                                [this, generation, connection, seen, rules](bool ok, std::vector<jellyfin::Item> &items,
+                                [this, generation, connection, rules](bool ok, std::vector<jellyfin::Item> &items,
                                                                  const std::string &error) {
                                         if (generation != server_gen_) return;
                                         if (ok) {
@@ -396,16 +409,6 @@ void DiscoverScreen::ensure_server_cards() {
                                                                 continue;
                                                         if (!access_policy::library_id_allowed(rules, connection.id, item.library_id))
                                                                 continue;
-                                                        unified::Item entry = server_entry(connection, item);
-                                                        bool duplicate = false;
-                                                        for (const unified::Item &other : *seen) {
-                                                                if (unified::same_title(other, entry)) {
-                                                                        duplicate = true;
-                                                                        break;
-                                                                }
-                                                        }
-                                                        if (duplicate) continue;
-                                                        seen->push_back(entry);
                                                         server_cards_.push_back(server_card(connection, item));
                                                 }
                                         } else if (server_note_.empty()) {
