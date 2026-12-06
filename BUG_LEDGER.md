@@ -249,3 +249,18 @@ S3 degraded behaviour or edge case; S4 cosmetic.
   answer every other screen and the resolver use.
 - **Verification:** Desktop build; 232 unit checks green. The existing
   certification-cache tests cover the fallback rule.
+
+### PRISM-125-08 — Details lacked Remove from Continue Watching, and seven actions overflowed
+
+- **Severity:** S2 (the universal Details page could not perform one of the
+  required collection actions; the first seven-button layout ran off-screen).
+- **Subsystem:** `DetailsScreen` action row.
+- **Reproduction:** Open Details for a title with progress. The action row had no
+  way to remove it from Continue watching. Adding a seventh button at the old
+  widths pushed the last button past the right margin.
+- **Fix:** Added `Remove progress`, which writes the profile's HiddenProgress
+  entry for the same universal collection key. Shortened the action labels
+  (`Watched` / `Unwatched`) and rebalanced widths so all seven buttons fit inside
+  the 1920-wide content margin.
+- **Verification:** Rendered at 1920x1080 under Xvfb; all seven buttons are
+  visible, focus ring intact, Sources panel untouched. 232 unit checks green.

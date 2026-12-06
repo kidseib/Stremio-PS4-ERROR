@@ -59,7 +59,7 @@ private:
 	// Provider-neutral Play Best: native and add-on candidates use one score.
 	int native_best() const;
 	smart::Assessment native_assessment(int index) const;
-	int action_count() const { return 6; } // play best, sources, watch later, favorite, library, watched
+	int action_count() const { return 7; } // play best, sources, watch later, favorite, library, watched, remove progress
 	collections::Entry collection_entry() const;
 	void toggle_collection(bool favorite, bool library = false);
 	void toggle_watched();
@@ -120,7 +120,7 @@ private:
 	// Actions row (Play Best / All Sources) above the lists.
 	int action_ = 0;
 	bool actions_focused_ = true;
-	float action_focus_[6] = {};
+	float action_focus_[7] = {};
 	bool play_best_pending_ = false; // a triangle press asked for one-click play
 	bool saved_watch_later_ = false, saved_favorite_ = false, saved_library_ = false, watched_ = false;
 	std::string play_best_note_;     // why Play Best did not start anything

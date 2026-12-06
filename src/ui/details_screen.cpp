@@ -624,7 +624,8 @@ const char *DetailsScreen::action_label(int index) const {
 	if (index == 2) return saved_watch_later_ ? "In Watch later" : "Watch later";
 	if (index == 3) return saved_favorite_ ? "In Favorites" : "Favorite";
 	if (index == 4) return saved_library_ ? "In Library" : "Library";
-	if (index == 5) return watched_ ? "Mark unwatched" : "Mark watched";
+	if (index == 5) return watched_ ? "Unwatched" : "Watched";
+	if (index == 6) return "Remove progress";
 	return "Sources";
 }
 
@@ -756,6 +757,9 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 				toggle_collection(false, true);
 			} else if (action_ == 5) {
 				toggle_watched();
+			} else if (action_ == 6) {
+				collections::add(collections::Kind::HiddenProgress, collection_entry());
+				toast_.show("Removed from Continue watching");
 			}
 		}
 	} else if (filter_focused_) {
@@ -929,15 +933,16 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 	const float h = action_h();
 	const float gap = S(16);
-	const std::string labels[6] = { action_label(0), action_label(1), action_label(2), action_label(3),
-		action_label(4), action_label(5) };
-	const float widths[6] = {
-		std::max(S(250), fonts_.card_title.measure("Finding best\xE2\x80\xA6") + S(86)),
-		std::max(S(196), fonts_.card_title.measure("Sources") + S(64)),
-		std::max(S(196), fonts_.card_title.measure(labels[2]) + S(56)),
-		std::max(S(180), fonts_.card_title.measure(labels[3]) + S(56)),
-		std::max(S(160), fonts_.card_title.measure(labels[4]) + S(56)),
-		std::max(S(190), fonts_.card_title.measure(labels[5]) + S(56)),
+	const std::string labels[7] = { action_label(0), action_label(1), action_label(2), action_label(3),
+		action_label(4), action_label(5), action_label(6) };
+	const float widths[7] = {
+		std::max(S(230), fonts_.card_title.measure("Finding best\xE2\x80\xA6") + S(86)),
+		std::max(S(160), fonts_.card_title.measure("Sources") + S(50)),
+		std::max(S(180), fonts_.card_title.measure(labels[2]) + S(50)),
+		std::max(S(160), fonts_.card_title.measure(labels[3]) + S(50)),
+		std::max(S(150), fonts_.card_title.measure(labels[4]) + S(50)),
+		std::max(S(160), fonts_.card_title.measure(labels[5]) + S(50)),
+		std::max(S(210), fonts_.card_title.measure(labels[6]) + S(50)),
 	};
 	float bx = x;
 	for (int i = 0; i < action_count(); i++) {
