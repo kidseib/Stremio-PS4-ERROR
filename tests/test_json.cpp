@@ -72,7 +72,8 @@ TEST(json_rejects_invalid_numbers_and_surrogates) {
         CHECK(Json::parse(std::string("\"a\nb\""), &err).is_null());
         CHECK(!err.empty());
         // The valid surrogate pair still works.
-        CHECK_EQ(Json::parse("\"\\ud83d\\ude00\"").as_string(), "\xF0\x9F\x98\x80");
+        const Json emoji = Json::parse("\"\\ud83d\\ude00\"");
+	CHECK_EQ(emoji.as_string(), "\xF0\x9F\x98\x80");
 }
 
 TEST(json_clamps_out_of_range_integers) {
