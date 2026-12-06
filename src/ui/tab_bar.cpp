@@ -264,7 +264,7 @@ std::vector<TabBar::Item> TabBar::items() const {
 	// Stremio and server setup live in Settings -> Connected services; a
 	// dedicated Stremio hub is still reachable from its row there and keeps
 	// its identity on this rail while it is open.
-	if (stremio_root_ && stremio().logged_in() && access_policy::stremio_visible(profile_controls::current()))
+	if (stremio().logged_in() && access_policy::stremio_visible(profile_controls::current()))
 		out.push_back({ ITEM_STREMIO, HOME, "stremio", "Stremio", ICON_STREMIO });
 	for (const ProviderShortcut &s : provider_shortcuts())
 		out.push_back({ ITEM_SERVICE, HOME, s.id, s.label, ICON_SERVER });
