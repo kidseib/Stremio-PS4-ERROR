@@ -10,7 +10,7 @@
 #include "keyboard_screen.h"
 #include "nav_policy.h"
 #include "player_screen.h"
-#include "provider_details_screen.h"
+#include "details_screen.h"
 #include "provider_play.h"
 #include "prism.h"
 #include "theme.h"
@@ -637,21 +637,43 @@ void ProviderScreen::begin_reauth() {
 			}));
 }
 
+void ProviderScreen::open_item(const jellyfin::Item &item) {
+	// The server's own browser is a shortcut, not a second details page. Its
+	// titles open the same universal screen as every other entry point.
+	Card card = card_for(connection_, item);
+	card.type = item.is_series() ? "series" : item.is_episode() ? "episode" : "movie";
+	card.meta_id = !item.imdb_id.empty() ? item.imdb_id : item.id;
+	card.imdb_id = item.imdb_id;
+	card.overview = item.overview;
+	card.library_id = item.library_id;
+	if (item.year > 0) card.release_info = std::to_string(item.year);
+	CardSource source;
+	source.provider_id = connection_.id;
+	source.item_id = item.id;
+	source.label = connection_.label.empty() ? jellyfin::server_label(connection_.base_url) : connection_.label;
+	source.type = card.type;
+	source.meta_id = item.id;
+	source.season = item.season;
+	source.episode = item.episode;
+	source.series_id = item.is_series() ? item.id : item.series_id;
+	source.series_name = item.series_name;
+	source.rating = item.official_rating;
+	source.library_id = item.library_id;
+	source.resume_ticks = item.position_ticks;
+	card.sources.push_back(source);
+	open_details(card, fonts_, nav_);
+}
+
 void ProviderScreen::open_selected() {
 	if (selected_ < 0 || selected_ >= (int)items_.size()) return;
-	// Cross opens the title, not a blind play: the details screen carries the
-	// synopsis, the resume state and the one action that fits (play or the
-	// episode list), and Back from it returns to this exact card.
-	const jellyfin::Item item = items_[selected_];
-	nav_.push(std::unique_ptr<Screen>(new ProviderDetailsScreen(fonts_, nav_, connection_, item, standalone_)));
+	open_item(items_[selected_]);
 }
 
 void ProviderScreen::open_home_item() {
 	if (row_ < 0 || row_ >= (int)rows_.size()) return;
 	const HomeRow &row = rows_[row_];
 	if (row.selected < 0 || row.selected >= (int)row.items.size()) return;
-	const jellyfin::Item item = row.items[row.selected];
-	nav_.push(std::unique_ptr<Screen>(new ProviderDetailsScreen(fonts_, nav_, connection_, item, standalone_)));
+	open_item(row.items[row.selected]);
 }
 
 void ProviderScreen::on_show() {

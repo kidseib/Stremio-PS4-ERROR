@@ -62,6 +62,7 @@ private:
 	void load_home();
 	void refresh_home_row(int index);
 	void load_rows();
+	void open_item(const jellyfin::Item &item);
 	void open_selected();
 	void open_home_item();
 	void move(int dx, int dy);
