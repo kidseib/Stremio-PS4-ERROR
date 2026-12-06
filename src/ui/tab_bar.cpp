@@ -264,10 +264,12 @@ std::vector<TabBar::Item> TabBar::items() const {
 	// Stremio and server setup live in Settings -> Connected services; a
 	// dedicated Stremio hub is still reachable from its row there and keeps
 	// its identity on this rail while it is open.
-	if (stremio().logged_in() && access_policy::stremio_visible(profile_controls::current()))
-		out.push_back({ ITEM_STREMIO, HOME, "stremio", "Stremio", ICON_STREMIO });
 	for (const ProviderShortcut &s : provider_shortcuts())
 		out.push_back({ ITEM_SERVICE, HOME, s.id, s.label, ICON_SERVER });
+	// Stremio belongs with the connected services, not above them: its hub is
+	// one more service in the rail, below the server shortcuts.
+	if (stremio().logged_in() && access_policy::stremio_visible(profile_controls::current()))
+		out.push_back({ ITEM_STREMIO, HOME, "stremio", "Stremio", ICON_STREMIO });
 	if (destination_open("settings")) out.push_back({ ITEM_SETTINGS, SETTINGS, "", "Settings", ICON_SETTINGS });
 	return out;
 }
@@ -308,7 +310,7 @@ float TabBar::row_y(int index) const {
 	// Include the row itself: the first service is the row the break belongs
 	// to, not the one after it.
 	for (int i = 0; i <= index && i < (int)list.size(); i++) {
-		if (list[i].kind == ITEM_SERVICE) gap = true;
+		if (list[i].kind == ITEM_SERVICE || list[i].kind == ITEM_STREMIO) gap = true;
 	}
 	return items_top() + (index - offset_) * item_pitch() + (gap ? S(52) : 0);
 }
@@ -426,7 +428,7 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 	for (int i = offset_; i < (int)list.size() && i < offset_ + cap; i++) {
 		const Item &item = list[i];
 		const float y = row_y(i);
-		if (!divider_drawn && (item.kind == ITEM_SERVICE || item.kind == ITEM_ADD)) {
+		if (!divider_drawn && (item.kind == ITEM_SERVICE || item.kind == ITEM_STREMIO || item.kind == ITEM_ADD)) {
 			// A quiet break between Prism's own pages and the connected services.
 			if (!compact) r.text(fonts.small, "CONNECTED", S(24), y - S(30), theme::BASE_CONTENT_MUTED.with_alpha(0.72f));
 			r.rect(compact ? S(18) : S(24), y - S(18), w - (compact ? S(36) : S(58)), S(1), theme::HIGHLIGHT.with_alpha(0.07f));

@@ -22,7 +22,7 @@
 
 class SearchScreen : public Screen {
 public:
-	SearchScreen(Fonts &fonts, Navigator &nav);
+	SearchScreen(Fonts &fonts, Navigator &nav, bool youtube_only = false);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
 

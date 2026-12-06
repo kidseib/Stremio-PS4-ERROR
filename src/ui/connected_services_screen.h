@@ -14,7 +14,6 @@
 #pragma once
 
 #include "../providers/connection_store.h"
-#include "../providers/connection_store.h"
 #include "screen.h"
 #include "tab_bar.h"
 
@@ -33,7 +32,7 @@ private:
 		providers::Kind service = providers::Kind::JELLYFIN;
 		std::string url, user, password;
 	};
-	enum class Kind { ADD, STREMIO, SERVER };
+	enum class Kind { ADD, STREMIO, YOUTUBE, SERVER };
 	struct Row {
 		Kind kind = Kind::SERVER;
 		bool enabled = true;
@@ -53,12 +52,16 @@ private:
 	void test_selected();
 	void sign_out_stremio();
 	void open_stremio();
+	void open_youtube();
 	const Row *selected_row() const;
+	int visible_capacity() const;
+	void keep_visible();
 
 	Fonts &fonts_;
 	Navigator &nav_;
 	std::vector<Row> rows_;
 	int index_ = 0;
+	int scroll_ = 0;
 	std::string status_;
 	bool status_is_error_ = false;
 	float remove_armed_ = 0, sign_out_armed_ = 0;

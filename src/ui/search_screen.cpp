@@ -84,10 +84,11 @@ Card youtube_card(const youtube::Video &video) {
 
 } // namespace
 
-SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
+SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav, bool youtube_only) : fonts_(fonts), navigator_(nav) {
 	// Come back to the last search (e.g. after opening a result).
 	query_ = stremio().search_query();
 	refresh_filters();
+	if (youtube_only && youtube_allowed()) filter_ = youtube_filter();
 	rebuild_rows();
 }
 

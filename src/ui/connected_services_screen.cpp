@@ -13,6 +13,7 @@
 #include "keyboard_screen.h"
 #include "login_screen.h"
 #include "provider_screen.h"
+#include "search_screen.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -63,6 +64,19 @@ void ConnectedServicesScreen::rebuild() {
 		rows.push_back(std::move(stremio_row));
 	}
 
+	// YouTube is built in (the PlayTube-derived InnerTube adapter), so it has no
+	// server address or account to add. The row explains where it lives and
+	// opens Search already filtered to YouTube.
+	Row youtube_row;
+	youtube_row.kind = Kind::YOUTUBE;
+	youtube_row.key = "youtube";
+	youtube_row.label = "YouTube";
+	youtube_row.enabled = access_policy::rating_allowed(rules, "");
+	youtube_row.detail = youtube_row.enabled
+		? "Built in  \xC2\xB7  Search YouTube without an account; H.264/AAC or HLS playback"
+		: "Blocked for this profile because YouTube videos have no age rating";
+	rows.push_back(std::move(youtube_row));
+
 	for (const providers::Kind service : { providers::Kind::JELLYFIN, providers::Kind::EMBY, providers::Kind::PLEX }) {
 		Row add;
 		add.kind = Kind::ADD;
@@ -71,7 +85,7 @@ void ConnectedServicesScreen::rebuild() {
 			: service == providers::Kind::PLEX ? "add-plex" : "add-jellyfin";
 		add.label = "Add " + std::string(providers::kind_name(service)) + " server";
 		add.detail = service == providers::Kind::PLEX
-			? "Paste the server's X-Plex-Token; no Plex account sign-in"
+			? "Plex uses a server token. Account PIN linking is not implemented yet"
 			: "Sign in to an " + std::string(providers::kind_name(service)) + " server you already own";
 		rows.push_back(add);
 	}
@@ -96,7 +110,26 @@ void ConnectedServicesScreen::rebuild() {
 	}
 	if (restored >= 0) index_ = restored;
 	rows_.swap(rows);
-	index_ = std::clamp(index_, 0, (int)rows_.size() - 1);
+	if (rows_.empty()) {
+		index_ = 0;
+		scroll_ = 0;
+	} else {
+		index_ = std::clamp(index_, 0, (int)rows_.size() - 1);
+		scroll_ = std::clamp(scroll_, 0, (int)rows_.size() - 1);
+		keep_visible();
+	}
+}
+
+int ConnectedServicesScreen::visible_capacity() const {
+	const float pitch = item_h() + item_gap();
+	return std::max(1, (int)((S(820) - items_top()) / pitch) + 1);
+}
+
+void ConnectedServicesScreen::keep_visible() {
+	const int cap = visible_capacity();
+	if (index_ < scroll_) scroll_ = index_;
+	if (index_ >= scroll_ + cap) scroll_ = index_ - cap + 1;
+	scroll_ = std::clamp(scroll_, 0, std::max(0, (int)rows_.size() - cap));
 }
 
 const ConnectedServicesScreen::Row *ConnectedServicesScreen::selected_row() const {
@@ -155,7 +188,7 @@ void ConnectedServicesScreen::ask_password(std::shared_ptr<Draft> draft, const s
 	const std::string name = providers::kind_name(draft->service);
         const bool plex = draft->service == providers::Kind::PLEX;
         const std::string prompt = plex
-                        ? "Paste the X-Plex-Token from Plex Settings \xE2\x86\x92 Troubleshooting, or leave empty for an unauthenticated local server."
+                        ? "Plex authenticates with a server token, not a password. Paste the X-Plex-Token from Plex Settings \xE2\x86\x92 Troubleshooting, or leave empty for an unauthenticated local server. Account PIN linking is not implemented yet."
                         : reason.empty() ? "Password for " + draft->user
                                                          : reason + "  Press Done to try again.";
         nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, plex ? "Plex token" : name + " password", prompt,
@@ -245,6 +278,15 @@ void ConnectedServicesScreen::activate() {
 		open_stremio();
 		return;
 	}
+	if (row->kind == Kind::YOUTUBE) {
+		if (!access_policy::rating_allowed(profile_controls::current(), "")) {
+			status_ = "YouTube is blocked for this profile because its videos have no age rating.";
+			status_is_error_ = true;
+			return;
+		}
+		open_youtube();
+		return;
+	}
 	// Open this server on its own page. Cross used to toggle "enabled", which
 	// left no way to browse a connection from setup; Left/Right still toggles it.
 	providers::Connection *c = providers::store().find(row->id);
@@ -261,6 +303,10 @@ void ConnectedServicesScreen::open_stremio() {
 		return;
 	}
 	nav_.push(std::make_unique<LoginScreen>(fonts_, nav_));
+}
+
+void ConnectedServicesScreen::open_youtube() {
+	nav_.push(std::make_unique<SearchScreen>(fonts_, nav_, true));
 }
 
 void ConnectedServicesScreen::toggle_enabled() {
@@ -335,6 +381,7 @@ void ConnectedServicesScreen::update(double dt, uint32_t pressed) {
 	}
 	if (pressed & platform::BUTTON_UP) index_ = std::max(0, index_ - 1);
 	if (pressed & platform::BUTTON_DOWN) index_ = std::min((int)rows_.size() - 1, index_ + 1);
+	keep_visible();
 	if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT)) toggle_enabled();
 	if (pressed & platform::BUTTON_ACCEPT) activate();
 	if (pressed & platform::BUTTON_SQUARE) toggle_rail();
@@ -396,12 +443,15 @@ void ConnectedServicesScreen::sign_out_stremio() {
 void ConnectedServicesScreen::draw(Renderer &r) {
 	r.vertical_fade(0, 0, 1920, 1080, theme::BASE_100, 0.0f, 0.45f);
 	r.text(fonts_.page_header, "Connected services", margin_x(), S(96), theme::BASE_CONTENT);
-	r.text(fonts_.small, "Stremio, Jellyfin, Emby and Plex, side by side. Each is independent; any one of them is enough to use Prism.",
+	r.text(fonts_.small, "Stremio, YouTube, Jellyfin, Emby and Plex, side by side. Each is independent; any one of them is enough to use Prism.",
 			margin_x(), S(150), theme::BASE_CONTENT_MUTED);
 
-	for (int i = 0; i < (int)rows_.size(); i++) {
+	const int cap = visible_capacity();
+	const int first = std::clamp(scroll_, 0, std::max(0, (int)rows_.size() - 1));
+	const int last = std::min((int)rows_.size(), first + cap);
+	for (int i = first; i < last; i++) {
 		const Row &row = rows_[i];
-		const float y = items_top() + i * (item_h() + item_gap());
+		const float y = items_top() + (i - first) * (item_h() + item_gap());
 		const bool focused = i == index_;
 		const float R = theme::radius_field();
 		if (focused) ui::begin_focus(r, margin_x(), y, item_w(), item_h(), R, 1.0f, 1.01f);
@@ -417,13 +467,21 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 				row.enabled ? theme::ACCENT : theme::BASE_300);
 		if (focused) ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, 1.0f);
 	}
+	if (first > 0) {
+		r.text(fonts_.small, "\xE2\x96\xB2  more above", margin_x() + item_w() - S(150), items_top() - S(30),
+					theme::BASE_CONTENT_MUTED);
+	}
+	if (last < (int)rows_.size()) {
+		r.text(fonts_.small, "\xE2\x96\xBC  more below", margin_x() + item_w() - S(150),
+					items_top() + (last - first) * (item_h() + item_gap()) + S(6), theme::BASE_CONTENT_MUTED);
+	}
 
 	if (!status_.empty()) {
-		r.text(fonts_.small, fonts_.small.ellipsize(status_, 1400), margin_x(), S(720),
+		r.text(fonts_.small, fonts_.small.ellipsize(status_, 1400), margin_x(), S(860),
 				status_is_error_ ? theme::ERROR : theme::PRIMARY);
 	}
 	r.text(fonts_.small, "Server tokens are stored in the app's private data folder (not encrypted). Stremio keeps its own session.",
-			margin_x(), S(752), theme::BASE_CONTENT_MUTED);
+			margin_x(), S(896), theme::BASE_CONTENT_MUTED);
 
 	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x86\xBA \xE2\x86\xBB", "Enable" },
 		{ "\xE2\x96\xA1", "Show in rail" }, { "OPTIONS", "Test / sign out" }, { "\xE2\x96\xB3", "Remove server" },
