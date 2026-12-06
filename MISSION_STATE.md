@@ -24,6 +24,7 @@ research, and measurable regression coverage.
   Details action row; Library and Watched labels fixed and re-rendered.
 - Cycle 2: screenshot harness now reaches Discover, Search, Library and Settings
   instead of stopping on the search keyboard.
+- Cycle 9: View All now has the shared Triangle menu, and quick menus clamp to the real 1920x1080 surface.
 - Cycle 7: universal Library now syncs Stremio's own library where a Stremio route exists; Details footer matches Triangle.
 - Cycle 6: Details now offers Remove progress and fits all seven actions; rendered at 1920x1080.
 - Cycle 5: universal Details now stores native provider/item routing in every collection write; saved collections use the remembered certification.

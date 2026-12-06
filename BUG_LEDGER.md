@@ -288,3 +288,30 @@ S3 degraded behaviour or edge case; S4 cosmetic.
   button never performed.
 - **Fix:** The footer now reads `Triangle Play Best`, matching the handler.
 - **Verification:** Rendered at 1920x1080; 232 unit checks green.
+
+### PRISM-125-11 — View All cards had no Triangle quick actions
+
+- **Severity:** S2 (a primary browse screen was outside the universal collection menu).
+- **Subsystem:** `ViewAllScreen`.
+- **Reproduction:** Open Continue Watching, Movies, Shows, Recently Added, Watch
+  Later or Favorites through View All and press Triangle. The footer advertised
+  `Actions`, but nothing opened.
+- **Fix:** Triangle now opens the shared card quick menu. Choosing an action runs
+  the same `card_actions::run` path used by Home, Discover, Library and Details,
+  shows its toast, and rebuilds the grid. Watch Later and Favorites re-read the
+  collection so a removed title disappears immediately.
+- **Verification:** Rendered Continue Watching at 1920x1080, opened the menu, and
+  chose `Add to Library`; the toast appeared and the screen stayed stable.
+
+### PRISM-125-12 — Quick menus were positioned off-screen at 1920x1080
+
+- **Severity:** S2 (right-hand menu content was clipped, including action labels).
+- **Subsystem:** `ui::QuickMenu::draw`.
+- **Reproduction:** At 1920x1080 with the UI scale above 1.0, the menu used
+  `S(1920)` for the screen width and placed its right edge beyond the real
+  framebuffer. `Remove from Continue Watching` was cut off.
+- **Fix:** Position and centre the menu against the real 1920x1080 logical
+  surface, not a scaled design size. This corrects every screen that uses the
+  shared menu.
+- **Verification:** Rendered the View All menu at 1920x1080; the panel and all
+  eight labels fit inside the screen. 232 unit checks green.

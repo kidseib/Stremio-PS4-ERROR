@@ -201,7 +201,7 @@ void QuickMenu::draw(Renderer &r, Fonts &fonts) const {
         for (const Item &item : items_) widest = std::max(widest, fonts.body.measure(item.label) + S(150));
         const float w = std::min(S(560), widest);
         const float h = header + (float)items_.size() * (item_h + gap) + pad;
-        const float screen_w = S(1920), screen_h = S(1080);
+        const float screen_w = 1920, screen_h = 1080;
         const float x = screen_w - w - S(56), y = (screen_h - h) / 2;
         r.push(screen_w / 2, screen_h / 2, 1.0f, anim_);
         r.rounded_rect(x - 2, y - 2, w + 4, h + 4, theme::radius_box() + 2,

@@ -504,6 +504,22 @@ void ViewAllScreen::activate() {
 }
 
 void ViewAllScreen::update(double dt, uint32_t pressed) {
+	toast_.update(dt);
+	if (menu_.active()) {
+		const int choice = menu_.update(dt, pressed);
+		if (choice >= 0 && choice < (int)menu_items_.size()) {
+			const ui::QuickMenu::Action action = menu_items_[choice].action;
+			const std::string message = card_actions::run(action, menu_card_, fonts_, nav_);
+			if (!message.empty()) toast_.show(message);
+			if (mode_ == Mode::WatchLater || mode_ == Mode::Favorites) {
+				items_.clear();
+				groups_.clear();
+				seed_local();
+			}
+			rebuild_cards(true);
+		}
+		return;
+	}
 	const profile_controls::Settings &rules = profile_controls::current();
 	if (access_policy::fingerprint(rules) != policy_signature_) {
 		policy_signature_ = access_policy::fingerprint(rules);
@@ -517,6 +533,12 @@ void ViewAllScreen::update(double dt, uint32_t pressed) {
 		return;
 	}
 	if (pressed & platform::BUTTON_ACCEPT) activate();
+	if ((pressed & platform::BUTTON_TRIANGLE) && selected_ < (int)cards_.size()) {
+		menu_card_ = cards_[selected_];
+		menu_items_ = card_actions::menu(menu_card_);
+		menu_.open(menu_items_);
+		return;
+	}
 	if (pressed & platform::BUTTON_LEFT) move(-1, 0);
 	if (pressed & platform::BUTTON_RIGHT) move(1, 0);
 	if (pressed & platform::BUTTON_UP) move(0, -1);
