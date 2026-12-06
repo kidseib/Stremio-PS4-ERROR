@@ -1,0 +1,43 @@
+// YouTube data layer, adapted from PlayTubePS4's InnerTube client and stream
+// selection (GPL-3.0, LowganDev/PlaytubePS4). Prism keeps its own HTTP and
+// player stack; this adapter returns a single muxed H.264/AAC URL or an HLS
+// manifest that the existing FFmpeg backend can open.
+#pragma once
+
+#include "../core/json.h"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace youtube {
+
+struct Video {
+        std::string id, title, channel, duration, thumbnail, description;
+};
+
+struct Stream {
+        std::string url;      // muxed H.264/AAC, or the HLS manifest
+        std::string hls;
+        std::string video_url; // separate video, present when only adaptive exists
+        std::string audio_url; // separate AAC audio paired with video_url
+        std::string user_agent;
+        std::string title;
+        int height = 0;
+        bool live = false;
+        bool needs_two_inputs() const { return !video_url.empty() && !audio_url.empty(); }
+        bool playable() const { return !url.empty() || !hls.empty(); }
+};
+
+// Pure parsers, unit tested against captured InnerTube replies.
+bool parse_search(const std::string &body, std::vector<Video> &out, std::string &error);
+bool parse_player(const std::string &body, Stream &out, std::string &error, int max_height = 720);
+
+using SearchDone = std::function<void(bool ok, std::vector<Video> &videos, const std::string &error)>;
+using StreamDone = std::function<void(bool ok, Stream &stream, const std::string &error)>;
+
+// Live InnerTube requests. `term` is sent in the JSON body, never in a URL.
+void search(const std::string &term, int limit, SearchDone done);
+void resolve(const std::string &video_id, int max_height, StreamDone done);
+
+} // namespace youtube
