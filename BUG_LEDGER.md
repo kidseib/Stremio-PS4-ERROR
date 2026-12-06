@@ -99,3 +99,24 @@ S3 degraded behaviour or edge case; S4 cosmetic.
 - **Verification:** desktop build and full unit/CTest suite. The screen flow is
   compiled but not rendered in this environment (no X server); console test
   still required.
+
+### PRISM-123-07 — Play Best asked the owner to choose a server, and defaulted to Stremio (S1, unified playback)
+
+- **Symptom:** With the same film on two Jellyfin servers, Play Best stopped
+  and said “2 servers have this. Choose Servers to pick one.” With one server
+  and any compatible Stremio stream, Play Best always took the Stremio stream
+  unless the server had a saved position, even when the server copy was the
+  only known-identified one.
+- **Root cause:** `DetailsScreen::try_native()` treated “more than one
+  identified server” as uncertainty, and `prefer_native()` only chose a server
+  when `resume_ticks > 0`. Both decisions lived in the UI, outside the
+  provider-neutral resolver.
+- **Fix:** Added `media_resolver::prefer_native_playback()`: a saved position
+  wins, then an add-on’s own Recommended pick, otherwise an identified server
+  copy beats an equally compatible swarm stream. Multiple identified servers
+  now use the resolver’s order; only a title-year match still asks for
+  confirmation. Every copy remains listed under Servers.
+- **Verification:** `resolver_prefers_a_saved_position_then_the_addons_own_top_pick`
+  (5 checks); full 225-check suite and both CTest fixtures. The rendered
+  multi-server flow needs the owner’s console or a desktop display, which this
+  environment does not provide.

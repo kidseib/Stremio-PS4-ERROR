@@ -195,7 +195,10 @@ void PlayerScreen::export_diagnostics(const char *message) {
 bool PlayerScreen::try_fallback(bool force) {
 	if (next_fallback_ >= args_.fallback.size() || (!force && !player_->can_retry())) return false;
 	resume_ = std::max(resume_, player_->position());
-	args_.stream = args_.fallback[next_fallback_++];
+	const size_t index = next_fallback_++;
+	args_.stream = args_.fallback[index];
+	if (index < args_.fallback_media_source_ids.size()) args_.media_source_id = args_.fallback_media_source_ids[index];
+	if (index < args_.fallback_play_methods.size()) args_.media_play_method = args_.fallback_play_methods[index];
 	// An in-flight subtitle reply for the old source must not update this one.
 	alive_ = std::make_shared<int>(0);
 	addon_subs_.clear();

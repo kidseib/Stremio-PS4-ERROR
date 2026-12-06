@@ -311,11 +311,8 @@ int DetailsScreen::native_best() const {
 bool DetailsScreen::prefer_native(int stream_index) const {
 	const int best = native_best();
 	if (best < 0) return false;
-	if (stream_index < 0) return true; // no credible add-on stream at all
-	// A Recommended stream is the add-on's own top pick; otherwise the owner's
-	// saved position on a server is the stronger preference, and Stremio is not
-	// preferred merely for being Stremio.
-	return native_sources_[best].resume_ticks > 0 && assessments_[stream_index].rating != smart::Rating::Recommended;
+	return media_resolver::prefer_native_playback(true, native_sources_[best].resume_ticks, stream_index >= 0,
+					stream_index >= 0 && assessments_[stream_index].rating == smart::Rating::Recommended);
 }
 
 void DetailsScreen::play_best() {
@@ -479,9 +476,10 @@ bool DetailsScreen::try_native() {
 		return true;
 	}
 	const bool uncertain = native_title_only_ == (int)native_sources_.size();
-	if (native_sources_.size() > 1 || uncertain) {
-		// Never pick one server for the owner when several hold the episode, and
-		// never auto-play a title-year match without asking.
+	if (uncertain) {
+		// Never auto-play a title-year match without asking. Several identified
+		// servers are not a reason to stop: Play Best uses the resolver's
+		// provider-neutral order, and Servers still lists every copy.
 		toast_.show(uncertain ? "Matched by title only. Choose Servers to confirm the right copy."
 														: std::to_string(native_sources_.size()) + " servers have this. Choose Servers to pick one.",
 				true);

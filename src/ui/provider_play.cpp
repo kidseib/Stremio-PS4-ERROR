@@ -145,6 +145,24 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 args.media_source_id = best->id;
                                 args.media_play_method = choice.transcode ? "Transcode" : best->play_method;
                                 args.resume_seconds = (double)item.position_ticks / 10000000.0;
+                                // A failed copy falls back to another compatible copy of
+                                // the same item, then to a server transcode. The copy id
+                                // and method travel with it so progress stays truthful.
+                                for (const jellyfin::MediaSource &f : jellyfin::fallback_sources(sources, hardware, best->id)) {
+                                        const bool direct = (hardware ? f.video_playable_hardware() && f.audio_playable_hardware()
+                                                                                                  : f.video_playable() && f.audio_playable()) &&
+                                                        f.has_direct_url();
+                                        const std::string url = direct ? f.direct_url : f.transcoding_url;
+                                        if (url.empty()) continue;
+                                        StreamItem next;
+                                        next.source = StreamItem::URL;
+                                        next.url = url;
+                                        next.request_headers = jellyfin::auth_headers(connection);
+                                        next.name = item.name;
+                                        args.fallback.push_back(std::move(next));
+                                        args.fallback_media_source_ids.push_back(f.id);
+                                        args.fallback_play_methods.push_back(direct ? f.play_method : "Transcode");
+                                }
                                 // A show keeps its series so the end of an episode can
                                 // continue to the next one without asking the owner.
                                 args.series_id = item.is_series() ? item.id : item.series_id;

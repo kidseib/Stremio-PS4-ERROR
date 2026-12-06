@@ -842,3 +842,39 @@ TEST(jellyfin_never_sends_an_episode_id_as_an_imdb_lookup) {
         CHECK(fake::requests.empty()); // no malformed key reached the server
         fake::reset();
 }
+
+TEST(jellyfin_fallback_sources_skip_the_failed_copy_and_respect_the_backend) {
+        using jellyfin::MediaSource;
+        MediaSource direct_h264;
+        direct_h264.id = "direct-h264";
+        direct_h264.direct_url = "http://server/Videos/i1/stream";
+        direct_h264.play_method = "DirectPlay";
+        direct_h264.video_codec = "h264";
+        direct_h264.audio_codec = "aac";
+        MediaSource direct_hevc;
+        direct_hevc.id = "direct-hevc";
+        direct_hevc.direct_url = "http://server/Videos/i1/stream?copy=hevc";
+        direct_hevc.play_method = "DirectPlay";
+        direct_hevc.video_codec = "hevc";
+        direct_hevc.audio_codec = "aac";
+        MediaSource av1_transcode;
+        av1_transcode.id = "av1";
+        av1_transcode.play_method = "UnsupportedAV1";
+        av1_transcode.video_codec = "av1";
+        av1_transcode.audio_codec = "aac";
+        av1_transcode.transcoding_url = "http://server/videos/i1/master.m3u8";
+        std::vector<MediaSource> sources{ direct_h264, direct_hevc, av1_transcode };
+
+        auto software = jellyfin::fallback_sources(sources, false, "direct-h264");
+        CHECK_EQ(software.size(), size_t(2));
+        if (software.size() == 2) {
+                CHECK_EQ(software[0].id, std::string("direct-hevc")); // direct first
+                CHECK_EQ(software[1].id, std::string("av1"));        // then the transcode
+        }
+        // The failed copy is not retried.
+        for (const MediaSource &s : software) CHECK(s.id != "direct-h264");
+
+        // sceAvPlayer cannot open HLS, and HEVC is not its direct format.
+        auto hardware = jellyfin::fallback_sources(sources, true, "direct-h264");
+        CHECK(hardware.empty());
+}

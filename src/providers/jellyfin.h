@@ -107,6 +107,12 @@ struct PlaybackChoice {
 };
 PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend);
 
+// Other copies that can actually play, in fallback order: remaining direct
+// routes first, then transcode routes when the FFmpeg backend can open HLS.
+// `chosen_id` is left out so a failed source is not retried immediately.
+std::vector<MediaSource> fallback_sources(const std::vector<MediaSource> &sources, bool hardware_backend,
+                const std::string &chosen_id);
+
 // The audio codecs the FFmpeg software decoder handles on the console. Pure and
 // exposed so the play path and the tests use one list.
 bool audio_codec_playable(const std::string &codec);

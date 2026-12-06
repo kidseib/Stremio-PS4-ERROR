@@ -27,6 +27,9 @@ public:
 	struct Args {
 		StreamItem stream;
 		std::vector<StreamItem> fallback;
+		// Parallel to `fallback` for provider playback: the copy id and the
+		// method progress must report after switching. Empty for Stremio.
+		std::vector<std::string> fallback_media_source_ids, fallback_play_methods;
 		std::string meta_id, type, video_id, title, subtitle;
 		bool has_meta = false;
 		MetaItem meta;

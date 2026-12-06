@@ -805,6 +805,23 @@ PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardw
         return {};
 }
 
+std::vector<MediaSource> fallback_sources(const std::vector<MediaSource> &sources, bool hardware_backend,
+                const std::string &chosen_id) {
+	std::vector<MediaSource> direct, transcode;
+	for (const MediaSource &source : sources) {
+		if (!chosen_id.empty() && source.id == chosen_id) continue;
+		const bool video = hardware_backend ? source.video_playable_hardware() : source.video_playable();
+		const bool audio = hardware_backend ? source.audio_playable_hardware() : source.audio_playable();
+		if (video && audio && source.has_direct_url()) {
+			direct.push_back(source);
+		} else if (!hardware_backend && !source.transcoding_url.empty()) {
+			transcode.push_back(source);
+		}
+	}
+	direct.insert(direct.end(), transcode.begin(), transcode.end());
+	return direct;
+}
+
 bool audio_codec_playable(const std::string &codec) {
         if (codec.empty()) return true; // the server did not say; not proof of a fault
         const std::string c = folded(codec);

@@ -102,3 +102,17 @@ TEST(resolver_does_not_send_an_episode_meta_id_as_an_imdb_id) {
         CHECK(!media_resolver::valid_imdb_id(episode.meta_id));
         CHECK(media_resolver::valid_imdb_id("tt1234567"));
 }
+
+TEST(resolver_prefers_a_saved_position_then_the_addons_own_top_pick) {
+        // A saved position is a real user preference.
+        CHECK(media_resolver::prefer_native_playback(true, 900, true, true));
+        // The add-on's Recommended pick wins over an unstarted server copy.
+        CHECK(!media_resolver::prefer_native_playback(true, 0, true, true));
+        // Without a Recommended stream, a known server copy beats an equally
+        // compatible swarm stream; Stremio is not preferred merely for existing.
+        CHECK(media_resolver::prefer_native_playback(true, 0, true, false));
+        // No server copy, or no credible stream: the native path is used when it
+        // can, and is never invented when it cannot.
+        CHECK(!media_resolver::prefer_native_playback(false, 0, true, false));
+        CHECK(media_resolver::prefer_native_playback(true, 0, false, false));
+}
