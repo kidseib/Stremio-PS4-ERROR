@@ -14,17 +14,19 @@ public:
 	void draw(Renderer &r) override;
 
 private:
-	enum Action { PROFILE, REMEMBER_PROFILE, SIGN_OUT, CATALOG_SETTINGS, PLAYBACK_SETTINGS, CONNECTED_SERVICES, HOME_ROWS, THEME, UI_SCALE, RAIL_MODE, PROFILE_CONTROLS, DISPLAY, VIDEO_PLAYER, ABOUT };
+	enum Action { PROFILE, REMEMBER_PROFILE, SIGN_OUT, CATALOG_SETTINGS, PLAYBACK_SETTINGS, CONNECTED_SERVICES, HOME_ROWS, THEME, UI_SCALE, RAIL_MODE, PROFILE_CONTROLS, DISPLAY, VIDEO_PLAYER, EXPORT_DIAGNOSTICS, ABOUT };
 	struct Item {
 		Action action;
 		std::string label, value;
 		bool danger = false; // daisyUI btn-error look (sign-out confirmation)
+		bool header = false; // a section label, never focusable
 		float focus = 0;
 	};
 	void refresh_items();
 	void activate();
 	void step_scale(int steps);
 	void step_rail(int steps);
+	void step_row(int direction);
 
 	Fonts &fonts_;
 	Navigator &navigator_;

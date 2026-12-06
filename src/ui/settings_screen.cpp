@@ -304,46 +304,66 @@ SettingsScreen::SettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), na
 }
 
 void SettingsScreen::refresh_items() {
-	std::vector<Item> items;
-	const bool armed = sign_out_armed_ > 0;
-	// These act on a Stremio session. A local-only household sees Connected
-	// services instead of dead profile rows that would sign nobody out.
-	if (stremio().logged_in()) {
-		items.push_back({ PROFILE, "Switch profile", stremio().profile_label() });
-		items.push_back({ REMEMBER_PROFILE, "Remember last profile", stremio().remember_profile() ? "On" : "Off" });
-		items.push_back({ SIGN_OUT, armed ? "Press \xC3\x97 again to sign out" : "Sign out", stremio().user_email(), armed });
-	}
-	// "◀ 110% ▶", with an arrow only where there's further to go.
-	const int pct = theme::ui_scale_percent();
-	items.push_back({ CATALOG_SETTINGS, "Add-ons & Catalogs", "" });
-	items.push_back({ PLAYBACK_SETTINGS, "Playback", "" });
-	const size_t servers = providers::store().all().size();
-	items.push_back({ CONNECTED_SERVICES, "Connected services",
-		(stremio().logged_in() ? std::string("Stremio") : std::string("No Stremio")) +
-			(servers == 0 ? "  \xC2\xB7  No servers" : "  \xC2\xB7  " + std::to_string(servers) +
-														(servers == 1 ? " server" : " servers")) });
-	{
-		const profile_controls::Settings &home = profile_controls::current();
-		int shown = 0;
-		for (const char *key : { "continue-watching", "watch-later", "favorites", "recently-added" })
-			if (home.home_row_enabled(key)) shown++;
-		items.push_back({ HOME_ROWS, "Home rows", std::to_string(shown) + " of 4 shown" });
-	}
-	items.push_back({ THEME, "Appearance · Theme", theme::palette_name(theme::palette()) });
-	items.push_back({ UI_SCALE, "UI scale",
-		std::string(pct > theme::UI_SCALE_MIN ? "\xE2\x97\x80  " : "") + std::to_string(pct) + "%" +
-				(pct < theme::UI_SCALE_MAX ? "  \xE2\x96\xB6" : "") });
-	// Auto collapses the rail to icons while browsing and expands it when the
-	// rail takes the focus; the other two pin it.
-	items.push_back({ RAIL_MODE, "Navigation rail", std::string(tabs::rail_mode_name(tabs::rail_mode())) });
-	items.push_back({ PROFILE_CONTROLS, "This profile", "Shortcuts & restrictions" });
-	items.push_back({ DISPLAY, "Display & Screensaver", screensaver::mode_name(screensaver::load().mode) });
+        std::vector<Item> items;
+        const bool armed = sign_out_armed_ > 0;
+        auto header = [&](const char *label) { items.push_back({ ABOUT, label, "", false, true }); };
+        auto add = [&](Action action, const std::string &label, const std::string &value, bool danger = false) {
+                items.push_back({ action, label, value, danger, false });
+        };
+
+        header("Profiles & Family");
+        if (stremio().logged_in()) {
+                add(PROFILE, "Switch profile", stremio().profile_label());
+                add(REMEMBER_PROFILE, "Remember last profile", stremio().remember_profile() ? "On" : "Off");
+                add(PROFILE_CONTROLS, "This profile", "Shortcuts & restrictions");
+                add(SIGN_OUT, armed ? "Press \xC3\x97 again to sign out" : "Sign out", stremio().user_email(), armed);
+        } else {
+                add(PROFILE_CONTROLS, "This profile", "Shortcuts & restrictions");
+        }
+
+        header("Connected Services");
+        const size_t servers = providers::store().all().size();
+        add(CONNECTED_SERVICES, "Connected services",
+                (stremio().logged_in() ? std::string("Stremio") : std::string("No Stremio")) +
+                        (servers == 0 ? "  \xC2\xB7  No servers" : "  \xC2\xB7  " + std::to_string(servers) +
+                                                                                                (servers == 1 ? " server" : " servers")));
+
+        header("Home & Catalogs");
+        add(CATALOG_SETTINGS, "Add-ons & Catalogs", "");
+        {
+                const profile_controls::Settings &home = profile_controls::current();
+                int shown = 0;
+                for (const char *key : { "continue-watching", "watch-later", "favorites", "recently-added" })
+                        if (home.home_row_enabled(key)) shown++;
+                add(HOME_ROWS, "Home rows", std::to_string(shown) + " of 4 shown");
+        }
+
+        header("Appearance");
+        add(THEME, "Theme", theme::palette_name(theme::palette()));
+        const int pct = theme::ui_scale_percent();
+        add(UI_SCALE, "UI scale",
+                std::string(pct > theme::UI_SCALE_MIN ? "\xE2\x97\x80  " : "") + std::to_string(pct) + "%" +
+                                (pct < theme::UI_SCALE_MAX ? "  \xE2\x96\xB6" : ""));
+        add(RAIL_MODE, "Navigation rail", std::string(tabs::rail_mode_name(tabs::rail_mode())));
+
+        header("Playback");
+        add(PLAYBACK_SETTINGS, "Playback", "Quality, subtitles, skipping");
 #if defined(STREMIO_PS4)
-	items.push_back({ VIDEO_PLAYER, "Video player", avplayer_ ? "PS4 hardware (MP4 only)" : "FFmpeg (plays everything)" });
+        header("Performance");
+        add(VIDEO_PLAYER, "Video player", avplayer_ ? "PS4 hardware (MP4 only)" : "FFmpeg (plays everything)");
 #endif
-	items.push_back({ ABOUT, "About & Credits", APP_VERSION });
-	for (size_t i = 0; i < items.size() && i < items_.size(); i++) items[i].focus = items_[i].focus;
-	items_.swap(items);
+
+        header("Display & Screensaver");
+        add(DISPLAY, "Display & Screensaver", screensaver::mode_name(screensaver::load().mode));
+
+        header("Advanced");
+        add(EXPORT_DIAGNOSTICS, "Export sanitized diagnostics", "");
+
+        header("About Prism");
+        add(ABOUT, "About & Credits", APP_VERSION);
+
+        for (size_t i = 0; i < items.size() && i < items_.size(); i++) items[i].focus = items_[i].focus;
+        items_.swap(items);
 }
 
 // Left / Right on "UI scale": everything resizes at once.
@@ -388,6 +408,9 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<ProfileControlsScreen>(fonts_, navigator_));
 	} else if (action == DISPLAY) {
 		navigator_.push(std::make_unique<DisplaySettingsScreen>(fonts_, navigator_));
+        } else if (action == EXPORT_DIAGNOSTICS) {
+                const bool saved = stremio().export_diagnostics();
+                bar_.show_toast(saved ? "Saved diagnostics.txt to the data folder" : "Could not save diagnostics");
 	} else if (action == ABOUT) {
 		navigator_.push(std::make_unique<AboutScreen>(fonts_, navigator_));
 	} else if (action == CATALOG_SETTINGS) {
@@ -403,6 +426,16 @@ void SettingsScreen::activate() {
 		VideoPlayer::select_hardware(avplayer_);
 		bar_.show_toast(avplayer_ ? "Videos will use the PS4's hardware player (MP4 only)" : "Videos will use FFmpeg");
 	}
+}
+
+void SettingsScreen::step_row(int direction) {
+        int next = index_;
+        for (;;) {
+                next += direction;
+                if (next < 0 || next >= (int)items_.size()) return;
+                if (!items_[next].header) break;
+        }
+        index_ = next;
 }
 
 void SettingsScreen::update(double dt, uint32_t pressed) {
@@ -453,34 +486,41 @@ void SettingsScreen::update(double dt, uint32_t pressed) {
 void SettingsScreen::draw(Renderer &r) {
 	r.text(fonts_.page_header, "Settings", margin_x(), S(72), theme::BASE_CONTENT);
 	const float R = theme::radius_field();
-	// At a larger UI scale seven rows no longer fit above the footer; show the
-	// window around the focused row instead of drawing over the hints.
-	const float pitch = item_h() + item_gap();
-	const int visible = std::max(1, (int)((1080 - S(70) - items_top()) / pitch));
-	const int total = (int)items_.size();
-	// Keep the focused row visible without ever inverting the clamp bounds:
-	// std::clamp(low > high) is undefined and libc++ on the console may keep a
-	// stale offset that hides the first rows.
-	const int max_first = std::max(0, total - visible);
-	const int wanted = index_ >= visible ? index_ - visible + 1 : 0;
-	const int first = std::clamp(wanted, 0, max_first);
-	for (int i = first; i < total && i < first + visible; i++) {
-		const Item &item = items_[i];
-		const float y = items_top() + (i - first) * pitch;
-		const Color tone = item.danger ? theme::ERROR : theme::PRIMARY;
-		ui::begin_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus, 1.03f, tone);
-		r.rounded_rect(margin_x(), y, item_w(), item_h(), R, item.danger ? mix(theme::BASE_200, theme::ERROR, 0.2f) : theme::BASE_200);
-		// Both halves are bounded: a long value at 130% scale used to run under
-		// the label instead of clipping, and a long label could reach the value.
-		const float value_max = item_w() * 0.46f;
-		const std::string value = fonts_.body.ellipsize(item.value, value_max);
-		const float vw = fonts_.body.measure(value);
-		const float label_max = item_w() - S(56) - vw - S(20);
-		r.text(fonts_.card_title, fonts_.card_title.ellipsize(item.label, label_max), margin_x() + S(28),
-				y + item_h() / 2 + S(9), item.danger ? theme::ERROR : theme::BASE_CONTENT);
-		r.text(fonts_.body, value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
-		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
-	}
+        // Section labels take less room than a row, and the list scrolls just
+        // enough to keep the focused row above the footer.
+        auto row_height = [&](int i) {
+                return items_[i].header ? S(34) : item_h() + item_gap();
+        };
+        const float bottom = 1080 - S(96);
+        int first = index_;
+        float used = row_height(index_);
+        while (first > 0 && used + row_height(first - 1) <= bottom - items_top()) {
+                first--;
+                used += row_height(first);
+        }
+        float y = items_top();
+        for (int i = first; i < (int)items_.size() && y + row_height(i) <= bottom; i++) {
+                const Item &item = items_[i];
+                if (item.header) {
+                        r.text(fonts_.small, item.label, margin_x() + S(4), y + S(24), theme::BASE_CONTENT_MUTED);
+                        y += row_height(i);
+                        continue;
+                }
+                const Color tone = item.danger ? theme::ERROR : theme::PRIMARY;
+                ui::begin_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus, 1.03f, tone);
+                r.rounded_rect(margin_x(), y, item_w(), item_h(), R, item.danger ? mix(theme::BASE_200, theme::ERROR, 0.2f) : theme::BASE_200);
+                // Both halves are bounded: a long value at 130% scale used to run under
+                // the label instead of clipping, and a long label could reach the value.
+                const float value_max = item_w() * 0.46f;
+                const std::string value = fonts_.body.ellipsize(item.value, value_max);
+                const float vw = fonts_.body.measure(value);
+                const float label_max = item_w() - S(56) - vw - S(20);
+                r.text(fonts_.card_title, fonts_.card_title.ellipsize(item.label, label_max), margin_x() + S(28),
+                                y + item_h() / 2 + S(9), item.danger ? theme::ERROR : theme::BASE_CONTENT);
+                r.text(fonts_.body, value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
+                ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
+                y += row_height(i);
+        }
 	const float hints_y = 1080 - S(46);
 	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x97\x8B", "Rail" } };
 	if (items_[index_].action == THEME) hints = { { "◀ ▶", "Theme" }, { "×", "Restore Stock" }, { "○", "Rail" } };
