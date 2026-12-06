@@ -46,7 +46,6 @@ afterwards. History is not rewritten and nothing is force-pushed.
 | Rollback alpha | `ps4-alpha-1.2.4` | `prism-ps4-alpha-1.2.4.pkg` | 41,680,896 | `1cd8c5a96d5f253e6ce94f235fc873ca4e7a93eaadf1761d73f39cc2fc7c7499` |
 | Rollback alpha | `ps4-alpha-1.2.3` | `prism-ps4-alpha-1.2.3.pkg` | 40,566,784 | `128637afdef64dedfdc07192bb2f4ff86b8ed2f34b311b0f09630f6c1c960976` |
 | Rollback alpha | `ps4-alpha-1.2.2` | `prism-ps4-alpha-1.2.2.pkg` | 40,435,712 | `aff84130a69f8e5ab0ce0c9b325e38d08ad41bd0d55aec70ec6b1c71c717f07a` |
-| Current | `ps4-alpha-1.2.8` | `prism-ps4-alpha-1.2.8.pkg` | 41,746,432 | `f2a511073c268a321ab6eb5a64f2c22132627a1c417b11705207395fa19e548d` |
 | Rollback, 1.9.6 | `ps4-alpha-1.2.7` | `prism-ps4-alpha-1.2.7.pkg` | 41,746,432 | `828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942` |
 | Rollback, 1.9.5 | `ps4-alpha-1.2.6` | `prism-ps4-alpha-1.2.6.pkg` | 41,680,896 | `cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c` |
 | Rollback, 1.9.4 | `ps4-alpha-1.2.5` | `prism-ps4-alpha-1.2.5.pkg` | 41,680,896 | `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23` |
@@ -71,6 +70,13 @@ from `7ef93ce`; the publish job downloaded the public asset and matched
 `SHA256SUMS.txt`. An independent download is 41,877,504 bytes with SHA256
 `757fe954…`. The previous 1.9.8 (Alpha 1.2.9) release was the server-browser
 actions pass.
+
+Desktop verification after the package: 252 unit checks, 0 failed; `ctest` 3/3,
+including the new live Plex mock (identity, GUIDs, episodes, playback, search,
+progress, watched state and token refusal). CI run
+[47620070516](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47620070516)
+passed the desktop job, the Jellyfin and Plex live clients and the PS4 package
+validation. No physical PS4 verification.
 
 1.9.7 is the Discover-blending finish. It was built and published by run
 [47612801224](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47612801224)
