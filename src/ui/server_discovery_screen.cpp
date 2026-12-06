@@ -69,14 +69,12 @@ void ServerDiscoveryScreen::draw(Renderer &r) {
                 r.rounded_rect(x, y, w, h, theme::radius_field(),
                                 focused ? mix(theme::BASE_200, theme::PRIMARY, 0.22f) : theme::BASE_200);
                 if (i < (int)servers.size()) {
-                        r.text(fonts_.card_title, servers[i].name, x + S(28), y + h / 2 + S(9), theme::BASE_CONTENT);
-                        r.text(fonts_.small, servers[i].address, x + S(28), y + h / 2 - S(20),
-                                        theme::BASE_CONTENT_MUTED);
+                        r.text(fonts_.card_title, servers[i].name, x + S(28), y + S(38), theme::BASE_CONTENT);
+                        r.text(fonts_.small, servers[i].address, x + S(28), y + S(68), theme::BASE_CONTENT_MUTED);
                 } else {
-                        r.text(fonts_.card_title, "Enter address manually", x + S(28), y + h / 2 + S(9),
-                                        theme::BASE_CONTENT);
+                        r.text(fonts_.card_title, "Enter address manually", x + S(28), y + S(38), theme::BASE_CONTENT);
                         r.text(fonts_.small, "For remote servers or networks where discovery is blocked", x + S(28),
-                                        y + h / 2 - S(20), theme::BASE_CONTENT_MUTED);
+                                        y + S(68), theme::BASE_CONTENT_MUTED);
                 }
                 if (focused) ui::end_focus(r, x, y, w, h, theme::radius_field(), 1.0f);
                 y += h + S(14);
