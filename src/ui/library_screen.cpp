@@ -239,9 +239,12 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		const profile_controls::Settings &rules = profile_controls::current();
 		for (const collections::Entry &e : collections::list(kind)) {
 			if (!access_policy::rating_allowed(rules, access_policy::effective_certification(e.meta_id, e.rating))) continue;
-			// A removed server must not hide a title that still has a Stremio id
-			// to open through.
-			if (!e.provider_id.empty() && !rules.can_open_service(e.provider_id) && e.meta_id.empty()) continue;
+			// A removed server must not hide a saved title: keep it visible so the
+			// resolver can reconnect it when the server returns or another provider
+			// has the same title. Only a live but blocked service is hidden, and only
+			// when there is no shared id to open through.
+			const bool live = !e.provider_id.empty() && providers::store().find(e.provider_id) != nullptr;
+			if (live && !rules.can_open_service(e.provider_id) && e.meta_id.empty()) continue;
 			// A provider entry does not carry a trustworthy library id; with an
 			// allowlist in force, leave it out rather than guess.
 			if (access_policy::any_library_restricted(rules) && !e.provider_id.empty()) continue;
