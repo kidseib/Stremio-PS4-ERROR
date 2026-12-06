@@ -348,13 +348,14 @@ void SettingsScreen::refresh_items() {
 
         header("Playback");
         add(PLAYBACK_SETTINGS, "Playback", "Quality, subtitles, skipping");
+
+        header("Display & Screensaver");
+        add(DISPLAY, "Display & Screensaver", screensaver::mode_name(screensaver::load().mode));
+
 #if defined(STREMIO_PS4)
         header("Performance");
         add(VIDEO_PLAYER, "Video player", avplayer_ ? "PS4 hardware (MP4 only)" : "FFmpeg (plays everything)");
 #endif
-
-        header("Display & Screensaver");
-        add(DISPLAY, "Display & Screensaver", screensaver::mode_name(screensaver::load().mode));
 
         header("Advanced");
         add(EXPORT_DIAGNOSTICS, "Export sanitized diagnostics", "");
