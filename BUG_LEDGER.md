@@ -216,3 +216,36 @@ S3 degraded behaviour or edge case; S4 cosmetic.
 - **Fix:** Focus `Sources` (index 1) when confirmation is required.
 - **Verification:** Desktop build; 232 unit checks green. Rendered path uses the
   same action row; no console claim.
+
+### PRISM-125-06 — Universal Details dropped native routing when saving
+
+- **Severity:** S1 (saved native titles could not reconnect after restart).
+- **Subsystem:** `DetailsScreen` collections.
+- **Reproduction:** Open a native-only title through the universal Details screen
+  (no shared IMDb id), choose Watch later, Favorite or Mark watched, restart
+  Prism, then open the saved collection. The entry had a title and poster but no
+  provider or item id, so Prism could not reopen it on the server.
+- **Root cause:** `toggle_collection()` and `toggle_watched()` built their own
+  entry with only `target_.meta_id`; unlike card quick actions, they never copied
+  the resolved native source's provider/item routing.
+- **Fix:** One `DetailsScreen::collection_entry()` now includes the first
+  identified native copy, so all three collection writes keep the same routing
+  and membership key. Card entries also keep a native copy when a merged card has
+  several sources.
+- **Verification:** Desktop build; 232 unit checks green. Restart/reconnect on a
+  real server and console still to be confirmed.
+
+### PRISM-125-07 — Saved titles skipped the remembered certification
+
+- **Severity:** S2 (Kids Mode could show a saved title whose certification was
+  only known from its metadata cache).
+- **Subsystem:** `LibraryScreen` saved collections.
+- **Reproduction:** A Kids profile has an age limit and allows unrated content.
+  A saved Stremio entry has an empty stored rating while its meta id has a cached
+  `R` certification. The saved grid passed the empty value to
+  `rating_allowed()`, which treated it as unrated and admitted it.
+- **Fix:** The saved grid now uses
+  `access_policy::effective_certification(meta_id, stored_rating)`, the same
+  answer every other screen and the resolver use.
+- **Verification:** Desktop build; 232 unit checks green. The existing
+  certification-cache tests cover the fallback rule.

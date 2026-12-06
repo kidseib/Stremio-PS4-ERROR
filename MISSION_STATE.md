@@ -24,6 +24,7 @@ research, and measurable regression coverage.
   Details action row; Library and Watched labels fixed and re-rendered.
 - Cycle 2: screenshot harness now reaches Discover, Search, Library and Settings
   instead of stopping on the search keyboard.
+- Cycle 5: universal Details now stores native provider/item routing in every collection write; saved collections use the remembered certification.
 - Cycle 4: title-only confirmation now focuses Sources instead of Watch later.
 - Cycle 3: Favorites now synchronize to Jellyfin's per-item favourite flag from
   Details, provider Details, card quick menus and Home; Watch Later and Library

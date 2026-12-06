@@ -354,10 +354,7 @@ void DetailsScreen::play_best() {
 void DetailsScreen::resolve_native() {
 	const int gen = ++native_gen_;
 	// Saved state is read once per title, from the profile's own collections.
-	collections::Entry saved;
-	saved.meta_id = target_.meta_id;
-	saved.type = target_.type;
-	saved.title = target_.name;
+	collections::Entry saved = collection_entry();
 	saved_watch_later_ = collections::contains(collections::Kind::WatchLater, saved);
 	saved_favorite_ = collections::contains(collections::Kind::Favorites, saved);
 	saved_library_ = collections::contains(collections::Kind::Library, saved);
@@ -631,14 +628,30 @@ const char *DetailsScreen::action_label(int index) const {
 	return "Sources";
 }
 
-void DetailsScreen::toggle_collection(bool favorite, bool library) {
+collections::Entry DetailsScreen::collection_entry() const {
 	collections::Entry entry;
-	entry.rating = has_meta_ ? meta_.certification : std::string();
 	entry.meta_id = target_.meta_id;
 	entry.type = target_.type;
 	entry.title = target_.name.empty() ? meta_.name : target_.name;
 	entry.year = media_resolver::year_from_text(meta_.release_info);
 	entry.poster = target_.poster.empty() ? meta_.poster : target_.poster;
+	entry.rating = has_meta_ ? meta_.certification : std::string();
+	// Keep the routing for a native-only title. A shared IMDb id is enough to
+	// re-resolve it later, but a server-local id is not; storing the copy makes
+	// the saved entry reopen after a restart and reconnect when possible.
+	if (!native_sources_.empty()) {
+		const CardSource &source = native_sources_.front();
+		if (!source.provider_id.empty()) {
+			entry.provider_id = source.provider_id;
+			entry.item_id = source.item_id;
+			if (entry.rating.empty()) entry.rating = source.rating;
+		}
+	}
+	return entry;
+}
+
+void DetailsScreen::toggle_collection(bool favorite, bool library) {
+	collections::Entry entry = collection_entry();
 	bool &flag = library ? saved_library_ : favorite ? saved_favorite_ : saved_watch_later_;
 	const collections::Kind kind = library ? collections::Kind::Library
 	                : favorite ? collections::Kind::Favorites : collections::Kind::WatchLater;
@@ -661,13 +674,7 @@ void DetailsScreen::toggle_collection(bool favorite, bool library) {
 }
 
 void DetailsScreen::toggle_watched() {
-	collections::Entry entry;
-	entry.meta_id = target_.meta_id;
-	entry.type = target_.type;
-	entry.title = target_.name.empty() ? meta_.name : target_.name;
-	entry.rating = has_meta_ ? meta_.certification : std::string();
-	entry.year = media_resolver::year_from_text(meta_.release_info);
-	entry.poster = target_.poster.empty() ? meta_.poster : target_.poster;
+	collections::Entry entry = collection_entry();
 	const bool watched = !collections::contains(collections::Kind::Watched, entry);
 	if (watched) collections::add(collections::Kind::Watched, entry);
 	else collections::remove(collections::Kind::Watched, entry);

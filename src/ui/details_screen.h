@@ -60,6 +60,7 @@ private:
 	int native_best() const;
 	smart::Assessment native_assessment(int index) const;
 	int action_count() const { return 6; } // play best, sources, watch later, favorite, library, watched
+	collections::Entry collection_entry() const;
 	void toggle_collection(bool favorite, bool library = false);
 	void toggle_watched();
 	int best_index() const;

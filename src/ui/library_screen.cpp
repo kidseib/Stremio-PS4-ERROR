@@ -126,7 +126,7 @@ void LibraryScreen::rebuild(bool keep_selection) {
 				: g_type == "@library" ? collections::Kind::Library : collections::Kind::WatchLater;
 		const profile_controls::Settings &rules = profile_controls::current();
 		for (const collections::Entry &e : collections::list(kind)) {
-			if (!access_policy::rating_allowed(rules, e.rating)) continue;
+			if (!access_policy::rating_allowed(rules, access_policy::effective_certification(e.meta_id, e.rating))) continue;
 			// A removed server must not hide a title that still has a Stremio id
 			// to open through.
 			if (!e.provider_id.empty() && !rules.can_open_service(e.provider_id) && e.meta_id.empty()) continue;

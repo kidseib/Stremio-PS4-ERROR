@@ -150,10 +150,12 @@ collections::Entry collection_entry(const Card &c) {
                         break;
                 }
         }
-        if (c.sources.size() == 1 && !c.sources[0].provider_id.empty()) {
-                e.provider_id = c.sources[0].provider_id;
-                e.item_id = c.sources[0].item_id;
-                e.meta_id = c.sources[0].meta_id.empty() ? c.meta_id : c.sources[0].meta_id;
+        for (const CardSource &source : c.sources) {
+                if (source.provider_id.empty()) continue;
+                e.provider_id = source.provider_id;
+                e.item_id = source.item_id;
+                e.meta_id = source.meta_id.empty() ? c.meta_id : source.meta_id;
+                break;
         }
         return e;
 }
