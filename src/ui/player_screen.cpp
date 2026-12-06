@@ -216,6 +216,16 @@ bool PlayerScreen::try_fallback(bool force) {
 	return true;
 }
 
+bool PlayerScreen::exhaust_provider() {
+	if (!args_.on_exhausted || exhausted_) return false;
+	exhausted_ = true;
+	auto next = args_.on_exhausted;
+	stop_session();
+	nav_.pop();
+	next();
+	return true;
+}
+
 
 PlayerScreen::~PlayerScreen() {
 	diagnostics::record(diagnostics::Event::PlaybackEnd, static_cast<int>(last_state_));
@@ -575,14 +585,7 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 	}
 	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK)) {
 		if (try_fallback()) return;
-		if (args_.on_exhausted && !exhausted_) {
-			exhausted_ = true;
-			auto next = args_.on_exhausted;
-			stop_session();
-			nav_.pop();
-			next();
-			return;
-		}
+		if (exhaust_provider()) return;
 	}
 
 	// Audio can run normally while the video decoder produces no frame at all,
@@ -623,6 +626,7 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			history_.record(args_.stream, hardware_, false, format);
 			outcome_recorded_ = true;
 			if (try_fallback(true)) return;
+			if (exhaust_provider()) return;
 			recovery_error_ = "The stream reports " + (format.video.empty() ? std::string("a video") : format.video) +
 					" video, but no new video frame was presented for " + std::to_string(waited) +
 					" s. Audio was stopped. " +

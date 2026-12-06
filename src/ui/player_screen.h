@@ -83,6 +83,7 @@ private:
 
 	void open_source(double resume);
 	bool try_fallback(bool force = false);
+	bool exhaust_provider();
 	void queue_seek(double step);
 	void exit();
 	// Continues a series at the end of an episode. Returns false when this
