@@ -1,6 +1,15 @@
 # Mission state — continuous engineering
 
-Updated: 2026-12-06
+Updated: 2026-12-05
+
+## Active implementation claim
+
+- Agent: OpenHands
+- Start: 2026-12-05T23:10Z
+- Branch: `main`
+- Milestone: M1 (Alpha 1.2.x)
+- Remote base: `9a6e2d2`
+- Lease: 12 hours; no other active implementation agent recorded.
 
 ## Goal
 Move Prism toward a stable public alpha: playback correctness, provider
