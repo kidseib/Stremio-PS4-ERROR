@@ -105,8 +105,9 @@ void SearchScreen::refresh_filters() {
 	if (signature != filter_signature_ || (filter_ == 1 && !stremio_offered())) {
 		filter_signature_ = signature;
 		services_ = std::move(next);
-		if (filter_ >= service_base() && filter_ - service_base() >= (int)services_.size()) filter_ = 0;
+		if (filter_ > youtube_filter()) filter_ = 0;
 		if (filter_ == 1 && !stremio_offered()) filter_ = 0;
+		if (filter_ == youtube_filter() && !youtube_allowed()) filter_ = 0;
 	}
 }
 
@@ -116,6 +117,13 @@ bool SearchScreen::stremio_offered() const {
 	return access_policy::stremio_allowed(profile_controls::current());
 }
 
+bool SearchScreen::youtube_allowed() const {
+	// YouTube has no certification, so Kids Mode (which blocks unrated
+	// content) must not expose it. An age-limited profile that allows unrated
+	// content may use it.
+	return access_policy::rating_allowed(profile_controls::current(), "");
+}
+
 bool SearchScreen::service_allowed(const std::string &id) const {
 	if (!profile_controls::current().can_open_service(id)) return false;
 	const providers::Connection *connection = providers::store().find(id);
@@ -123,7 +131,7 @@ bool SearchScreen::service_allowed(const std::string &id) const {
 }
 
 void SearchScreen::cycle_filter(int step) {
-	const int count = (stremio_offered() ? 2 : 1) + (int)services_.size();
+	const int count = (stremio_offered() ? 2 : 1) + (int)services_.size() + (youtube_allowed() ? 1 : 0);
 	if (count <= 1) return;
 	filter_ = (filter_ + step + count) % count;
 	run_search();
@@ -163,7 +171,7 @@ void SearchScreen::run_search() {
 		rebuild_rows();
 		return;
 	}
-	if (filter_ == 0 && access_policy::rating_allowed(profile_controls::current(), "")) {
+	if ((filter_ == 0 || filter_ == youtube_filter()) && youtube_allowed()) {
 		youtube_loading_ = true;
 		youtube_row_.key = "youtube";
 		youtube_row_.title = "YouTube";
@@ -354,7 +362,7 @@ void SearchScreen::rebuild_rows() {
 			if (CardRow::from_board(b, "Searching\xE2\x80\xA6", "Couldn't search this catalog: ", row)) rows.push_back(row);
 		}
 	}
-	if (filter_ != 1) {
+	if (filter_ != 1 && filter_ != youtube_filter()) {
 		const profile_controls::Settings &rules = profile_controls::current();
 		for (const CardRow &row : service_rows_) {
 			const std::string id = row.key.rfind("service:", 0) == 0 ? row.key.substr(8) : std::string();
@@ -467,7 +475,8 @@ void SearchScreen::rebuild_rows() {
 			rows.insert(rows.begin(), std::move(row));
 		}
 	}
-	if (filter_ == 0 && (youtube_loading_ || !youtube_row_.cards.empty())) rows.push_back(youtube_row_);
+	if ((filter_ == 0 || filter_ == youtube_filter()) && (youtube_loading_ || !youtube_row_.cards.empty()))
+		rows.push_back(youtube_row_);
 	// Age and library policy apply to every row this screen built, not only to
 	// Home. A cached service row keeps its cards but loses the ones the current
 	// profile may not see.
@@ -629,7 +638,7 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 	if (query_.empty()) {
 		title = "Search everything you can watch";
 		lead = "Press \xC3\x97 on the field above to type with the controller keyboard.";
-		hint = stremio_offered() ? "Square switches between Stremio, a server, or all sources."
+		hint = stremio_offered() ? "Square switches between Stremio, a server, YouTube, or all sources."
 															 : "Square switches between a service and all sources.";
 	} else if (searching) {
 		title = "Searching" + std::string(1 + (int)(cursor_time_ * 2.0f) % 3, '.');
@@ -650,7 +659,7 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 
 void SearchScreen::draw(Renderer &r) {
 	const bool searching = search_delay_ > 0 || (filter_ <= 1 && query_ != stremio().search_query()) ||
-			(service_loading_ > 0);
+			(service_loading_ > 0) || youtube_loading_;
 	if (rows_.empty()) draw_empty(r, searching);
 	float y = results_top() - content_scroll_;
 	for (const CardRow &row : rows_) {
@@ -682,6 +691,7 @@ void SearchScreen::draw(Renderer &r) {
 	std::vector<std::string> labels{ "All sources" };
 	if (stremio_offered()) labels.push_back("Stremio");
 	for (const Service &service : services_) labels.push_back(service.label);
+	if (youtube_allowed()) labels.push_back("YouTube");
 	float cx = margin_x();
 	const float cy = filter_y();
 	for (int i = 0; i < (int)labels.size(); i++) {

@@ -42,7 +42,9 @@ private:
 	void cycle_filter(int step);
 	bool service_allowed(const std::string &id) const;
 	bool stremio_offered() const; // Stremio is not hidden or blocked for this profile
+	bool youtube_allowed() const; // this profile may see unrated YouTube results
 	int service_base() const { return stremio_offered() ? 2 : 1; }
+	int youtube_filter() const { return service_base() + (int)services_.size(); }
 	CardRow row_for_service(const Service &service) const;
 
 	Fonts &fonts_;
