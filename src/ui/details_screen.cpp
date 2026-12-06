@@ -151,6 +151,7 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 		if (ok) on_meta(meta);
 		else meta_error_ = error;
 	});
+	if (!target_.provider_id.empty()) resolve_native();
 	if (!video_id_.empty()) {
 		load_streams(video_id_);
 	} else {
