@@ -2,6 +2,8 @@
 
 [Download prism-ps4-alpha-1.2.4.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.4/prism-ps4-alpha-1.2.4.pkg)
 
+(41,680,896 bytes, SHA256 `1cd8c5a96d5f253e6ce94f235fc873ca4e7a93eaadf1761d73f39cc2fc7c7499`).
+
 Alpha 1.2.4 is the playback-reliability pass after 1.2.3. It completes the
 verified HTTPS HLS route, ranks Jellyfin copies by what the console can decode,
 and keeps trying other copies and providers when a source fails.

@@ -6,9 +6,12 @@ The current release and rollback packages are in
 
 ## Now
 
-- Physical PS4 validation of Alpha 1.2.3: direct play, HLS transcode, DTS audio,
-  autoplay and multi-server Play Best.
+- Physical PS4 validation of Alpha 1.2.4: verified HTTPS HLS transcode, 1080p
+  copy selection, black-picture fallback, cross-provider fallback and sustained
+  playback.
 - Screen-by-screen provider matrix and rendered UI checks on a desktop display.
+- Measure HLS segment recovery and memory use during repeated playback
+  transitions; the desktop tests cover the decisions, not console behaviour.
 
 ## Next
 
