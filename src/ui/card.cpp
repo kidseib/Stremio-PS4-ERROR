@@ -125,9 +125,10 @@ std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navig
                                         jellyfin::set_played(*connection, source.item_id, watched);
                                 }
                         }
-                        // A plain Stremio catalog card carries no source list. A movie's
-                        // meta id is its video id, so its watched flag can still sync.
-                        if (!stremio_synced && c.sources.empty() && !c.meta_id.empty() && c.type == "movie")
+                        // A merged card has both Stremio metadata and server sources; a
+                        // movie's IMDb meta id is its video id, so the Stremio flag still
+                        // syncs. A server-only local id is never sent to Stremio.
+                        if (!stremio_synced && c.type == "movie" && c.meta_id.rfind("tt", 0) == 0)
                                 stremio().set_watched(c.meta_id, c.meta_id, watched);
                         return watched ? "Marked watched" : "Marked unwatched";
                 }
