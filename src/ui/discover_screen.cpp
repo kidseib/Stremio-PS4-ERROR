@@ -128,8 +128,9 @@ Card server_card(const providers::Connection &connection, const jellyfin::Item &
                 c.images.push_back(c.poster);
                 c.image_headers = jellyfin::auth_headers(connection);
         }
-        if (!item.backdrop_tag.empty()) {
-                c.backdrop.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true, connection.id));
+        const std::string wide = jellyfin::artwork_backdrop(connection.base_url, item, 1280, connection.id);
+        if (!wide.empty()) {
+                c.backdrop.push_back(wide);
                 c.backdrop_headers = jellyfin::auth_headers(connection);
         }
         CardSource source;
