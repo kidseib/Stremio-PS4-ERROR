@@ -1,13 +1,18 @@
 #include "discover_screen.h"
 
 #include "../core/access_policy.h"
+#include "../core/media_resolver.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../core/unified.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
+#include "../providers/provider.h"
 #include "../platform/platform.h"
 #include "components.h"
 #include "nav_policy.h"
+#include "provider_details_screen.h"
+#include "provider_play.h"
 #include "theme.h"
 #include "view_all_screen.h"
 
@@ -15,6 +20,7 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <memory>
 
 namespace {
 
@@ -47,6 +53,102 @@ bool all_years(const std::vector<std::string> &options) {
 	return years > 0;
 }
 
+std::string card_key(const Card &c) {
+        return c.meta_id.empty() ? c.title + "|" + c.release_info : c.meta_id;
+}
+
+unified::Item stremio_entry(const MetaItem &m) {
+        unified::Item e;
+        e.kind = unified::Kind::STREMIO;
+        e.connection_label = "Stremio";
+        e.item_id = m.id;
+        e.meta_id = m.id;
+        e.title = m.name;
+        e.type = m.type;
+        e.year = media_resolver::year_from_text(m.release_info);
+        e.age_rating = m.certification;
+        if (m.id.rfind("tt", 0) == 0) e.imdb_id = m.id;
+        if (!m.poster_images().empty()) e.image_url = m.poster_images().front();
+        if (!m.landscape_images().empty()) e.backdrop_url = m.landscape_images().front();
+        return e;
+}
+
+unified::Item server_entry(const providers::Connection &connection, const jellyfin::Item &item) {
+        unified::Item e;
+        e.kind = unified::Kind::CONNECTION;
+        e.connection_id = connection.id;
+        e.connection_label = connection.label.empty() ? jellyfin::server_label(connection.base_url) : connection.label;
+        e.item_id = item.id;
+        e.title = item.name;
+        e.type = item.is_series() ? "series" : "movie";
+        e.imdb_id = item.imdb_id;
+        e.tmdb_id = item.tmdb_id;
+        e.tvdb_id = item.tvdb_id;
+        e.series_imdb_id = item.series_imdb_id;
+        e.series_tmdb_id = item.series_tmdb_id;
+        e.series_tvdb_id = item.series_tvdb_id;
+        e.year = item.year;
+        e.age_rating = item.official_rating;
+        e.overview = item.overview;
+        e.position_ticks = item.position_ticks;
+        e.progress = (float)item.progress();
+        e.added_at = item.date_created;
+        if (!item.image_tag.empty())
+                e.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 600, false, connection.id);
+        if (!item.backdrop_tag.empty())
+                e.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true, connection.id);
+        return e;
+}
+
+unified::Item card_entry(const Card &c) {
+        unified::Item e;
+        e.kind = unified::Kind::CONNECTION;
+        e.title = c.title;
+        e.type = c.type;
+        e.year = media_resolver::year_from_text(c.release_info);
+        e.imdb_id = c.imdb_id;
+        e.age_rating = c.age_rating;
+        return e;
+}
+
+Card server_card(const providers::Connection &connection, const jellyfin::Item &item) {
+        Card c;
+        c.title = item.name;
+        c.subtitle = item.is_series() ? (item.year > 0 ? std::to_string(item.year) : "Series")
+                                     : (item.year > 0 ? std::to_string(item.year) : "Movie");
+        c.type = item.is_series() ? "series" : "movie";
+        c.imdb_id = item.imdb_id;
+        c.meta_id = item.imdb_id;
+        c.age_rating = item.official_rating;
+        c.overview = item.overview;
+        c.release_info = item.year > 0 ? std::to_string(item.year) : std::string();
+        c.library_id = item.library_id;
+        c.progress = (float)item.progress();
+        if (!item.image_tag.empty()) {
+                c.poster = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 600, false, connection.id);
+                c.images.push_back(c.poster);
+                c.image_headers = jellyfin::auth_headers(connection);
+        }
+        if (!item.backdrop_tag.empty()) {
+                c.backdrop.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true, connection.id));
+                c.backdrop_headers = jellyfin::auth_headers(connection);
+        }
+        CardSource source;
+        source.provider_id = connection.id;
+        source.item_id = item.id;
+        source.label = connection.label.empty() ? jellyfin::server_label(connection.base_url) : connection.label;
+        source.type = item.is_series() ? "series" : "movie";
+        source.series_id = item.is_series() ? item.id : std::string();
+        source.series_name = item.is_series() ? item.name : std::string();
+        source.season = item.season;
+        source.episode = item.episode;
+        source.rating = item.official_rating;
+        source.library_id = item.library_id;
+        source.resume_ticks = item.position_ticks;
+        c.sources.push_back(std::move(source));
+        return c;
+}
+
 } // namespace
 
 DiscoverScreen::DiscoverScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
@@ -67,9 +169,9 @@ void DiscoverScreen::rebuild() {
 	seen_notifications_rev_ = s.notifications_rev;
 
 	// Cards, keeping the focused title (by id) when it's still there.
-	const std::string selected_id = selected_ < (int)cards_.size() ? cards_[selected_].meta_id : "";
+	const std::string selected_id = selected_ < (int)cards_.size() ? card_key(cards_[selected_]) : "";
 	std::map<std::string, float> focus;
-	for (const Card &c : cards_) focus[c.meta_id] = c.focus;
+	for (const Card &c : cards_) focus[card_key(c)] = c.focus;
 	cards_.clear();
 
 	// Discover belongs to the whole app, not only to Stremio. Even when Stremio
@@ -94,6 +196,12 @@ void DiscoverScreen::rebuild() {
 		cards_.push_back(std::move(service));
 	}
 	native_count_ = (int)cards_.size();
+	for (Card c : server_cards_) {
+		auto f = focus.find(card_key(c));
+		if (f != focus.end()) c.focus = f->second;
+		cards_.push_back(std::move(c));
+	}
+	stremio_start_ = (int)cards_.size();
 	if (stremio_on) {
 		for (const MetaItem &m : d.items) {
 			if (!access_policy::rating_allowed(rules, access_policy::effective_certification(m.id, m.certification))) continue;
@@ -104,14 +212,14 @@ void DiscoverScreen::rebuild() {
 				const int n = s.notification_count(item->id);
 				if (n > 0) c.badge = std::to_string(n) + " new";
 			}
-			auto f = focus.find(c.meta_id);
+			auto f = focus.find(card_key(c));
 			if (f != focus.end()) c.focus = f->second;
 			cards_.push_back(std::move(c));
 		}
 	}
 	selected_ = 0;
 	for (size_t i = 0; i < cards_.size(); i++) {
-		if (cards_[i].meta_id == selected_id) selected_ = (int)i;
+		if (card_key(cards_[i]) == selected_id) selected_ = (int)i;
 	}
 	if (cards_.empty()) scroll_ = 0;
 	// Before the user has moved, focus starts on the grid once it has cards.
@@ -123,7 +231,7 @@ void DiscoverScreen::rebuild() {
 	if (!stremio_on) {
 		status_ = "Stremio is blocked for this profile; your permitted services remain here.";
 		status_is_error_ = true;
-	} else if (cards_.size() == (size_t)native_count_) {
+	} else if (cards_.size() == (size_t)native_count_ && server_cards_.empty()) {
 		if (!s.addons_loaded()) {
 			status_ = "Loading your add-ons\xE2\x80\xA6";
 		} else if (d.types.empty()) {
@@ -244,6 +352,71 @@ void DiscoverScreen::move(int dx, int dy) {
 	}
 }
 
+void DiscoverScreen::ensure_server_cards() {
+        if (server_loading_ > 0) return;
+        const profile_controls::Settings &rules = profile_controls::current();
+        const std::string signature = access_policy::fingerprint(rules);
+        if (server_loaded_ && signature == server_signature_) return;
+        server_signature_ = signature;
+        server_cards_.clear();
+        server_note_.clear();
+        server_loaded_ = false;
+        std::vector<providers::Connection> eligible;
+        for (const providers::Connection &connection : providers::store().all()) {
+                if (!connection.enabled || !rules.can_open_service(connection.id)) continue;
+                if (!providers::supports(connection, providers::CAP_PLAY)) continue;
+                eligible.push_back(connection);
+        }
+        if (eligible.empty()) {
+                server_loaded_ = true;
+                rebuild();
+                return;
+        }
+        const int generation = ++server_gen_;
+        server_loading_ = (int)eligible.size();
+        auto seen = std::make_shared<std::vector<unified::Item>>();
+        if (access_policy::stremio_allowed(rules)) {
+                for (const MetaItem &m : stremio().discover().items) {
+                        if (access_policy::rating_allowed(rules, access_policy::effective_certification(m.id, m.certification)))
+                                seen->push_back(stremio_entry(m));
+                }
+        }
+        for (const providers::Connection &connection : eligible) {
+                jellyfin::fetch_latest(connection, "", 12,
+                                [this, generation, connection, seen, rules](bool ok, std::vector<jellyfin::Item> &items,
+                                                                 const std::string &error) {
+                                        if (generation != server_gen_) return;
+                                        if (ok) {
+                                                for (const jellyfin::Item &item : items) {
+                                                        if (item.is_episode()) continue;
+                                                        if (!access_policy::rating_allowed(rules,
+                                                                                access_policy::effective_certification(item.imdb_id, item.official_rating)))
+                                                                continue;
+                                                        if (!access_policy::library_id_allowed(rules, connection.id, item.library_id))
+                                                                continue;
+                                                        unified::Item entry = server_entry(connection, item);
+                                                        bool duplicate = false;
+                                                        for (const unified::Item &other : *seen) {
+                                                                if (unified::same_title(other, entry)) {
+                                                                        duplicate = true;
+                                                                        break;
+                                                                }
+                                                        }
+                                                        if (duplicate) continue;
+                                                        seen->push_back(entry);
+                                                        server_cards_.push_back(server_card(connection, item));
+                                                }
+                                        } else if (server_note_.empty()) {
+                                                server_note_ = error;
+                                        }
+                                        if (--server_loading_ == 0) {
+                                                server_loaded_ = true;
+                                                rebuild();
+                                        }
+                                });
+        }
+}
+
 void DiscoverScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
 	if (card_menu_.active()) {
@@ -268,6 +441,7 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 			s.notifications_rev != seen_notifications_rev_) {
 		rebuild();
 	}
+	ensure_server_cards();
 	if (menu_open_) {
 		update_menu(pressed);
 	} else {
@@ -301,7 +475,29 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 				tabs::open_provider(c.meta_id.substr(std::string("provider:").size()), fonts_, navigator_);
 				return;
 			}
-			const int catalog_index = selected_ - native_count_;
+			if (selected_ >= native_count_ && selected_ < stremio_start_) {
+				Card c = cards_[selected_];
+				if (!c.imdb_id.empty()) {
+					c.meta_id = c.imdb_id;
+					open_details(c, fonts_, navigator_);
+				} else if (!c.sources.empty()) {
+					const providers::Connection *connection = providers::store().find(c.sources[0].provider_id);
+					if (!connection) {
+						toast_.show("That service is no longer connected", true);
+						return;
+					}
+					jellyfin::Item item;
+					item.id = c.sources[0].item_id;
+					item.name = c.title;
+					item.type = c.type == "series" ? "Series" : "Movie";
+					item.official_rating = c.age_rating;
+					item.library_id = c.library_id;
+					item.position_ticks = c.sources[0].resume_ticks;
+					navigator_.push(std::unique_ptr<Screen>(new ProviderDetailsScreen(fonts_, navigator_, *connection, item, false)));
+				}
+				return;
+			}
+			const int catalog_index = selected_ - stremio_start_;
 			if (catalog_index < 0 || catalog_index >= (int)s.discover().items.size()) return;
 			// The details backdrop is landscape artwork, not the poster.
 			c.images = s.discover().items[catalog_index].landscape_images();
@@ -323,8 +519,8 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 	}
 	// Near the end of the grid: the next page. The service tiles at the front
 	// are not catalog items and never move the cursor.
-	const int catalog_selected = selected_ - native_count_;
-	const int catalog_count = (int)cards_.size() - native_count_;
+	const int catalog_selected = selected_ - stremio_start_;
+	const int catalog_count = (int)cards_.size() - stremio_start_;
 	if (catalog_selected >= 0 && catalog_count > 0 &&
 			catalog_selected / columns() >= (catalog_count - 1) / columns() - 1)
 		s.discover_load_more();

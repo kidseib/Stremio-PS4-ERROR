@@ -55,7 +55,7 @@ std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navig
         const collections::Entry entry = collection_entry(c);
         switch (action) {
                 case ui::QuickMenu::Action::PlayBest:
-                        if (!c.meta_id.empty()) {
+                        if (!c.meta_id.empty() || !c.imdb_id.empty()) {
                                 Card play = c;
                                 if (!play.backdrop.empty()) play.images = play.backdrop;
                                 open_details(play, fonts, nav, true);
@@ -126,7 +126,7 @@ std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navig
                 }
                 case ui::QuickMenu::Action::Details:
                 case ui::QuickMenu::Action::Sources:
-                        if (!c.meta_id.empty()) {
+                        if (!c.meta_id.empty() || !c.imdb_id.empty()) {
                                 Card detail = c;
                                 if (!detail.backdrop.empty()) detail.images = detail.backdrop;
                                 open_details(detail, fonts, nav);

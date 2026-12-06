@@ -378,6 +378,7 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 		}
 	}
 	card.meta_id = group.primary.meta_id;
+	card.imdb_id = group.primary.imdb_id;
 	std::string backdrop_url = group.primary.backdrop_url, overview = group.primary.overview;
 	std::string art_connection = group.primary.connection_id;
 	for (const unified::Item &source : group.sources) {
@@ -387,6 +388,7 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 		}
 		if (overview.empty()) overview = source.overview;
 		if (card.meta_id.empty()) card.meta_id = source.meta_id;
+		if (card.imdb_id.empty()) card.imdb_id = source.imdb_id;
 	}
 	if (!backdrop_url.empty()) {
 		card.backdrop.push_back(backdrop_url);
@@ -475,10 +477,12 @@ void ViewAllScreen::move(int dx, int dy) {
 void ViewAllScreen::activate() {
 	if (selected_ < 0 || selected_ >= (int)cards_.size()) return;
 	Card card = cards_[selected_];
-	if (!card.meta_id.empty()) {
-		// A Stremio-identified title opens the shared details page, where its
-		// native copies appear on the same All sources list.
+	if (!card.meta_id.empty() || !card.imdb_id.empty()) {
+		// A title with a shared id opens the one details page, where its native
+		// copies appear on the same All sources list. A server copy with only an
+		// IMDb id uses that id as the shared identity.
 		Card copy = card;
+		if (copy.meta_id.empty()) copy.meta_id = copy.imdb_id;
 		if (const LibraryItem *item = stremio().library_item(copy.meta_id)) copy.images = item->landscape_images();
 		open_details(copy, fonts_, nav_);
 		return;
