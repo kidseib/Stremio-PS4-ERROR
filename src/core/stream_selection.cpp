@@ -183,7 +183,10 @@ Assessment assess_format(const StreamItem &s, bool hardware, const Format *obser
 	const Format f = observed ? *observed : advertised_format(s);
 	const std::string evidence = observed ? "Detected " : "Advertised ";
 	const auto result = [&](Rating rating, const std::string &reason) {
-		return Assessment{ rating, reason, f.height, 0 };
+		Assessment a{ rating, reason, f.height, 0 };
+		a.recommended = rating == Rating::Recommended;
+		a.route = f.container == "hls" ? 0 : 2;
+		return a;
 	};
 	if (observed && f.video_decoder_missing) {
 		return result(Rating::Unsupported, "This build has no decoder for detected " + f.video + " video");
@@ -270,15 +273,60 @@ void History::record(const StreamItem &stream, bool hardware, bool success, cons
 	write("stream-history.json", recent_);
 }
 
+int score(const Assessment &a, int preferred_height) {
+	int value = 0;
+	// Identity is the strongest single signal: a proven server copy is less
+	// likely to be the wrong film than a release-name swarm stream.
+	if (a.identified) value += 25;
+	if (a.rating == Rating::Recommended) value += 10;
+	else if (a.rating == Rating::Compatible) value += 6;
+	// Availability and reliability outrank resume and the add-on's flag.
+	if (a.availability >= 1) value += 8;
+	else if (a.availability == -1) value -= 8;
+	else if (a.availability <= -2) value -= 15;
+	if (a.history > 0) value += 6;
+	else if (a.history < 0) value -= 25;
+	// Fewer moving parts: direct beats remux beats HLS.
+	if (a.route >= 2) value += 10;
+	else if (a.route == 1) value += 6;
+	else value += 3;
+	if (a.height == 0) {
+		value += 5; // unknown is neutral, not a reason to reject
+	} else if (preferred_height <= 0) {
+		value += 6;
+	} else {
+		const int distance = std::abs(a.height - preferred_height);
+		if (distance == 0) value += 12;
+		else if (distance <= 360) value += 8;
+		else if (distance <= 720) value += 4;
+		else value += 2;
+	}
+	// Continuity is valuable but cannot rescue a failed or unproven source.
+	if (a.has_resume) value += 8;
+	// Advisory only: less than one reliability step or one resolution step.
+	if (a.recommended) value += 2;
+	return value;
+}
+
 bool preferred(const Assessment &a, const Assessment &b, int height) {
+	const int sa = score(a, height);
+	const int sb = score(b, height);
+	if (sa != sb) return sa > sb;
+	// Preserve the long-standing preference for a Recommended stream when two
+	// differently-shaped candidates happen to produce the same score.
 	if (a.rating != b.rating) return a.rating < b.rating;
-	// Between equally compatible sources, a known healthy copy is safer than a
-	// one-seeder swarm. Unknown availability sits between them, not at zero.
+	if (a.identified != b.identified) return a.identified;
 	if (a.availability != b.availability) return a.availability > b.availability;
 	if (a.history != b.history) return a.history > b.history;
-	if (height == 0 || a.height == b.height) return false;
-	if (a.height == 0 || b.height == 0) return a.height > b.height;
-	return std::abs(a.height - height) < std::abs(b.height - height);
+	if (a.route != b.route) return a.route > b.route;
+	if (a.height != b.height) {
+		if (height == 0) return a.height > b.height;
+		if (a.height == 0) return false;
+		if (b.height == 0) return true;
+		return std::abs(a.height - height) < std::abs(b.height - height);
+	}
+	if (a.has_resume != b.has_resume) return a.has_resume;
+	return a.recommended && !b.recommended;
 }
 
 bool credible(const Assessment &a) {

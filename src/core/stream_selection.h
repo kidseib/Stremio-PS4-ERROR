@@ -28,6 +28,15 @@ struct Assessment {
 	// -2 no seeders. Unknown is neutral, never zero: a source with no swarm
 	// information must not be treated as dead.
 	int availability = 0;
+	// Provider-neutral Play Best signals. `identified` means the copy was
+	// proven to be this exact title by an external id or a confirmed match;
+	// a swarm stream with only a release name is not. `route` is 2 direct,
+	// 1 remux, 0 HLS. `has_resume` is continuity, deliberately weaker than
+	// identity, compatibility, availability and reliability.
+	bool identified = false;
+	bool has_resume = false;
+	bool recommended = false;
+	int route = 2;
 };
 
 class History {
@@ -45,6 +54,9 @@ bool save_settings(const Settings &settings);
 const char *label(Rating rating);
 Format advertised_format(const StreamItem &stream);
 Assessment assess_format(const StreamItem &stream, bool hardware, const Format *observed = nullptr);
+// Initial tuning values from the master plan. Compatibility, identity,
+// availability and reliability dominate resume and the add-on's advisory flag.
+int score(const Assessment &a, int preferred_height);
 bool preferred(const Assessment &a, const Assessment &b, int preferred_height);
 
 // A source Play Best may start without asking: confidently compatible, or one

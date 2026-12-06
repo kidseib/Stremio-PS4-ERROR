@@ -35,7 +35,7 @@ private:
 	};
 	void on_meta(const MetaItem &meta);
 	void load_streams(const std::string &video_id);
-	void play(size_t index);
+	void play(size_t index, bool allow_native = false);
 	// Play Best: the highest-ranked credible source, or a ranked manual list
 	// with the reason when nothing is credible.
 	void play_best();
@@ -52,14 +52,13 @@ private:
 	// the add-on streams, with their server, compatibility and resume state;
 	// both are chosen from the same column and Play Best ranks both.
 	int source_row_count() const { return (int)native_sources_.size() + (int)visible_.size(); }
-	void play_native_source(int index);
+	void play_native_source(int index, bool allow_stream = false);
 	bool playable_rating() const; // this profile's age policy vs. the loaded meta
 	bool try_native(); // true when it played one, or told the owner to choose
 	void remember_native(const CardSource &source); // explicit confirmation, persisted
-	// Provider-neutral Play Best: a confident native source resumes the owner's
-	// position unless the add-on offers a Recommended stream.
+	// Provider-neutral Play Best: native and add-on candidates use one score.
 	int native_best() const;
-	bool prefer_native(int stream_index) const;
+	smart::Assessment native_assessment(int index) const;
 	int action_count() const { return 6; } // play best, sources, watch later, favorite, library, watched
 	void toggle_collection(bool favorite, bool library = false);
 	void toggle_watched();

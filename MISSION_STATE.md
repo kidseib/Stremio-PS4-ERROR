@@ -10,19 +10,22 @@ research, and measurable regression coverage.
 ## Baseline
 - Starting HEAD: `ee0b93d` on `main`.
 - Current public release: Alpha 1.2.4 (internal 1.9.3).
-- Desktop build and 229 unit checks green; CTest 2/2.
+- Desktop build and 231 unit checks green; CTest 2/2.
 - No physical PS4 access in this environment.
 
 ## Completed this mission
 - Adopted `docs/MASTER_PLAN.md` with owner-approved clarifications.
-- Reconciled the plan's baseline with Alpha 1.2.4 and the 229-check suite.
+- Reconciled the plan's baseline with Alpha 1.2.4.
+- Cycle 1: one provider-neutral Play Best score for native and add-on sources;
+  removed the old resume/add-on-first resolver rule.
+- Cycle 1: native failure now falls through to the best add-on stream, and a
+  failed stream can fall back to an identified server once.
 
 ## Next
-- Play Best: replace provider-favouring resume/add-on priority with one
-  measurable, provider-neutral score.
-- Cross-provider fallback identity and retry bounds.
 - Rendered UI checks under Xvfb.
+- Autoplay identity and retry bounds.
 - Comparative research against the master plan's reference repositories.
+- Collection synchronization tombstones.
 
 ## Release
 - Latest published: `ps4-alpha-1.2.4`, package

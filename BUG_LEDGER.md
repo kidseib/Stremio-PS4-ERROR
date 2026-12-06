@@ -120,3 +120,49 @@ S3 degraded behaviour or edge case; S4 cosmetic.
   (5 checks); full 225-check suite and both CTest fixtures. The rendered
   multi-server flow needs the owner’s console or a desktop display, which this
   environment does not provide.
+
+## Alpha 1.2.5 — provider-neutral Play Best
+
+| ID | Sev | Subsystem | Status |
+|---|---|---|---|
+| PRISM-125-01 | S1 | Play Best | Fixed on desktop |
+| PRISM-125-02 | S2 | Playback fallback | Fixed on desktop |
+
+### PRISM-125-01 — Play Best favoured resume and add-on flags over reliability
+
+- **Severity:** S1 (wrong source selected).
+- **Subsystem:** `DetailsScreen`, `smart` selection.
+- **Reproduction:** An identified Jellyfin copy was preferred whenever the
+  Stremio stream was not marked Recommended, even if the server copy had no
+  saved position and a healthier 1080p stream existed. Conversely, a saved
+  server position beat every stream regardless of recent failures.
+- **Root cause:** `media_resolver::prefer_native_playback()` encoded a fixed
+  native-vs-swarm rule outside the scoring code. Resume and the add-on's
+  Recommended flag were the first two signals, contrary to the owner-approved
+  priority order.
+- **Fix:** One `smart::Assessment` score now covers native and add-on sources.
+  Identity (+25), compatibility, availability (+8/0/−8/−15), recent reliability
+  (+6/−25), route (+10/+6/+3), resolution (+12/+8/+4/+2), resume (+8) and the
+  advisory Recommended flag (+2) are combined. A recent failure cannot be
+  rescued by resume or a recommendation. The obsolete resolver rule was
+  removed.
+- **Regression tests:** `play_best_identity_outranks_a_recommended_swarm_stream`,
+  `play_best_reliability_outranks_resume_and_recommendation`,
+  `play_best_route_and_resolution_are_ordered_after_reliability`.
+- **Verification:** 231 unit checks, 0 failed; CTest 2/2; desktop build clean.
+  Console confirmation pending.
+
+### PRISM-125-02 — Native failure did not continue to an add-on source
+
+- **Severity:** S2 (playback stops despite a healthy alternative).
+- **Subsystem:** `DetailsScreen` native playback fallback.
+- **Reproduction:** Play Best chose a server copy; the server refused
+  negotiation and no second server existed, even though a compatible Stremio
+  stream was listed. The screen stopped with "No other source".
+- **Fix:** Play Best now builds one ranked plan across both source kinds. A
+  native failure advances to the next identified server, then to the best
+  credible add-on stream. A stream failure can fall back to an identified
+  server once, without looping back.
+- **Regression coverage:** the unified selector tests plus the existing
+  provider and resolver suites; the UI path is compiled but not rendered in
+  this environment.

@@ -302,17 +302,29 @@ int DetailsScreen::best_index() const {
 	return pick < 0 ? -1 : visible_[pick];
 }
 
-int DetailsScreen::native_best() const {
-	// The resolver ranks identified sources first, then a saved position.
+smart::Assessment DetailsScreen::native_assessment(int index) const {
+	smart::Assessment a;
+	if (index < 0 || index >= (int)native_sources_.size()) return a;
 	const int identified = (int)native_sources_.size() - native_title_only_;
-	return identified > 0 ? 0 : -1;
+	a.rating = index < identified ? smart::Rating::Compatible : smart::Rating::Unknown;
+	a.reason = index < identified ? "Identified server copy" : "Matched by title only";
+	a.identified = index < identified;
+	a.availability = 1;
+	a.route = 2;
+	a.has_resume = native_sources_[index].resume_ticks > 0;
+	return a;
 }
 
-bool DetailsScreen::prefer_native(int stream_index) const {
-	const int best = native_best();
-	if (best < 0) return false;
-	return media_resolver::prefer_native_playback(true, native_sources_[best].resume_ticks, stream_index >= 0,
-					stream_index >= 0 && assessments_[stream_index].rating == smart::Rating::Recommended);
+int DetailsScreen::native_best() const {
+	std::vector<smart::Assessment> candidates;
+	std::vector<int> indices;
+	const int identified = (int)native_sources_.size() - native_title_only_;
+	for (int i = 0; i < identified; i++) {
+		candidates.push_back(native_assessment(i));
+		indices.push_back(i);
+	}
+	const int pick = smart::best_candidate(candidates, smart_settings_.preferred_height);
+	return pick < 0 ? -1 : indices[pick];
 }
 
 void DetailsScreen::play_best() {
@@ -324,26 +336,20 @@ void DetailsScreen::play_best() {
 		toast_.show("Finding the best source\xE2\x80\xA6");
 		return;
 	}
-	if (streams_.empty()) {
+	const int native = native_best();
+	const int pick = best_index();
+	if (native < 0 && pick < 0) {
 		if (try_native()) return;
 		toast_.show(streams_status_.empty() ? std::string("No sources for this selection") : clean(streams_status_), true);
 		return;
 	}
-	const int pick = best_index();
-	if (prefer_native(pick)) {
-		if (try_native()) return;
-	}
-	if (pick < 0) {
-		play_best_note_ = "No confidently compatible source. The list is ranked; choose one to try.";
-		toast_.show(play_best_note_, true);
-		actions_focused_ = false;
-		filter_focused_ = false;
-		column_ = 1;
+	if (native >= 0 && (pick < 0 ||
+			!smart::preferred(assessments_[pick], native_assessment(native), smart_settings_.preferred_height))) {
+		play_native_source(native, true);
 		return;
 	}
-	play(static_cast<size_t>(pick));
+	play(static_cast<size_t>(pick), native >= 0);
 }
-
 
 void DetailsScreen::resolve_native() {
 	const int gen = ++native_gen_;
@@ -442,7 +448,7 @@ void DetailsScreen::remember_native(const CardSource &source) {
 	confirmed_matches::remember(target_.meta_id, match);
 }
 
-void DetailsScreen::play_native_source(int index) {
+void DetailsScreen::play_native_source(int index, bool allow_stream) {
 	if (index < 0 || index >= (int)native_sources_.size()) {
 		toast_.show("No other source could play this title.", true);
 		return;
@@ -452,23 +458,30 @@ void DetailsScreen::play_native_source(int index) {
 		return;
 	}
 	const int gen = native_gen_;
-	auto try_next = [this, gen, index](const std::string &error) {
-		if (gen != native_gen_) return;
-		if (index + 1 < (int)native_sources_.size()) {
-			// The resolver already ranked the next provider. Try it without
-			// making the owner reopen the source list.
-			play_native_source(index + 1);
-		} else {
-			toast_.show(error, true);
+	const int identified = (int)native_sources_.size() - native_title_only_;
+	auto next = [this, gen, index, identified, allow_stream]() -> bool {
+		if (gen != native_gen_) return true;
+		if (index + 1 < identified) {
+			play_native_source(index + 1, allow_stream);
+			return true;
 		}
+		if (allow_stream) {
+			const int stream = best_index();
+			if (stream >= 0) {
+				play(static_cast<size_t>(stream));
+				return true;
+			}
+		}
+		return false;
+	};
+	auto try_next = [this, next](const std::string &error) {
+		if (!next()) toast_.show(error, true);
 	};
 	remember_native(native_sources_[index]);
 	provider_play::open(fonts_, nav_, native_card_, native_sources_[index], try_next, alive_,
-			[this, gen, index] {
-				if (gen != native_gen_) return;
-				if (index + 1 < (int)native_sources_.size()) play_native_source(index + 1);
-				else toast_.show("No other source could play this title.", true);
-			});
+					[this, next] {
+						if (!next()) toast_.show("No other source could play this title.", true);
+					});
 }
 
 void DetailsScreen::open_native_sources() {
@@ -503,22 +516,29 @@ bool DetailsScreen::try_native() {
 		action_ = 2;
 		return true;
 	}
-	play_native_source(0);
+	const int best = native_best();
+	if (best < 0) return false;
+	play_native_source(best);
 	return true;
 }
 
 void DetailsScreen::maybe_autoplay() {
 	if (!play_best_pending_ || !streams_done_) return;
 	play_best_pending_ = false;
+	const int native = native_best();
 	const int pick = best_index();
-	if (prefer_native(pick) && try_native()) return;
+	if (native >= 0 && (pick < 0 ||
+			!smart::preferred(assessments_[pick], native_assessment(native), smart_settings_.preferred_height))) {
+		play_native_source(native, true);
+		return;
+	}
 	if (pick >= 0) {
-		play(static_cast<size_t>(pick));
+		play(static_cast<size_t>(pick), native >= 0);
 		return;
 	}
 	if (try_native()) return;
 	play_best_note_ = streams_.empty() ? "No sources were returned for this title."
-			: "No confidently compatible source. The list is ranked; choose one to try.";
+					: "No confidently compatible source. The list is ranked; choose one to try.";
 	toast_.show(play_best_note_, true);
 	actions_focused_ = false;
 	filter_focused_ = false;
@@ -532,7 +552,7 @@ std::vector<float> DetailsScreen::filter_widths() {
 	return w;
 }
 
-void DetailsScreen::play(size_t index) {
+void DetailsScreen::play(size_t index, bool allow_native) {
 	if (!playable_rating()) {
 		toast_.show("Blocked by this profile's age rating limit.", true);
 		return;
@@ -559,6 +579,15 @@ void DetailsScreen::play(size_t index) {
 			seen.push_back(url);
 			if (args.fallback.size() == 2) break;
 		}
+	}
+	if (allow_native) {
+		const int gen = native_gen_;
+		args.on_exhausted = [this, gen] {
+			if (gen != native_gen_) return;
+			const int native = native_best();
+			if (native >= 0) play_native_source(native, false);
+			else toast_.show("No other source could play this title.", true);
+		};
 	}
 	args.meta_id = target_.meta_id;
 	args.type = target_.type;

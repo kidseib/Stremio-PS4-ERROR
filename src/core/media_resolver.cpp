@@ -132,13 +132,6 @@ bool candidate_match(const Target &target, const std::string &name, const std::s
 	return same_kind && fold(target.title) == fold(name);
 }
 
-bool prefer_native_playback(bool native_identified, int64_t native_resume_ticks, bool has_stream,
-                bool stream_recommended) {
-        if (!native_identified) return false;
-        if (native_resume_ticks > 0) return true;
-        if (!has_stream) return true;
-        return !stream_recommended;
-}
 
 void rank(Outcome &outcome) {
 	std::stable_sort(outcome.sources.begin(), outcome.sources.end(), [](const Source &a, const Source &b) {

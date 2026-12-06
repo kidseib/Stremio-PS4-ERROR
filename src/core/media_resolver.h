@@ -90,13 +90,7 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done);
 // ranked specially here; its own streams are ranked by smart:: beside this list.
 void rank(Outcome &outcome);
 
-// Play Best's provider-neutral choice between an identified server copy and the
-// best add-on stream. A saved position always wins; an add-on's own top pick
-// wins next; otherwise a known, on-server copy is preferred over an equally
-// compatible swarm stream. Stremio is not preferred merely for being Stremio.
-bool prefer_native_playback(bool native_identified, int64_t native_resume_ticks, bool has_stream,
-                bool stream_recommended);
-
+// "2 servers · 1 matched by title"
 std::string describe(const Outcome &outcome); // "2 servers · 1 matched by title"
 
 } // namespace media_resolver

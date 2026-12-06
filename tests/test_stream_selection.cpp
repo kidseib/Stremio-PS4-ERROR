@@ -180,3 +180,46 @@ TEST(stream_selection_prefers_known_healthy_sources) {
 	};
 	CHECK(smart::best_candidate(only, 720) == 0);
 }
+
+TEST(play_best_identity_outranks_a_recommended_swarm_stream) {
+        smart::Assessment native;
+        native.rating = smart::Rating::Compatible;
+        native.identified = true;
+        native.availability = 1;
+        native.height = 0;
+        smart::Assessment stream;
+        stream.rating = smart::Rating::Recommended;
+        stream.availability = 1;
+        stream.height = 1080;
+        stream.recommended = true;
+        CHECK(smart::preferred(native, stream, 1080));
+        CHECK_EQ(smart::best_candidate({stream, native}, 1080), 1);
+}
+
+TEST(play_best_reliability_outranks_resume_and_recommendation) {
+        smart::Assessment unreliable;
+        unreliable.rating = smart::Rating::Recommended;
+        unreliable.availability = 1;
+        unreliable.history = -3;
+        unreliable.has_resume = true;
+        unreliable.height = 1080;
+        unreliable.recommended = true;
+        smart::Assessment healthy;
+        healthy.rating = smart::Rating::Compatible;
+        healthy.availability = 1;
+        healthy.height = 720;
+        CHECK(smart::preferred(healthy, unreliable, 1080));
+        CHECK_EQ(smart::best_candidate({unreliable, healthy}, 1080), 1);
+}
+
+TEST(play_best_route_and_resolution_are_ordered_after_reliability) {
+        smart::Assessment direct;
+        direct.rating = smart::Rating::Compatible;
+        direct.availability = 1;
+        direct.route = 2;
+        direct.height = 720;
+        smart::Assessment hls = direct;
+        hls.route = 0;
+        hls.height = 1080;
+        CHECK(smart::preferred(direct, hls, 1080));
+}
