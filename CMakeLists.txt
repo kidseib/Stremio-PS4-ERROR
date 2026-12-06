@@ -194,6 +194,19 @@ if(STREMIO_TESTS)
 
 # Live client test: the real Jellyfin client over the real HTTP backend,
 # against tools/mock_jellyfin.py (see the desktop CI job).
+add_executable(youtube_live
+    tests/youtube_live.cpp
+    tests/live_platform.cpp
+    src/providers/youtube.cpp
+    src/net/http.cpp
+    src/net/http_curl.cpp
+    src/net/urls.cpp
+    src/core/json.cpp
+)
+target_link_libraries(youtube_live PRIVATE PkgConfig::DEPS)
+target_compile_options(youtube_live PRIVATE -Wall -Wno-unused-function)
+target_compile_definitions(youtube_live PRIVATE APP_VERSION="${APP_VERSION}")
+
 add_executable(jellyfin_live
     tests/jellyfin_live.cpp
     tests/live_platform.cpp
