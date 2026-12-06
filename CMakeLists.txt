@@ -223,6 +223,21 @@ target_link_libraries(jellyfin_live PRIVATE PkgConfig::DEPS)
 target_compile_options(jellyfin_live PRIVATE -Wall -Wno-unused-function)
 target_compile_definitions(jellyfin_live PRIVATE APP_VERSION="${APP_VERSION}")
 
+add_executable(plex_live
+    tests/plex_live.cpp
+    tests/live_platform.cpp
+    src/providers/connection_store.cpp
+    src/providers/jellyfin.cpp
+    src/providers/plex.cpp
+    src/net/http.cpp
+    src/net/http_curl.cpp
+    src/net/urls.cpp
+    src/core/json.cpp
+)
+target_link_libraries(plex_live PRIVATE PkgConfig::DEPS)
+target_compile_options(plex_live PRIVATE -Wall -Wno-unused-function)
+target_compile_definitions(plex_live PRIVATE APP_VERSION="${APP_VERSION}")
+
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_executable(stremio_http_transport_fixture
@@ -235,5 +250,9 @@ target_compile_definitions(jellyfin_live PRIVATE APP_VERSION="${APP_VERSION}")
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/http_transport_fixture.py
             $<TARGET_FILE:stremio_http_transport_fixture>)
         set_tests_properties(http_transport PROPERTIES TIMEOUT 20)
+        add_test(NAME plex_live COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/plex_live_runner.py
+            $<TARGET_FILE:plex_live> ${CMAKE_CURRENT_SOURCE_DIR})
+        set_tests_properties(plex_live PROPERTIES TIMEOUT 40)
     endif()
 endif()
