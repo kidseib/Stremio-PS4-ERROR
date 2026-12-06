@@ -216,6 +216,17 @@ void draw_badge(Renderer &r, Fonts &fonts, const Card &c, float x, float y, floa
 	const float bw = ui::badge_width(fonts.body, c.badge);
 	ui::badge(r, fonts.body, c.badge, x + w - S(14) - bw, y + S(14), mix(theme::ACCENT, theme::BASE_100, 0.08f), theme::ACCENT_CONTENT);
 }
+
+// A quiet marker on saved titles, so membership is visible without opening the
+// quick menu. The store is per profile and changes on every save.
+void draw_membership(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float h) {
+	const collections::Entry entry = collection_entry(c);
+	const char *mark = collections::contains(collections::Kind::Library, entry) ? "Saved"
+	                : collections::contains(collections::Kind::Favorites, entry) ? "Fav"
+	                : collections::contains(collections::Kind::WatchLater, entry) ? "Later" : "";
+	if (!*mark) return;
+	ui::badge(r, fonts.body, mark, x + S(14), y + h - S(56), mix(theme::BASE_300, theme::BASE_100, 0.2f), theme::BASE_CONTENT);
+}
 } // namespace
 
 void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h) {
@@ -237,6 +248,7 @@ void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float
 		baseline -= S(32);
 	}
 	r.text(fonts.card_title, fonts.card_title.ellipsize(c.title, w - 2 * pad), x + pad, baseline, theme::BASE_CONTENT);
+	draw_membership(r, fonts, c, x, y, h);
 	draw_badge(r, fonts, c, x, y, w);
 	ui::end_focus(r, x, y, w, h, R, c.focus);
 }
@@ -258,6 +270,7 @@ void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, flo
 		ui::progress(r, x + pad, ty + h - pad - bar_h, w - 2 * pad, bar_h, c.progress);
 	}
 	round_artwork(r, x, ty, w, h, c.focus);
+	draw_membership(r, fonts, c, x, ty, h);
 	draw_badge(r, fonts, c, x, ty, w);
 	ui::end_focus(r, x, ty, w, h, R, c.focus);
 
