@@ -489,7 +489,7 @@ void SettingsScreen::draw(Renderer &r) {
 
 	// Version in the header, not under the list: seven rows at a larger UI scale
 	// reach the footer, and a line below them collided with the hints.
-	const std::string info = std::string("Prism ") + APP_VERSION + "  \xC2\xB7  Unofficial Stremio client";
+	const std::string info = std::string("Prism ") + APP_VERSION + "  \xC2\xB7  Unified media center";
 	r.text(fonts_.small, info, tabs::content_right() - fonts_.small.measure(info), S(96), theme::BASE_CONTENT_MUTED);
 	bar_.draw(r, fonts_);
 }

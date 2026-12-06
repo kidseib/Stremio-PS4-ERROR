@@ -136,7 +136,7 @@ int main() {
 		if (getenv("STREMIO_PS4_DEMO_PROFILES")) s.start_demo_profiles();
 	}
 #endif
-	platform::log("Prism %s (unofficial Stremio client)", APP_VERSION);
+	platform::log("Prism %s (unified media center)", APP_VERSION);
 	platform::log("ready");
 
 	// Screen stack: Home at the bottom when there is a Stremio session or any
