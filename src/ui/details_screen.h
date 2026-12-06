@@ -24,6 +24,9 @@ public:
 		// A server-only episode card has no Stremio video id; these carry the
 		// requested episode so the shared resolver can find it on every server.
 		int season = -1, episode = -1;
+		// The card's own server copy, when it came from a provider. It is
+		// fetched by id so a title with no id or year still opens here.
+		std::string provider_id, item_id;
 		bool play_best = false; // start the best compatible source once streams arrive
 	};
 	DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target);

@@ -313,6 +313,8 @@ void open_details(const Card &c, Fonts &fonts, Navigator &nav, bool play_best) {
 	if (!c.sources.empty()) {
 		t.season = c.sources.front().season;
 		t.episode = c.sources.front().episode;
+		t.provider_id = c.sources.front().provider_id;
+		t.item_id = c.sources.front().item_id;
 	}
 	nav.push(std::unique_ptr<Screen>(new DetailsScreen(fonts, nav, t)));
 }

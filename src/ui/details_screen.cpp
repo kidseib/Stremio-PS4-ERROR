@@ -8,6 +8,7 @@
 #include "../core/media_resolver.h"
 #include "../core/profile_controls.h"
 #include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
 #include "../providers/provider.h"
 #include "provider_play.h"
 #include "source_picker.h"
@@ -388,6 +389,41 @@ void DetailsScreen::resolve_native() {
 	}
 	std::weak_ptr<int> alive = alive_;
 	native_loading_ = true;
+	if (!target_.provider_id.empty() && !target_.item_id.empty()) {
+		if (const providers::Connection *connection = providers::store().find(target_.provider_id)) {
+			jellyfin::fetch_item(*connection, target_.item_id,
+					[this, gen, alive, connection = *connection](bool ok, jellyfin::Item &item, const std::string &) {
+						if (alive.expired() || gen != native_gen_ || !ok) return;
+						const profile_controls::Settings &rules = profile_controls::current();
+						if (!access_policy::rating_allowed(rules, item.official_rating) ||
+										!access_policy::library_id_allowed(rules, connection.id, item.library_id))
+							return;
+						for (const CardSource &existing : native_sources_) {
+							if (existing.provider_id == connection.id && existing.item_id == item.id) return;
+						}
+						CardSource converted;
+						converted.provider_id = connection.id;
+						converted.item_id = item.id;
+						converted.label = connection.label.empty() ? jellyfin::server_label(connection.base_url) : connection.label;
+						converted.type = item.is_series() ? "series" : item.is_episode() ? "episode" : "movie";
+						converted.meta_id = item.id;
+						converted.season = item.season;
+						converted.episode = item.episode;
+						converted.series_id = item.is_series() ? item.id : item.series_id;
+						converted.rating = item.official_rating;
+						converted.library_id = item.library_id;
+						converted.resume_ticks = item.position_ticks;
+						native_sources_.push_back(converted);
+						if (native_card_.title.empty()) {
+							native_card_.title = item.name;
+							native_card_.type = converted.type;
+							native_card_.meta_id = target_.meta_id;
+						}
+						if (target_.type == "series" && meta_.videos.empty() && !native_episodes_requested_)
+							load_native_episodes();
+					});
+		}
+	}
 	media_resolver::resolve(target, alive, [this, gen, alive](media_resolver::Outcome outcome) {
 		if (alive.expired() || gen != native_gen_) return; // stale answer
 		native_loading_ = false;
@@ -405,7 +441,14 @@ void DetailsScreen::resolve_native() {
 			converted.rating = source.rating;
 			converted.library_id = source.library_id;
 			converted.resume_ticks = source.resume_ticks;
-			native_sources_.push_back(std::move(converted));
+			bool duplicate = false;
+			for (const CardSource &existing : native_sources_) {
+				if (existing.provider_id == converted.provider_id && existing.item_id == converted.item_id) {
+					duplicate = true;
+					break;
+				}
+			}
+			if (!duplicate) native_sources_.push_back(std::move(converted));
 			if (source.confidence != media_resolver::Confidence::IDENTIFIED) native_title_only_++;
 		}
 		if (native_sources_.empty()) return;
