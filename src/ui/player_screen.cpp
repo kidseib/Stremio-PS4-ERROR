@@ -573,7 +573,17 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			return;
 		}
 	}
-	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK) && try_fallback()) return;
+	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK)) {
+		if (try_fallback()) return;
+		if (args_.on_exhausted && !exhausted_) {
+			exhausted_ = true;
+			auto next = args_.on_exhausted;
+			stop_session();
+			nav_.pop();
+			next();
+			return;
+		}
+	}
 
 	// Audio can run normally while the video decoder produces no frame at all,
 	// or stops producing after a first frame. That is the 1.8.5 black-picture

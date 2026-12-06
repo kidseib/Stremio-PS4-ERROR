@@ -443,14 +443,32 @@ void DetailsScreen::remember_native(const CardSource &source) {
 }
 
 void DetailsScreen::play_native_source(int index) {
-	if (index < 0 || index >= (int)native_sources_.size()) return;
+	if (index < 0 || index >= (int)native_sources_.size()) {
+		toast_.show("No other source could play this title.", true);
+		return;
+	}
 	if (!playable_rating()) {
 		toast_.show("Blocked by this profile's age rating limit.", true);
 		return;
 	}
+	const int gen = native_gen_;
+	auto try_next = [this, gen, index](const std::string &error) {
+		if (gen != native_gen_) return;
+		if (index + 1 < (int)native_sources_.size()) {
+			// The resolver already ranked the next provider. Try it without
+			// making the owner reopen the source list.
+			play_native_source(index + 1);
+		} else {
+			toast_.show(error, true);
+		}
+	};
 	remember_native(native_sources_[index]);
-	provider_play::open(fonts_, nav_, native_card_, native_sources_[index],
-			[this](const std::string &error) { toast_.show(error, true); }, alive_);
+	provider_play::open(fonts_, nav_, native_card_, native_sources_[index], try_next, alive_,
+			[this, gen, index] {
+				if (gen != native_gen_) return;
+				if (index + 1 < (int)native_sources_.size()) play_native_source(index + 1);
+				else toast_.show("No other source could play this title.", true);
+			});
 }
 
 void DetailsScreen::open_native_sources() {
@@ -460,9 +478,7 @@ void DetailsScreen::open_native_sources() {
 		return;
 	}
 	if (native_sources_.size() == 1) {
-		remember_native(native_sources_[0]);
-		provider_play::open(fonts_, nav_, native_card_, native_sources_[0],
-				[this](const std::string &error) { toast_.show(error, true); }, alive_);
+		play_native_source(0);
 		return;
 	}
 	nav_.push(std::make_unique<SourcePickerScreen>(fonts_, nav_, native_card_.title, native_card_, native_sources_,
@@ -487,9 +503,7 @@ bool DetailsScreen::try_native() {
 		action_ = 2;
 		return true;
 	}
-	remember_native(native_sources_[0]);
-	provider_play::open(fonts_, nav_, native_card_, native_sources_[0],
-			[this](const std::string &error) { toast_.show(error, true); }, alive_);
+	play_native_source(0);
 	return true;
 }
 

@@ -34,8 +34,12 @@ if [ ! -f "$MBEDTLS_PREFIX/lib/libmbedtls.a" ]; then
   tar xzf "$HERE/mbedtls_ps4/$MBEDTLS_PKG" -C "$HERE/mbedtls_ps4"
   rm -rf "$MBEDTLS_PREFIX"
   mkdir -p "$MBEDTLS_PREFIX"
-  cp -a "$HERE/mbedtls_ps4/root/opt/pacbrew/ps4/openorbis/usr/." "$MBEDTLS_PREFIX/"
-  rm -rf "$HERE/mbedtls_ps4/root"
+  # Some Playfin dependency archives carry a root/ prefix and some do not.
+  src="$HERE/mbedtls_ps4/root/opt/pacbrew/ps4/openorbis/usr"
+  [ -d "$src" ] || src="$HERE/mbedtls_ps4/opt/pacbrew/ps4/openorbis/usr"
+  cp -a "$src/." "$MBEDTLS_PREFIX/"
+  rm -rf "$HERE/mbedtls_ps4/root" "$HERE/mbedtls_ps4/opt" "$HERE/mbedtls_ps4/.BUILDINFO" \
+         "$HERE/mbedtls_ps4/.MTREE" "$HERE/mbedtls_ps4/.PKGINFO"
 fi
 
 mkdir -p "$MBEDTLS_PREFIX/lib/pkgconfig"

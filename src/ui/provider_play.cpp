@@ -25,7 +25,7 @@ bool has_target(const std::weak_ptr<int> &guard) {
 void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, jellyfin::Item item,
                 std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
                 std::function<void()> opened, std::function<void(const std::string &error)> failed,
-                const std::string &series_meta_id);
+                const std::string &series_meta_id, std::function<void()> exhausted);
 
 // A show card names the series, not an episode. Asking PlaybackInfo for the
 // series is what made a merged show open the wrong item or a black screen; the
@@ -33,11 +33,11 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
 void resolve_series(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &series,
                 std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
                 std::function<void()> opened, std::function<void(const std::string &error)> failed,
-                const std::string &series_meta_id) {
+                const std::string &series_meta_id, std::function<void()> exhausted) {
         const int season = series.season;
         const int episode = series.episode;
         jellyfin::fetch_episodes(connection, series.id,
-                        [&fonts, &nav, connection, series, season, episode, lifetime, guard, opened, failed, series_meta_id](
+                        [&fonts, &nav, connection, series, season, episode, lifetime, guard, opened, failed, series_meta_id, exhausted](
                                         bool ok, std::vector<jellyfin::Item> &episodes, const std::string &error) {
                                 if (has_target(guard) && guard.expired()) return;
                                 if (!ok) {
@@ -56,14 +56,14 @@ void resolve_series(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 if (copy.official_rating.empty()) copy.official_rating = series.official_rating;
                                 if (copy.series_id.empty()) copy.series_id = series.id;
                                 if (copy.series_name.empty()) copy.series_name = series.name;
-                                negotiate_item(fonts, nav, connection, copy, lifetime, guard, opened, failed, series_meta_id);
+                                negotiate_item(fonts, nav, connection, copy, lifetime, guard, opened, failed, series_meta_id, exhausted);
                         });
 }
 
 void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, jellyfin::Item item,
                 std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
                 std::function<void()> opened, std::function<void(const std::string &error)> failed,
-                const std::string &series_meta_id) {
+                const std::string &series_meta_id, std::function<void()> exhausted) {
         // The request itself holds `lifetime` until it answers, so an entry point that
         // creates its own guard cannot expire it prematurely; `guard` (when given) is
         // the calling screen, and cancels the work if it was popped.
@@ -85,11 +85,11 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                 return;
         }
         if (item.is_series()) {
-                resolve_series(fonts, nav, connection, item, lifetime, guard, opened, failed, series_meta_id);
+                resolve_series(fonts, nav, connection, item, lifetime, guard, opened, failed, series_meta_id, exhausted);
                 return;
         }
         jellyfin::fetch_playback(connection, item.id,
-                        [lifetime, guard, &fonts, &nav, connection, item, opened, failed, series_meta_id](bool ok,
+                        [lifetime, guard, &fonts, &nav, connection, item, opened, failed, series_meta_id, exhausted](bool ok,
                                         std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
                                 if (has_target(guard) && guard.expired()) return; // the screen that asked is gone
                                 if (!ok) {
@@ -170,6 +170,7 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 args.series_meta_id = series_meta_id;
                                 args.season = item.season;
                                 args.episode = item.episode;
+                                args.on_exhausted = exhausted;
                                 nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
                                 opened();
                         });
@@ -178,7 +179,8 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
 } // namespace
 
 void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &source,
-                std::function<void(const std::string &error)> failed, std::weak_ptr<int> guard) {
+                std::function<void(const std::string &error)> failed, std::weak_ptr<int> guard,
+                std::function<void()> exhausted) {
         if (source.provider_id.empty()) {
                 if (source.meta_id.empty()) {
                         failed("This Stremio entry has no id to open.");
@@ -210,13 +212,13 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
         item.library_id = source.library_id.empty() ? card.library_id : source.library_id;
         auto lifetime = std::make_shared<int>(0); // owned by the request until it answers
         const bool show = item.is_series() || item.type == "Episode";
-        negotiate_item(fonts, nav, *connection, item, lifetime, guard, [] {}, failed, show ? card.meta_id : std::string());
+        negotiate_item(fonts, nav, *connection, item, lifetime, guard, [] {}, failed, show ? card.meta_id : std::string(), exhausted);
 }
 
 void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
                 std::weak_ptr<int> alive, std::function<void()> opened, std::function<void(const std::string &error)> failed) {
         // A caller that owns its guard (a screen member) keeps the old semantics.
-        negotiate_item(fonts, nav, connection, item, nullptr, alive, std::move(opened), std::move(failed), std::string());
+        negotiate_item(fonts, nav, connection, item, nullptr, alive, std::move(opened), std::move(failed), std::string(), {});
 }
 
 void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const std::string &series_id,
@@ -258,7 +260,7 @@ void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connec
                                         opened();
                                         return;
                                 }
-                                negotiate_item(fonts, nav, connection, copy, nullptr, alive, opened, failed, std::string());
+                                negotiate_item(fonts, nav, connection, copy, nullptr, alive, opened, failed, std::string(), {});
                         });
 }
 
