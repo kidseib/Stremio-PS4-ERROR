@@ -75,7 +75,7 @@ PKG_CONFIG_PATH="$MBEDTLS_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PA
   --disable-programs --disable-doc --disable-debug --disable-autodetect \
   --disable-avdevice --disable-avfilter \
   --disable-everything \
-  --enable-network --enable-mbedtls --enable-protocol=file,http,https,tcp,tls,crypto,httpproxy \
+  --enable-network --enable-version3 --enable-mbedtls --enable-protocol=file,http,https,tcp,tls,crypto,httpproxy \
   --enable-demuxer=matroska,mov,mpegts,avi,flv,ogg,wav,mp3,aac,ac3,eac3,hls,webm_dash_manifest \
   --enable-decoder=h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1 \
   --enable-decoder=aac,aac_latm,ac3,eac3,mp3,mp2,opus,vorbis,flac,dca,truehd,mlp,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
