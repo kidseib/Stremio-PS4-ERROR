@@ -48,6 +48,8 @@ afterwards. History is not rewritten and nothing is force-pushed.
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
+[Download prism-ps4-alpha-1.2.4.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.4/prism-ps4-alpha-1.2.4.pkg)
+
 1.9.3 is the HTTPS/fallback pass. It was built and published by run
 [47589877983](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47589877983)
 from `6a15c01`; the publish job downloaded the public asset and matched
