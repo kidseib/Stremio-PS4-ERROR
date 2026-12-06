@@ -300,6 +300,33 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 						}
 						if (!mapping.library_id.empty()) item.library_id = mapping.library_id;
 						if (item.official_rating.empty() && !mapping.rating.empty()) item.official_rating = mapping.rating;
+						if (item.is_series() && is_episode_type(target.type) && target.season >= 0) {
+							// The owner confirmed the series, not one episode. Resolve the
+							// requested episode inside it instead of letting playback pick
+							// the first episode of that series.
+							const int season = target.season, episode = target.episode;
+							const std::string library = item.library_id;
+							const std::string rating = item.official_rating;
+							std::weak_ptr<int> guard = alive;
+							jellyfin::fetch_episodes(connection, item.id,
+									[guard, season, episode, library, rating, connection, accept, finish](bool ok2,
+										std::vector<jellyfin::Item> &episodes, const std::string &) {
+										if (guard.expired()) return;
+										if (ok2) {
+											for (const jellyfin::Item &candidate : episodes) {
+												if (candidate.season == season && candidate.episode == episode) {
+													jellyfin::Item chosen = candidate;
+													chosen.library_id = library;
+													if (chosen.official_rating.empty()) chosen.official_rating = rating;
+													accept(connection, chosen, "confirmed", Confidence::IDENTIFIED);
+													return;
+												}
+											}
+										}
+										finish();
+									});
+							return;
+						}
 						accept(connection, item, "confirmed", Confidence::IDENTIFIED);
 					});
 			continue;
