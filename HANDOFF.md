@@ -10,7 +10,7 @@ build (SDL2) used only for development and regression testing.
   and retired; release tags are the version checkpoints and rollback points.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.9 (Alpha 1.2.10, pending publish) — see below.
+- **Current package:** 1.9.9 (Alpha 1.2.10) — see below.
 - **Master engineering plan:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
@@ -38,7 +38,8 @@ afterwards. History is not rewritten and nothing is force-pushed.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current alpha | `ps4-alpha-1.2.9` | `prism-ps4-alpha-1.2.9.pkg` | 41,746,432 | `5f3e2c1efe34e61f5545260b16e9fc8510f1056270c46bd87efb995f1e0e5750` |
+| Current alpha | `ps4-alpha-1.2.10` | `prism-ps4-alpha-1.2.10.pkg` | 41,877,504 | `757fe954bd4bfcc23c5b83f584e0eedf1dc9f614bab63ad9b3376c4a0d16cc19` |
+| Rollback alpha | `ps4-alpha-1.2.9` | `prism-ps4-alpha-1.2.9.pkg` | 41,746,432 | `5f3e2c1efe34e61f5545260b16e9fc8510f1056270c46bd87efb995f1e0e5750` |
 | Rollback alpha | `ps4-alpha-1.2.7` | `prism-ps4-alpha-1.2.7.pkg` | 41,746,432 | `828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942` |
 | Rollback alpha | `ps4-alpha-1.2.6` | `prism-ps4-alpha-1.2.6.pkg` | 41,680,896 | `cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c` |
 | Rollback alpha | `ps4-alpha-1.2.5` | `prism-ps4-alpha-1.2.5.pkg` | 41,680,896 | `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23` |
@@ -57,15 +58,19 @@ afterwards. History is not rewritten and nothing is force-pushed.
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
-[Download prism-ps4-alpha-1.2.9.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.9/prism-ps4-alpha-1.2.9.pkg)
+[Download prism-ps4-alpha-1.2.10.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.10/prism-ps4-alpha-1.2.10.pkg)
 
 1.9.9 is the provider-unification release. Plex and Emby join Jellyfin in the
 native server pipeline; Home, Discover, Search, Library, Continue Watching,
 details, seasons, episodes and Play Best merge every provider; native YouTube
 search and playback use a visitor-aware InnerTube client with HLS and muxed
-H.264/AAC fallback; Library and View All now carry TVDB identities. It is built
-from the `ps4-alpha-1.2.10` tag; the package and checksum are recorded below
-after the workflow publishes and verifies them.
+H.264/AAC fallback; Library and View All now carry TVDB identities. It was
+built and published by run
+[47619020439](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47619020439)
+from `7ef93ce`; the publish job downloaded the public asset and matched
+`SHA256SUMS.txt`. An independent download is 41,877,504 bytes with SHA256
+`757fe954…`. The previous 1.9.8 (Alpha 1.2.9) release was the server-browser
+actions pass.
 
 1.9.7 is the Discover-blending finish. It was built and published by run
 [47612801224](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47612801224)
