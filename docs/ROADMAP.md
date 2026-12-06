@@ -1,6 +1,6 @@
 # Roadmap
 
-One authoritative status list for Prism, as of the 1.9.2 Preview 6 checkpoint
+One authoritative status list for Prism, as of the 1.9.3 / Alpha 1.2.4 release
 (5 December 2026). Nothing here is promised. Dated release notes live in
 [`releases/`](releases/README.md); the long-form development log is
 [`HISTORY.md`](HISTORY.md). Development happens on `main`, the only development
@@ -8,6 +8,17 @@ branch; every shipped checkpoint is a release tag, and `releases/README.md`
 says which package each tag carries.
 
 ## Completed
+
+- **Playback reliability (1.9.3 / Alpha 1.2.4):** FFmpeg now has mbedTLS,
+  HTTPS and a bundled CA list, so Jellyfin HLS transcoding works over verified
+  TLS; the CA file moved to `assets/misc/` so the packer includes it. Direct
+  Jellyfin copies are ranked by method, resolution, codec and bitrate, preferring
+  a reliable 1080p H.264 copy over a 4K HEVC remux. The eight-second
+  black-picture watchdog and a failed source now continue to another copy and
+  then another provider. The console title is `Prism - Media Center`; identity
+  and data folder are unchanged. 229 unit checks pass, the PS4 package built and
+  validated in CI, and the published download matched its SHA256. No physical
+  PS4 test.
 
 - **Unified collections and actions (Alpha 1.2.2):** one Triangle action menu on
   Home, Search, Library, catalog grids and Discover; Prism-owned Watch later,
