@@ -59,6 +59,25 @@ afterwards. History is not rewritten and nothing is force-pushed.
 
 [Download prism-ps4-alpha-1.2.10.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.10/prism-ps4-alpha-1.2.10.pkg)
 
+## Unreleased on `main` after Alpha 1.2.10
+
+The connection-onboarding pass makes every service easier to add without a
+keyboard. Jellyfin discovers servers over UDP and prefers Quick Connect, a short
+code approved in the server's own settings; password entry remains a fallback.
+Emby uses its own discovery probe and password sign-in. Plex keeps the short
+`plex.tv/link` code and the token-only path. Manual addresses remain one row
+away, and bare hostnames now receive the service's usual port (8096 for
+Jellyfin/Emby, 32400 for Plex).
+
+The Connected Services list also stops its status line and token note from
+colliding with the controller hints when a sixth row is present. A discovered
+server keeps its advertised name instead of reverting to `host:port`.
+
+Verification on desktop: 262 unit checks, 0 failed; `ctest` 3/3 (`unit`,
+`http_transport`, `plex_live`); Quick Connect start, approval, session exchange
+and restart persistence exercised against the fake Jellyfin server on port
+8098; Plex link code requested from `plex.tv`; no physical PS4 verification.
+
 1.9.9 is the provider-unification release. Plex and Emby join Jellyfin in the
 native server pipeline; Home, Discover, Search, Library, Continue Watching,
 details, seasons, episodes and Play Best merge every provider; native YouTube

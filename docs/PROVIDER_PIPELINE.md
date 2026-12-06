@@ -92,6 +92,10 @@ for local history or subscriptions.
    separate streams into one input.
 6. libmpv remains an option only if the FFmpeg route cannot meet 1080p
    reliability.
+7. Connection onboarding is shared where the protocols allow it: Jellyfin
+   Quick Connect and UDP discovery, Emby discovery, and Plex's `plex.tv/link`
+   code or token. Each path falls back to manual address and password entry;
+   none is mandatory.
 
 Each step keeps its own tests, capability gate and a fallback that still works
 when the service is removed.

@@ -13,6 +13,13 @@ pipeline, every screen merges Stremio and server copies, and native YouTube
 search and playback use a visitor-aware InnerTube client. The universal
 Triangle menu reaches the server browser and its episode list.
 
+## Unreleased on `main`
+
+Connection onboarding: Jellyfin Quick Connect and LAN discovery, Emby discovery,
+Plex short-code and token sign-in, service-aware default ports, and a Connected
+Services layout that keeps status and hints separate. Desktop verification is
+262 unit checks and `ctest` 3/3; console validation is still outstanding.
+
 ## Next
 
 1. Physical PS4 validation of Alpha 1.2.10: sustained playback, transitions,
