@@ -36,7 +36,8 @@ afterwards. History is not rewritten and nothing is force-pushed.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current alpha | `ps4-alpha-1.2.2` | `prism-ps4-alpha-1.2.2.pkg` | 40,435,712 | `aff84130a69f8e5ab0ce0c9b325e38d08ad41bd0d55aec70ec6b1c71c717f07a` |
+| Current alpha | `ps4-alpha-1.2.3` | `prism-ps4-alpha-1.2.3.pkg` | 40,566,784 | `128637afdef64dedfdc07192bb2f4ff86b8ed2f34b311b0f09630f6c1c960976` |
+| Rollback alpha | `ps4-alpha-1.2.2` | `prism-ps4-alpha-1.2.2.pkg` | 40,435,712 | `aff84130a69f8e5ab0ce0c9b325e38d08ad41bd0d55aec70ec6b1c71c717f07a` |
 | Current | `ps4-1.9.2-preview.11` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `89769605496c6988f43ada153abe325bf71422c6b21e447602bb4a13752ecfa1` |
 | Rollback, previous 1.9.2 | `ps4-1.9.2-preview.10` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `e6764167e5fef38735628776727e01184966615f2ece71dc08a501f9fd353f07` |
 | Rollback, older 1.9.2 | `ps4-1.9.2-preview.9` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `ca19680302d8ff94b2ac93a8b1cba06d42be42ab33c82c1dd9fb2d5565215101` |

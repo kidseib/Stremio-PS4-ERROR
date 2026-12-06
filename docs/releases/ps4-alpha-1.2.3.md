@@ -1,6 +1,7 @@
 # Prism Alpha 1.2.3 (ps4-alpha-1.2.3), playback reliability and unified Play Best
 
 [Download prism-ps4-alpha-1.2.3.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.3/prism-ps4-alpha-1.2.3.pkg)
+(40,566,784 bytes, SHA256 `128637afdef64dedfdc07192bb2f4ff86b8ed2f34b311b0f09630f6c1c960976`).
 
 Alpha 1.2.3 continues the unified media-centre work. A title is the same title
 wherever it is met, and Play Best now makes one provider-neutral decision

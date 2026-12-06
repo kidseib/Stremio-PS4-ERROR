@@ -86,3 +86,4 @@
 # Prism Alpha 1.2.1 (ps4-alpha-1.2.1), Jellyfin AV1 direct-play selection
 1.9.2 01.09  prism-ps4-alpha-1.2.1.pkg  cdcef55508824f20beb7b971375b3efff313be8ef12db8d493d7a144f334626d
 1.9.2 01.09  prism-ps4-alpha-1.2.2.pkg  aff84130a69f8e5ab0ce0c9b325e38d08ad41bd0d55aec70ec6b1c71c717f07a
+1.9.2 01.09  prism-ps4-alpha-1.2.3.pkg  128637afdef64dedfdc07192bb2f4ff86b8ed2f34b311b0f09630f6c1c960976
