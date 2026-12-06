@@ -1,6 +1,7 @@
 # Prism Alpha 1.2.7 (ps4-alpha-1.2.7), Discover blending and merged-card actions
 
 [Download prism-ps4-alpha-1.2.7.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.7/prism-ps4-alpha-1.2.7.pkg)
+(41,746,432 bytes, SHA256 `828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942`).
 
 Alpha 1.2.7 closes the last provider gap on Discover and fixes a collection-sync
 case introduced by merging server sources into Stremio cards. Alpha 1.2.2 was
@@ -51,8 +52,9 @@ Desktop host, not a console:
 - Rendered Discover at 1920x1080 under Xvfb with a demo Stremio session and a
   live mock Jellyfin server. The server-only title and the Stremio catalogue
   shared one grid without duplicate cards.
-- The release workflow builds and validates the PS4 package and re-checks the
-  public download.
+- Release run [47611637384](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47611637384)
+  built and validated the package from `e853bfa`, published it, and re-checked
+  the public download. An independent download matched `SHA256SUMS.txt`.
 - No physical PS4 verification. The owner handles console testing.
 
 ## Remaining limitations
