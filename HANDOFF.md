@@ -12,6 +12,7 @@ build (SDL2) used only for development and regression testing.
   this document intentionally does not repeat a SHA that goes stale.
 - **Current package:** 1.9.2 QA Preview 11 — see below.
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
+- **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
   [docs/releases/package-history.txt](docs/releases/package-history.txt).
 
