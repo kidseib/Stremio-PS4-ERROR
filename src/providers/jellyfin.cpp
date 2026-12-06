@@ -780,6 +780,22 @@ void set_played(const Connection &connection, const std::string &item_id, bool p
                         });
 }
 
+std::string favorite_path(const std::string &user_id, const std::string &item_id) {
+        return "/Users/" + user_id + "/FavoriteItems/" + item_id;
+}
+
+void set_favorite(const Connection &connection, const std::string &item_id, bool favorite,
+                std::function<void(bool ok, const std::string &error)> done) {
+        if (item_id.empty() || connection.user_id.empty()) {
+                if (done) done(false, "No server item to update.");
+                return;
+        }
+        request(connection, favorite ? "POST" : "DELETE", favorite_path(connection.user_id, item_id), std::string(),
+                        [done](bool ok, const http::Response &res, const std::string &error) {
+                                if (done) done(ok, ok ? std::string() : (error.empty() ? "The server refused the change." : error));
+                        });
+}
+
 void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
 		int64_t position_ms, bool paused, const char *event, const std::string &play_method) {
 	if (item_id.empty()) return;

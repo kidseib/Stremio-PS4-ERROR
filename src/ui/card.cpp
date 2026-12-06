@@ -76,12 +76,19 @@ std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navig
                         const collections::Kind kind = action == ui::QuickMenu::Action::WatchLater ? collections::Kind::WatchLater
                                         : action == ui::QuickMenu::Action::Favorites ? collections::Kind::Favorites
                                                                                     : collections::Kind::Library;
-                        if (collections::contains(kind, entry)) {
+                        const bool saved = !collections::contains(kind, entry);
+                        if (saved) {
+                                if (!collections::add(kind, entry)) return "Couldn't save that title.";
+                        } else {
                                 collections::remove(kind, entry);
-                                return "Removed from your collection";
                         }
-                        if (!collections::add(kind, entry)) return "Couldn't save that title.";
-                        return "Saved to your collection";
+                        if (kind == collections::Kind::Favorites) {
+                                for (const CardSource &source : c.sources) {
+                                        if (const providers::Connection *connection = providers::store().find(source.provider_id))
+                                                jellyfin::set_favorite(*connection, source.item_id, saved);
+                                }
+                        }
+                        return saved ? "Saved to your collection" : "Removed from your collection";
                 }
                 case ui::QuickMenu::Action::RemoveProgress:
                         collections::add(collections::Kind::HiddenProgress, entry);

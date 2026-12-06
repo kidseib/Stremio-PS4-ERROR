@@ -10,7 +10,7 @@ research, and measurable regression coverage.
 ## Baseline
 - Starting HEAD: `ee0b93d` on `main`.
 - Current public release: Alpha 1.2.4 (internal 1.9.3).
-- Desktop build and 231 unit checks green; CTest 2/2.
+- Desktop build and 232 unit checks green; CTest 2/2.
 - No physical PS4 access in this environment.
 
 ## Completed this mission
@@ -24,6 +24,9 @@ research, and measurable regression coverage.
   Details action row; Library and Watched labels fixed and re-rendered.
 - Cycle 2: screenshot harness now reaches Discover, Search, Library and Settings
   instead of stopping on the search keyboard.
+- Cycle 3: Favorites now synchronize to Jellyfin's per-item favourite flag from
+  Details, provider Details, card quick menus and Home; Watch Later and Library
+  stay Prism-only where the server has no equivalent.
 
 ## Next
 - Blend native library items into Discover.

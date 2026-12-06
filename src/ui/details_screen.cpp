@@ -652,6 +652,12 @@ void DetailsScreen::toggle_collection(bool favorite, bool library) {
 		flag = true;
 		toast_.show(on);
 	}
+	if (favorite) {
+		for (const CardSource &source : native_sources_) {
+			if (const providers::Connection *connection = providers::store().find(source.provider_id))
+				jellyfin::set_favorite(*connection, source.item_id, flag);
+		}
+	}
 }
 
 void DetailsScreen::toggle_watched() {

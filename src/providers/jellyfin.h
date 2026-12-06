@@ -234,4 +234,11 @@ void report_progress(const Connection &connection, const std::string &item_id, c
 void set_played(const Connection &connection, const std::string &item_id, bool played,
                 std::function<void(bool ok, const std::string &error)> done = {});
 
+// The user's own favourite flag on the server. Prism's Favorites action maps
+// to this because Jellyfin has an equivalent per-item flag; Watch Later and
+// Library do not, so those stay Prism-only.
+std::string favorite_path(const std::string &user_id, const std::string &item_id);
+void set_favorite(const Connection &connection, const std::string &item_id, bool favorite,
+                std::function<void(bool ok, const std::string &error)> done = {});
+
 } // namespace jellyfin

@@ -1054,7 +1054,17 @@ void HomeScreen::card_menu_action(int index, const Card &c) {
                         }
                         break;
                 case ui::QuickMenu::Action::WatchLater: toggle(collections::Kind::WatchLater, "Saved to Watch later", "Removed from Watch later"); break;
-                case ui::QuickMenu::Action::Favorites: toggle(collections::Kind::Favorites, "Saved to Favorites", "Removed from Favorites"); break;
+                case ui::QuickMenu::Action::Favorites: {
+                        const bool saved = !collections::contains(collections::Kind::Favorites, entry);
+                        if (saved) collections::add(collections::Kind::Favorites, entry);
+                        else collections::remove(collections::Kind::Favorites, entry);
+                        for (const CardSource &source : c.sources) {
+                                if (const providers::Connection *connection = providers::store().find(source.provider_id))
+                                        jellyfin::set_favorite(*connection, source.item_id, saved);
+                        }
+                        toast_.show(saved ? "Saved to Favorites" : "Removed from Favorites");
+                        break;
+                }
                 case ui::QuickMenu::Action::Library: toggle(collections::Kind::Library, "Saved to Library", "Removed from Library"); break;
                 case ui::QuickMenu::Action::RemoveProgress:
                         collections::add(collections::Kind::HiddenProgress, entry);

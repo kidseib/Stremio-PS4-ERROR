@@ -157,6 +157,7 @@ void ProviderDetailsScreen::toggle_collection(bool favorite) {
 		flag = true;
 		status_ = favorite ? "Saved to Favorites" : "Saved to Watch later";
 	}
+	if (favorite) jellyfin::set_favorite(connection_, item_.id, flag);
 	status_is_error_ = false;
 }
 

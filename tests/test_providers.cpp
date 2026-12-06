@@ -639,6 +639,38 @@ TEST(jellyfin_search_asks_the_server_and_encodes_the_term) {
 	CHECK(page.find("OfficialRating") != std::string::npos);
 }
 
+TEST(jellyfin_favorite_uses_the_users_favorite_route) {
+        CHECK_EQ(jellyfin::favorite_path("u1", "m1"), std::string("/Users/u1/FavoriteItems/m1"));
+        fake::reset();
+        std::string method, url;
+        fake::handler = [&](const http::Request &r) {
+                method = r.method;
+                url = r.url;
+                return fake::json("", 204);
+        };
+        bool done = false, ok = false;
+        jellyfin::set_favorite(jellyfin_connection(), "m1", true, [&](bool answered, const std::string &) {
+                done = true;
+                ok = answered;
+        });
+        fake::settle();
+        CHECK(done);
+        CHECK(ok);
+        CHECK_EQ(method, std::string("POST"));
+        CHECK(url.find("/Users/user1/FavoriteItems/m1") != std::string::npos);
+
+        method.clear();
+        done = ok = false;
+        jellyfin::set_favorite(jellyfin_connection(), "m1", false, [&](bool answered, const std::string &) {
+                done = true;
+                ok = answered;
+        });
+        fake::settle();
+        CHECK(done);
+        CHECK(ok);
+        CHECK_EQ(method, std::string("DELETE"));
+}
+
 TEST(jellyfin_provider_lookup_is_scoped_to_one_id) {
 	const std::string path = jellyfin::provider_lookup_path("u1", "Imdb", "tt1160419", 5);
 	CHECK(path.find("AnyProviderIdEquals=Imdb.tt1160419") != std::string::npos);

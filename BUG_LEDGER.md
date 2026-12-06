@@ -183,3 +183,22 @@ S3 degraded behaviour or edge case; S4 cosmetic.
   1920x1080. The screenshot harness now also captures Discover, Search,
   Search keyboard, Library and Settings with the correct back navigation.
 - **Verification:** Desktop build; rendered inspection. No console claim.
+
+### PRISM-125-04 — Favorites never reached the Jellyfin server
+
+- **Severity:** S2 (the owner's favourite flag was Prism-only).
+- **Subsystem:** `DetailsScreen`, `ProviderDetailsScreen`, card and Home quick menus.
+- **Reproduction:** Connect a Jellyfin server, open a film, choose Favorite. Prism
+  showed `In Favorites`; Jellyfin's own web UI still showed the film as not
+  favourited. Removing it behaved the same way.
+- **Root cause:** `jellyfin::set_played()` existed for watched state, but no
+  equivalent favourite call existed and every Favorites action only wrote the
+  Prism collection.
+- **Fix:** Added `jellyfin::set_favorite()` using Jellyfin's documented
+  `POST/DELETE /Users/{userId}/FavoriteItems/{itemId}` route. All four Favorites
+  surfaces now update every matching native copy. Watch Later and Library remain
+  Prism-only because Jellyfin has no equivalent per-item state.
+- **Regression test:** `jellyfin_favorite_uses_the_users_favorite_route` checks
+  the path, POST for add and DELETE for remove.
+- **Verification:** 232 unit checks, 0 failed; desktop build clean. Live
+  server/console confirmation pending.
