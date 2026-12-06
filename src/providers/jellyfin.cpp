@@ -949,9 +949,13 @@ bool regular(const Item &episode) { return episode.season > 0 && episode.episode
 const Item *choose_episode(const std::vector<Item> &episodes, int season, int episode) {
         if (episodes.empty()) return nullptr;
         if (season >= 0 && episode > 0) {
+                // A merged card names an exact episode. Falling back to the first
+                // episode of whatever series this server returned is how Prism used
+                // to play a different show when the ids came from two servers.
                 for (const Item &candidate : episodes) {
                         if (candidate.season == season && candidate.episode == episode) return &candidate;
                 }
+                return nullptr;
         }
         for (const Item &candidate : episodes) {
                 if (regular(candidate) && !candidate.played) return &candidate;
@@ -975,8 +979,9 @@ const Item *episode_after(const std::vector<Item> &episodes, int season, int epi
                 }
                 if (seen && regular(candidate)) return &candidate;
         }
-        if (seen) return nullptr; // the last episode of the show
-        return choose_episode(episodes, -1, -1);
+        // The episode being watched is not in this list: never start at the first
+        // episode of an unrelated show.
+        return nullptr;
 }
 
 } // namespace jellyfin

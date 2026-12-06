@@ -62,12 +62,12 @@ void add_source(const providers::Connection &connection, const jellyfin::Item &i
 	outcome.sources.push_back(std::move(source));
 }
 
-// An identifier lookup is still the server's answer, not proof. A returned
-// item must carry the requested id, or (when it has no ids at all) agree on
-// title and year. A conflicting id always rejects, so a server that ignores
-// the filter cannot make Prism play a different title.
+// An identifier lookup is still the server's answer, not proof. When the
+// request carried an IMDb id, only that id may match: a server that ignores the
+// filter (or reports no ids) must not fall back to title/year and hand back a
+// different show. Without an id, the strict title/year check is the fallback.
 bool lookup_agrees(const Target &target, const jellyfin::Item &item, const std::string &imdb) {
-        if (!imdb.empty() && !item.imdb_id.empty()) return item.imdb_id == imdb;
+        if (!imdb.empty()) return item.imdb_id == imdb;
         Target titled = target;
         if (is_episode_type(target.type)) titled.type = "series";
         return title_only_match(titled, item.name, item_kind(item), item.year);

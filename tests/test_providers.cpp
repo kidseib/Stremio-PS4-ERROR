@@ -794,6 +794,8 @@ TEST(jellyfin_episode_order_helpers) {
         const jellyfin::Item *chosen = jellyfin::choose_episode(episodes, 1, 2);
         CHECK(chosen && chosen->id == "e2");
         // No episode named: the first unwatched regular episode.
+        chosen = jellyfin::choose_episode(episodes, 2, 9);
+        CHECK(chosen == nullptr);
         chosen = jellyfin::choose_episode(episodes, -1, -1);
         CHECK(chosen && chosen->id == "e2");
         const jellyfin::Item *next = jellyfin::episode_after(episodes, 1, 2);
