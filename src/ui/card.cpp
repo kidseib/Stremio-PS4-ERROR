@@ -9,8 +9,6 @@
 #include "../net/images.h"
 #include "components.h"
 #include "details_screen.h"
-#include "provider_details_screen.h"
-#include "provider_play.h"
 
 #include <algorithm>
 #include <map>
@@ -54,22 +52,16 @@ std::vector<ui::QuickMenu::Item> menu(const Card &c) {
 std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navigator &nav) {
         const collections::Entry entry = collection_entry(c);
         switch (action) {
-                case ui::QuickMenu::Action::PlayBest:
-                        if (!c.meta_id.empty() || !c.imdb_id.empty()) {
-                                Card play = c;
-                                if (!play.backdrop.empty()) play.images = play.backdrop;
-                                open_details(play, fonts, nav, true);
-                                return "";
-                        }
-                        if (!c.sources.empty()) {
-                                const CardSource source = c.sources[0];
-                                if (const providers::Connection *connection = providers::store().find(source.provider_id)) {
-                                        (void)connection;
-                                        provider_play::open(fonts, nav, c, source, [](const std::string &) {});
-                                        return "";
-                                }
-                        }
-                        return "No playable source for this title.";
+                case ui::QuickMenu::Action::PlayBest: {
+                        if (c.meta_id.empty() && c.imdb_id.empty() && c.sources.empty())
+                                return "No playable source for this title.";
+                        Card play = c;
+                        if (!play.backdrop.empty()) play.images = play.backdrop;
+                        // One Details screen decides which provider can play, even for a
+                        // server-only card with no Stremio metadata.
+                        open_details(play, fonts, nav, true);
+                        return "";
+                }
                 case ui::QuickMenu::Action::WatchLater:
                 case ui::QuickMenu::Action::Favorites:
                 case ui::QuickMenu::Action::Library: {
@@ -131,28 +123,14 @@ std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navig
                         return watched ? "Marked watched" : "Marked unwatched";
                 }
                 case ui::QuickMenu::Action::Details:
-                case ui::QuickMenu::Action::Sources:
-                        if (!c.meta_id.empty() || !c.imdb_id.empty()) {
-                                Card detail = c;
-                                if (!detail.backdrop.empty()) detail.images = detail.backdrop;
-                                open_details(detail, fonts, nav);
-                                return "";
-                        }
-                        if (!c.sources.empty() && !c.sources[0].provider_id.empty()) {
-                                const CardSource &source = c.sources[0];
-                                if (const providers::Connection *connection = providers::store().find(source.provider_id)) {
-                                        jellyfin::Item item;
-                                        item.id = source.item_id;
-                                        item.name = c.title;
-                                        item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
-                                        item.position_ticks = source.resume_ticks;
-                                        item.official_rating = c.age_rating;
-                                        nav.push(std::make_unique<ProviderDetailsScreen>(fonts, nav, *connection, item, true));
-                                        return "";
-                                }
-                                return "That service is no longer connected.";
-                        }
-                        return "No details available for this title.";
+                case ui::QuickMenu::Action::Sources: {
+                        if (c.meta_id.empty() && c.imdb_id.empty() && c.sources.empty())
+                                return "No details available for this title.";
+                        Card detail = c;
+                        if (!detail.backdrop.empty()) detail.images = detail.backdrop;
+                        open_details(detail, fonts, nav);
+                        return "";
+                }
         }
         return "";
 }
