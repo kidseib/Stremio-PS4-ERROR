@@ -91,3 +91,5 @@
 1.9.3 01.09  prism-ps4-alpha-1.2.4.pkg  1cd8c5a96d5f253e6ce94f235fc873ca4e7a93eaadf1761d73f39cc2fc7c7499
 # Prism Alpha 1.2.5 (ps4-alpha-1.2.5), collection parity and universal Details
 1.9.4 01.09  prism-ps4-alpha-1.2.5.pkg  26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23
+# Prism Alpha 1.2.6 (ps4-alpha-1.2.6), View All quick actions and menu bounds
+1.9.5 01.09  prism-ps4-alpha-1.2.6.pkg  cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c

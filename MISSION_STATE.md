@@ -57,3 +57,18 @@ research, and measurable regression coverage.
 - Local `ctest`: 2/2 passed. Local unit binary: 232 checks, 0 failed.
 - Physical PS4 verification has not been performed. The owner handles console
   testing.
+
+## Alpha 1.2.6 release
+
+- Published tag `ps4-alpha-1.2.6`, release
+  https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-alpha-1.2.6
+- Release run
+  https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47596416357 from
+  `cf09487`; desktop build, unit tests, live HTTP client, PS4 package and publish
+  verification all succeeded.
+- Downloaded package independently: 41,680,896 bytes, SHA256
+  `cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c`, matching
+  the published `SHA256SUMS.txt`.
+- Rendered View All at 1920x1080: Triangle menu opens, all labels fit, and
+  `Add to Library` shows its toast.
+- Physical PS4 verification has not been performed.

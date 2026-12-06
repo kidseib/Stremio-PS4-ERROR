@@ -2,6 +2,8 @@
 
 [Download prism-ps4-alpha-1.2.6.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.6/prism-ps4-alpha-1.2.6.pkg)
 
+(41,680,896 bytes, SHA256 `cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c`).
+
 Alpha 1.2.6 closes two universal-action gaps found while rendering the 1.2.5
 collection work at 1920x1080.
 
@@ -36,7 +38,7 @@ Desktop host, not a console:
 
 - 232 unit checks, 0 failed; `ctest` 2/2 passed.
 - Rendered Continue Watching at 1920x1080 and exercised the Triangle menu.
-- PS4 package built and validated by the release workflow.
+- Release run [47596416357](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47596416357) built and validated the package and re-checked the public download.
 - No physical PS4 verification. The owner handles console testing.
 
 ## Remaining limitations

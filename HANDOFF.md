@@ -10,7 +10,7 @@ build (SDL2) used only for development and regression testing.
   and retired; release tags are the version checkpoints and rollback points.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.4 (Alpha 1.2.5) — see below.
+- **Current package:** 1.9.5 (Alpha 1.2.6) — see below.
 - **Master engineering plan:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
@@ -38,11 +38,13 @@ afterwards. History is not rewritten and nothing is force-pushed.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current alpha | `ps4-alpha-1.2.5` | `prism-ps4-alpha-1.2.5.pkg` | 41,680,896 | `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23` |
+| Current alpha | `ps4-alpha-1.2.6` | `prism-ps4-alpha-1.2.6.pkg` | 41,680,896 | `cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c` |
+| Rollback alpha | `ps4-alpha-1.2.5` | `prism-ps4-alpha-1.2.5.pkg` | 41,680,896 | `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23` |
 | Rollback alpha | `ps4-alpha-1.2.4` | `prism-ps4-alpha-1.2.4.pkg` | 41,680,896 | `1cd8c5a96d5f253e6ce94f235fc873ca4e7a93eaadf1761d73f39cc2fc7c7499` |
 | Rollback alpha | `ps4-alpha-1.2.3` | `prism-ps4-alpha-1.2.3.pkg` | 40,566,784 | `128637afdef64dedfdc07192bb2f4ff86b8ed2f34b311b0f09630f6c1c960976` |
 | Rollback alpha | `ps4-alpha-1.2.2` | `prism-ps4-alpha-1.2.2.pkg` | 40,435,712 | `aff84130a69f8e5ab0ce0c9b325e38d08ad41bd0d55aec70ec6b1c71c717f07a` |
-| Current | `ps4-1.9.4` | `prism-ps4-alpha-1.2.5.pkg` | 41,680,896 | `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23` |
+| Current | `ps4-1.9.5` | `prism-ps4-alpha-1.2.6.pkg` | 41,680,896 | `cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c` |
+| Rollback, 1.9.4 | `ps4-alpha-1.2.5` | `prism-ps4-alpha-1.2.5.pkg` | 41,680,896 | `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23` |
 | Rollback, 1.9.3 | `ps4-alpha-1.2.4` | `prism-ps4-alpha-1.2.4.pkg` | 41,680,896 | `1cd8c5a96d5f253e6ce94f235fc873ca4e7a93eaadf1761d73f39cc2fc7c7499` |
 | Rollback, 1.9.2 | `ps4-1.9.2-preview.11` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `89769605496c6988f43ada153abe325bf71422c6b21e447602bb4a13752ecfa1` |
 | Rollback, previous 1.9.2 | `ps4-1.9.2-preview.10` | `prism-ps4-1.9.2.pkg` | 40,370,176 | `e6764167e5fef38735628776727e01184966615f2ece71dc08a501f9fd353f07` |
@@ -51,7 +53,13 @@ afterwards. History is not rewritten and nothing is force-pushed.
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
-[Download prism-ps4-alpha-1.2.5.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.5/prism-ps4-alpha-1.2.5.pkg)
+[Download prism-ps4-alpha-1.2.6.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.6/prism-ps4-alpha-1.2.6.pkg)
+
+1.9.5 is the universal-actions pass. It was built and published by run
+[47596416357](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47596416357)
+from `cf09487`; the publish job downloaded the public asset and matched
+`SHA256SUMS.txt`. An independent download is 41,680,896 bytes with SHA256
+`cb85782c…`.
 
 1.9.4 is the collection-parity pass. It was built and published by run
 [47594725407](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47594725407)
@@ -116,6 +124,26 @@ it for installation. 1.8.17 was built from `b89ee73` by run
 and explicitly superseded by 1.8.17. Published tags, packages, release bodies
 and the checksums in `package-history.txt` are immutable records: never edit or
 replace a published line.
+
+## State after Alpha 1.2.6 (5 December 2026)
+
+**Universal quick actions on every browse surface.**
+
+- **View All:** Continue Watching, Movies, Shows, Recently Added, Watch Later and
+  Favorites now open the shared Triangle card menu. Actions use the same
+  `card_actions::run` path as Home, Discover, Library and Details.
+- **Collection removal:** removing a title from Watch Later or Favorites while
+  viewing that collection re-reads it and drops the card immediately.
+- **Menu bounds:** `ui::QuickMenu` now positions against the real 1920x1080
+  surface instead of a scaled design size. At the console UI scale the panel
+  previously ran past the right edge and clipped `Remove from Continue Watching`.
+  This fixes every screen that uses the shared menu.
+- **Verified on desktop only:** 232 unit checks, 0 failed; `ctest` 2/2; rendered
+  Continue Watching at 1920x1080, opened the menu, chose `Add to Library`, saw the
+  toast, and confirmed all eight labels fit after the bounds fix.
+- **Still open:** Discover's main grid is not blended with native server catalogs;
+  Plex, Emby and YouTube remain pipeline entries; sustained playback and console
+  collection sync need physical testing.
 
 ## State after Alpha 1.2.5 (5 December 2026)
 
