@@ -81,3 +81,14 @@ TEST(torrent_magnet) {
 	CHECK_EQ(back.file_index, 1);
 	CHECK_EQ(back.trackers[0], "udp://t.example:80/announce");
 }
+
+TEST(torrent_bencode_rejects_integer_overflow) {
+        BNode d;
+        CHECK(bdecode(std::string("i9223372036854775807e"), d));
+        CHECK_EQ(d.i, INT64_MAX);
+        CHECK(bdecode(std::string("i-9223372036854775808e"), d));
+        CHECK_EQ(d.i, INT64_MIN);
+        CHECK(!bdecode(std::string("i9223372036854775808e"), d));
+        CHECK(!bdecode(std::string("i-9223372036854775809e"), d));
+        CHECK(!bdecode(std::string("i999999999999999999999999999999e"), d));
+}

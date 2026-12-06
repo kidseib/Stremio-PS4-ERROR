@@ -59,3 +59,29 @@ TEST(json_round_trips) {
 	CHECK_EQ(back["arr"][1].as_string(), "two");
 	CHECK_EQ(back.dump(), o.dump());
 }
+
+TEST(json_rejects_invalid_numbers_and_surrogates) {
+        for (const char *bad : { "1e999", "-1e999", "1e309", "\"\\ud800\"", "\"\\udc00\"", "\"\\ud800\\u0041\"" }) {
+                std::string err;
+                const Json j = Json::parse(bad, &err);
+                if (err.empty()) test::fail(__FILE__, __LINE__, std::string("no error for: ") + bad);
+                CHECK(j.is_null());
+        }
+        // A raw control character is not valid inside a JSON string.
+        std::string err;
+        CHECK(Json::parse(std::string("\"a\nb\""), &err).is_null());
+        CHECK(!err.empty());
+        // The valid surrogate pair still works.
+        CHECK_EQ(Json::parse("\"\\ud83d\\ude00\"").as_string(), "\xF0\x9F\x98\x80");
+}
+
+TEST(json_clamps_out_of_range_integers) {
+        const Json big = Json::parse("9223372036854775808");
+        CHECK_EQ(big.as_int(7), std::numeric_limits<int64_t>::max());
+        const Json small = Json::parse("-9223372036854775809");
+        CHECK_EQ(small.as_int(7), std::numeric_limits<int64_t>::min());
+        const Json huge = Json::parse("1e300");
+        CHECK_EQ(huge.as_int(7), std::numeric_limits<int64_t>::max());
+        // A value that cannot be represented as an integer keeps its fallback.
+        CHECK_EQ(Json(0.5).as_int(7), (int64_t)0);
+}

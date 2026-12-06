@@ -81,6 +81,7 @@ struct Parser {
 				return true;
 			}
 			if (c != '\\') {
+				if ((unsigned char)c < 0x20) return fail("unescaped control character");
 				out += c;
 				continue;
 			}
@@ -100,11 +101,17 @@ struct Parser {
 				case 'u': {
 					uint32_t cp;
 					if (!hex4(cp)) return false;
-					if (cp >= 0xD800 && cp <= 0xDBFF && i + 6 <= s.size() && s[i] == '\\' && s[i + 1] == 'u') {
+					if (cp >= 0xD800 && cp <= 0xDBFF) {
+						if (i + 6 > s.size() || s[i] != '\\' || s[i + 1] != 'u') {
+							return fail("unpaired high surrogate");
+						}
 						i += 2;
 						uint32_t lo;
 						if (!hex4(lo)) return false;
+						if (lo < 0xDC00 || lo > 0xDFFF) return fail("invalid low surrogate");
 						cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+					} else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+						return fail("unpaired low surrogate");
 					}
 					append_utf8(out, cp);
 					break;
@@ -186,7 +193,7 @@ struct Parser {
 			const char *start = s.c_str() + i;
 			char *end = nullptr;
 			const double d = strtod(start, &end);
-			if (end == start) {
+			if (end == start || !std::isfinite(d)) {
 				ok = fail("bad number");
 			}
 			i += end - start;

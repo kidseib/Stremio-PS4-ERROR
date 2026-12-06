@@ -143,11 +143,22 @@ std::vector<Group> group(const std::vector<Item> &items, std::size_t limit) {
 		if (!seen.insert(id).second) continue; // the same source answered twice
 		bool merged = false;
 		for (Group &candidate : groups) {
-			if (!same_title(candidate.primary, item)) continue;
-			candidate.sources.push_back(item);
-			merged = true;
-			break;
-		}
+                        if (!same_title(candidate.primary, item)) continue;
+                        // The primary may be an id-less Stremio entry. Comparing only it would
+                        // let two server copies with conflicting ids join the same group on
+                        // title and year; every source must agree before merging.
+                        bool conflicts = false;
+                        for (const Item &existing : candidate.sources) {
+                                if (!same_title(existing, item)) {
+                                        conflicts = true;
+                                        break;
+                                }
+                        }
+                        if (conflicts) continue;
+                        candidate.sources.push_back(item);
+                        merged = true;
+                        break;
+                }
 		if (merged) continue;
 		Group g;
 		g.primary = item;

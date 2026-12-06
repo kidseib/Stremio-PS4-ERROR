@@ -250,3 +250,18 @@ TEST(unified_merges_episodes_on_tvdb_series_identity) {
         b.series_tvdb_id = "999";
         CHECK(unified::group({ a, b }, 10).size() == 2);
 }
+
+TEST(unified_idless_primary_cannot_bridge_conflicting_ids) {
+        // A Stremio entry often has no provider ids. Two server copies that
+        // disagree on IMDb must not be folded into one group through it.
+        const std::vector<unified::Group> groups = unified::group(
+                        { movie("alpha", "m1", "", "Dune", 2021), movie("beta", "m2", "tt111", "Dune", 2021),
+                                        movie("gamma", "m3", "tt222", "Dune", 2021) }, 10);
+        CHECK(groups.size() == 2);
+        // An agreeing id still merges with the id-less entry.
+        const std::vector<unified::Group> agree = unified::group(
+                        { movie("alpha", "m1", "", "Dune", 2021), movie("beta", "m2", "tt111", "Dune", 2021),
+                                        movie("gamma", "m3", "tt111", "Dune", 2021) }, 10);
+        CHECK(agree.size() == 1);
+        if (agree.size() == 1) CHECK(agree[0].sources.size() == 3);
+}

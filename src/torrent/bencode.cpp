@@ -31,12 +31,22 @@ bool decode(const uint8_t *&p, const uint8_t *e, BNode &out, int depth) {
 		const bool neg = p < e && *p == '-';
 		if (neg) p++;
 		if (p >= e || *p < '0' || *p > '9') return false;
-		int64_t v = 0;
-		while (p < e && *p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
+		uint64_t mag = 0;
+		while (p < e && *p >= '0' && *p <= '9') {
+			const uint64_t digit = (uint64_t)(*p++ - '0');
+			if (mag > (UINT64_MAX - digit) / 10) return false;
+			mag = mag * 10 + digit;
+		}
 		if (p >= e || *p != 'e') return false;
 		p++;
+		if (neg) {
+			if (mag > (uint64_t)INT64_MAX + 1) return false;
+			out.i = mag == (uint64_t)INT64_MAX + 1 ? INT64_MIN : -(int64_t)mag;
+		} else {
+			if (mag > (uint64_t)INT64_MAX) return false;
+			out.i = (int64_t)mag;
+		}
 		out.type = BNode::INT;
-		out.i = neg ? -v : v;
 	} else if (*p >= '0' && *p <= '9') {
 		uint64_t n = 0;
 		while (p < e && *p >= '0' && *p <= '9') {

@@ -2,7 +2,9 @@
 // Stremio API and add-on responses.
 #pragma once
 
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -44,7 +46,14 @@ public:
 	// Lenient accessors: return the fallback for missing / mistyped values.
 	bool as_bool(bool fallback = false) const { return type_ == BOOL ? bool_ : fallback; }
 	double as_number(double fallback = 0) const { return type_ == NUMBER ? number_ : fallback; }
-	int64_t as_int(int64_t fallback = 0) const { return type_ == NUMBER ? (int64_t)number_ : fallback; }
+	// A provider can send a number outside int64's range. Clamp instead of
+	// casting out of range, which is undefined behaviour.
+	int64_t as_int(int64_t fallback = 0) const {
+		if (type_ != NUMBER || !std::isfinite(number_)) return fallback;
+		if (number_ >= (double)std::numeric_limits<int64_t>::max()) return std::numeric_limits<int64_t>::max();
+		if (number_ <= (double)std::numeric_limits<int64_t>::min()) return std::numeric_limits<int64_t>::min();
+		return (int64_t)number_;
+	}
 	const std::string &as_string() const;
 	std::string as_string(const std::string &fallback) const { return type_ == STRING ? *string_ : fallback; }
 

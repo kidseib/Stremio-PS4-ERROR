@@ -236,7 +236,9 @@ std::string LibraryItem::episode_label() const {
 	const size_t a = video_id.rfind(':', b - 1);
 	if (a == std::string::npos) return "";
 	const std::string season = video_id.substr(a + 1, b - a - 1), episode = video_id.substr(b + 1);
-	auto numeric = [](const std::string &s) { return !s.empty() && std::all_of(s.begin(), s.end(), ::isdigit); };
+	auto numeric = [](const std::string &s) {
+		return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+	};
 	if (!numeric(season) || !numeric(episode)) return "";
 	return "S" + season + " \xC2\xB7 E" + episode;
 }

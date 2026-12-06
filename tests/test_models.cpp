@@ -55,6 +55,11 @@ TEST(models_library_item) {
 	movie.type = "movie";
 	movie.video_id = "tt1";
 	CHECK_EQ(movie.episode_label(), "");
+	// A malformed id with high-bit bytes is not numeric and must not crash.
+	LibraryItem odd = movie;
+	odd.type = "series";
+	odd.video_id = "tt1:\xff:2";
+	CHECK_EQ(odd.episode_label(), "");
 	CHECK(!movie.should_pull_notifications());
 	movie.time_offset = 0;
 	CHECK(!movie.is_in_continue_watching());
