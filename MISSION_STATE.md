@@ -41,3 +41,18 @@ research, and measurable regression coverage.
 ## Release
 - Latest published: `ps4-alpha-1.2.4`, package
   `prism-ps4-alpha-1.2.4.pkg`, SHA256 `1cd8c5a9…`.
+
+## Alpha 1.2.5 release
+
+- Published tag `ps4-alpha-1.2.5`, release
+  https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/ps4-alpha-1.2.5
+- Release run
+  https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47594725407
+  from `728f12b`; PS4 package, desktop build, unit tests, live HTTP client and
+  publish verification all succeeded.
+- Downloaded package independently: 41,680,896 bytes, SHA256
+  `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23`, matching
+  the published `SHA256SUMS.txt`.
+- Local `ctest`: 2/2 passed. Local unit binary: 232 checks, 0 failed.
+- Physical PS4 verification has not been performed. The owner handles console
+  testing.

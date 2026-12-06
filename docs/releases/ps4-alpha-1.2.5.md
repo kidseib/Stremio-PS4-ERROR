@@ -2,6 +2,8 @@
 
 [Download prism-ps4-alpha-1.2.5.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.5/prism-ps4-alpha-1.2.5.pkg)
 
+(41,680,896 bytes, SHA256 `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23`).
+
 Alpha 1.2.5 is a collection-parity and universal-Details pass. It keeps the
 provider-neutral Play Best work from 1.2.4 and closes gaps where a saved or
 watched title could drift away from the service that owns it.
@@ -49,7 +51,7 @@ Desktop host, not a console:
 - 232 unit checks, 0 failed; `ctest` 2/2 passed.
 - Desktop build clean.
 - Rendered Details at 1920x1080 under Xvfb.
-- PS4 package built and validated by the release workflow.
+- Release run [47594725407](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47594725407) built and validated the PS4 package, including the published-download check.
 - No physical PS4 verification. The owner handles console testing.
 
 ## Remaining limitations
