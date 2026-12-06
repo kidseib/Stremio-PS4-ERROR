@@ -10,7 +10,7 @@ build (SDL2) used only for development and regression testing.
   and retired; release tags are the version checkpoints and rollback points.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.6 (Alpha 1.2.7) — see below.
+- **Current package:** 1.9.7 (Alpha 1.2.8) — see below.
 - **Master engineering plan:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
@@ -38,13 +38,15 @@ afterwards. History is not rewritten and nothing is force-pushed.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current alpha | `ps4-alpha-1.2.7` | `prism-ps4-alpha-1.2.7.pkg` | 41,746,432 | `828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942` |
+| Current alpha | `ps4-alpha-1.2.8` | `prism-ps4-alpha-1.2.8.pkg` | 41,746,432 | `f2a511073c268a321ab6eb5a64f2c22132627a1c417b11705207395fa19e548d` |
+| Rollback alpha | `ps4-alpha-1.2.7` | `prism-ps4-alpha-1.2.7.pkg` | 41,746,432 | `828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942` |
 | Rollback alpha | `ps4-alpha-1.2.6` | `prism-ps4-alpha-1.2.6.pkg` | 41,680,896 | `cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c` |
 | Rollback alpha | `ps4-alpha-1.2.5` | `prism-ps4-alpha-1.2.5.pkg` | 41,680,896 | `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23` |
 | Rollback alpha | `ps4-alpha-1.2.4` | `prism-ps4-alpha-1.2.4.pkg` | 41,680,896 | `1cd8c5a96d5f253e6ce94f235fc873ca4e7a93eaadf1761d73f39cc2fc7c7499` |
 | Rollback alpha | `ps4-alpha-1.2.3` | `prism-ps4-alpha-1.2.3.pkg` | 40,566,784 | `128637afdef64dedfdc07192bb2f4ff86b8ed2f34b311b0f09630f6c1c960976` |
 | Rollback alpha | `ps4-alpha-1.2.2` | `prism-ps4-alpha-1.2.2.pkg` | 40,435,712 | `aff84130a69f8e5ab0ce0c9b325e38d08ad41bd0d55aec70ec6b1c71c717f07a` |
-| Current | `ps4-1.9.6` | `prism-ps4-alpha-1.2.7.pkg` | 41,746,432 | `828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942` |
+| Current | `ps4-alpha-1.2.8` | `prism-ps4-alpha-1.2.8.pkg` | 41,746,432 | `f2a511073c268a321ab6eb5a64f2c22132627a1c417b11705207395fa19e548d` |
+| Rollback, 1.9.6 | `ps4-alpha-1.2.7` | `prism-ps4-alpha-1.2.7.pkg` | 41,746,432 | `828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942` |
 | Rollback, 1.9.5 | `ps4-alpha-1.2.6` | `prism-ps4-alpha-1.2.6.pkg` | 41,680,896 | `cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c` |
 | Rollback, 1.9.4 | `ps4-alpha-1.2.5` | `prism-ps4-alpha-1.2.5.pkg` | 41,680,896 | `26d4293f47355c84bddab476c9846f7b18e91cd9ce6397bfbb38b9fbc1306f23` |
 | Rollback, 1.9.3 | `ps4-alpha-1.2.4` | `prism-ps4-alpha-1.2.4.pkg` | 41,680,896 | `1cd8c5a96d5f253e6ce94f235fc873ca4e7a93eaadf1761d73f39cc2fc7c7499` |
@@ -55,7 +57,15 @@ afterwards. History is not rewritten and nothing is force-pushed.
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
-[Download prism-ps4-alpha-1.2.7.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.7/prism-ps4-alpha-1.2.7.pkg)
+[Download prism-ps4-alpha-1.2.8.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.8/prism-ps4-alpha-1.2.8.pkg)
+
+1.9.7 is the Discover-blending finish. It was built and published by run
+[47612801224](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47612801224)
+from `152fda5`; the publish job downloaded the public asset and matched
+`SHA256SUMS.txt`. An independent download is 41,746,432 bytes with SHA256
+`f2a51107…`. It refreshes Discover when providers change, scopes card keys by
+provider, adds a source-count badge, shows server synopsis without a false
+add-on error, and lets merged watched state reach Stremio.
 
 1.9.6 is the Discover-blending pass. It was built and published by run
 [47611637384](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47611637384)
