@@ -193,11 +193,17 @@ Assessment assess_format(const StreamItem &s, bool hardware, const Format *obser
 	if (observed && f.video_decoder_missing) {
 		return result(Rating::Unsupported, "This build has no decoder for detected " + f.video + " video");
 	}
-	const bool mismatch = (hardware && ((!f.container.empty() && f.container != "mp4") ||
-			(!f.video.empty() && f.video != "h264"))) || f.container == "hls";
+	const bool hls = f.container == "hls";
+	const bool mismatch = hardware && ((!f.container.empty() && f.container != "mp4") ||
+			(!f.video.empty() && f.video != "h264"));
 	if (mismatch) return result(observed ? Rating::Unsupported : Rating::MayStutter,
-			evidence + (f.container == "hls" ? "HLS requires playlist playback this client lacks"
-											  : "format may require the software FFmpeg player"));
+			evidence + (hls ? "HLS requires playlist playback this client lacks"
+							: "format may require the software FFmpeg player"));
+	// FFmpeg opens the playlist and its segments itself; the range reader never
+	// sees an HLS URL. Unknown codecs still deserve a cautious rating.
+	if (hls && f.video.empty()) {
+		return result(Rating::MayStutter, evidence + "HLS playlist without a codec hint");
+	}
 	if (f.height > 1080 || f.fps > 45 || f.kbps > 20000 || f.hdr || f.ten_bit || f.video == "av1") {
 		std::string reason;
 		if (f.height > 1080) reason += std::to_string(f.height) + "p, ";

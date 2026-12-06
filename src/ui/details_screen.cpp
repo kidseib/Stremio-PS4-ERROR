@@ -246,7 +246,7 @@ void DetailsScreen::resolve_youtube() {
 		stream.addon_name = "YouTube";
 		if (!resolved.user_agent.empty()) stream.request_headers.push_back("User-Agent: " + resolved.user_agent);
 		if (!resolved.hls.empty() && resolved.url == resolved.hls) {
-			stream.description += "  HLS";
+			stream.description += "  H.264 / AAC / HLS";
 			stream.request_headers.push_back("Referer: https://www.youtube.com/");
 		} else {
 			stream.description += "  H.264 / AAC / MP4";

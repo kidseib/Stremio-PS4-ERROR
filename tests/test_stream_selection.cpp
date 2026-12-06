@@ -37,6 +37,9 @@ TEST(stream_selection_uses_hints_without_inventing_compatibility) {
 
 	CHECK(smart::assess_format(source("Untitled HTTP stream"), false).rating == Rating::Unknown);
 	CHECK(smart::assess_format(source("Could be HLS"), false).rating == Rating::MayStutter);
+	CHECK(smart::assess_format(source("Could be HLS"), true).rating == Rating::MayStutter);
+	// FFmpeg handles HLS itself, so a known H.264/AAC playlist is playable.
+	CHECK(smart::assess_format(source("1080p x264 AAC HLS 6 Mbps 30 fps"), false).rating == Rating::Compatible);
 	CHECK(smart::assess_format(StreamItem(), false).rating == Rating::Unsupported);
 }
 

@@ -528,7 +528,7 @@ std::string StreamItem::playable_url() const {
 std::string StreamItem::unsupported_reason() const {
 	switch (source) {
 		case TORRENT: return info_hash.empty() ? "Torrent: invalid info-hash" : "";
-		case YOUTUBE: return "YouTube isn't supported yet";
+		case YOUTUBE: return "This add-on YouTube link is not resolved";
 		case EXTERNAL: return "Opens in an external app";
 		case URL: return playable_url().empty() ? "Unsupported link" : "";
 		default: return "Unsupported stream type";
