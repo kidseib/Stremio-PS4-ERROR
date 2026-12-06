@@ -1474,20 +1474,29 @@ void Stremio::request_subtitles(const std::string &type, const std::string &vide
 		if (!stream->video_hash.empty()) extra.push_back({ "videoHash", stream->video_hash });
 	}
 	const int gen = gen_;
+	int asked = 0;
 	for (const Addon &addon : addons_) {
 		if (!addon.is_resource_supported("subtitles", type, video_id)) continue;
 		const std::string url = addon.resource_url("subtitles", type, video_id, extra);
 		if (url.empty()) continue;
 		const std::string name = addon.name;
-		fetch_json(url, [this, gen, name, on_addon](bool ok, const Json &json, const std::string &) {
-			if (gen != gen_ || !ok || !json["subtitles"].is_array()) return;
+		asked++;
+		fetch_json(url, [this, gen, name, on_addon](bool ok, const Json &json, const std::string &error) {
+			if (gen != gen_) return;
+			if (!ok || !json["subtitles"].is_array()) {
+				platform::log("subtitles: %s returned %s", name.c_str(),
+						ok ? "no subtitle list" : ("HTTP error: " + error).c_str());
+				return;
+			}
 			std::vector<SubtitleItem> subs;
 			for (const Json &j : json["subtitles"].elements()) {
 				if (j.is_object() && j["url"].is_string()) subs.push_back(SubtitleItem::from_json(j, name));
 			}
+			platform::log("subtitles: %s offered %zu", name.c_str(), subs.size());
 			on_addon(subs);
 		});
 	}
+	if (asked == 0) platform::log("subtitles: no add-on supports %s/%s", type.c_str(), video_id.c_str());
 }
 
 // --- Player session: library parts of models/player.rs ----------------------------------
