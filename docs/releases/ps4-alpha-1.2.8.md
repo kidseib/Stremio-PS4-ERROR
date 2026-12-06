@@ -55,6 +55,9 @@ Desktop host, not a console:
   and returned to Details without a crash.
 - The release workflow builds and validates the PS4 package and re-checks the
   public download.
+- Published package: `prism-ps4-alpha-1.2.8.pkg`, 41,746,432 bytes, SHA256
+  `f2a511073c268a321ab6eb5a64f2c22132627a1c417b11705207395fa19e548d`.
+  Downloaded again after publication; `sha256sum -c SHA256SUMS.txt` passed.
 - No physical PS4 verification. The owner handles console testing.
 
 ## Remaining limitations

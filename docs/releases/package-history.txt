@@ -94,3 +94,5 @@
 # Prism Alpha 1.2.6 (ps4-alpha-1.2.6), View All quick actions and menu bounds
 1.9.5 01.09  prism-ps4-alpha-1.2.6.pkg  cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c
 1.9.6 01.09  prism-ps4-alpha-1.2.7.pkg  828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942
+# Prism Alpha 1.2.8 (ps4-alpha-1.2.8), provider refresh and universal details polish
+1.9.7 01.09  prism-ps4-alpha-1.2.8.pkg  f2a511073c268a321ab6eb5a64f2c22132627a1c417b11705207395fa19e548d

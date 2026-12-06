@@ -16,7 +16,8 @@ Per-release verification status is in each note and summarised in
 
 | Version | Package | Status | Summary |
 |---|---|---|---|
-| 1.9.6 | `ps4-alpha-1.2.7` | **Current** | Discover blends server copies into Stremio catalogue cards with identity-aware deduplication and merged source lists; Mark Watched on a merged movie syncs both services. Package built, validated and independently checksum-verified; no physical PS4 test |
+| 1.9.7 | `ps4-alpha-1.2.8` | **Current** | Provider changes refresh Discover, duplicate copies carry a source count, server-only Details shows server metadata without a false add-on error, and merged watched state reaches Stremio. Package built, validated and independently checksum-verified; no physical PS4 test |
+| 1.9.6 | `ps4-alpha-1.2.7` | **Rollback** | Discover blends server copies into Stremio catalogue cards with identity-aware deduplication and merged source lists; Mark Watched on a merged movie syncs both services. Package built, validated and independently checksum-verified; no physical PS4 test |
 | 1.9.5 | `ps4-alpha-1.2.6` | **Rollback** | Universal quick actions on every View All screen and quick-menu bounds corrected for the 1920x1080 surface. Package built and validated in CI; no physical PS4 test |
 | 1.9.4 | `ps4-alpha-1.2.5` | **Rollback** | Collection parity: Jellyfin favourite sync, Stremio Library sync, native routing kept in universal collections, remembered Kids certification, Details `Remove progress` and a seven-action row that fits 1920x1080. Package built and validated in CI; no physical PS4 test |
 | 1.9.3 | `ps4-alpha-1.2.4` | **Rollback** | Playback reliability: verified HTTPS HLS through mbedTLS and a bundled CA list, 1080p/bitrate-aware Jellyfin copy ranking, black-picture detection that continues to another copy or provider, and cross-provider fallback after source exhaustion. Package built and validated in CI; no physical PS4 test |
