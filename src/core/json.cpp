@@ -1,8 +1,8 @@
 #include "json.h"
 
+#include <cstdlib>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 
 namespace {
 

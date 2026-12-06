@@ -2,6 +2,9 @@
 // Stremio API and add-on responses.
 #pragma once
 
+// <cstdlib> declares abs before libc++'s <cmath> pulls it into the global
+// namespace; the OpenOrbis math.h does not declare abs itself.
+#include <cstdlib>
 #include <cmath>
 #include <cstdint>
 #include <limits>
