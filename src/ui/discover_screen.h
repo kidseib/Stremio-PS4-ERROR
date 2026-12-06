@@ -41,7 +41,6 @@ private:
 	tabs::TabBar bar_{ tabs::DISCOVER };
 	std::vector<Card> cards_;
 	std::vector<Card> server_cards_; // native titles, merged into the same grid
-	int native_count_ = 0; // All sources / service tiles before content
 	int stremio_start_ = 0; // first Stremio catalog card in cards_
 	int server_gen_ = 0, server_loading_ = 0;
 	bool server_loaded_ = false;

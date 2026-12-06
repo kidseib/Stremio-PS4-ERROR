@@ -172,7 +172,6 @@ void DiscoverScreen::rebuild() {
 	// the rail and Settings. The grid starts with the native titles, then the
 	// Stremio catalogue, so there are no duplicate "All sources" or per-server
 	// tiles above the artwork.
-	native_count_ = 0;
 	// Several servers can offer the same film; one Discover card carries all of
 	// their copies.
 	std::vector<Card> native;
@@ -493,8 +492,7 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 					}
 				}
 	}
-	// Near the end of the grid: the next page. The service tiles at the front
-	// are not catalog items and never move the cursor.
+	// Near the end of the grid: the next page.
 	const int catalog_selected = selected_ - stremio_start_;
 	const int catalog_count = (int)cards_.size() - stremio_start_;
 	if (catalog_selected >= 0 && catalog_count > 0 &&
