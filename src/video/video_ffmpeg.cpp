@@ -613,7 +613,7 @@ private:
 			// Verified HTTPS for playlists and segments. FFmpeg is built with
 			// mbedTLS and the bundled Mozilla roots; a missing CA file fails the
 			// handshake rather than falling back to no check.
-			const std::string ca = platform::asset_path("certs/cacert.pem");
+			const std::string ca = platform::asset_path("misc/cacert.pem");
 			if (!ca.empty()) av_dict_set(&options, "ca_file", ca.c_str(), 0);
 			av_dict_set(&options, "tls_verify", "1", 0);
 			// A segment request that drops is retried inside FFmpeg instead of
