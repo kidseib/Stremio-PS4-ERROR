@@ -116,5 +116,8 @@ private:
 	int chip_scale_ = 0;
 	void rebuild_chip_layout();
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
+	ui::QuickMenu card_menu_;
+	Card card_menu_card_;
+	std::vector<ui::QuickMenu::Item> card_menu_items_;
 	ui::Toast toast_;
 };

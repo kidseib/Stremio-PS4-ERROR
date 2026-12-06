@@ -100,9 +100,27 @@ Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
 		card.backdrop.push_back(jellyfin::artwork_url(c.base_url, item.id, item.backdrop_tag, 1280, true, c.id));
 		card.backdrop_headers = jellyfin::auth_headers(c);
 	}
-	card.meta_id = item.id;
-	card.type = item.type;
+	card.meta_id = !item.imdb_id.empty() ? item.imdb_id : item.id;
+	card.imdb_id = item.imdb_id;
+	card.type = item.is_series() ? "series" : item.is_episode() ? "episode" : "movie";
 	card.age_rating = item.official_rating;
+	card.overview = item.overview;
+	card.library_id = item.library_id;
+	if (item.year > 0) card.release_info = std::to_string(item.year);
+	CardSource source;
+	source.provider_id = c.id;
+	source.item_id = item.id;
+	source.label = c.label.empty() ? jellyfin::server_label(c.base_url) : c.label;
+	source.type = card.type;
+	source.meta_id = item.id;
+	source.season = item.season;
+	source.episode = item.episode;
+	source.series_id = item.is_series() ? item.id : item.series_id;
+	source.series_name = item.series_name;
+	source.rating = item.official_rating;
+	source.library_id = item.library_id;
+	source.resume_ticks = item.position_ticks;
+	card.sources.push_back(std::move(source));
 	return card;
 }
 
@@ -135,6 +153,16 @@ public:
 	}
 
 	void update(double dt, uint32_t pressed) override {
+		if (menu_.active()) {
+			const int choice = menu_.update(dt, pressed);
+			if (choice >= 0 && choice < (int)menu_items_.size()) {
+				const ui::QuickMenu::Action action = menu_items_[choice].action;
+				const std::string message = card_actions::run(action, menu_card_, fonts_, nav_);
+				if (!message.empty()) toast_.show(message);
+				if (action == ui::QuickMenu::Action::RemoveProgress) refresh_in_ = 0.01f;
+			}
+			return;
+		}
 		// Back and the refresh key work even while the first request is out, so
 		// a slow or unreachable server can never trap the user here.
 		if (refresh_in_ > 0) {
@@ -183,6 +211,16 @@ public:
 					});
 		}
 		if (pressed & platform::BUTTON_TRIANGLE) {
+			const jellyfin::Item &episode = episodes_[selected_];
+			menu_card_ = card_for(connection_, episode);
+			menu_card_.title = series_.name;
+			menu_card_.type = "series";
+			menu_card_.meta_id = !series_.imdb_id.empty() ? series_.imdb_id : series_.id;
+			menu_card_.imdb_id = series_.imdb_id;
+			menu_items_ = card_actions::menu(menu_card_);
+			menu_.open(menu_items_);
+		}
+		if (pressed & platform::BUTTON_SQUARE) {
 			// Refresh the resume positions after watching something.
 			loading_ = true;
 			status_ = "Refreshing\xE2\x80\xA6";
@@ -233,11 +271,12 @@ public:
 			}
 			if (focused) ui::end_focus(r, margin_x(standalone_), y, view_w(standalone_), row_h, theme::radius_field(), 1.0f);
 		}
-		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play" }, { "\xE2\x96\xB3", "Refresh" },
-			{ "\xE2\x97\x8B", "Back" } };
+		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play" }, { "\xE2\x96\xB3", "Actions" },
+			{ "\xE2\x96\xA1", "Refresh" }, { "\xE2\x97\x8B", "Back" } };
 		ui::hints(r, fonts_.small, hints, margin_x(standalone_), 1080 - S(46));
 		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 		if (!standalone_) bar_.draw(r, fonts_);
+		menu_.draw(r, fonts_);
 	}
 
 	void on_show() override {
@@ -266,6 +305,9 @@ private:
 	float refresh_in_ = 0;
 	std::string status_, error_;
 	ui::Toast toast_;
+	ui::QuickMenu menu_;
+	Card menu_card_;
+	std::vector<ui::QuickMenu::Item> menu_items_;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 	tabs::TabBar bar_;
 };
@@ -641,26 +683,6 @@ void ProviderScreen::open_item(const jellyfin::Item &item) {
 	// The server's own browser is a shortcut, not a second details page. Its
 	// titles open the same universal screen as every other entry point.
 	Card card = card_for(connection_, item);
-	card.type = item.is_series() ? "series" : item.is_episode() ? "episode" : "movie";
-	card.meta_id = !item.imdb_id.empty() ? item.imdb_id : item.id;
-	card.imdb_id = item.imdb_id;
-	card.overview = item.overview;
-	card.library_id = item.library_id;
-	if (item.year > 0) card.release_info = std::to_string(item.year);
-	CardSource source;
-	source.provider_id = connection_.id;
-	source.item_id = item.id;
-	source.label = connection_.label.empty() ? jellyfin::server_label(connection_.base_url) : connection_.label;
-	source.type = card.type;
-	source.meta_id = item.id;
-	source.season = item.season;
-	source.episode = item.episode;
-	source.series_id = item.is_series() ? item.id : item.series_id;
-	source.series_name = item.series_name;
-	source.rating = item.official_rating;
-	source.library_id = item.library_id;
-	source.resume_ticks = item.position_ticks;
-	card.sources.push_back(source);
 	open_details(card, fonts_, nav_);
 }
 
@@ -706,6 +728,19 @@ void ProviderScreen::rebuild_chip_layout() {
 
 void ProviderScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
+	if (card_menu_.active()) {
+		const int choice = card_menu_.update(dt, pressed);
+		if (choice >= 0 && choice < (int)card_menu_items_.size()) {
+			const ui::QuickMenu::Action action = card_menu_items_[choice].action;
+			const std::string message = card_actions::run(action, card_menu_card_, fonts_, nav_);
+			if (!message.empty()) toast_.show(message);
+			if (action == ui::QuickMenu::Action::RemoveProgress) {
+				if (view_ == HOME) load_home();
+				else load_items(true);
+			}
+		}
+		return;
+	}
 	// The UI scale can change while this screen is mounted (Settings), so the
 	// measured widths are refreshed here; the library list itself rebuilds the
 	// layout where it is assigned.
@@ -797,7 +832,12 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_SQUARE) load_rows();
 		if (pressed & platform::BUTTON_TRIANGLE) {
 			if (auth_error_) begin_reauth();
-			else if (!libraries_.empty()) load_rows();
+			else if (row_ >= 0 && row_ < (int)rows_.size() && rows_[row_].selected >= 0 &&
+					rows_[row_].selected < (int)rows_[row_].cards.size()) {
+				card_menu_card_ = rows_[row_].cards[rows_[row_].selected];
+				card_menu_items_ = card_actions::menu(card_menu_card_);
+				card_menu_.open(card_menu_items_);
+			} else if (!libraries_.empty()) load_rows();
 			else load_libraries();
 		}
 	} else {
@@ -810,7 +850,11 @@ void ProviderScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_TRIANGLE) {
 			// A refused token cannot be refreshed away; renew it instead.
 			if (auth_error_) begin_reauth();
-			else load_items();
+			else if (selected_ >= 0 && selected_ < (int)cards_.size()) {
+				card_menu_card_ = cards_[selected_];
+				card_menu_items_ = card_actions::menu(card_menu_card_);
+				card_menu_.open(card_menu_items_);
+			}
 		}
 		if (pressed & platform::BUTTON_SQUARE) {
 			view_ = HOME;
@@ -981,13 +1025,16 @@ void ProviderScreen::draw(Renderer &r) {
 		if (row_ >= 0 && row_ < (int)rows_.size() && !rows_[row_].library_id.empty()) {
 			hints.push_back({ "Options", "All titles" });
 		}
-		hints.push_back({ "\xE2\x96\xB3", "Refresh" });
+		hints.push_back({ "\xE2\x96\xB3", "Actions" });
+		hints.push_back({ "\xE2\x96\xA1", "Refresh" });
 	} else {
-		hints.push_back({ auth_error_ ? "\xE2\x96\xB3" : "\xE2\x96\xA1", auth_error_ ? "Sign in again" : "Home" });
+		hints.push_back({ "\xE2\x96\xB3", auth_error_ ? "Sign in again" : "Actions" });
+		hints.push_back({ "\xE2\x96\xA1", "Home" });
 	}
 	if (libraries_.size() > 1) hints.push_back({ "L1/R1", "Library" });
 	hints.push_back({ "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" });
 	ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
 	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 	if (!standalone_) bar_.draw(r, fonts_);
+	card_menu_.draw(r, fonts_);
 }

@@ -7,14 +7,14 @@ The authoritative completed, partial and outstanding list is
 
 ## Current release
 
-Prism Alpha 1.2.8 (`ps4-alpha-1.2.8`, internal 1.9.7) is the next package. It
-finishes the Discover blending pass: provider changes refresh the grid,
-duplicate copies carry a source count, server-only Details shows server
-metadata without a false add-on error, and merged watched state reaches Stremio.
+Prism Alpha 1.2.9 (`ps4-alpha-1.2.9`, internal 1.9.8) is the next package. It
+brings the universal Triangle action menu to the dedicated server browser and
+its episode list, so the same collection, watched and playback actions work
+everywhere in Prism.
 
 ## Next
 
-1. Physical PS4 validation of Alpha 1.2.8.
+1. Physical PS4 validation of Alpha 1.2.9.
 2. Page every native library into Discover with a combined sort.
 3. Screen-by-screen provider matrix and rendered UI checks.
 4. Extract the server adapter, then Emby and Plex.

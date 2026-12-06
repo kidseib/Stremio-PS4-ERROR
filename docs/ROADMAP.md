@@ -1,6 +1,6 @@
 # Roadmap
 
-One authoritative status list for Prism, as of the 1.9.7 / Alpha 1.2.8 release
+One authoritative status list for Prism, as of the 1.9.8 / Alpha 1.2.9 release
 (6 December 2026). Nothing here is promised. Dated release notes live in
 [`releases/`](releases/README.md); the long-form development log is
 [`HISTORY.md`](HISTORY.md). Development happens on `main`, the only development
@@ -8,6 +8,14 @@ branch; every shipped checkpoint is a release tag, and `releases/README.md`
 says which package each tag carries.
 
 ## Completed
+
+- **Actions everywhere (1.9.8 / Alpha 1.2.9):** the server browser and episode
+  list use the same universal Triangle menu as every other screen. Provider
+  cards carry IMDb/provider/item/library ids, rating, resume position and
+  overview into the shared model, so collections, watched and favourite sync
+  and universal Details work there without special cases. Refresh moved to
+  Square. 236 unit checks pass; rendered server home and Details at 1920x1080,
+  saved a title and played a mock H.264 copy. No physical PS4 test.
 
 - **Discover blending (1.9.6–1.9.7 / Alpha 1.2.7–1.2.8):** native server titles
   and Stremio catalogue entries share one Discover grid. Server copies merge by
