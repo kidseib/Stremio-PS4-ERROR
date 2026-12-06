@@ -3,6 +3,7 @@
 /build_ps4/
 /ffmpeg_ps4/
 /harfbuzz_ps4/
+/mbedtls_ps4/
 /dist/
 
 # CMake leftovers when a build is configured in the source folder.

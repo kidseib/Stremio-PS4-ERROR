@@ -12,6 +12,7 @@
 
 #include "nv12.h"
 #include "audio_timing.h"
+#include "playback_route.h"
 
 #include "../core/diagnostics.h"
 #include "../core/languages.h"
@@ -609,6 +610,17 @@ private:
 			std::string header_lines;
 			for (const std::string &h : headers_) header_lines += h + "\r\n";
 			if (!header_lines.empty()) av_dict_set(&options, "headers", header_lines.c_str(), 0);
+			// Verified HTTPS for playlists and segments. FFmpeg is built with
+			// mbedTLS and the bundled Mozilla roots; a missing CA file fails the
+			// handshake rather than falling back to no check.
+			const std::string ca = platform::asset_path("certs/cacert.pem");
+			if (!ca.empty()) av_dict_set(&options, "ca_file", ca.c_str(), 0);
+			av_dict_set(&options, "tls_verify", "1", 0);
+			// A segment request that drops is retried inside FFmpeg instead of
+			// ending the film. The player's interrupt callback still cancels.
+			av_dict_set(&options, "reconnect", "1", 0);
+			av_dict_set(&options, "reconnect_streamed", "1", 0);
+			av_dict_set(&options, "reconnect_delay_max", "5", 0);
 		}
 		const double t_open = platform::now();
 		int err = avformat_open_input(&fmt, url_.c_str(), nullptr, hls ? &options : nullptr);

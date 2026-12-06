@@ -80,6 +80,7 @@ struct MediaSource {
 	// did not say, which is never treated as proof either way.
 	std::string video_codec, audio_codec;
 	int height = 0, audio_channels = 0;
+	int64_t bitrate = 0; // bits per second, when the server reports it
 	int64_t runtime_ticks = 0;
 	bool supports_direct_play = false;
 	bool supports_direct_stream = false;

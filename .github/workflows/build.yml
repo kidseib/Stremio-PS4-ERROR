@@ -81,6 +81,12 @@ jobs:
           path: harfbuzz_ps4/install
           key: harfbuzz-ps4-${{ hashFiles('tools/build_harfbuzz_ps4.sh', 'tools/docker/Dockerfile') }}
 
+      - name: Cache mbedTLS
+        uses: actions/cache@v4
+        with:
+          path: mbedtls_ps4/install
+          key: mbedtls-ps4-${{ hashFiles('tools/build_ffmpeg_ps4.sh') }}
+
       # Builds the pinned image (LLVM 18 + OpenOrbis 0.5.4 + OpenSSL 1.1 for
       # PkgTool.Core), builds FFmpeg/HarfBuzz if the caches missed, links the
       # self, packages, then runs PkgTool.Core pkg_validate and writes the

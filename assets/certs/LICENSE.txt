@@ -1,0 +1,7 @@
+Mozilla CA certificate list (cacert.pem), extracted from Mozilla's root
+certificates with the curl project's mk-ca-bundle.pl. Mozilla Public License 2.0.
+https://curl.se/docs/caextract.html
+https://www.mozilla.org/en-US/MPL/2.0/
+
+The bundle is used only to verify TLS certificates for HLS playlists and
+segments fetched by FFmpeg. Certificate verification is never disabled.

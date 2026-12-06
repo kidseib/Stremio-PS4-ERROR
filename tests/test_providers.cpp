@@ -878,3 +878,60 @@ TEST(jellyfin_fallback_sources_skip_the_failed_copy_and_respect_the_backend) {
         auto hardware = jellyfin::fallback_sources(sources, true, "direct-h264");
         CHECK(hardware.empty());
 }
+
+TEST(jellyfin_choose_source_prefers_a_reliable_1080p_copy_over_4k) {
+        using jellyfin::MediaSource;
+        MediaSource uhd;
+        uhd.id = "uhd";
+        uhd.direct_url = "http://server/Videos/i1/stream?copy=uhd";
+        uhd.play_method = "DirectPlay";
+        uhd.video_codec = "hevc";
+        uhd.audio_codec = "aac";
+        uhd.height = 2160;
+        uhd.bitrate = 45'000'000;
+        MediaSource hd;
+        hd.id = "hd";
+        hd.direct_url = "http://server/Videos/i1/stream?copy=hd";
+        hd.play_method = "DirectStream";
+        hd.video_codec = "h264";
+        hd.audio_codec = "aac";
+        hd.height = 1080;
+        hd.bitrate = 8'000'000;
+
+        std::vector<MediaSource> sources{ uhd, hd };
+        auto choice = jellyfin::choose_source(sources, false);
+        CHECK(choice.source != nullptr);
+        CHECK(!choice.transcode);
+        if (choice.source) CHECK_EQ(choice.source->id, std::string("hd"));
+
+        // The same rule applies to fallbacks after the first copy fails.
+        auto rest = jellyfin::fallback_sources(sources, false, "hd");
+        CHECK_EQ(rest.size(), size_t(1));
+        if (!rest.empty()) CHECK_EQ(rest[0].id, std::string("uhd"));
+
+        // DirectPlay still wins when the copies are otherwise comparable.
+        MediaSource play = hd;
+        play.id = "play";
+        play.play_method = "DirectPlay";
+        std::vector<MediaSource> same{ hd, play };
+        choice = jellyfin::choose_source(same, false);
+        CHECK(choice.source != nullptr);
+        if (choice.source) CHECK_EQ(choice.source->id, std::string("play"));
+}
+
+TEST(jellyfin_reads_source_or_stream_bitrate) {
+        std::vector<jellyfin::MediaSource> sources;
+        CHECK(jellyfin::parse_playback(
+                        R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":true,"DirectStreamUrl":"/v",)"
+                        R"("BitRate":12000000,"MediaStreams":[{"Type":"Video","Codec":"h264","Height":1080}]}]})",
+                        sources));
+        CHECK_EQ(sources.size(), size_t(1));
+        if (sources.size() == 1) CHECK_EQ(sources[0].bitrate, int64_t(12000000));
+        CHECK(jellyfin::parse_playback(
+                        R"({"MediaSources":[{"Id":"s2","SupportsDirectPlay":true,"DirectStreamUrl":"/v2",)"
+                        R"("MediaStreams":[{"Type":"Video","Codec":"h264","Height":1080,"BitRate":7000000},)"
+                        R"({"Type":"Audio","Codec":"aac","BitRate":192000}]}]})",
+                        sources));
+        CHECK_EQ(sources.size(), size_t(1));
+        if (sources.size() == 1) CHECK_EQ(sources[0].bitrate, int64_t(7192000));
+}

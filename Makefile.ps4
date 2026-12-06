@@ -48,7 +48,11 @@ FFMPEG_LIBS := -Lffmpeg_ps4/install/lib -lavformat -lavcodec -lswscale -lswresam
 # HarfBuzz (text shaping): built by tools/build_harfbuzz_ps4.sh into harfbuzz_ps4/install.
 HARFBUZZ_LIBS := -Lharfbuzz_ps4/install/lib -lharfbuzz
 
-LIBS        := $(FFMPEG_LIBS) $(HARFBUZZ_LIBS) -lc -lm -lclang_rt.builtins-x86_64 -lkernel -lc++ -lSceSysmodule -lSceSystemService -lSceUserService -lScePad -lSceFreeType \
+# mbedTLS: PS4 package fetched by tools/build_ffmpeg_ps4.sh into mbedtls_ps4/install.
+# FFmpeg's HLS reader needs it for verified HTTPS playlists and segments.
+MBEDTLS_LIBS := -Lmbedtls_ps4/install/lib -lmbedtls -lmbedx509 -lmbedcrypto
+
+LIBS        := $(FFMPEG_LIBS) $(HARFBUZZ_LIBS) $(MBEDTLS_LIBS) -lc -lm -lclang_rt.builtins-x86_64 -lkernel -lc++ -lSceSysmodule -lSceSystemService -lSceUserService -lScePad -lSceFreeType \
                -lSceNet -lSceSsl -lSceHttp -lSceAvPlayer -lSceAudioOut -lSceVideoOut -lSceGnmDriver \
                -lScePigletv2VSH -lScePrecompiledShaders -lSceShellCoreUtil -lSceRtc
 

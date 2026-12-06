@@ -2,6 +2,7 @@
 // explicitly), never because a frame had no timestamp or a container restarted
 // its timestamps.
 #include "../src/video/audio_timing.h"
+#include "../src/video/playback_route.h"
 #include "test.h"
 
 TEST(audio_clock_advances_by_the_written_samples) {
@@ -61,4 +62,16 @@ TEST(audio_clock_survives_a_zero_length_frame) {
 	const auto a = video::advance_audio_clock(7.0, 0, 48000, 7.0, 0);
 	CHECK(a.end == 7.0);
 	CHECK(!a.dropped);
+}
+
+TEST(video_route_missing_marks_a_video_track_without_a_decoder) {
+  CHECK(video::video_route_missing(true, false));
+  CHECK(!video::video_route_missing(true, true));
+  CHECK(!video::video_route_missing(false, false)); // audio-only is not a black picture
+}
+
+TEST(hls_route_is_detected_in_a_path_or_query) {
+  CHECK(video::looks_like_hls("https://server/videos/i1/master.m3u8"));
+  CHECK(video::looks_like_hls("https://server/videos/i1/master.m3u8?api_key=x"));
+  CHECK(!video::looks_like_hls("https://server/Videos/i1/stream?static=true"));
 }

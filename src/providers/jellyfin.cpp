@@ -88,6 +88,19 @@ bool first_video_stream(const Json &source, std::string &codec, int &height) {
         return false;
 }
 
+// Some servers put BitRate on the source, others only on its streams. A zero
+// stays unknown; it is never treated as "small enough".
+int64_t source_bitrate(const Json &source) {
+        int64_t total = source["BitRate"].as_int(0);
+        if (total > 0) return total;
+        for (const Json &stream : source["MediaStreams"].elements()) {
+                if (stream["IsExternal"].as_bool() || stream["IsAttachedPic"].as_bool()) continue;
+                const int64_t rate = stream["BitRate"].as_int(0);
+                if (rate > 0) total += rate;
+        }
+        return total;
+}
+
 // The default audio stream when the server names one, otherwise the first
 // non-external audio stream. An attached commentary track is never chosen.
 bool first_audio_stream(const Json &source, std::string &codec, int &channels) {
@@ -268,6 +281,7 @@ bool parse_playback(const std::string &body, std::vector<MediaSource> &out) {
 		m.container = s["Container"].as_string();
 		m.direct_url = s["DirectStreamUrl"].as_string();
 		m.transcoding_url = s["TranscodingUrl"].as_string();
+		m.bitrate = source_bitrate(s);
 		m.runtime_ticks = s["RunTimeTicks"].as_int(0);
 		m.supports_direct_play = s["SupportsDirectPlay"].as_bool(false);
 		m.supports_direct_stream = s["SupportsDirectStream"].as_bool(false);
@@ -787,17 +801,48 @@ void report_progress(const Connection &connection, const std::string &item_id, c
 }
 
 
+namespace {
+
+// A direct copy's practical reliability on PS4-class hardware. DirectPlay is
+// preferred, but not blindly: a 4K HEVC remux is a worse first choice than a
+// 1080p H.264 copy that the console can decode without dropping frames.
+int direct_copy_score(const MediaSource &source) {
+        int score = source.play_method == "DirectPlay" ? 40 : 20;
+        if (source.height <= 0) score += 10;
+        else if (source.height <= 800) score += 8;
+        else if (source.height <= 1200) score += 30;
+        else if (source.height <= 1600) score += 4;
+        else score -= 20; // 2160p and above
+        const std::string codec = folded(source.video_codec);
+        if (codec == "h264" || codec == "avc1" || codec == "avc") score += 20;
+        else if (codec == "hevc" || codec == "h265") score += 10;
+        else if (!codec.empty()) score += 5;
+        if (source.bitrate <= 0) {
+                // unknown
+        } else if (source.bitrate <= 12'000'000) score += 5;
+        else if (source.bitrate > 30'000'000) score -= 15;
+        else if (source.bitrate > 20'000'000) score -= 5;
+        if (source.audio_playable()) score += 5;
+        return score;
+}
+
+} // namespace
+
 PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend) {
-        const MediaSource *direct = nullptr;
+        const MediaSource *best = nullptr;
+        int best_score = 0;
         for (const MediaSource &s : sources) {
                 if (!s.has_direct_url()) continue;
                 const bool video_ok = hardware_backend ? s.video_playable_hardware() : s.video_playable();
                 const bool audio_ok = hardware_backend ? s.audio_playable_hardware() : s.audio_playable();
                 if (!video_ok || !audio_ok) continue;
-                if (s.play_method == "DirectPlay") return { &s, false };
-                if (!direct) direct = &s;
+                const int score = direct_copy_score(s);
+                if (!best || score > best_score) {
+                        best = &s;
+                        best_score = score;
+                }
         }
-        if (direct) return { direct, false };
+        if (best) return { best, false };
         if (hardware_backend) return {}; // sceAvPlayer has no HLS reader
         for (const MediaSource &s : sources) {
                 if (!s.transcoding_url.empty()) return { &s, true };
@@ -818,6 +863,9 @@ std::vector<MediaSource> fallback_sources(const std::vector<MediaSource> &source
 			transcode.push_back(source);
 		}
 	}
+	std::stable_sort(direct.begin(), direct.end(), [](const MediaSource &a, const MediaSource &b) {
+		return direct_copy_score(a) > direct_copy_score(b);
+	});
 	direct.insert(direct.end(), transcode.begin(), transcode.end());
 	return direct;
 }
