@@ -1009,116 +1009,17 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 // --- drawing -----------------------------------------------------------------------
 
 void HomeScreen::open_card_menu(const Card &c) {
-        const collections::Entry entry = collection_entry(c);
-        std::vector<ui::QuickMenu::Item> items;
-        items.push_back({ ui::QuickMenu::Action::PlayBest, "Play Best", false, true });
-        const bool later = collections::contains(collections::Kind::WatchLater, entry);
-        items.push_back({ ui::QuickMenu::Action::WatchLater, later ? "Remove from Watch Later" : "Add to Watch Later", later, true });
-        const bool favorite = collections::contains(collections::Kind::Favorites, entry);
-        items.push_back({ ui::QuickMenu::Action::Favorites, favorite ? "Remove from Favorites" : "Add to Favorites", favorite, true });
-        const bool saved = collections::contains(collections::Kind::Library, entry);
-        items.push_back({ ui::QuickMenu::Action::Library, saved ? "Remove from Library" : "Add to Library", saved, true });
-        if (c.progress > 0) items.push_back({ ui::QuickMenu::Action::RemoveProgress, "Remove from Continue Watching", false, true });
-        const bool watched = collections::contains(collections::Kind::Watched, entry);
-        items.push_back({ ui::QuickMenu::Action::Watched, watched ? "Mark Unwatched" : "Mark Watched", watched, true });
-        items.push_back({ ui::QuickMenu::Action::Details, "View Details", false, true });
-        items.push_back({ ui::QuickMenu::Action::Sources, "View All Sources", false, !c.sources.empty() || !c.meta_id.empty() });
-        card_menu_card_ = c;
-        card_menu_items_ = items;
-        card_menu_.open(std::move(items));
+	card_menu_card_ = c;
+	card_menu_items_ = card_actions::menu(c);
+	card_menu_.open(card_menu_items_);
 }
 
 void HomeScreen::card_menu_action(int index, const Card &c) {
-        const collections::Entry entry = collection_entry(c);
-        if (index < 0 || index >= (int)card_menu_items_.size()) return;
-        const ui::QuickMenu::Action action = card_menu_items_[index].action;
-        auto toggle = [&](collections::Kind kind, const char *on, const char *off) {
-                if (collections::contains(kind, entry)) {
-                        collections::remove(kind, entry);
-                        toast_.show(off);
-                } else {
-                        collections::add(kind, entry);
-                        toast_.show(on);
-                }
-        };
-        switch (action) {
-                case ui::QuickMenu::Action::PlayBest:
-                        if (!c.sources.empty() && c.sources.size() == 1 && !c.sources[0].provider_id.empty() && c.meta_id.empty()) {
-                                play_provider_card(c);
-                        } else if (!c.sources.empty() && c.meta_id.empty()) {
-                                play_provider_card(c);
-                        } else {
-                                Card play = c;
-                                if (!play.backdrop.empty()) play.images = play.backdrop;
-                                open_details(play, fonts_, navigator_, true);
-                        }
-                        break;
-                case ui::QuickMenu::Action::WatchLater: toggle(collections::Kind::WatchLater, "Saved to Watch later", "Removed from Watch later"); break;
-                case ui::QuickMenu::Action::Favorites: {
-                        const bool saved = !collections::contains(collections::Kind::Favorites, entry);
-                        if (saved) collections::add(collections::Kind::Favorites, entry);
-                        else collections::remove(collections::Kind::Favorites, entry);
-                        for (const CardSource &source : c.sources) {
-                                if (const providers::Connection *connection = providers::store().find(source.provider_id))
-                                        jellyfin::set_favorite(*connection, source.item_id, saved);
-                        }
-                        toast_.show(saved ? "Saved to Favorites" : "Removed from Favorites");
-                        break;
-                }
-                case ui::QuickMenu::Action::Library: {
-                        const bool saved = !collections::contains(collections::Kind::Library, entry);
-                        if (saved) collections::add(collections::Kind::Library, entry);
-                        else collections::remove(collections::Kind::Library, entry);
-                        if (stremio().logged_in() && !c.meta_id.empty()) {
-                                bool stremio_route = c.meta_id.rfind("tt", 0) == 0;
-                                for (const CardSource &source : c.sources) stremio_route = stremio_route || source.provider_id.empty();
-                                if (stremio_route) {
-                                        if (saved) {
-                                                MetaItem meta;
-                                                meta.id = c.meta_id;
-                                                meta.type = c.type;
-                                                meta.name = c.title;
-                                                meta.poster = c.images.empty() ? c.poster : c.images.front();
-                                                meta.description = c.overview;
-                                                meta.release_info = c.release_info;
-                                                stremio().add_to_library(meta);
-                                        } else {
-                                                stremio().remove_from_library(c.meta_id);
-                                        }
-                                }
-                        }
-                        toast_.show(saved ? "Saved to Library" : "Removed from Library");
-                        break;
-                }
-                case ui::QuickMenu::Action::RemoveProgress:
-                        collections::add(collections::Kind::HiddenProgress, entry);
-                        toast_.show("Removed from Continue watching");
-                        rebuild_rows();
-                        break;
-                case ui::QuickMenu::Action::Watched: {
-                        const bool watched = !collections::contains(collections::Kind::Watched, entry);
-                        if (watched) collections::add(collections::Kind::Watched, entry);
-                        else collections::remove(collections::Kind::Watched, entry);
-                        for (const CardSource &source : c.sources) {
-                                if (source.provider_id.empty()) {
-                                        if (!source.meta_id.empty()) stremio().set_watched(source.meta_id, source.video_id, watched);
-                                } else if (const providers::Connection *connection = providers::store().find(source.provider_id)) {
-                                        jellyfin::set_played(*connection, source.item_id, watched);
-                                }
-                        }
-                        toast_.show(watched ? "Marked watched" : "Marked unwatched");
-                        break;
-                }
-                case ui::QuickMenu::Action::Details:
-                case ui::QuickMenu::Action::Sources:
-                        if (c.meta_id.empty() && !c.sources.empty()) open_native_details(c);
-                        else {
-                                Card detail = c;
-                                if (!detail.backdrop.empty()) detail.images = detail.backdrop;
-                                open_details(detail, fonts_, navigator_);
-                        }
-                        break;
-        }
+	if (index < 0 || index >= (int)card_menu_items_.size()) return;
+	const ui::QuickMenu::Action action = card_menu_items_[index].action;
+	const std::string message = card_actions::run(action, c, fonts_, navigator_);
+	if (!message.empty()) toast_.show(message);
+	if (action == ui::QuickMenu::Action::RemoveProgress) rebuild_rows();
 }
 
 void HomeScreen::draw(Renderer &r) {

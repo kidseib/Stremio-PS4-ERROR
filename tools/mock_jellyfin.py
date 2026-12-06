@@ -38,6 +38,8 @@ DEFAULT_VIDEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtur
 VIDEO = os.environ.get("MOCK_JELLYFIN_VIDEO") or DEFAULT_VIDEO
 RUNTIME_TICKS = int(os.environ.get("MOCK_JELLYFIN_RUNTIME_TICKS", "30000000"))
 CHUNK_DELAY = float(os.environ.get("MOCK_JELLYFIN_CHUNK_DELAY", "0"))
+HLS = os.environ.get("MOCK_JELLYFIN_HLS") == "1"
+HLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "hls")
 
 DEFAULT_TOKEN = "mock-jellyfin-token"
 
@@ -241,6 +243,32 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/Videos/") and path.endswith("/stream"):
             self.send_video()
             return
+        if path.startswith("/Videos/") and path.endswith("/master.m3u8"):
+            with open(os.path.join(HLS_DIR, "index.m3u8"), "rb") as fh:
+                body = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path.startswith("/Videos/") and path.endswith(".ts"):
+            name = os.path.basename(path)
+            if not name.startswith("seg") or not name.endswith(".ts"):
+                self.send_json({"error": "not found"}, 404)
+                return
+            try:
+                with open(os.path.join(HLS_DIR, name), "rb") as fh:
+                    body = fh.read()
+            except OSError:
+                self.send_json({"error": "not found"}, 404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp2t")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if "/Images/" in path:
             item_id = path.split("/Items/")[1].split("/")[0]
             kind = path.rsplit("/", 2)[-2]
@@ -317,12 +345,25 @@ class Handler(BaseHTTPRequestHandler):
         Handler.seen.append(path)
         if path.endswith("/PlaybackInfo"):
             item_id = path.split("/Items/")[1].split("/")[0]
-            self.send_json({"MediaSources": [{
-                "Id": "src-" + item_id, "Name": "1080p", "Container": "mkv",
-                "SupportsDirectPlay": True,
-                "DirectStreamUrl": "/Videos/%s/stream?static=true&mediaSourceId=src-%s" % (item_id, item_id),
-                "RunTimeTicks": RUNTIME_TICKS,
-            }]})
+            if HLS:
+                self.send_json({"MediaSources": [{
+                    "Id": "hls-" + item_id, "Name": "1080p HLS", "Container": "ts",
+                    "SupportsDirectPlay": False, "SupportsDirectStream": False,
+                    "TranscodingUrl": "/Videos/%s/master.m3u8?mediaSourceId=hls-%s" % (item_id, item_id),
+                    "TranscodingContainer": "ts", "TranscodingSubProtocol": "hls",
+                    "RunTimeTicks": RUNTIME_TICKS,
+                    "MediaStreams": [
+                        {"Type": "Video", "Codec": "h264", "Height": 1080, "Width": 1920},
+                        {"Type": "Audio", "Codec": "aac", "Channels": 2},
+                    ],
+                }]})
+            else:
+                self.send_json({"MediaSources": [{
+                    "Id": "src-" + item_id, "Name": "1080p", "Container": "mkv",
+                    "SupportsDirectPlay": True,
+                    "DirectStreamUrl": "/Videos/%s/stream?static=true&mediaSourceId=src-%s" % (item_id, item_id),
+                    "RunTimeTicks": RUNTIME_TICKS,
+                }]})
             return
         if path.startswith("/Sessions/Playing"):
             self.send_json({})

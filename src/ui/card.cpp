@@ -36,7 +36,7 @@ namespace card_actions {
 std::vector<ui::QuickMenu::Item> menu(const Card &c) {
         const collections::Entry entry = collection_entry(c);
         std::vector<ui::QuickMenu::Item> items;
-        items.push_back({ ui::QuickMenu::Action::PlayBest, "Play Best", false, !c.sources.empty() || !c.meta_id.empty() });
+        items.push_back({ ui::QuickMenu::Action::PlayBest, "Play Best", false, !c.sources.empty() || !c.meta_id.empty() || !c.imdb_id.empty() });
         const bool later = collections::contains(collections::Kind::WatchLater, entry);
         items.push_back({ ui::QuickMenu::Action::WatchLater, later ? "Remove from Watch Later" : "Add to Watch Later", later, true });
         const bool favorite = collections::contains(collections::Kind::Favorites, entry);
@@ -47,7 +47,7 @@ std::vector<ui::QuickMenu::Item> menu(const Card &c) {
         const bool watched = collections::contains(collections::Kind::Watched, entry);
         items.push_back({ ui::QuickMenu::Action::Watched, watched ? "Mark Unwatched" : "Mark Watched", watched, true });
         items.push_back({ ui::QuickMenu::Action::Details, "View Details", false, true });
-        items.push_back({ ui::QuickMenu::Action::Sources, "View All Sources", false, !c.sources.empty() || !c.meta_id.empty() });
+        items.push_back({ ui::QuickMenu::Action::Sources, "View All Sources", false, !c.sources.empty() || !c.meta_id.empty() || !c.imdb_id.empty() });
         return items;
 }
 

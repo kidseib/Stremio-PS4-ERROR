@@ -991,7 +991,7 @@ private:
 		audio_sel_ = ai;
 		// A saved position past the end (e.g. from a longer stream of the same
 		// title) would leave nothing to play: start over instead.
-		if (duration_ > 0 && start > duration_ - 5) {
+		if (duration_ > 0 && start > 0 && start > duration_ - 5) {
 			platform::log("ffmpeg: resume at %.0f s is past the end (%.0f s); starting over", start, duration_.load());
 			start = 0;
 			skip_until = 0;
