@@ -28,8 +28,10 @@ __pycache__/
 
 # Local demo sessions and rendered screenshots from STREMIO_PS4_SCRIPT.
 /.demo-data/
+/.demo-lib/
 /.demo-profiles/
 /shots/
+/shots2/
 *.log
 
 # Local secrets and environment files (CI uses repository secrets).

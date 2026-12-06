@@ -27,13 +27,17 @@ import json
 import os
 import struct
 import sys
+import time
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
 
 # A real, tiny H.264/AAC clip so the client can open, seek and report on an
 # actual media stream through the same headers it uses against a server.
-VIDEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "jellyfin-test.mp4")
+DEFAULT_VIDEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "jellyfin-test.mp4")
+VIDEO = os.environ.get("MOCK_JELLYFIN_VIDEO") or DEFAULT_VIDEO
+RUNTIME_TICKS = int(os.environ.get("MOCK_JELLYFIN_RUNTIME_TICKS", "30000000"))
+CHUNK_DELAY = float(os.environ.get("MOCK_JELLYFIN_CHUNK_DELAY", "0"))
 
 DEFAULT_TOKEN = "mock-jellyfin-token"
 
@@ -281,7 +285,14 @@ class Handler(BaseHTTPRequestHandler):
         if status == 206:
             self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, len(data)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            for i in range(0, len(body), 65536):
+                self.wfile.write(body[i:i + 65536])
+                self.wfile.flush()
+                if CHUNK_DELAY > 0:
+                    time.sleep(CHUNK_DELAY)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def do_POST(self):
         url = urlparse(self.path)
@@ -310,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
                 "Id": "src-" + item_id, "Name": "1080p", "Container": "mkv",
                 "SupportsDirectPlay": True,
                 "DirectStreamUrl": "/Videos/%s/stream?static=true&mediaSourceId=src-%s" % (item_id, item_id),
-                "RunTimeTicks": 30000000,
+                "RunTimeTicks": RUNTIME_TICKS,
             }]})
             return
         if path.startswith("/Sessions/Playing"):
