@@ -168,28 +168,11 @@ void DiscoverScreen::rebuild() {
 	for (const Card &c : cards_) focus[card_key(c)] = c.focus;
 	cards_.clear();
 
-	// Discover belongs to the whole app, not only to Stremio. Even when Stremio
-	// is unavailable, the same grid starts with a provider-neutral way into the
-	// shared catalog and each permitted native service, so a blocked profile
-	// never lands on an empty page.
-	Card all;
-	all.title = "All sources";
-	all.subtitle = "Everything your services offer";
-	all.type = "all-sources";
-	all.meta_id = "all-sources";
-	all.badge = "Provider neutral";
-	cards_.push_back(std::move(all));
-	for (const providers::Connection &connection : providers::store().all()) {
-		if (!connection.enabled || !rules.can_open_service(connection.id)) continue;
-		Card service;
-		service.title = connection.label.empty() ? jellyfin::server_label(connection.base_url) : connection.label;
-		service.subtitle = "Open this service";
-		service.type = "provider-entry";
-		service.meta_id = "provider:" + connection.id;
-		service.badge = "Service";
-		cards_.push_back(std::move(service));
-	}
-	native_count_ = (int)cards_.size();
+	// Discover is the content itself, not a launcher: service shortcuts live in
+	// the rail and Settings. The grid starts with the native titles, then the
+	// Stremio catalogue, so there are no duplicate "All sources" or per-server
+	// tiles above the artwork.
+	native_count_ = 0;
 	// Several servers can offer the same film; one Discover card carries all of
 	// their copies.
 	std::vector<Card> native;
@@ -259,7 +242,7 @@ void DiscoverScreen::rebuild() {
 	if (!stremio_on) {
 		status_ = "Stremio is blocked for this profile; your permitted services remain here.";
 		status_is_error_ = true;
-	} else if (cards_.size() == (size_t)native_count_ && server_cards_.empty()) {
+	} else if (cards_.empty() && server_cards_.empty()) {
 		if (!s.addons_loaded()) {
 			status_ = "Loading your add-ons\xE2\x80\xA6";
 		} else if (d.types.empty()) {
@@ -483,15 +466,7 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::DIRECTIONS) user_moved_ = true;
 		if ((pressed & platform::BUTTON_ACCEPT) && zone_ == GRID && selected_ < (int)cards_.size()) {
 			Card c = cards_[selected_];
-			if (c.type == "all-sources") {
-				open_all_sources();
-				return;
-			}
-			if (c.type == "provider-entry") {
-				tabs::open_provider(c.meta_id.substr(std::string("provider:").size()), fonts_, navigator_);
-				return;
-			}
-			if (selected_ >= native_count_ && selected_ < stremio_start_) {
+			if (selected_ < stremio_start_) {
 				Card c = cards_[selected_];
 				if (!c.imdb_id.empty()) c.meta_id = c.imdb_id;
 				// One Details screen for every entry point, including a server-only
@@ -509,8 +484,7 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		// Provider-neutral browsing: one catalog across every permitted source,
 		// paged on demand, beside the add-on catalogs rather than instead of them.
 				if (pressed & platform::BUTTON_TRIANGLE) {
-					if (zone_ == GRID && selected_ < (int)cards_.size() && cards_[selected_].type != "provider-entry" &&
-							cards_[selected_].type != "all-sources") {
+					if (zone_ == GRID && selected_ < (int)cards_.size()) {
 						card_menu_card_ = cards_[selected_];
 						card_menu_items_ = card_actions::menu(card_menu_card_);
 						card_menu_.open(card_menu_items_);
@@ -601,7 +575,7 @@ void DiscoverScreen::draw(Renderer &r) {
 	if (!d.type.empty()) shown = type_label(d.type);
 	if (d.catalog < (int)d.catalogs.size()) shown += " \xC2\xB7 " + d.catalogs[d.catalog];
 	if (!d.filter.empty()) shown += " \xC2\xB7 " + d.filter;
-	const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Filters" }, { "\xE2\x96\xB3", "All sources" } };
+	const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Filters" }, { "\xE2\x96\xB3", "Actions" } };
 	const float hints_w = ui::hints_width(fonts_.small, hints);
 	const float shown_x = margin_x() + title_w + S(32);
 	r.text(fonts_.card_title, fonts_.card_title.ellipsize(shown, W - margin_x() - hints_w - S(32) - shown_x), shown_x,
