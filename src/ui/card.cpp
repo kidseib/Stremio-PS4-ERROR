@@ -110,6 +110,12 @@ std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navig
                 }
                 case ui::QuickMenu::Action::RemoveProgress:
                         collections::add(collections::Kind::HiddenProgress, entry);
+                        for (const CardSource &source : c.sources) {
+                                if (!source.provider_id.empty()) {
+                                        if (const providers::Connection *connection = providers::store().find(source.provider_id))
+                                                jellyfin::clear_resume(*connection, source.item_id);
+                                }
+                        }
                         return "Removed from Continue watching";
                 case ui::QuickMenu::Action::Watched: {
                         const bool watched = !collections::contains(collections::Kind::Watched, entry);

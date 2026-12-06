@@ -242,6 +242,11 @@ void report_progress(const Connection &connection, const std::string &item_id, c
 void set_played(const Connection &connection, const std::string &item_id, bool played,
                 std::function<void(bool ok, const std::string &error)> done = {});
 
+// Clears the server's resume position without changing its watched flag. Used
+// by "Remove from Continue Watching"; it never deletes media.
+void clear_resume(const Connection &connection, const std::string &item_id,
+                std::function<void(bool ok, const std::string &error)> done = {});
+
 // The user's own favourite flag on the server. Prism's Favorites action maps
 // to this because Jellyfin has an equivalent per-item flag; Watch Later and
 // Library do not, so those stay Prism-only.

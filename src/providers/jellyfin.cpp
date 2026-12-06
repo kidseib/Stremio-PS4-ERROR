@@ -809,6 +809,21 @@ void set_played(const Connection &connection, const std::string &item_id, bool p
                         });
 }
 
+void clear_resume(const Connection &connection, const std::string &item_id,
+                std::function<void(bool ok, const std::string &error)> done) {
+        if (item_id.empty() || connection.user_id.empty()) {
+                if (done) done(false, "No server item to update.");
+                return;
+        }
+        Json body = Json::object();
+        body.set("PlaybackPositionTicks", (int64_t)0);
+        const std::string path = "/Users/" + connection.user_id + "/Items/" + item_id + "/UserData";
+        request(connection, "POST", path, body.dump(),
+                        [done](bool ok, const http::Response &res, const std::string &error) {
+                                if (done) done(ok, ok ? std::string() : (error.empty() ? "The server refused the change." : error));
+                        });
+}
+
 std::string favorite_path(const std::string &user_id, const std::string &item_id) {
         return "/Users/" + user_id + "/FavoriteItems/" + item_id;
 }

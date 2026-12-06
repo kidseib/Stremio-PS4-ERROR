@@ -706,6 +706,28 @@ TEST(jellyfin_favorite_uses_the_users_favorite_route) {
         CHECK_EQ(method, std::string("DELETE"));
 }
 
+TEST(jellyfin_clear_resume_writes_the_user_data_route) {
+        fake::reset();
+        std::string method, url, body;
+        fake::handler = [&](const http::Request &r) {
+                method = r.method;
+                url = r.url;
+                body = r.body;
+                return fake::json("", 200);
+        };
+        bool done = false, ok = false;
+        jellyfin::clear_resume(jellyfin_connection(), "ep1", [&](bool answered, const std::string &) {
+                done = true;
+                ok = answered;
+        });
+        fake::settle();
+        CHECK(done);
+        CHECK(ok);
+        CHECK_EQ(method, std::string("POST"));
+        CHECK(url.find("/Users/user1/Items/ep1/UserData") != std::string::npos);
+        CHECK(body.find("\"PlaybackPositionTicks\":0") != std::string::npos);
+}
+
 TEST(jellyfin_provider_lookup_is_scoped_to_one_id) {
 	const std::string path = jellyfin::provider_lookup_path("u1", "Imdb", "tt1160419", 5);
 	CHECK(path.find("AnyProviderIdEquals=Imdb.tt1160419") != std::string::npos);
