@@ -81,6 +81,7 @@ add_executable(stremio_ps4
     src/ui/library_screen.cpp
     src/ui/settings_screen.cpp
     src/ui/connected_services_screen.cpp
+    src/ui/plex_link_screen.cpp
     src/ui/keyboard_screen.cpp
     src/ui/provider_screen.cpp
   src/ui/provider_details_screen.cpp

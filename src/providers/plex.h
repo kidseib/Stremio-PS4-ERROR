@@ -14,6 +14,29 @@ namespace plex {
 
 using providers::Connection;
 
+// Plex account linking (plex.tv PIN flow) and server discovery. These calls do
+// not touch a server; they only exchange the short code the user approves on
+// plex.tv/link for an account token, then list the servers that token can see.
+struct AccountPin {
+        int id = 0;
+        std::string code;
+        std::string token;
+};
+
+struct AccountServer {
+        std::string name;
+        std::string client_id;
+        std::string uri;   // best connection, without a trailing slash
+        std::string token; // per-server token when Plex Home supplies one
+};
+
+using PinDone = std::function<void(bool ok, const AccountPin &pin, const std::string &error)>;
+using ServersDone = std::function<void(bool ok, std::vector<AccountServer> &servers, const std::string &error)>;
+
+void create_account_pin(const std::string &device_id, PinDone done);
+void poll_account_pin(const std::string &device_id, int id, const std::string &code, PinDone done);
+void fetch_account_servers(const std::string &token, const std::string &device_id, ServersDone done);
+
 // Confirms that a server address and token can read the library list. The
 // detail is a sentence for the setup screen, never the token.
 void validate(const Connection &connection, std::function<void(bool ok, const std::string &detail)> done);

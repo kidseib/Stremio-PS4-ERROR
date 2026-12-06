@@ -68,6 +68,7 @@ Json settings_json(const Settings &settings) {
 	}
 	j.set("unified_services", unified_services);
 	j.set("unified_stremio", settings.unified_stremio);
+	j.set("youtube", settings.youtube_enabled);
 	Json home_rows = Json::object();
 	for (const auto &entry : settings.home_rows) {
 		if (entry.second) home_rows.set(entry.first, true);
@@ -108,6 +109,7 @@ void read_settings(const Json &j, Settings &settings) {
 	}
 	settings.unified_home = j["unified_home"].as_bool(false);
 	settings.unified_stremio = j["unified_stremio"].as_bool(false);
+	settings.youtube_enabled = j["youtube"].as_bool(true);
 	settings.home_rows.clear();
 	if (j["home_rows"].is_object()) {
 		for (const auto &entry : j["home_rows"].items()) {
@@ -372,6 +374,7 @@ void merge_stricter(Settings &into, const Settings &from) {
 		into.pin_lock_until = from.pin_lock_until;
 	}
 	if (!from.home_rows.empty()) into.home_rows = from.home_rows;
+	if (!from.youtube_enabled) into.youtube_enabled = false;
 }
 
 void preserve_active_for_local() {

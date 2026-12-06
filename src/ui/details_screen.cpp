@@ -17,6 +17,7 @@
 
 #include "../core/failure.h"
 #include "../core/stremio.h"
+#include "../providers/youtube.h"
 #include "../net/images.h"
 #include "card.h"
 #include "../platform/platform.h"
@@ -153,6 +154,8 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 		meta_.name = target_.name;
 		meta_.type = target_.type.empty() ? "video" : target_.type;
 		description_ = clean(target_.overview);
+		video_id_ = target_.item_id;
+		resolve_youtube();
 	} else {
 		s.request_meta(target_.type, target_.meta_id, [this, alive](bool ok, const MetaItem &meta, const std::string &error) {
 			if (alive.expired()) return;
@@ -162,8 +165,7 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 	}
 	if (!target_.provider_id.empty()) resolve_native();
 	if (youtube) {
-		streams_done_ = true; // no add-on request will arrive for a native video
-		streams_status_ = "Press Play Best to open this YouTube video.";
+		// resolve_youtube() owns the stream list.
 	} else if (!video_id_.empty()) {
 		load_streams(video_id_);
 	} else {
@@ -214,6 +216,49 @@ bool DetailsScreen::playable_rating() const {
 	if (rating.empty()) rating = native_card_.age_rating;
 	const std::string id = has_meta_ && !meta_.id.empty() ? meta_.id : target_.meta_id;
 	return access_policy::rating_allowed(profile_controls::current(), access_policy::effective_certification(id, rating));
+}
+
+void DetailsScreen::resolve_youtube() {
+	streams_loading_ = true;
+	streams_done_ = false;
+	streams_status_ = "Resolving YouTube stream\xE2\x80\xA6";
+	streams_.clear();
+	assessments_.clear();
+	visible_.clear();
+	addons_.clear();
+	addon_filter_ = 0;
+	filter_ = 0;
+	const int height = smart_settings_.preferred_height > 0 ? smart_settings_.preferred_height : 720;
+	std::weak_ptr<int> alive = alive_;
+	youtube::resolve(target_.item_id, height, [this, alive](bool ok, youtube::Stream &resolved, const std::string &error) {
+		if (alive.expired()) return;
+		streams_loading_ = false;
+		streams_done_ = true;
+		if (!ok) {
+			streams_status_ = error;
+			return;
+		}
+		StreamItem stream;
+		stream.source = StreamItem::URL;
+		stream.url = !resolved.url.empty() ? resolved.url : resolved.hls;
+		stream.name = "YouTube" + (resolved.height > 0 ? "  " + std::to_string(resolved.height) + "p" : "");
+		stream.description = resolved.title.empty() ? target_.name : resolved.title;
+		stream.addon_name = "YouTube";
+		if (!resolved.user_agent.empty()) stream.request_headers.push_back("User-Agent: " + resolved.user_agent);
+		if (!resolved.hls.empty() && resolved.url == resolved.hls) {
+			stream.description += "  HLS";
+			stream.request_headers.push_back("Referer: https://www.youtube.com/");
+		} else {
+			stream.description += "  H.264 / AAC / MP4";
+		}
+		streams_.push_back(std::move(stream));
+		assessments_.push_back(history_.assess(streams_.back(), VideoPlayer::hardware_selected()));
+		addons_.push_back("YouTube");
+		refilter();
+		if (streams_.empty()) streams_status_ = "YouTube returned no playable stream.";
+		else streams_status_.clear();
+		maybe_autoplay();
+	});
 }
 
 void DetailsScreen::load_streams(const std::string &video_id) {
@@ -385,13 +430,6 @@ void DetailsScreen::resolve_native() {
 	native_note_.clear();
 	if (target_.provider_id == "youtube") {
 		native_loading_ = false;
-		CardSource source;
-		source.provider_id = "youtube";
-		source.item_id = target_.item_id;
-		source.label = "YouTube";
-		source.type = "video";
-		source.meta_id = target_.item_id;
-		native_sources_.push_back(std::move(source));
 		native_card_.title = target_.name;
 		native_card_.type = "video";
 		native_card_.meta_id = target_.meta_id;

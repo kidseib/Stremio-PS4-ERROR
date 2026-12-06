@@ -41,6 +41,7 @@ private:
 	};
 	void on_meta(const MetaItem &meta);
 	void load_streams(const std::string &video_id);
+	void resolve_youtube();
 	void play(size_t index, bool allow_native = false);
 	// Play Best: the highest-ranked credible source, or a ranked manual list
 	// with the reason when nothing is credible.

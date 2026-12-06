@@ -43,6 +43,7 @@ private:
 	void rebuild();
 	void activate();
 	void begin_add(providers::Kind service);
+	void connect_plex();
 	void ask_user(std::shared_ptr<Draft> draft);
 	void ask_password(std::shared_ptr<Draft> draft, const std::string &reason);
 	void sign_in(std::shared_ptr<Draft> draft);

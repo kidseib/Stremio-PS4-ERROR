@@ -1240,3 +1240,65 @@ TEST(provider_store_renames_without_changing_identity) {
         CHECK(saved != nullptr);
         if (saved) CHECK_EQ(saved->label, std::string("Family Plex"));
 }
+
+TEST(plex_account_pin_and_server_discovery) {
+        fake::reset();
+        fake::handler = [](const http::Request &r) {
+                if (r.url == "https://plex.tv/api/v2/pins?strong=true") {
+                        return fake::json(R"({"id":42,"code":"ABCD","authToken":null})");
+                }
+                if (r.url.find("https://plex.tv/api/v2/pins/42?code=ABCD") == 0) {
+                        return fake::json(R"({"id":42,"code":"ABCD","authToken":"account-token"})");
+                }
+                if (r.url.find("https://plex.tv/api/v2/resources?") == 0) {
+                        return fake::json(R"([
+                          {"name":"Family Plex","clientIdentifier":"srv1","provides":"server","accessToken":"server-token",
+                           "connections":[
+                             {"protocol":"http","address":"192.168.1.9","port":32400,"uri":"http://192.168.1.9:32400","local":true,"relay":false},
+                             {"protocol":"https","address":"192.168.1.9","port":32400,"uri":"https://192-168-1-9.abc.plex.direct:32400","local":true,"relay":false}
+                           ]},
+                          {"name":"Not a server","clientIdentifier":"client2","provides":"client",
+                           "connections":[{"protocol":"https","address":"10.0.0.2","port":32400,"uri":"https://10.0.0.2:32400"}]}
+                        ])");
+                }
+                return fake::json("not found", 404);
+        };
+
+        bool pin_ok = false;
+        std::string code;
+        plex::create_account_pin("PRISM-PLEX-dev", [&](bool ok, const plex::AccountPin &pin, const std::string &) {
+                pin_ok = ok;
+                code = pin.code;
+        });
+        fake::settle();
+        CHECK(pin_ok);
+        CHECK_EQ(code, std::string("ABCD"));
+        CHECK(!fake::requests.empty());
+        if (!fake::requests.empty()) {
+                CHECK_EQ(fake::requests[0].method, std::string("POST"));
+                CHECK(header_contains(fake::requests[0], "X-Plex-Client-Identifier: PRISM-PLEX-dev"));
+        }
+
+        std::string token;
+        plex::poll_account_pin("PRISM-PLEX-dev", 42, "ABCD", [&](bool ok, const plex::AccountPin &pin, const std::string &) {
+                if (ok) token = pin.token;
+        });
+        fake::settle();
+        CHECK_EQ(token, std::string("account-token"));
+
+        std::vector<plex::AccountServer> servers;
+        bool servers_ok = false;
+        plex::fetch_account_servers(token, "PRISM-PLEX-dev", [&](bool ok, std::vector<plex::AccountServer> &list, const std::string &) {
+                servers_ok = ok;
+                servers = list;
+        });
+        fake::settle();
+        CHECK(servers_ok);
+        CHECK_EQ(servers.size(), size_t(1));
+        if (!servers.empty()) {
+                CHECK_EQ(servers[0].name, std::string("Family Plex"));
+                CHECK_EQ(servers[0].uri, std::string("https://192-168-1-9.abc.plex.direct:32400"));
+                CHECK_EQ(servers[0].token, std::string("server-token"));
+                CHECK_EQ(servers[0].client_id, std::string("srv1"));
+        }
+}

@@ -11,6 +11,7 @@
 #include "components.h"
 #include "home_screen.h"
 #include "keyboard_screen.h"
+#include "plex_link_screen.h"
 #include "login_screen.h"
 #include "provider_screen.h"
 #include "search_screen.h"
@@ -71,10 +72,12 @@ void ConnectedServicesScreen::rebuild() {
 	youtube_row.kind = Kind::YOUTUBE;
 	youtube_row.key = "youtube";
 	youtube_row.label = "YouTube";
-	youtube_row.enabled = access_policy::rating_allowed(rules, "");
-	youtube_row.detail = youtube_row.enabled
-		? "Built in  \xC2\xB7  Search YouTube without an account; H.264/AAC or HLS playback"
-		: "Blocked for this profile because YouTube videos have no age rating";
+	const bool youtube_rated = access_policy::rating_allowed(rules, "");
+	youtube_row.enabled = rules.youtube_enabled && youtube_rated;
+	youtube_row.detail = !rules.youtube_enabled
+		? "Off for this profile  \xC2\xB7  Left/Right turns it on"
+		: !youtube_rated ? "Blocked for this profile because YouTube videos have no age rating"
+		: "Built in  \xC2\xB7  Search YouTube without an account; H.264/AAC playback";
 	rows.push_back(std::move(youtube_row));
 
 	for (const providers::Kind service : { providers::Kind::JELLYFIN, providers::Kind::EMBY, providers::Kind::PLEX }) {
@@ -85,7 +88,7 @@ void ConnectedServicesScreen::rebuild() {
 			: service == providers::Kind::PLEX ? "add-plex" : "add-jellyfin";
 		add.label = "Add " + std::string(providers::kind_name(service)) + " server";
 		add.detail = service == providers::Kind::PLEX
-			? "Plex uses a server token. Account PIN linking is not implemented yet"
+			? "Sign in with a short Plex code, or use a server token"
 			: "Sign in to an " + std::string(providers::kind_name(service)) + " server you already own";
 		rows.push_back(add);
 	}
@@ -140,6 +143,10 @@ const ConnectedServicesScreen::Row *ConnectedServicesScreen::selected_row() cons
 void ConnectedServicesScreen::begin_add(providers::Kind service) {
 	status_.clear();
 	status_is_error_ = false;
+	if (service == providers::Kind::PLEX) {
+		connect_plex();
+		return;
+	}
 	auto draft = std::make_shared<Draft>();
 	draft->service = service;
 	const std::string name = providers::kind_name(service);
@@ -164,12 +171,30 @@ void ConnectedServicesScreen::begin_add(providers::Kind service) {
 			}));
 }
 
+void ConnectedServicesScreen::connect_plex() {
+	std::weak_ptr<int> alive = alive_;
+	nav_.push(std::make_unique<PlexLinkScreen>(fonts_, nav_,
+			[this, alive](bool ok, providers::Connection connection, const std::string &detail) {
+				if (alive.expired()) return;
+				if (!ok) {
+					if (!detail.empty()) {
+						status_ = detail;
+						status_is_error_ = true;
+					}
+					return;
+				}
+				if (connection.label.empty()) connection.label = jellyfin::server_label(connection.base_url);
+				providers::store().add(connection);
+				const bool saved = providers::save_store();
+				status_ = saved ? detail + "  Added to Prism."
+								: detail + "  The connection could not be saved.";
+				status_is_error_ = !saved;
+				rebuild();
+			}));
+}
+
 void ConnectedServicesScreen::ask_user(std::shared_ptr<Draft> draft) {
 	const std::string name = providers::kind_name(draft->service);
-	if (draft->service == providers::Kind::PLEX) {
-		ask_password(draft, std::string());
-		return;
-	}
 	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, name + " user name",
 			"The account on " + draft->url + " to sign in as", draft->user, false,
 			[this, draft, name](bool accepted, const std::string &text) {
@@ -186,13 +211,10 @@ void ConnectedServicesScreen::ask_user(std::shared_ptr<Draft> draft) {
 
 void ConnectedServicesScreen::ask_password(std::shared_ptr<Draft> draft, const std::string &reason) {
 	const std::string name = providers::kind_name(draft->service);
-        const bool plex = draft->service == providers::Kind::PLEX;
-        const std::string prompt = plex
-                        ? "Plex authenticates with a server token, not a password. Paste the X-Plex-Token from Plex Settings \xE2\x86\x92 Troubleshooting, or leave empty for an unauthenticated local server. Account PIN linking is not implemented yet."
-                        : reason.empty() ? "Password for " + draft->user
-                                                         : reason + "  Press Done to try again.";
-        nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, plex ? "Plex token" : name + " password", prompt,
-                        std::string(), true,
+	const std::string prompt = reason.empty() ? "Password for " + draft->user
+							 : reason + "  Press Done to try again.";
+	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, name + " password", prompt,
+			std::string(), true,
 			[this, draft](bool accepted, const std::string &text) {
 				if (!accepted) return;
 				draft->password = text;
@@ -209,31 +231,6 @@ void ConnectedServicesScreen::sign_in(std::shared_ptr<Draft> draft) {
 	connection.username = draft->user;
 	connection.device_id = providers::new_device_id(connection.kind);
 	std::weak_ptr<int> alive = alive_;
-	if (connection.kind == providers::Kind::PLEX) {
-		connection.username = "Plex";
-		connection.user_id = "plex";
-		connection.token = draft->password;
-		plex::validate(connection, [this, alive, connection](bool ok, const std::string &detail) {
-			if (alive.expired()) return;
-			if (!ok) {
-				status_ = detail;
-				status_is_error_ = true;
-				auto again = std::make_shared<Draft>();
-				again->service = providers::Kind::PLEX;
-				again->url = connection.base_url;
-				ask_password(again, detail);
-				return;
-			}
-			providers::Connection saved = connection;
-			saved.label = jellyfin::server_label(connection.base_url);
-			providers::store().add(saved);
-			const bool ok_save = providers::save_store();
-			status_ = ok_save ? detail : detail + " The connection could not be saved.";
-			status_is_error_ = !ok_save;
-			rebuild();
-		});
-		return;
-	}
 	jellyfin::login(connection, draft->user, draft->password,
 			[this, alive, connection](bool ok, const jellyfin::Auth &auth, const std::string &error) {
 				if (alive.expired()) return;
@@ -279,7 +276,13 @@ void ConnectedServicesScreen::activate() {
 		return;
 	}
 	if (row->kind == Kind::YOUTUBE) {
-		if (!access_policy::rating_allowed(profile_controls::current(), "")) {
+		const profile_controls::Settings &rules = profile_controls::current();
+		if (!rules.youtube_enabled) {
+			status_ = "YouTube is off for this profile. Press Left or Right to turn it on.";
+			status_is_error_ = true;
+			return;
+		}
+		if (!access_policy::rating_allowed(rules, "")) {
 			status_ = "YouTube is blocked for this profile because its videos have no age rating.";
 			status_is_error_ = true;
 			return;
@@ -316,6 +319,17 @@ void ConnectedServicesScreen::toggle_enabled() {
 		status_ = stremio().logged_in() ? "Stremio is signed in. Options signs it out."
 									 : "Stremio is not connected. Cross opens sign-in.";
 		status_is_error_ = false;
+		return;
+	}
+	if (row->kind == Kind::YOUTUBE) {
+		profile_controls::Settings rules = profile_controls::current();
+		rules.youtube_enabled = !rules.youtube_enabled;
+		const bool saved = profile_controls::save(rules);
+		status_ = saved ? std::string("YouTube ") + (rules.youtube_enabled ? "turned on" : "turned off") +
+								" for this profile."
+						: "Could not save this profile's YouTube setting";
+		status_is_error_ = !saved;
+		rebuild();
 		return;
 	}
 	if (row->kind != Kind::SERVER) return;

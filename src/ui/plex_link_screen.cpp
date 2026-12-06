@@ -1,0 +1,298 @@
+#include "plex_link_screen.h"
+
+#include "../platform/platform.h"
+#include "components.h"
+#include "keyboard_screen.h"
+#include "theme.h"
+
+#include <algorithm>
+
+using theme::S;
+
+PlexLinkScreen::PlexLinkScreen(Fonts &fonts, Navigator &nav, Done done)
+        : fonts_(fonts), nav_(nav), done_(std::move(done)),
+          device_id_(providers::new_device_id(providers::Kind::PLEX)) {}
+
+void PlexLinkScreen::start_account() {
+        phase_ = Phase::CODE;
+        status_ = "Requesting a Plex sign-in code\xE2\x80\xA6";
+        status_error_ = false;
+        code_.clear();
+        pin_id_ = 0;
+        polling_ = false;
+        poll_timer_ = 0;
+        std::weak_ptr<int> alive = alive_;
+        plex::create_account_pin(device_id_, [this, alive](bool ok, const plex::AccountPin &pin, const std::string &error) {
+                if (alive.expired()) return;
+                if (!ok) {
+                        fail(error);
+                        return;
+                }
+                pin_id_ = pin.id;
+                code_ = pin.code;
+                status_ = "Waiting for approval\xE2\x80\xA6";
+                status_error_ = false;
+        });
+}
+
+void PlexLinkScreen::poll() {
+        if (polling_ || pin_id_ == 0 || code_.empty()) return;
+        polling_ = true;
+        std::weak_ptr<int> alive = alive_;
+        plex::poll_account_pin(device_id_, pin_id_, code_,
+                        [this, alive](bool ok, const plex::AccountPin &pin, const std::string &error) {
+                                if (alive.expired()) return;
+                                polling_ = false;
+                                if (!ok) {
+                                        status_ = error;
+                                        status_error_ = true;
+                                        return;
+                                }
+                                if (pin.token.empty()) return;
+                                account_token_ = pin.token;
+                                load_servers();
+                        });
+}
+
+void PlexLinkScreen::load_servers() {
+        phase_ = Phase::CONNECTING;
+        status_ = "Finding your Plex servers\xE2\x80\xA6";
+        status_error_ = false;
+        std::weak_ptr<int> alive = alive_;
+        plex::fetch_account_servers(account_token_, device_id_,
+                        [this, alive](bool ok, std::vector<plex::AccountServer> &servers, const std::string &error) {
+                                if (alive.expired()) return;
+                                if (!ok) {
+                                        fail(error);
+                                        return;
+                                }
+                                servers_ = servers;
+                                if (servers_.empty()) {
+                                        fail("This Plex account has no server Prism can reach.");
+                                        return;
+                                }
+                                selected_ = 0;
+                                phase_ = Phase::SERVERS;
+                                status_.clear();
+                                status_error_ = false;
+                                if (servers_.size() == 1) connect_server(0);
+                        });
+}
+
+void PlexLinkScreen::connect_server(int index) {
+        if (index < 0 || index >= (int)servers_.size()) return;
+        const plex::AccountServer server = servers_[index];
+        providers::Connection connection;
+        connection.kind = providers::Kind::PLEX;
+        connection.label = server.name.empty() ? "Plex" : server.name;
+        connection.base_url = server.uri;
+        connection.username = "Plex";
+        connection.user_id = server.client_id;
+        connection.token = server.token.empty() ? account_token_ : server.token;
+        connection.device_id = device_id_;
+        phase_ = Phase::CONNECTING;
+        status_ = "Connecting to " + connection.label + "\xE2\x80\xA6";
+        status_error_ = false;
+        std::weak_ptr<int> alive = alive_;
+        plex::validate(connection, [this, alive, connection](bool ok, const std::string &detail) {
+                if (alive.expired()) return;
+                if (!ok) {
+                        phase_ = Phase::SERVERS;
+                        status_ = detail;
+                        status_error_ = true;
+                        return;
+                }
+                done_(true, connection, detail);
+                nav_.pop();
+        });
+}
+
+void PlexLinkScreen::start_token_address() {
+        std::weak_ptr<int> alive = alive_;
+        nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Plex server address",
+                        "Server address, e.g. 192.168.1.5:32400 or https://plex.example", std::string(), false,
+                        [this, alive](bool accepted, const std::string &text) {
+                                if (!accepted || alive.expired()) return;
+                                std::string url, error;
+                                if (!providers::normalize_base_url(text, url, error)) {
+                                        fail(error);
+                                        return;
+                                }
+                                token_url_ = url;
+                                start_token_entry();
+                        }));
+}
+
+void PlexLinkScreen::start_token_entry() {
+        std::weak_ptr<int> alive = alive_;
+        nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Plex token",
+                        "Plex Settings \xE2\x86\x92 Troubleshooting \xE2\x86\x92 X-Plex-Token. Leave empty only for a local server with authentication disabled.",
+                        std::string(), true,
+                        [this, alive](bool accepted, const std::string &text) {
+                                if (!accepted || alive.expired()) return;
+                                connect_token(token_url_, text);
+                        }));
+}
+
+void PlexLinkScreen::connect_token(const std::string &url, const std::string &token) {
+        providers::Connection connection;
+        connection.kind = providers::Kind::PLEX;
+        connection.base_url = url;
+        connection.username = "Plex";
+        connection.user_id = "plex";
+        connection.token = token;
+        connection.device_id = device_id_;
+        phase_ = Phase::CONNECTING;
+        status_ = "Connecting to " + url + "\xE2\x80\xA6";
+        status_error_ = false;
+        std::weak_ptr<int> alive = alive_;
+        plex::validate(connection, [this, alive, connection](bool ok, const std::string &detail) {
+                if (alive.expired()) return;
+                if (!ok) {
+                        phase_ = Phase::ERROR;
+                        status_ = detail;
+                        status_error_ = true;
+                        return;
+                }
+                done_(true, connection, detail);
+                nav_.pop();
+        });
+}
+
+void PlexLinkScreen::fail(const std::string &message) {
+        phase_ = Phase::ERROR;
+        status_ = message;
+        status_error_ = true;
+}
+
+void PlexLinkScreen::update(double dt, uint32_t pressed) {
+        if (pressed & platform::BUTTON_BACK) {
+                nav_.pop();
+                return;
+        }
+        switch (phase_) {
+                case Phase::CHOICE:
+                        if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) choice_ = 1 - choice_;
+                        if (pressed & platform::BUTTON_SQUARE) start_token_address();
+                        if (pressed & platform::BUTTON_ACCEPT) {
+                                if (choice_ == 0) start_account();
+                                else start_token_address();
+                        }
+                        break;
+                case Phase::CODE:
+                        if (pressed & platform::BUTTON_SQUARE) {
+                                start_token_address();
+                                break;
+                        }
+                        poll_timer_ += dt;
+                        if (poll_timer_ >= 2.0) {
+                                poll_timer_ = 0;
+                                poll();
+                        }
+                        break;
+                case Phase::SERVERS:
+                        if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) {
+                                const int step = (pressed & platform::BUTTON_DOWN) ? 1 : -1;
+                                selected_ = (selected_ + step + (int)servers_.size()) % (int)servers_.size();
+                        }
+                        if (pressed & platform::BUTTON_SQUARE) start_token_address();
+                        if (pressed & platform::BUTTON_ACCEPT) connect_server(selected_);
+                        break;
+                case Phase::ERROR:
+                        if (pressed & platform::BUTTON_ACCEPT) {
+                                phase_ = Phase::CHOICE;
+                                choice_ = 0;
+                                status_.clear();
+                                status_error_ = false;
+                        }
+                        if (pressed & platform::BUTTON_SQUARE) start_token_address();
+                        break;
+                case Phase::CONNECTING:
+                        break;
+        }
+}
+
+void PlexLinkScreen::draw_button(Renderer &r, int index, const char *title, const char *subtitle, float &y) {
+        const float x = S(240), w = S(760), h = S(92);
+        const bool focused = choice_ == index;
+        if (focused) ui::begin_focus(r, x, y, w, h, theme::radius_field(), 1.0f, 1.02f);
+        r.rounded_rect(x, y, w, h, theme::radius_field(),
+                        focused ? mix(theme::BASE_200, theme::PRIMARY, 0.22f) : theme::BASE_200);
+        r.text(fonts_.card_title, title, x + S(28), y + h / 2 + S(9), theme::BASE_CONTENT);
+        r.text(fonts_.small, subtitle, x + S(28), y + h / 2 - S(20), theme::BASE_CONTENT_MUTED);
+        if (focused) ui::end_focus(r, x, y, w, h, theme::radius_field(), 1.0f);
+        y += h + S(16);
+}
+
+void PlexLinkScreen::draw(Renderer &r) {
+        const float x = S(240);
+        float y = S(170);
+        r.text(fonts_.page_header, "Connect Plex", x, y, theme::BASE_CONTENT);
+        y += S(72);
+
+        if (phase_ == Phase::CHOICE) {
+                r.text(fonts_.body, "Sign in on plex.tv, or use a server token from Plex settings.",
+                                x, y, theme::BASE_CONTENT_MUTED);
+                y += S(70);
+                draw_button(r, 0, "Sign in with Plex", "Shows a short code for plex.tv/link; no token hunting", y);
+                draw_button(r, 1, "Use a server token", "For a server that is not on this Plex account", y);
+        } else if (phase_ == Phase::CODE) {
+                r.text(fonts_.body, "Open plex.tv/link on your phone or computer and enter:", x, y,
+                                theme::BASE_CONTENT_MUTED);
+                y += S(96);
+                r.text(fonts_.page_header, code_.empty() ? "\xE2\x80\xA6" : code_, x, y, theme::BASE_CONTENT);
+                y += S(88);
+                r.text(fonts_.body, status_, x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+                y += S(60);
+                r.text(fonts_.small, "The code is single use and expires automatically.", x, y, theme::BASE_CONTENT_MUTED);
+        } else if (phase_ == Phase::SERVERS) {
+                r.text(fonts_.body, "Choose a server to add to Prism:", x, y, theme::BASE_CONTENT_MUTED);
+                y += S(64);
+                const float w = S(1120), h = S(92);
+                for (int i = 0; i < (int)servers_.size(); i++) {
+                        const bool focused = i == selected_;
+                        if (focused) ui::begin_focus(r, x, y, w, h, theme::radius_field(), 1.0f, 1.02f);
+                        r.rounded_rect(x, y, w, h, theme::radius_field(),
+                                        focused ? mix(theme::BASE_200, theme::PRIMARY, 0.22f) : theme::BASE_200);
+                        r.text(fonts_.card_title, servers_[i].name, x + S(28), y + h / 2 + S(9), theme::BASE_CONTENT);
+                        r.text(fonts_.small, servers_[i].uri, x + S(28), y + h / 2 - S(20), theme::BASE_CONTENT_MUTED);
+                        if (focused) ui::end_focus(r, x, y, w, h, theme::radius_field(), 1.0f);
+                        y += h + S(14);
+                }
+                if (!status_.empty()) {
+                        y += S(10);
+                        r.text(fonts_.body, status_, x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+                }
+        } else {
+                r.text(fonts_.section, phase_ == Phase::CONNECTING ? "Connecting\xE2\x80\xA6" : "Could not connect",
+                                x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT);
+                y += S(56);
+                r.text(fonts_.body, status_, x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+                if (phase_ == Phase::ERROR) {
+                        y += S(48);
+                        r.text(fonts_.small, "Press Cross to try the account code again, or Square for a token.",
+                                        x, y, theme::BASE_CONTENT_MUTED);
+                }
+        }
+
+        std::vector<ui::Hint> hints;
+        switch (phase_) {
+                case Phase::CHOICE:
+                        hints = { { "\xE2\x96\xBC \xE2\x96\xB2", "Choose" }, { "\xC3\x97", "Select" }, { "\xE2\x97\x8B", "Back" } };
+                        break;
+                case Phase::CODE:
+                        hints = { { "\xE2\x96\xA1", "Token instead" }, { "\xE2\x97\x8B", "Back" } };
+                        break;
+                case Phase::SERVERS:
+                        hints = { { "\xE2\x96\xBC \xE2\x96\xB2", "Choose" }, { "\xC3\x97", "Connect" },
+                                { "\xE2\x96\xA1", "Token" }, { "\xE2\x97\x8B", "Back" } };
+                        break;
+                case Phase::ERROR:
+                        hints = { { "\xC3\x97", "Retry" }, { "\xE2\x96\xA1", "Token" }, { "\xE2\x97\x8B", "Back" } };
+                        break;
+                case Phase::CONNECTING:
+                        hints = { { "\xE2\x97\x8B", "Back" } };
+                        break;
+        }
+        ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+}

@@ -11,6 +11,7 @@ TEST(profile_controls_default_to_shown) {
 	CHECK(settings.can_open_destination("search"));
 	CHECK(settings.can_open_service("server-1"));
 	CHECK(!settings.has_parent_pin());
+	CHECK(settings.youtube_enabled);
 }
 
 TEST(profile_controls_states_round_trip_and_stay_separate) {
@@ -19,7 +20,9 @@ TEST(profile_controls_states_round_trip_and_stay_separate) {
 	profile_controls::set_destination(settings, "search", profile_controls::Access::HIDDEN);
 	profile_controls::set_destination(settings, "discover", profile_controls::Access::BLOCKED);
 	profile_controls::set_service(settings, "server-1", profile_controls::Access::BLOCKED);
+	settings.youtube_enabled = false;
 	const std::string json = profile_controls::to_json(settings);
+	CHECK(json.find("\"youtube\":false") != std::string::npos);
 	CHECK(json.find("\"discover\":\"blocked\"") != std::string::npos);
 	CHECK(json.find("server-1") != std::string::npos);
 
@@ -30,6 +33,7 @@ TEST(profile_controls_states_round_trip_and_stay_separate) {
 	CHECK(back.destination("discover") == profile_controls::Access::BLOCKED);
 	CHECK(back.service("server-1") == profile_controls::Access::BLOCKED);
 	CHECK(!back.can_open_service("server-1"));
+	CHECK(!back.youtube_enabled);
 	CHECK(back.destination("library") == profile_controls::Access::SHOWN);
 
 	// A second profile reading the same file gets its own defaults, never p1's
@@ -39,6 +43,7 @@ TEST(profile_controls_states_round_trip_and_stay_separate) {
 	CHECK(profile_controls::from_json(json, other));
 	CHECK(other.destination("discover") == profile_controls::Access::SHOWN);
 	CHECK(other.can_open_service("server-1"));
+	CHECK(other.youtube_enabled);
 }
 
 TEST(profile_controls_sign_out_merges_the_stricter_rules) {
@@ -52,6 +57,7 @@ TEST(profile_controls_sign_out_merges_the_stricter_rules) {
 	child.age_limit = true;
 	child.max_age = 12;
 	child.allow_unrated = false;
+	child.youtube_enabled = false;
 	profile_controls::set_parent_pin(child, "2468");
 	profile_controls::merge_stricter(local, child);
 	CHECK(local.destination("search") == profile_controls::Access::BLOCKED);
@@ -59,6 +65,7 @@ TEST(profile_controls_sign_out_merges_the_stricter_rules) {
 	CHECK(local.age_limit);
 	CHECK_EQ(local.max_age, 12);
 	CHECK(!local.allow_unrated);
+	CHECK(!local.youtube_enabled);
 	CHECK(local.has_parent_pin());
 	CHECK(profile_controls::pin_matches(local, "2468"));
 

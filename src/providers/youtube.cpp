@@ -254,6 +254,8 @@ void resolve(const std::string &video_id, int max_height, StreamDone done) {
                 size_t profile = 0;
                 Stream muxed;
                 bool has_muxed = false;
+                Stream hls;
+                bool has_hls = false;
                 std::string last_error;
                 bool finished = false;
         };
@@ -274,6 +276,10 @@ void resolve(const std::string &video_id, int max_height, StreamDone done) {
                 if (state->profile >= sizeof(kProfiles) / sizeof(kProfiles[0])) {
                         if (state->has_muxed) {
                                 finish(true, state->muxed, std::string());
+                                return;
+                        }
+                        if (state->has_hls) {
+                                finish(true, state->hls, std::string());
                                 return;
                         }
                         finish(false, Stream(),
@@ -330,7 +336,11 @@ void resolve(const std::string &video_id, int max_height, StreamDone done) {
                         }
                         stream.user_agent = profile.user_agent;
                         if (!stream.hls.empty()) {
-                                finish(true, stream, std::string()); // HLS is the most complete route
+                                if (!state->has_hls) {
+                                        state->hls = stream;
+                                        state->has_hls = true;
+                                }
+                                (*try_next)(); // prefer a muxed MP4 this player can seek
                                 return;
                         }
                         if (!stream.url.empty()) {

@@ -29,6 +29,59 @@ std::vector<std::string> headers(const Connection &c) {
         return out;
 }
 
+std::vector<std::string> account_headers(const std::string &device_id, const std::string &token = std::string()) {
+        std::vector<std::string> out = { "Accept: application/json", "X-Plex-Client-Identifier: " + device_id,
+                "X-Plex-Product: Prism", "X-Plex-Version: " APP_VERSION, "X-Plex-Platform: PlayStation 4",
+                "X-Plex-Device: PS4", "X-Plex-Device-Name: Prism" };
+        if (!token.empty()) out.push_back("X-Plex-Token: " + token);
+        return out;
+}
+
+std::string plex_error(const http::Response &res, const std::string &fallback) {
+        if (!res.error.empty()) return res.error;
+        return res.status ? fallback + " (HTTP " + std::to_string(res.status) + ")" : fallback;
+}
+
+AccountPin read_pin(const Json &j) {
+        AccountPin pin;
+        pin.id = (int)j["id"].as_int();
+        pin.code = j["code"].as_string();
+        pin.token = j["authToken"].as_string();
+        return pin;
+}
+
+bool provides_server(const Json &resource) {
+        const Json &provides = resource["provides"];
+        if (provides.is_string()) return provides.as_string().find("server") != std::string::npos;
+        for (const Json &p : provides.elements()) {
+                if (p.as_string().find("server") != std::string::npos) return true;
+        }
+        return false;
+}
+
+int connection_score(const Json &connection) {
+        int score = 0;
+        if (connection["relay"].as_bool()) score += 100;
+        if (!connection["local"].as_bool()) score += 10;
+        score += connection["protocol"].as_string() == "https" ? 1 : 2;
+        return score;
+}
+
+std::string connection_uri(const Json &connection) {
+        std::string uri = connection["uri"].as_string();
+        if (uri.empty()) {
+                const std::string protocol = connection["protocol"].as_string("http");
+                std::string address = connection["address"].as_string();
+                if (address.empty()) return std::string();
+                if (address.find(':') != std::string::npos && address.front() != '[') address = "[" + address + "]";
+                uri = protocol + "://" + address;
+                const int64_t port = connection["port"].as_int();
+                if (port > 0) uri += ":" + std::to_string(port);
+        }
+        while (!uri.empty() && uri.back() == '/') uri.pop_back();
+        return uri;
+}
+
 void request(const Connection &c, const std::string &path, int start, int limit,
                 std::function<void(bool, const http::Response &, const std::string &)> done) {
         http::Request r;
@@ -225,6 +278,85 @@ std::string artwork_url(const std::string &base_url, const std::string &tag, con
         out += (out.find('?') == std::string::npos ? "?" : "&");
         out += "prism=" + urls::encode_unreserved(scope);
         return out;
+}
+
+void create_account_pin(const std::string &device_id, PinDone done) {
+        http::Request r;
+        r.method = "POST";
+        r.url = "https://plex.tv/api/v2/pins?strong=true";
+        r.headers = account_headers(device_id);
+        r.max_body = 1024 * 1024;
+        http::send(r, [done](http::Response &res) {
+                if (!res.ok()) {
+                        done(false, AccountPin(), plex_error(res, "Plex did not create a sign-in code"));
+                        return;
+                }
+                const Json j = Json::parse(res.body);
+                AccountPin pin = read_pin(j);
+                if (pin.id == 0 || pin.code.empty()) {
+                        done(false, pin, "Plex returned an unexpected sign-in code");
+                        return;
+                }
+                done(true, pin, "");
+        });
+}
+
+void poll_account_pin(const std::string &device_id, int id, const std::string &code, PinDone done) {
+        http::Request r;
+        r.method = "GET";
+        r.url = "https://plex.tv/api/v2/pins/" + std::to_string(id) + "?code=" + urls::encode_unreserved(code);
+        r.headers = account_headers(device_id);
+        r.max_body = 1024 * 1024;
+        http::send(r, [done](http::Response &res) {
+                if (!res.ok()) {
+                        done(false, AccountPin(), plex_error(res, "Plex did not answer the sign-in check"));
+                        return;
+                }
+                done(true, read_pin(Json::parse(res.body)), "");
+        });
+}
+
+void fetch_account_servers(const std::string &token, const std::string &device_id, ServersDone done) {
+        http::Request r;
+        r.method = "GET";
+        r.url = "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1";
+        r.headers = account_headers(device_id, token);
+        r.max_body = 4 * 1024 * 1024;
+        http::send(r, [done, token](http::Response &res) {
+                if (!res.ok()) {
+                        std::vector<AccountServer> none;
+                        done(false, none, plex_error(res, "Plex did not list your servers"));
+                        return;
+                }
+                const Json root = Json::parse(res.body);
+                std::vector<AccountServer> servers;
+                if (!root.is_array()) {
+                        done(false, servers, "Plex returned an unexpected server list");
+                        return;
+                }
+                for (const Json &resource : root.elements()) {
+                        if (!resource.is_object() || !provides_server(resource)) continue;
+                        AccountServer server;
+                        server.name = resource["name"].as_string("Plex server");
+                        server.client_id = resource["clientIdentifier"].as_string();
+                        server.token = resource["accessToken"].as_string(token);
+                        int best = 0;
+                        for (const Json &connection : resource["connections"].elements()) {
+                                const std::string uri = connection_uri(connection);
+                                if (uri.empty()) continue;
+                                const int score = connection_score(connection);
+                                if (server.uri.empty() || score < best) {
+                                        server.uri = uri;
+                                        best = score;
+                                }
+                        }
+                        if (!server.uri.empty()) servers.push_back(std::move(server));
+                }
+                std::sort(servers.begin(), servers.end(), [](const AccountServer &a, const AccountServer &b) {
+                        return a.name < b.name;
+                });
+                done(true, servers, "");
+        });
 }
 
 void validate(const Connection &connection, std::function<void(bool ok, const std::string &detail)> done) {

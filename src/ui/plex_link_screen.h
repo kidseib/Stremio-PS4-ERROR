@@ -1,0 +1,53 @@
+// Plex account linking: approve a short code on plex.tv/link, let Plex list
+// the servers on the account, then connect to the chosen one. A server token
+// remains available for accounts or servers that cannot use the PIN flow.
+#pragma once
+
+#include "../providers/connection_store.h"
+#include "../providers/plex.h"
+#include "screen.h"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+class PlexLinkScreen final : public Screen {
+public:
+        using Done = std::function<void(bool ok, providers::Connection connection, const std::string &detail)>;
+
+        PlexLinkScreen(Fonts &fonts, Navigator &nav, Done done);
+        void update(double dt, uint32_t pressed) override;
+        void draw(Renderer &r) override;
+
+private:
+        enum class Phase { CHOICE, CODE, SERVERS, CONNECTING, ERROR };
+
+        void start_account();
+        void poll();
+        void load_servers();
+        void connect_server(int index);
+        void start_token_address();
+        void start_token_entry();
+        void connect_token(const std::string &url, const std::string &token);
+        void fail(const std::string &message);
+        void draw_button(Renderer &r, int index, const char *title, const char *subtitle, float &y);
+
+        Fonts &fonts_;
+        Navigator &nav_;
+        Done done_;
+        const std::string device_id_;
+        std::shared_ptr<int> alive_ = std::make_shared<int>(0);
+
+        Phase phase_ = Phase::CHOICE;
+        int choice_ = 0;
+        int selected_ = 0;
+        int pin_id_ = 0;
+        std::string code_;
+        std::string account_token_;
+        std::string token_url_;
+        std::string status_;
+        bool status_error_ = false;
+        bool polling_ = false;
+        double poll_timer_ = 0;
+        std::vector<plex::AccountServer> servers_;
+};

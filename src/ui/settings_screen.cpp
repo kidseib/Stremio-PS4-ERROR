@@ -327,9 +327,10 @@ void SettingsScreen::refresh_items() {
                 (stremio().logged_in() ? std::string("Stremio") : std::string("No Stremio")) +
                         (servers == 0 ? "  \xC2\xB7  No servers" : "  \xC2\xB7  " + std::to_string(servers) +
                                                                                                 (servers == 1 ? " server" : " servers")));
+        add(YOUTUBE, "YouTube", profile_controls::current().youtube_enabled ? "On  \xC2\xB7  Built in" : "Off");
 
         header("Home & Catalogs");
-        add(CATALOG_SETTINGS, "Add-ons & Catalogs", "");
+        add(CATALOG_SETTINGS, "Catalog order & add-ons", "");
         {
                 const profile_controls::Settings &home = profile_controls::current();
                 int shown = 0;
@@ -347,7 +348,7 @@ void SettingsScreen::refresh_items() {
         add(RAIL_MODE, "Navigation rail", std::string(tabs::rail_mode_name(tabs::rail_mode())));
 
         header("Playback");
-        add(PLAYBACK_SETTINGS, "Playback", "Quality, subtitles, skipping");
+        add(PLAYBACK_SETTINGS, "Playback", "Stream quality and compatibility");
 
         header("Display & Screensaver");
         add(DISPLAY, "Display & Screensaver", screensaver::mode_name(screensaver::load().mode));
@@ -361,7 +362,7 @@ void SettingsScreen::refresh_items() {
         add(EXPORT_DIAGNOSTICS, "Export sanitized diagnostics", "");
 
         header("About Prism");
-        add(ABOUT, "About & Credits", APP_VERSION);
+        add(ABOUT, "About Prism", APP_VERSION);
 
         for (size_t i = 0; i < items.size() && i < items_.size(); i++) items[i].focus = items_[i].focus;
         items_.swap(items);

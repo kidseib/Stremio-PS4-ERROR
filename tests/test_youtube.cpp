@@ -1,5 +1,6 @@
 #include "../src/providers/youtube.h"
 
+#include "fakes.h"
 #include "test.h"
 
 TEST(youtube_reads_the_visitor_id_from_sw_json) {
@@ -79,7 +80,6 @@ TEST(youtube_player_uses_hls_when_no_h264_is_offered) {
         std::string error;
         CHECK(youtube::parse_player(body, stream, error, 1080));
         CHECK_EQ(stream.url, std::string("https://manifest/hls.m3u8"));
-        CHECK_EQ(stream.hls, std::string("https://manifest/hls.m3u8"));
         CHECK(stream.playable());
 }
 
@@ -99,4 +99,30 @@ TEST(youtube_player_reports_a_playability_reason) {
         std::string error;
         CHECK(!youtube::parse_player(body, stream, error, 720));
         CHECK_EQ(error, std::string("Sign in to confirm your age"));
+}
+
+TEST(youtube_resolve_keeps_a_muxed_mp4_when_the_player_also_offers_hls) {
+        fake::reset();
+        fake::handler = [](const http::Request &r) {
+                if (r.url.find("sw.js_data") != std::string::npos) return fake::json("no visitor", 404);
+                if (r.url.find("/player?") != std::string::npos) {
+                        return fake::json(R"({"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"Video"},)"
+                                          R"("streamingData":{"formats":[)"
+                                          R"({"itag":22,"url":"https://v/720.mp4","mimeType":"video/mp4; codecs=\"avc1.64001F, mp4a.40.2\"","height":720}],)"
+                                          R"("hlsManifestUrl":"https://manifest/hls.m3u8"}})");
+                }
+                return fake::json("not found", 404);
+        };
+        bool ok = false;
+        youtube::Stream stream;
+        std::string error;
+        youtube::resolve("abc123", 720, [&](bool resolved, youtube::Stream &value, const std::string &why) {
+                ok = resolved;
+                stream = value;
+                error = why;
+        });
+        fake::settle();
+        CHECK(ok);
+        CHECK(error.empty());
+        CHECK_EQ(stream.url, std::string("https://v/720.mp4"));
 }

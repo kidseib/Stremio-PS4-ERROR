@@ -64,7 +64,7 @@ void AboutScreen::update(double dt, uint32_t pressed) {
 void AboutScreen::draw(Renderer &r) {
 	r.rect(0, 0, W, H, theme::BASE_100);
 	r.text(fonts_.page_header, "About & Credits", margin_x(), S(96), theme::BASE_CONTENT);
-	r.text(fonts_.small, "Prism is an independent homebrew media center. It is not affiliated with Sony, Jellyfin or Stremio.",
+	r.text(fonts_.small, "Prism is an independent homebrew media center. It is not affiliated with Sony, Plex, Jellyfin, Emby or YouTube.",
 			margin_x(), S(132), theme::BASE_CONTENT_MUTED);
 
 	float y = content_top() - scroll_;

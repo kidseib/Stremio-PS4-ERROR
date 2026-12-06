@@ -122,7 +122,8 @@ bool SearchScreen::youtube_allowed() const {
 	// YouTube has no certification, so Kids Mode (which blocks unrated
 	// content) must not expose it. An age-limited profile that allows unrated
 	// content may use it.
-	return access_policy::rating_allowed(profile_controls::current(), "");
+	const profile_controls::Settings &rules = profile_controls::current();
+	return rules.youtube_enabled && access_policy::rating_allowed(rules, "");
 }
 
 bool SearchScreen::service_allowed(const std::string &id) const {

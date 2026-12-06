@@ -61,6 +61,9 @@ struct Settings {
 	std::map<std::string, bool> unified_services;
 	// Stremio is a source too, but it is not a connection: its own opt-in.
 	bool unified_stremio = false;
+	// YouTube is built in but optional. Off removes it from Search and the
+	// Connected services row without affecting Stremio or the media servers.
+	bool youtube_enabled = true;
 	// 1.9.0 Home rows. Only disabled rows are stored, so a missing key means
 	// the row is shown; the four built-in rows can each be turned off without
 	// touching browsing or the provider catalogs below them.
