@@ -117,7 +117,9 @@ Card server_card(const providers::Connection &connection, const jellyfin::Item &
                                      : (item.year > 0 ? std::to_string(item.year) : "Movie");
         c.type = item.is_series() ? "series" : "movie";
         c.imdb_id = item.imdb_id;
-        c.meta_id = item.imdb_id;
+        // A server-only title has no IMDb id. Keep the server item id so the
+        // shared Details screen can resolve it like any other card.
+        c.meta_id = !item.imdb_id.empty() ? item.imdb_id : item.id;
         c.age_rating = item.official_rating;
         c.overview = item.overview;
         c.release_info = item.year > 0 ? std::to_string(item.year) : std::string();
@@ -477,24 +479,10 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 			}
 			if (selected_ >= native_count_ && selected_ < stremio_start_) {
 				Card c = cards_[selected_];
-				if (!c.imdb_id.empty()) {
-					c.meta_id = c.imdb_id;
-					open_details(c, fonts_, navigator_);
-				} else if (!c.sources.empty()) {
-					const providers::Connection *connection = providers::store().find(c.sources[0].provider_id);
-					if (!connection) {
-						toast_.show("That service is no longer connected", true);
-						return;
-					}
-					jellyfin::Item item;
-					item.id = c.sources[0].item_id;
-					item.name = c.title;
-					item.type = c.type == "series" ? "Series" : "Movie";
-					item.official_rating = c.age_rating;
-					item.library_id = c.library_id;
-					item.position_ticks = c.sources[0].resume_ticks;
-					navigator_.push(std::unique_ptr<Screen>(new ProviderDetailsScreen(fonts_, navigator_, *connection, item, false)));
-				}
+				if (!c.imdb_id.empty()) c.meta_id = c.imdb_id;
+				// One Details screen for every entry point, including a server-only
+				// title without an IMDb id.
+				open_details(c, fonts_, navigator_);
 				return;
 			}
 			const int catalog_index = selected_ - stremio_start_;
