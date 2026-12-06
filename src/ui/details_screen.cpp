@@ -162,6 +162,7 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 	}
 	if (!target_.provider_id.empty()) resolve_native();
 	if (youtube) {
+		streams_done_ = true; // no add-on request will arrive for a native video
 		streams_status_ = "Press Play Best to open this YouTube video.";
 	} else if (!video_id_.empty()) {
 		load_streams(video_id_);
@@ -898,6 +899,7 @@ void DetailsScreen::toggle_watched() {
 }
 
 void DetailsScreen::update(double dt, uint32_t pressed) {
+	maybe_autoplay();
 	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();
 		return;
