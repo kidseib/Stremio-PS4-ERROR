@@ -61,12 +61,17 @@ void ConnectedServicesScreen::rebuild() {
 		rows.push_back(std::move(stremio_row));
 	}
 
-	Row add;
-	add.kind = Kind::ADD;
-	add.key = "add";
-	add.label = "Add Jellyfin server";
-	add.detail = "Sign in to a Jellyfin server you already own";
-	rows.push_back(add);
+	for (const providers::Kind service : { providers::Kind::JELLYFIN, providers::Kind::EMBY }) {
+		Row add;
+		add.kind = Kind::ADD;
+		add.service = service;
+		add.key = service == providers::Kind::EMBY ? "add-emby" : "add-jellyfin";
+		add.label = service == providers::Kind::EMBY ? "Add Emby server" : "Add Jellyfin server";
+		add.detail = service == providers::Kind::EMBY
+			? "Sign in to an Emby server you already own"
+			: "Sign in to a Jellyfin server you already own";
+		rows.push_back(add);
+	}
 	for (const providers::Connection &c : providers::store().all()) {
 		Row row;
 		row.kind = Kind::SERVER;
@@ -96,14 +101,16 @@ const ConnectedServicesScreen::Row *ConnectedServicesScreen::selected_row() cons
 	return &rows_[index_];
 }
 
-void ConnectedServicesScreen::begin_add() {
+void ConnectedServicesScreen::begin_add(providers::Kind service) {
 	status_.clear();
 	status_is_error_ = false;
 	auto draft = std::make_shared<Draft>();
+	draft->service = service;
+	const std::string name = providers::kind_name(service);
 	// The address is normalized before any credential is typed, so a typo
 	// fails fast and cannot reach a server the user did not mean.
-	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Add Jellyfin server",
-			"Server address, e.g. 192.168.1.5:8096 or https://media.example/jellyfin", std::string(), false,
+	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Add " + name + " server",
+			"Server address, e.g. 192.168.1.5:8096 or https://media.example/" + name, std::string(), false,
 			[this, draft](bool accepted, const std::string &text) {
 				if (!accepted) return;
 				std::string url, error;
@@ -122,12 +129,13 @@ void ConnectedServicesScreen::begin_add() {
 }
 
 void ConnectedServicesScreen::ask_user(std::shared_ptr<Draft> draft) {
-	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Jellyfin user name",
+	const std::string name = providers::kind_name(draft->service);
+	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, name + " user name",
 			"The account on " + draft->url + " to sign in as", draft->user, false,
-			[this, draft](bool accepted, const std::string &text) {
+			[this, draft, name](bool accepted, const std::string &text) {
 				if (!accepted) return;
 				if (text.empty()) {
-					status_ = "Enter the Jellyfin user name";
+					status_ = "Enter the " + name + " user name";
 					status_is_error_ = true;
 					return;
 				}
@@ -137,9 +145,10 @@ void ConnectedServicesScreen::ask_user(std::shared_ptr<Draft> draft) {
 }
 
 void ConnectedServicesScreen::ask_password(std::shared_ptr<Draft> draft, const std::string &reason) {
+	const std::string name = providers::kind_name(draft->service);
 	const std::string prompt = reason.empty() ? "Password for " + draft->user
 											  : reason + "  Press Done to try again.";
-	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Jellyfin password", prompt, std::string(), true,
+	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, name + " password", prompt, std::string(), true,
 			[this, draft](bool accepted, const std::string &text) {
 				if (!accepted) return;
 				draft->password = text;
@@ -151,7 +160,7 @@ void ConnectedServicesScreen::sign_in(std::shared_ptr<Draft> draft) {
 	status_ = "Signing in to " + draft->url + "\xE2\x80\xA6";
 	status_is_error_ = false;
 	providers::Connection connection;
-	connection.kind = providers::Kind::JELLYFIN;
+	connection.kind = draft->service;
 	connection.base_url = draft->url;
 	connection.username = draft->user;
 	connection.device_id = providers::new_device_id(connection.kind);
@@ -187,7 +196,7 @@ void ConnectedServicesScreen::activate() {
 	const Row *row = selected_row();
 	if (!row) return;
 	if (row->kind == Kind::ADD) {
-		begin_add();
+		begin_add(row->service);
 		return;
 	}
 	if (row->kind == Kind::STREMIO) {
@@ -304,7 +313,7 @@ void ConnectedServicesScreen::test_selected() {
 	const Row *row = selected_row();
 	if (!row) return;
 	if (row->kind == Kind::ADD) {
-		status_ = "Add a Jellyfin server first; Options then checks its session.";
+		status_ = "Add a server first; Options then checks its session.";
 		status_is_error_ = false;
 		return;
 	}
@@ -350,7 +359,7 @@ void ConnectedServicesScreen::sign_out_stremio() {
 void ConnectedServicesScreen::draw(Renderer &r) {
 	r.vertical_fade(0, 0, 1920, 1080, theme::BASE_100, 0.0f, 0.45f);
 	r.text(fonts_.page_header, "Connected services", margin_x(), S(96), theme::BASE_CONTENT);
-	r.text(fonts_.small, "Stremio and every Jellyfin server, side by side. Each is independent; any one of them is enough to use Prism.",
+	r.text(fonts_.small, "Stremio, Jellyfin and Emby, side by side. Each is independent; any one of them is enough to use Prism.",
 			margin_x(), S(150), theme::BASE_CONTENT_MUTED);
 
 	for (int i = 0; i < (int)rows_.size(); i++) {

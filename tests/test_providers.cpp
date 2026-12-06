@@ -759,13 +759,13 @@ TEST(jellyfin_created_dates_are_real_or_zero) {
 	CHECK_EQ(jellyfin::parse_created("not a date"), int64_t(0));
 }
 
-TEST(providers_name_future_kinds_without_routing_them) {
+TEST(providers_name_kinds_and_route_emby) {
         CHECK(std::string(providers::kind_name(providers::Kind::PLEX)) == "Plex");
         CHECK(std::string(providers::kind_name(providers::Kind::EMBY)) == "Emby");
         CHECK(std::string(providers::kind_name(providers::Kind::YOUTUBE)) == "YouTube");
         CHECK(providers::implemented(providers::Kind::JELLYFIN));
+        CHECK(providers::implemented(providers::Kind::EMBY));
         CHECK(!providers::implemented(providers::Kind::PLEX));
-        CHECK(!providers::implemented(providers::Kind::EMBY));
         CHECK(!providers::implemented(providers::Kind::YOUTUBE));
         CHECK(providers::is_server(providers::Kind::PLEX));
         CHECK(!providers::is_server(providers::Kind::STREMIO));
@@ -778,6 +778,53 @@ TEST(providers_name_future_kinds_without_routing_them) {
                 CHECK(!providers::supports(plex, (providers::Capability)cap));
         }
         CHECK(providers::supports(plex, providers::CAP_BROWSE) == false);
+        providers::Connection emby = jellyfin_connection();
+        emby.kind = providers::Kind::EMBY;
+        CHECK(providers::supports(emby, providers::CAP_BROWSE));
+        CHECK(providers::supports(emby, providers::CAP_PLAY));
+        CHECK(providers::supports(emby, providers::CAP_SEARCH));
+        CHECK(providers::supports(emby, providers::CAP_UNIFIED));
+}
+
+TEST(emby_requests_use_the_documented_header_pair) {
+        fake::reset();
+        fake::handler = [](const http::Request &r) {
+                CHECK(header_contains(r, "X-Emby-Authorization: Emby Client=\"Prism\""));
+                CHECK(header_contains(r, "DeviceId=\"PRISM-PS4-1\""));
+                CHECK(header_contains(r, "X-Emby-Token: secret-token"));
+                CHECK(!header_contains(r, "Authorization: MediaBrowser"));
+                CHECK(r.url.find("secret-token") == std::string::npos);
+                return fake::json(R"({"Items":[{"Id":"i1","Name":"Dune","Type":"Movie"}]})");
+        };
+        providers::Connection emby = jellyfin_connection();
+        emby.kind = providers::Kind::EMBY;
+        std::vector<jellyfin::Item> got;
+        jellyfin::fetch_items(emby, "lib1", 0, 60,
+                        [&](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
+                                if (ok) got = items;
+                        });
+        fake::settle();
+        CHECK_EQ(got.size(), size_t(1));
+}
+
+TEST(emby_sign_in_uses_its_own_scheme) {
+        fake::reset();
+        fake::handler = [](const http::Request &r) {
+                CHECK(header_contains(r, "X-Emby-Authorization: Emby Client=\"Prism\""));
+                CHECK(!header_contains(r, "Authorization: MediaBrowser"));
+                return fake::json(R"({"AccessToken":"tok","User":{"Id":"u1","Name":"owner"},)"
+                                  R"("ServerName":"Emby"})");
+        };
+        providers::Connection emby = jellyfin_connection();
+        emby.kind = providers::Kind::EMBY;
+        bool called = false;
+        jellyfin::login(emby, "owner", "hunter2", [&](bool ok, const jellyfin::Auth &auth, const std::string &) {
+                called = true;
+                CHECK(ok);
+                CHECK_EQ(auth.token, std::string("tok"));
+        });
+        fake::settle();
+        CHECK(called);
 }
 
 TEST(jellyfin_reads_audio_and_video_codecs) {

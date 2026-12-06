@@ -204,7 +204,19 @@ std::string authorization_header(const std::string &device_id, const std::string
 	return header;
 }
 
+std::string emby_authorization_header(const std::string &device_id, const std::string &version,
+		const std::string &token) {
+	std::string header = "X-Emby-Authorization: Emby Client=\"Prism\", Device=\"PlayStation 4\", DeviceId=\"" +
+			quoted(device_id) + "\", Version=\"" + quoted(version) + "\"";
+	if (!token.empty()) header += ", Token=\"" + quoted(token) + "\"";
+	return header;
+}
+
 std::vector<std::string> auth_headers(const Connection &connection) {
+	if (connection.kind == providers::Kind::EMBY) {
+		return { emby_authorization_header(connection.device_id, APP_VERSION, connection.token),
+			"X-Emby-Token: " + connection.token };
+	}
 	return { authorization_header(connection.device_id, APP_VERSION, connection.token) };
 }
 
@@ -500,7 +512,9 @@ void login(const Connection &connection, const std::string &username, const std:
 	http::Request r;
 	r.method = "POST";
 	r.url = connection.base_url + "/Users/AuthenticateByName";
-	r.headers.push_back(login_authorization(connection.device_id, APP_VERSION));
+	r.headers.push_back(connection.kind == providers::Kind::EMBY
+			? emby_authorization_header(connection.device_id, APP_VERSION, std::string())
+			: login_authorization(connection.device_id, APP_VERSION));
 	r.headers.push_back("Content-Type: application/json");
 	r.body = body.dump();
 	r.max_body = 1024 * 1024;

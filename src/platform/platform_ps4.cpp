@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 
 #include <cstdarg>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -49,6 +50,13 @@ EGLSurface g_surface = EGL_NO_SURFACE;
 EGLContext g_context = EGL_NO_CONTEXT;
 int g_width = 1920, g_height = 1080;
 int g_pad = -1;
+// HDMI Device Link (CEC) remotes appear on the pad library's remote-control
+// port. The key codes and the byte offset were established by PlayTubePS4
+// (GPL-3.0, LowganDev/PlaytubePS4, src/platform/ps4/remote_ps4.cpp).
+int g_remote = -1;
+constexpr int REMOTE_USER = 0xff;
+constexpr int REMOTE_PORT = 16;
+constexpr std::size_t REMOTE_KEY_OFFSET = 0x6c;
 double g_last_present = 0.0;
 
 // Table exported by libScePrecompiledShaders (layout from the OpenOrbis
@@ -154,6 +162,8 @@ bool init_pad() {
 	scePadInit();
 	g_pad = scePadOpen(user, 0, 0, nullptr);
 	if (g_pad < 0) platform::log("pad: scePadOpen failed 0x%08X", g_pad);
+	g_remote = scePadOpen(REMOTE_USER, REMOTE_PORT, 0, nullptr);
+	platform::log("remote: pad port %d -> 0x%08X", REMOTE_PORT, g_remote);
 	return g_pad >= 0;
 }
 
@@ -180,17 +190,10 @@ bool init(int width, int height) {
 	return true;
 }
 
-bool poll(uint32_t &held) {
-	held = 0;
-	if (g_pad < 0) {
-		return true;
-	}
-	OrbisPadData data;
-	memset(&data, 0, sizeof(data));
-	if (scePadReadState(g_pad, &data) != 0 || !data.connected) {
-		return true;
-	}
-	const uint32_t b = data.buttons;
+namespace {
+
+uint32_t pad_buttons(uint32_t b) {
+	uint32_t held = 0;
 	if (b & ORBIS_PAD_BUTTON_UP) held |= BUTTON_UP;
 	if (b & ORBIS_PAD_BUTTON_DOWN) held |= BUTTON_DOWN;
 	if (b & ORBIS_PAD_BUTTON_LEFT) held |= BUTTON_LEFT;
@@ -202,12 +205,55 @@ bool poll(uint32_t &held) {
 	if (b & ORBIS_PAD_BUTTON_R1) held |= BUTTON_R1;
 	if (b & ORBIS_PAD_BUTTON_TRIANGLE) held |= BUTTON_TRIANGLE;
 	if (b & ORBIS_PAD_BUTTON_SQUARE) held |= BUTTON_SQUARE;
-	// Left stick works like the D-pad.
-	const int sx = (int)data.leftStick.x - 128, sy = (int)data.leftStick.y - 128;
-	if (sx < -64) held |= BUTTON_LEFT;
-	if (sx > 64) held |= BUTTON_RIGHT;
-	if (sy < -64) held |= BUTTON_UP;
-	if (sy > 64) held |= BUTTON_DOWN;
+	return held;
+}
+
+// The remote sends OK, Back, menu and media keys as one code rather than a
+// button bit. OK and Play/Pause confirm; Back goes back; menu is Options;
+// rewind and fast-forward are the shoulder buttons.
+uint32_t remote_key(uint8_t key) {
+	switch (key) {
+		case 13: return BUTTON_ACCEPT;  // OK
+		case 15: return BUTTON_BACK;    // Back
+		case 18: return BUTTON_OPTIONS; // Menu
+		case 22: return BUTTON_ACCEPT;  // Play
+		case 23: return BUTTON_L1;      // Rewind
+		case 24: return BUTTON_R1;      // Fast-forward
+		case 26: return BUTTON_ACCEPT;  // Pause
+		case 27: return BUTTON_OPTIONS; // Context menu
+		case 45: return BUTTON_ACCEPT;  // Play/Pause
+		default: return 0;
+	}
+}
+
+} // namespace
+
+bool poll(uint32_t &held) {
+	held = 0;
+	if (g_pad >= 0) {
+		OrbisPadData data;
+		memset(&data, 0, sizeof(data));
+		if (scePadReadState(g_pad, &data) == 0 && data.connected) {
+			held |= pad_buttons(data.buttons);
+			// Left stick works like the D-pad.
+			const int sx = (int)data.leftStick.x - 128, sy = (int)data.leftStick.y - 128;
+			if (sx < -64) held |= BUTTON_LEFT;
+			if (sx > 64) held |= BUTTON_RIGHT;
+			if (sy < -64) held |= BUTTON_UP;
+			if (sy > 64) held |= BUTTON_DOWN;
+		}
+	}
+	if (g_remote >= 0) {
+		union {
+			OrbisPadData data;
+			unsigned char bytes[256];
+		} sample;
+		memset(&sample, 0, sizeof(sample));
+		if (scePadReadState(g_remote, &sample.data) == 0 && sample.data.connected) {
+			held |= pad_buttons(sample.data.buttons);
+			held |= remote_key(sample.bytes[REMOTE_KEY_OFFSET]);
+		}
+	}
 	return true;
 }
 

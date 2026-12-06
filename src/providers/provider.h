@@ -1,8 +1,8 @@
 // Provider-neutral identity and capabilities.
 //
-// Jellyfin is the only implemented provider, but the app's navigation already
-// treats a provider as data, not as a special case: a stable connection id, the
-// provider's own account id, and a capability set. 1.8's unified browsing needs
+// Jellyfin and Emby are the implemented server providers, but the app's
+// navigation already treats a provider as data, not as a special case: a
+// stable connection id, the provider's own account id, and a capability set. 1.8's unified browsing needs
 // to ask "who is this, can it browse, can it play, may it join a merged row?"
 // without knowing which server software answered, so those questions live here
 // as pure functions instead of being hard-coded in screens.
@@ -20,10 +20,9 @@ namespace providers {
 // What a provider can do for this app. A provider that cannot report progress
 // simply lacks the bit, and the player will not try.
 //
-// 1.2.2 names the next integrations (Plex, Emby, YouTube) in Kind so stored
-// connections and screens can carry them, but they report no capability until
-// a client exists: `supports()` then refuses every route, which is the same
-// safe answer as a disabled service. Nothing in the UI can create one yet.
+// Emby shares Jellyfin's API shape and is routed through the same client.
+// Plex and YouTube remain named pipeline slots: they report no capability
+// until their clients exist, so `supports()` refuses every route.
 enum Capability : unsigned {
 	CAP_BROWSE = 1u << 0,   // libraries, items, artwork, pagination
 	CAP_PLAY = 1u << 1,     // a directly playable source
@@ -35,11 +34,11 @@ enum Capability : unsigned {
 inline unsigned capabilities(Kind kind) {
 	switch (kind) {
 		case Kind::JELLYFIN:
+		case Kind::EMBY:
 			return CAP_BROWSE | CAP_PLAY | CAP_PROGRESS | CAP_UNIFIED | CAP_SEARCH;
 		case Kind::STREMIO:
 			return CAP_BROWSE | CAP_PLAY | CAP_PROGRESS | CAP_SEARCH;
 		case Kind::PLEX:
-		case Kind::EMBY:
 		case Kind::YOUTUBE:
 			return 0; // pipeline slot: no client in this build
 	}

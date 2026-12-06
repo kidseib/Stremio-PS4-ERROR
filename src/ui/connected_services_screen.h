@@ -13,6 +13,8 @@
 // authentication.
 #pragma once
 
+#include "../providers/connection_store.h"
+#include "../providers/connection_store.h"
 #include "screen.h"
 #include "tab_bar.h"
 
@@ -28,6 +30,7 @@ public:
 
 private:
 	struct Draft {
+		providers::Kind service = providers::Kind::JELLYFIN;
 		std::string url, user, password;
 	};
 	enum class Kind { ADD, STREMIO, SERVER };
@@ -35,11 +38,12 @@ private:
 		Kind kind = Kind::SERVER;
 		bool enabled = true;
 		bool in_rail = true;
+		providers::Kind service = providers::Kind::JELLYFIN;
 		std::string id, label, detail, key;
 	};
 	void rebuild();
 	void activate();
-	void begin_add();
+	void begin_add(providers::Kind service);
 	void ask_user(std::shared_ptr<Draft> draft);
 	void ask_password(std::shared_ptr<Draft> draft, const std::string &reason);
 	void sign_in(std::shared_ptr<Draft> draft);

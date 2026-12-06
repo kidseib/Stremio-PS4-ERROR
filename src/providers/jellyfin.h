@@ -149,6 +149,11 @@ std::string login_authorization(const std::string &device_id, const std::string 
 // The same scheme with this connection's token. Accepted by every Jellyfin
 // release, including those where X-Emby-Token was removed.
 std::string authorization_header(const std::string &device_id, const std::string &version, const std::string &token);
+// Emby's own scheme: X-Emby-Authorization identifies the client, and the token
+// travels in X-Emby-Token. Emby also accepts the MediaBrowser scheme on recent
+// releases, but its documented pair is the one every release understands.
+std::string emby_authorization_header(const std::string &device_id, const std::string &version,
+                const std::string &token);
 // Headers for an authenticated request (the token is only ever a header).
 std::vector<std::string> auth_headers(const Connection &connection);
 
