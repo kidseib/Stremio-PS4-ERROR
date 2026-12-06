@@ -96,7 +96,7 @@ const char *kind_name(Kind kind) {
 	return "Jellyfin";
 }
 
-bool implemented(Kind kind) { return kind == Kind::STREMIO || kind == Kind::JELLYFIN || kind == Kind::EMBY; }
+bool implemented(Kind kind) { return kind == Kind::STREMIO || kind == Kind::JELLYFIN || kind == Kind::EMBY || kind == Kind::PLEX; }
 
 bool is_server(Kind kind) { return kind == Kind::JELLYFIN || kind == Kind::PLEX || kind == Kind::EMBY; }
 

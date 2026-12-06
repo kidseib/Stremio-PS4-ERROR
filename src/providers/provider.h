@@ -1,11 +1,8 @@
 // Provider-neutral identity and capabilities.
 //
-// Jellyfin and Emby are the implemented server providers, but the app's
+// Jellyfin, Emby and Plex are the implemented server providers, but the app's
 // navigation already treats a provider as data, not as a special case: a
-// stable connection id, the provider's own account id, and a capability set. 1.8's unified browsing needs
-// to ask "who is this, can it browse, can it play, may it join a merged row?"
-// without knowing which server software answered, so those questions live here
-// as pure functions instead of being hard-coded in screens.
+// stable connection id, the provider's own account id, and a capability set.
 //
 // Nothing in this header changes how a provider is stored: no new file format,
 // no rewrite of the connection store.
@@ -21,8 +18,8 @@ namespace providers {
 // simply lacks the bit, and the player will not try.
 //
 // Emby shares Jellyfin's API shape and is routed through the same client.
-// Plex and YouTube remain named pipeline slots: they report no capability
-// until their clients exist, so `supports()` refuses every route.
+// Plex has its own JSON adapter mapped onto the shared item/source shapes.
+// YouTube remains a named pipeline slot until its client exists.
 enum Capability : unsigned {
 	CAP_BROWSE = 1u << 0,   // libraries, items, artwork, pagination
 	CAP_PLAY = 1u << 1,     // a directly playable source
@@ -35,10 +32,10 @@ inline unsigned capabilities(Kind kind) {
 	switch (kind) {
 		case Kind::JELLYFIN:
 		case Kind::EMBY:
+		case Kind::PLEX:
 			return CAP_BROWSE | CAP_PLAY | CAP_PROGRESS | CAP_UNIFIED | CAP_SEARCH;
 		case Kind::STREMIO:
 			return CAP_BROWSE | CAP_PLAY | CAP_PROGRESS | CAP_SEARCH;
-		case Kind::PLEX:
 		case Kind::YOUTUBE:
 			return 0; // pipeline slot: no client in this build
 	}

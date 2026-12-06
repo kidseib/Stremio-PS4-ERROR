@@ -1,4 +1,5 @@
 #include "jellyfin.h"
+#include "plex.h"
 
 #include "../net/urls.h"
 #include "../platform/platform.h"
@@ -213,6 +214,7 @@ std::string emby_authorization_header(const std::string &device_id, const std::s
 }
 
 std::vector<std::string> auth_headers(const Connection &connection) {
+	if (connection.kind == providers::Kind::PLEX) return { "X-Plex-Token: " + connection.token };
 	if (connection.kind == providers::Kind::EMBY) {
 		return { emby_authorization_header(connection.device_id, APP_VERSION, connection.token),
 			"X-Emby-Token: " + connection.token };
@@ -392,6 +394,7 @@ std::string provider_lookup_path(const std::string &user_id, const std::string &
 }
 
 std::string image_path(const std::string &item_id, const std::string &tag, int max_width, bool backdrop) {
+	if (plex::is_artwork_path(tag)) return tag;
 	std::string path = "/Items/" + item_id + "/Images/" + (backdrop ? "Backdrop/0" : "Primary") + "?maxWidth=" +
 			std::to_string(max_width) + "&quality=90";
 	if (!tag.empty()) path += "&tag=" + tag;
@@ -400,6 +403,7 @@ std::string image_path(const std::string &item_id, const std::string &tag, int m
 
 std::string artwork_url(const std::string &base_url, const std::string &item_id, const std::string &tag,
 		int max_width, bool backdrop, const std::string &scope) {
+	if (plex::is_artwork_path(tag)) return plex::artwork_url(base_url, tag, scope);
 	std::string url = base_url + image_path(item_id, tag, max_width, backdrop);
 	url += url.find('?') == std::string::npos ? "?" : "&";
 	url += "prism=" + scope;
@@ -506,6 +510,11 @@ int Item::minutes_left() const {
 // --- Async API --------------------------------------------------------------------
 
 void login(const Connection &connection, const std::string &username, const std::string &password, AuthDone done) {
+	if (connection.kind == providers::Kind::PLEX) {
+		Auth none;
+		done(false, none, "Plex uses a server token. Add the server with its X-Plex-Token instead of a password.");
+		return;
+	}
 	Json body = Json::object();
 	body.set("Username", username);
 	body.set("Pw", password);
@@ -535,6 +544,7 @@ void login(const Connection &connection, const std::string &username, const std:
 }
 
 void fetch_views(const Connection &connection, ViewsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_views(connection, done); return; }
 	request(connection, "GET", views_path(connection.user_id), std::string(),
 			[connection, done](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Library> views;
@@ -551,6 +561,7 @@ void fetch_views(const Connection &connection, ViewsDone done) {
 }
 
 void fetch_items(const Connection &connection, const std::string &library_id, int start, int limit, ItemsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_items(connection, library_id, start, limit, done); return; }
 	request(connection, "GET", items_path(connection.user_id, library_id, start, limit), std::string(),
 			[done, library_id](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Item> items;
@@ -569,6 +580,7 @@ void fetch_items(const Connection &connection, const std::string &library_id, in
 
 void fetch_items_typed(const Connection &connection, const std::string &library_id,
 		const std::string &item_type, int start, int limit, ItemsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_items_typed(connection, library_id, item_type, start, limit, done); return; }
 	// Items from a typed library request belong to that library by construction.
 	request(connection, "GET", items_path_typed(connection.user_id, library_id, start, limit, item_type), std::string(),
 			[done, library_id](bool ok, const http::Response &res, const std::string &error) {
@@ -587,11 +599,13 @@ void fetch_items_typed(const Connection &connection, const std::string &library_
 }
 
 void fetch_latest(const Connection &connection, const std::string &library_id, int limit, ItemsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_latest(connection, library_id, limit, done); return; }
 	fetch_latest_page(connection, library_id, 0, limit, std::move(done));
 }
 
 void fetch_latest_page(const Connection &connection, const std::string &library_id, int start, int limit,
 		ItemsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_latest_page(connection, library_id, start, limit, done); return; }
 	request(connection, "GET", latest_path(connection.user_id, library_id, start, limit), std::string(),
 			[done, library_id](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Item> items;
@@ -609,6 +623,7 @@ void fetch_latest_page(const Connection &connection, const std::string &library_
 }
 
 void fetch_resume(const Connection &connection, int limit, ItemsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_resume(connection, limit, done); return; }
 	request(connection, "GET", resume_path(connection.user_id, limit), std::string(),
 			[done](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Item> items;
@@ -625,10 +640,12 @@ void fetch_resume(const Connection &connection, int limit, ItemsDone done) {
 }
 
 void search(const Connection &connection, const std::string &term, int limit, ItemsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::search(connection, term, limit, done); return; }
 	search_page(connection, term, 0, limit, std::move(done));
 }
 
 void search_page(const Connection &connection, const std::string &term, int start, int limit, ItemsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::search_page(connection, term, start, limit, done); return; }
 	if (term.empty()) {
 		std::vector<Item> empty;
 		done(true, empty, std::string());
@@ -650,6 +667,7 @@ void search_page(const Connection &connection, const std::string &term, int star
 }
 
 void find_by_imdb(const Connection &connection, const std::string &imdb_id, ItemsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::find_by_imdb(connection, imdb_id, done); return; }
 	std::vector<Item> none;
 	// Only a bare IMDb id is a lookup key. An episode meta id such as
 	// "tt1234567:1:2" contains "tt" but is not an id the server knows.
@@ -675,6 +693,7 @@ void find_by_imdb(const Connection &connection, const std::string &imdb_id, Item
 }
 
 void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_episodes(connection, series_id, done); return; }
 	request(connection, "GET", episodes_path(connection.user_id, series_id), std::string(),
 			[done](bool ok, const http::Response &res, const std::string &error) {
 				std::vector<Item> items;
@@ -691,6 +710,7 @@ void fetch_episodes(const Connection &connection, const std::string &series_id, 
 }
 
 void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_item(connection, item_id, done); return; }
 	request(connection, "GET", item_path(connection.user_id, item_id), std::string(),
 			[done](bool ok, const http::Response &res, const std::string &error) {
 				Item item;
@@ -707,6 +727,7 @@ void fetch_item(const Connection &connection, const std::string &item_id, ItemDo
 }
 
 void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_playback(connection, item_id, done); return; }
 	Json body = Json::object();
 	body.set("UserId", connection.user_id);
 	body.set("StartTimeTicks", 0);
@@ -794,6 +815,7 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 }
 
 void test_connection(const Connection &connection, std::function<void(bool ok, const std::string &detail)> done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::test_connection(connection, done); return; }
 	request(connection, "GET", "/Users/Me", std::string(),
 			[connection, done](bool ok, const http::Response &res, const std::string &error) {
 				if (ok) {
@@ -812,6 +834,7 @@ void test_connection(const Connection &connection, std::function<void(bool ok, c
 
 void set_played(const Connection &connection, const std::string &item_id, bool played,
                 std::function<void(bool ok, const std::string &error)> done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::set_played(connection, item_id, played, done); return; }
         if (item_id.empty() || connection.user_id.empty()) {
                 if (done) done(false, "No server item to update.");
                 return;
@@ -825,6 +848,7 @@ void set_played(const Connection &connection, const std::string &item_id, bool p
 
 void clear_resume(const Connection &connection, const std::string &item_id,
                 std::function<void(bool ok, const std::string &error)> done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::clear_resume(connection, item_id, done); return; }
         if (item_id.empty() || connection.user_id.empty()) {
                 if (done) done(false, "No server item to update.");
                 return;
@@ -844,6 +868,7 @@ std::string favorite_path(const std::string &user_id, const std::string &item_id
 
 void set_favorite(const Connection &connection, const std::string &item_id, bool favorite,
                 std::function<void(bool ok, const std::string &error)> done) {
+	if (connection.kind == providers::Kind::PLEX) { plex::set_favorite(connection, item_id, favorite, done); return; }
         if (item_id.empty() || connection.user_id.empty()) {
                 if (done) done(false, "No server item to update.");
                 return;
@@ -856,6 +881,7 @@ void set_favorite(const Connection &connection, const std::string &item_id, bool
 
 void report_progress(const Connection &connection, const std::string &item_id, const std::string &media_source_id,
 		int64_t position_ms, bool paused, const char *event, const std::string &play_method) {
+	if (connection.kind == providers::Kind::PLEX) { plex::report_progress(connection, item_id, position_ms, paused, event); return; }
 	if (item_id.empty()) return;
 	const std::string path = std::string(event) == "start" ? "/Sessions/Playing"
 			: std::string(event) == "stop"                 ? "/Sessions/Playing/Stopped"

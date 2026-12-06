@@ -2,6 +2,7 @@
 // native Jellyfin client against the fake HTTP layer.
 #include "../src/providers/connection_store.h"
 #include "../src/providers/jellyfin.h"
+#include "../src/providers/plex.h"
 #include "../src/providers/provider.h"
 #include "fakes.h"
 #include "test.h"
@@ -765,7 +766,7 @@ TEST(providers_name_kinds_and_route_emby) {
         CHECK(std::string(providers::kind_name(providers::Kind::YOUTUBE)) == "YouTube");
         CHECK(providers::implemented(providers::Kind::JELLYFIN));
         CHECK(providers::implemented(providers::Kind::EMBY));
-        CHECK(!providers::implemented(providers::Kind::PLEX));
+        CHECK(providers::implemented(providers::Kind::PLEX));
         CHECK(!providers::implemented(providers::Kind::YOUTUBE));
         CHECK(providers::is_server(providers::Kind::PLEX));
         CHECK(!providers::is_server(providers::Kind::STREMIO));
@@ -774,16 +775,127 @@ TEST(providers_name_kinds_and_route_emby) {
         plex.kind = providers::Kind::PLEX;
         plex.base_url = "http://plex.local:32400";
         plex.enabled = true;
-        for (unsigned cap = 1; cap <= (1u << 4); cap <<= 1) {
-                CHECK(!providers::supports(plex, (providers::Capability)cap));
-        }
-        CHECK(providers::supports(plex, providers::CAP_BROWSE) == false);
+        CHECK(providers::supports(plex, providers::CAP_BROWSE));
+        CHECK(providers::supports(plex, providers::CAP_PLAY));
+        CHECK(providers::supports(plex, providers::CAP_SEARCH));
         providers::Connection emby = jellyfin_connection();
         emby.kind = providers::Kind::EMBY;
         CHECK(providers::supports(emby, providers::CAP_BROWSE));
         CHECK(providers::supports(emby, providers::CAP_PLAY));
         CHECK(providers::supports(emby, providers::CAP_SEARCH));
         CHECK(providers::supports(emby, providers::CAP_UNIFIED));
+}
+
+TEST(plex_artwork_uses_the_server_path_without_a_token) {
+        CHECK(plex::is_artwork_path("/library/metadata/1/thumb/2"));
+        CHECK(!plex::is_artwork_path("tag"));
+        const std::string url = plex::artwork_url("http://plex:32400", "/library/metadata/1/thumb/2", "p1");
+        CHECK(url.rfind("http://plex:32400/library/metadata/1/thumb/2?", 0) == 0);
+        CHECK(url.find("prism=p1") != std::string::npos);
+        CHECK(url.find("X-Plex-Token") == std::string::npos);
+}
+
+TEST(plex_requests_use_the_token_header) {
+        fake::reset();
+        fake::handler = [](const http::Request &r) {
+                CHECK(header_contains(r, "X-Plex-Token: secret-token"));
+                CHECK(r.url.find("secret-token") == std::string::npos);
+                CHECK(r.url.find("/library/sections") != std::string::npos);
+                return fake::json(R"({"MediaContainer":{"Directory":[)"
+                                  R"({"key":"1","title":"Movies","type":"movie"},)"
+                                  R"({"key":"2","title":"Shows","type":"show"}]}})");
+        };
+        providers::Connection plex = jellyfin_connection();
+        plex.kind = providers::Kind::PLEX;
+        plex.base_url = "http://plex.local:32400";
+        std::vector<jellyfin::Library> views;
+        jellyfin::fetch_views(plex, [&](bool ok, std::vector<jellyfin::Library> &out, const std::string &) {
+                if (ok) views = out;
+        });
+        fake::settle();
+        CHECK_EQ(views.size(), size_t(2));
+        if (views.size() == 2) {
+                CHECK_EQ(views[0].id, std::string("1"));
+                CHECK_EQ(views[0].type, std::string("movies"));
+                CHECK_EQ(views[1].type, std::string("tvshows"));
+        }
+}
+
+TEST(plex_maps_metadata_and_provider_ids) {
+        fake::reset();
+        fake::handler = [](const http::Request &) {
+                return fake::json(R"({"MediaContainer":{"Metadata":[{"ratingKey":"10","type":"movie",)"
+                                  R"("title":"Dune","summary":"Spice.","contentRating":"PG-13","year":2021,)"
+                                  R"("addedAt":1700000000,"duration":9000000,"viewOffset":60000,"viewCount":0,)"
+                                  R"("thumb":"/library/metadata/10/thumb/1","Guid":[)"
+                                  R"({"id":"imdb://tt1160419"},{"id":"tmdb://438631"}]}]}})");
+        };
+        providers::Connection plex = jellyfin_connection();
+        plex.kind = providers::Kind::PLEX;
+        plex.base_url = "http://plex.local:32400";
+        std::vector<jellyfin::Item> items;
+        jellyfin::fetch_items(plex, "1", 0, 60, [&](bool ok, std::vector<jellyfin::Item> &out, const std::string &) {
+                if (ok) items = out;
+        });
+        fake::settle();
+        CHECK_EQ(items.size(), size_t(1));
+        if (items.size() == 1) {
+                CHECK_EQ(items[0].id, std::string("10"));
+                CHECK_EQ(items[0].type, std::string("Movie"));
+                CHECK_EQ(items[0].imdb_id, std::string("tt1160419"));
+                CHECK_EQ(items[0].tmdb_id, std::string("438631"));
+                CHECK_EQ(items[0].year, 2021);
+                CHECK_EQ(items[0].position_ticks, int64_t(600000000));
+                CHECK_EQ(items[0].library_id, std::string("1"));
+        }
+}
+
+TEST(plex_playback_prefers_direct_and_keeps_an_hls_route) {
+        fake::reset();
+        fake::handler = [](const http::Request &) {
+                return fake::json(R"({"MediaContainer":{"Metadata":[{"ratingKey":"10","Media":[)"
+                                  R"({"id":1,"title":"1080p","videoCodec":"h264","audioCodec":"aac","height":1080,)"
+                                  R"("bitrate":8000000,"duration":9000000,"Part":[{"id":5,)"
+                                  R"("key":"/library/parts/5/file.mp4","container":"mp4"}]}]}]}})");
+        };
+        providers::Connection plex = jellyfin_connection();
+        plex.kind = providers::Kind::PLEX;
+        plex.base_url = "http://plex.local:32400";
+        std::vector<jellyfin::MediaSource> sources;
+        jellyfin::fetch_playback(plex, "10", [&](bool ok, std::vector<jellyfin::MediaSource> &out, const std::string &) {
+                if (ok) sources = out;
+        });
+        fake::settle();
+        CHECK_EQ(sources.size(), size_t(1));
+        if (sources.size() == 1) {
+                CHECK_EQ(sources[0].play_method, std::string("DirectPlay"));
+                CHECK_EQ(sources[0].direct_url, std::string("http://plex.local:32400/library/parts/5/file.mp4"));
+                CHECK(!sources[0].transcoding_url.empty());
+                CHECK_EQ(sources[0].video_codec, std::string("h264"));
+        }
+}
+
+TEST(plex_av1_never_becomes_direct_play) {
+        fake::reset();
+        fake::handler = [](const http::Request &) {
+                return fake::json(R"({"MediaContainer":{"Metadata":[{"ratingKey":"11","Media":[)"
+                                  R"({"id":1,"title":"AV1","videoCodec":"av1","audioCodec":"aac","height":2160,)"
+                                  R"("Part":[{"id":6,"key":"/library/parts/6/file.mkv","container":"mkv"}]}]}]}})");
+        };
+        providers::Connection plex = jellyfin_connection();
+        plex.kind = providers::Kind::PLEX;
+        plex.base_url = "http://plex.local:32400";
+        std::vector<jellyfin::MediaSource> sources;
+        jellyfin::fetch_playback(plex, "11", [&](bool ok, std::vector<jellyfin::MediaSource> &out, const std::string &) {
+                if (ok) sources = out;
+        });
+        fake::settle();
+        CHECK_EQ(sources.size(), size_t(1));
+        if (sources.size() == 1) {
+                CHECK_EQ(sources[0].play_method, std::string("UnsupportedAV1"));
+                CHECK(sources[0].direct_url.empty());
+                CHECK(!sources[0].transcoding_url.empty());
+        }
 }
 
 TEST(emby_requests_use_the_documented_header_pair) {

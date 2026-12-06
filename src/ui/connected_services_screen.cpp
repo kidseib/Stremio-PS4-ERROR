@@ -1,5 +1,7 @@
 #include "connected_services_screen.h"
 
+#include "../providers/plex.h"
+
 #include "../core/access_policy.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
@@ -61,15 +63,16 @@ void ConnectedServicesScreen::rebuild() {
 		rows.push_back(std::move(stremio_row));
 	}
 
-	for (const providers::Kind service : { providers::Kind::JELLYFIN, providers::Kind::EMBY }) {
+	for (const providers::Kind service : { providers::Kind::JELLYFIN, providers::Kind::EMBY, providers::Kind::PLEX }) {
 		Row add;
 		add.kind = Kind::ADD;
 		add.service = service;
-		add.key = service == providers::Kind::EMBY ? "add-emby" : "add-jellyfin";
-		add.label = service == providers::Kind::EMBY ? "Add Emby server" : "Add Jellyfin server";
-		add.detail = service == providers::Kind::EMBY
-			? "Sign in to an Emby server you already own"
-			: "Sign in to a Jellyfin server you already own";
+		add.key = service == providers::Kind::EMBY ? "add-emby"
+			: service == providers::Kind::PLEX ? "add-plex" : "add-jellyfin";
+		add.label = "Add " + std::string(providers::kind_name(service)) + " server";
+		add.detail = service == providers::Kind::PLEX
+			? "Paste the server's X-Plex-Token; no Plex account sign-in"
+			: "Sign in to an " + std::string(providers::kind_name(service)) + " server you already own";
 		rows.push_back(add);
 	}
 	for (const providers::Connection &c : providers::store().all()) {
@@ -130,6 +133,10 @@ void ConnectedServicesScreen::begin_add(providers::Kind service) {
 
 void ConnectedServicesScreen::ask_user(std::shared_ptr<Draft> draft) {
 	const std::string name = providers::kind_name(draft->service);
+	if (draft->service == providers::Kind::PLEX) {
+		ask_password(draft, std::string());
+		return;
+	}
 	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, name + " user name",
 			"The account on " + draft->url + " to sign in as", draft->user, false,
 			[this, draft, name](bool accepted, const std::string &text) {
@@ -146,9 +153,13 @@ void ConnectedServicesScreen::ask_user(std::shared_ptr<Draft> draft) {
 
 void ConnectedServicesScreen::ask_password(std::shared_ptr<Draft> draft, const std::string &reason) {
 	const std::string name = providers::kind_name(draft->service);
-	const std::string prompt = reason.empty() ? "Password for " + draft->user
-											  : reason + "  Press Done to try again.";
-	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, name + " password", prompt, std::string(), true,
+        const bool plex = draft->service == providers::Kind::PLEX;
+        const std::string prompt = plex
+                        ? "Paste the X-Plex-Token from Plex Settings \xE2\x86\x92 Troubleshooting, or leave empty for an unauthenticated local server."
+                        : reason.empty() ? "Password for " + draft->user
+                                                         : reason + "  Press Done to try again.";
+        nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, plex ? "Plex token" : name + " password", prompt,
+                        std::string(), true,
 			[this, draft](bool accepted, const std::string &text) {
 				if (!accepted) return;
 				draft->password = text;
@@ -165,6 +176,31 @@ void ConnectedServicesScreen::sign_in(std::shared_ptr<Draft> draft) {
 	connection.username = draft->user;
 	connection.device_id = providers::new_device_id(connection.kind);
 	std::weak_ptr<int> alive = alive_;
+	if (connection.kind == providers::Kind::PLEX) {
+		connection.username = "Plex";
+		connection.user_id = "plex";
+		connection.token = draft->password;
+		plex::validate(connection, [this, alive, connection](bool ok, const std::string &detail) {
+			if (alive.expired()) return;
+			if (!ok) {
+				status_ = detail;
+				status_is_error_ = true;
+				auto again = std::make_shared<Draft>();
+				again->service = providers::Kind::PLEX;
+				again->url = connection.base_url;
+				ask_password(again, detail);
+				return;
+			}
+			providers::Connection saved = connection;
+			saved.label = jellyfin::server_label(connection.base_url);
+			providers::store().add(saved);
+			const bool ok_save = providers::save_store();
+			status_ = ok_save ? detail : detail + " The connection could not be saved.";
+			status_is_error_ = !ok_save;
+			rebuild();
+		});
+		return;
+	}
 	jellyfin::login(connection, draft->user, draft->password,
 			[this, alive, connection](bool ok, const jellyfin::Auth &auth, const std::string &error) {
 				if (alive.expired()) return;
@@ -173,6 +209,7 @@ void ConnectedServicesScreen::sign_in(std::shared_ptr<Draft> draft) {
 					status_is_error_ = true;
 					auto again = std::make_shared<Draft>();
 					// Re-enter only the password: the address and user are known.
+                                        again->service = connection.kind;
 					again->url = connection.base_url;
 					again->user = connection.username;
 					ask_password(again, error);
@@ -359,7 +396,7 @@ void ConnectedServicesScreen::sign_out_stremio() {
 void ConnectedServicesScreen::draw(Renderer &r) {
 	r.vertical_fade(0, 0, 1920, 1080, theme::BASE_100, 0.0f, 0.45f);
 	r.text(fonts_.page_header, "Connected services", margin_x(), S(96), theme::BASE_CONTENT);
-	r.text(fonts_.small, "Stremio, Jellyfin and Emby, side by side. Each is independent; any one of them is enough to use Prism.",
+	r.text(fonts_.small, "Stremio, Jellyfin, Emby and Plex, side by side. Each is independent; any one of them is enough to use Prism.",
 			margin_x(), S(150), theme::BASE_CONTENT_MUTED);
 
 	for (int i = 0; i < (int)rows_.size(); i++) {
