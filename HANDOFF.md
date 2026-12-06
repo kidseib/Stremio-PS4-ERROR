@@ -10,7 +10,7 @@ build (SDL2) used only for development and regression testing.
   and retired; release tags are the version checkpoints and rollback points.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.7 (Alpha 1.2.8) — see below.
+- **Current package:** 1.9.8 (Alpha 1.2.9, pending publish) — see below.
 - **Master engineering plan:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
@@ -58,6 +58,14 @@ afterwards. History is not rewritten and nothing is force-pushed.
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
 [Download prism-ps4-alpha-1.2.8.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.8/prism-ps4-alpha-1.2.8.pkg)
+
+1.9.8 is the provider-unification release. Plex and Emby join Jellyfin in the
+native server pipeline; Home, Discover, Search, Library, Continue Watching,
+details, seasons, episodes and Play Best merge every provider; native YouTube
+search and playback use a visitor-aware InnerTube client with HLS and muxed
+H.264/AAC fallback; Library and View All now carry TVDB identities. It is built
+from the `ps4-alpha-1.2.9` tag; the package and checksum are recorded below
+after the workflow publishes and verifies them.
 
 1.9.7 is the Discover-blending finish. It was built and published by run
 [47612801224](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47612801224)
@@ -544,8 +552,6 @@ fix below has been confirmed on a PS4; treat the issue as open.
 
 - **Resident search memory grows** with every loaded server page; the request
   count is bounded, the in-memory result set is not.
-- **Discover is not aggregated:** native Jellyfin libraries appear as entry
-  tiles, not as merged catalog rows.
 - **Stremio add-on search paging** is not implemented where an add-on exposes
   `skip`.
 - **No native collection sync**, no season picker (every episode is listed), no
@@ -557,15 +563,14 @@ fix below has been confirmed on a PS4; treat the issue as open.
 
 ## Next priorities
 
-1. Confirm or refute the black-screen fixes on hardware; publish a diagnostics
-   export with any failure.
-2. Aggregate permitted native libraries into Discover with sorting and
-   deduplication, keeping the current provider-neutral entry tiles.
-3. Make service details default to the shared resolver so every entry point
-   offers the same details and playback.
+1. Confirm or refute the black-screen, pause and post-playback failures on
+   hardware; publish a diagnostics export with any failure.
+2. Validate the Plex and Emby adapters against real servers, including two
+   servers of different kinds, token refusal and reconnect.
+3. Add a second audio input to the FFmpeg player for YouTube separate 1080p
+   video + AAC audio; keep HLS and muxed as the reliable routes until then.
 4. Bound resident search memory (window or paginate the merged list).
-5. Stremio add-on search paging, then native collection sync and a season
-   picker.
+5. Stremio add-on search paging, native collection sync and a season picker.
 6. Keep a separate test-build title (`--test N`) so development packages install
    beside the release.
 

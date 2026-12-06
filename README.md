@@ -6,9 +6,9 @@
 
 Prism is an unofficial, native media center for jailbroken PlayStation 4
 consoles. It is built for a TV and a DualShock 4, and plays streams from your
-[Stremio](https://www.stremio.com) add-ons and direct streams from your own
-Jellyfin servers on the console itself, with no companion PC. From 1.9.0
-Stremio is one connected service among others: a Jellyfin-only console, several
+[Stremio](https://www.stremio.com) add-ons, your own Jellyfin, Emby or Plex
+servers, and native YouTube search on the console itself, with no companion PC.
+Stremio is one connected service among others: a server-only console, several
 servers, or no services at all are supported without a Stremio account.
 
 Prism grew out of Catalog Stream (upstream
@@ -20,28 +20,26 @@ leaving the old folder untouched.
 
 ## Alpha releases
 
-[Download Prism Alpha 1.2.4 for PS4](../../releases/download/ps4-alpha-1.2.4/prism-ps4-alpha-1.2.4.pkg) · [Release notes](../../releases/tag/ps4-alpha-1.2.4)
+[Download Prism Alpha 1.2.9 for PS4](../../releases/download/ps4-alpha-1.2.9/prism-ps4-alpha-1.2.9.pkg) · [Release notes](../../releases/tag/ps4-alpha-1.2.9)
 
 Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alpha updates continue with 1.2.1, 1.2.2 and later versions. The beta line starts at **Prism Beta 1.0.1** when the project enters beta.
 
 Use the [releases page](../../releases) to download a package. New builds include the channel and version in the filename, for example `prism-ps4-alpha-1.2.0.pkg`. Historical builds retain their preview numbers and tags for rollback. Title ID `PRSM00001` and the internal PS4 install version are independent of the public channel numbering.
 
-1.9.3 (Alpha 1.2.4) is a playback-reliability pass: verified HTTPS HLS
-transcoding, Jellyfin copies ranked by resolution and bitrate, and fallback from
-a black picture or a failed source to another copy and then another provider.
-The console title is now `Prism - Media Center`.
+1.9.8 (Alpha 1.2.9) is the provider-unification release. Plex and Emby join
+Jellyfin in the native server pipeline; Discover, Search, Library, Home,
+Continue Watching, details, seasons, episodes and Play Best merge every
+provider; native YouTube search and playback use a visitor-aware InnerTube
+client with HLS and muxed H.264/AAC fallback. The universal Triangle menu now
+reaches the server browser and its episode list.
 
-1.9.0 makes Stremio optional: Home opens with only a Jellyfin connection, and
-Settings → Connected services lists Stremio beside every server. Home now has
-exactly four built-in rows (Continue Watching, Watch Later, Favorites, Recently
-Added) with real addition dates and individual switches; source lists gained
-resolution-first filters and availability-aware ranking; and native cards carry
-their own backdrop and synopsis into the cinematic hero. 1.8.17 is superseded.
+1.9.3 (Alpha 1.2.4) introduced verified HTTPS HLS transcoding, server copies
+ranked by resolution and bitrate, and fallback from a black picture or a failed
+source to another copy and then another provider.
 
-**Not confirmed on PS4 hardware.** Discover is still a Stremio catalog grid
-with provider-neutral tiles rather than an aggregate native-library grid; the
-open items are in [ROADMAP.md](docs/ROADMAP.md), and the playback situation is
-in [HANDOFF.md](HANDOFF.md).
+**Not confirmed on PS4 hardware.** The open items are in
+[ROADMAP.md](docs/ROADMAP.md), and the playback situation is in
+[HANDOFF.md](HANDOFF.md).
 
 `main` is the authoritative branch and the only development branch; `develop`
 was merged into it and retired in December 2026. Download a published release,
@@ -89,18 +87,25 @@ verified.
   profile. Circle/B focuses and expands the rail without losing the selected
   card, the scroll position or the artwork behind it.
 - **Connected services.** Settings → Connected services lists Stremio and every
-  Jellyfin server in one place, even when Stremio is the only connection.
-  Signing out of one never removes another service, and server setup no longer
-  requires a Stremio account.
-- **Native Jellyfin, no add-on or companion PC.** Sign in to a Jellyfin server
-  you own and browse its libraries, movies, series, artwork and episodes with
-  resume positions. Playback uses a direct source negotiated with that server,
-  in Prism's player, and reports progress to the server that was played.
-  Multiple independent servers are supported, each with its own label, rail
-  shortcut and credentials.
-- **Provider-independent storage.** Home merges what the permitted services
-  offer, while each service keeps its own page. A Jellyfin connection never
-  changes your Stremio account, Board, library or progress.
+  Jellyfin, Emby and Plex server in one place, even when Stremio is the only
+  connection. Signing out of one never removes another service, and server
+  setup never requires a Stremio account.
+- **Native media servers, no add-on or companion PC.** Sign in to Jellyfin,
+  Emby or Plex and browse libraries, movies, series, artwork and episodes with
+  resume positions. Playback negotiates direct play, direct stream or server
+  H.264/AAC transcoding, plays in Prism's player, and reports progress to the
+  server that was played. Multiple independent servers are supported, each with
+  its own label, rail shortcut and credentials.
+- **One library, many providers.** Home, Discover, Search, Library, Continue
+  Watching, Watch Later, Favorites and Recently Added merge copies by IMDb,
+  TMDB, TVDB or a conservative title/year match. Every title opens the same
+  Details screen, and Play Best evaluates every eligible source without
+  favouring one provider.
+- **Universal Triangle actions.** From any card or Details page: Play Best,
+  Watch Later, Favorites, Library, Remove from Continue Watching, Mark
+  Watched/Unwatched, View Details and View All Sources. Collections are
+  provider-independent, isolated per Prism profile, and survive provider
+  removal.
 - **Sign in with a QR code.** Scan it with a phone that is logged in to Stremio.
 - **Four Home rows**, always in this order: **Continue Watching**, **Watch
   Later**, **Favorites**, **Recently Added**. Empty rows are hidden, each can be
@@ -108,17 +113,23 @@ verified.
   with the account's Board visibility, order and custom names. Recently Added
   uses the real library date each source reports, newest first and deduplicated;
   it never substitutes the current time.
-- **Discover** browses any add-on catalogue as a poster grid, loading more as
-  you scroll; □ opens type, catalogue and genre (or year) filters.
-- **Search** across all your add-ons with an on-screen keyboard and a results
-  panel that says where it is (typing, searching, or nothing found).
-- **Library** shows everything you saved, filtered by type and sorted by
-  recently watched, name or most watched; △ adds or removes a title.
-- **Details** with description, seasons and episodes, and every stream your
-  add-ons offer. Sources are filtered by resolution first (All, 4K, 1080p,
-  720p, 480p, Other); L1/R1 narrows them to one add-on. Torrentio streams show
-  size and seeders, and Play Best avoids a one-seeder source when a healthy
-  alternative exists.
+- **Discover** browses add-on catalogues and permitted server libraries as
+  one poster grid, loading more as you scroll; □ opens type, catalogue and
+  genre (or year) filters. Stremio Board order, visibility and custom names are
+  preserved.
+- **Search** across Stremio add-ons, native servers and YouTube with an
+  on-screen keyboard and a results panel that says where it is (typing,
+  searching, or nothing found).
+- **Library** shows everything you saved across Prism, Stremio and servers,
+  filtered by type and sorted by recently watched, name or most watched.
+- **Details** with description, seasons and episodes, and every compatible
+  source from every provider. Sources are filtered by resolution first (All,
+  4K, 1080p, 720p, 480p, Other); L1/R1 narrows them to one provider. Torrentio
+  streams show size and seeders, and Play Best avoids a one-seeder source when
+  a healthy alternative exists.
+- **YouTube** searches natively and plays HLS or a muxed H.264/AAC copy. A
+  clear error replaces a silent failure when YouTube offers only separate
+  video and audio streams.
 - **Torrents play on the console itself**, with no streaming server or PC. A
   built-in engine downloads pieces in playback order into memory and shows
   peers and speed while loading. It never uploads or seeds.
@@ -178,17 +189,16 @@ last one that worked. 1.8.7 and 1.8.4 are the recommended rollbacks; see
   in memory (about 200 MB at most), not on disk, so going back more than a few
   seconds re-downloads. Torrents with few reachable peers can take 10–20 s to
   start.
-- **Native Jellyfin is direct-play first.** Prism asks for a direct source and
-  plays it; server transcoding/HLS is not routed through its byte reader, so a
-  server that offers only a transcode says so instead of failing quietly.
-- **Discover is not aggregated yet:** Jellyfin libraries appear as entry tiles,
-  not merged catalog rows.
+- **Plex favourites are Prism-only.** Plex watched state is synced, but its API
+  has no equivalent per-user favourite flag, so Prism does not pretend it does.
+- **YouTube separate audio is not muxed.** Prism uses HLS or a muxed
+  H.264/AAC copy; a video that offers only separate streams gets a clear error.
 - **Search keeps loaded server pages in memory** and does not page Stremio
   add-on results.
 - **Seeders and size only show for Torrentio.** Other add-ons show their own
   stream text without the badge.
-- **YouTube and external links** are not supported; unplayable streams are
-  listed but greyed out.
+- **Emby and Plex adapters are covered by fixtures and the shared client
+  tests, not by a real third-party server in this build.**
 - **Subtitles:** styling (ASS colours, positions) is not kept; legacy encodings
   are converted using the subtitle's language.
 - **Not hardware-verified:** see [HANDOFF.md](HANDOFF.md) for the open console

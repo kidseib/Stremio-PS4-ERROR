@@ -7,15 +7,19 @@ The authoritative completed, partial and outstanding list is
 
 ## Current release
 
-Prism Alpha 1.2.9 (`ps4-alpha-1.2.9`, internal 1.9.8) is the next package. It
-brings the universal Triangle action menu to the dedicated server browser and
-its episode list, so the same collection, watched and playback actions work
-everywhere in Prism.
+Prism Alpha 1.2.9 (`ps4-alpha-1.2.9`, internal 1.9.8) is the
+provider-unification package. Plex and Emby join Jellyfin in the native server
+pipeline, every screen merges Stremio and server copies, and native YouTube
+search and playback use a visitor-aware InnerTube client. The universal
+Triangle menu reaches the server browser and its episode list.
 
 ## Next
 
-1. Physical PS4 validation of Alpha 1.2.9.
-2. Page every native library into Discover with a combined sort.
-3. Screen-by-screen provider matrix and rendered UI checks.
-4. Extract the server adapter, then Emby and Plex.
-5. Port PlayTubePS4's YouTube data layer; muxed/HLS first, separate audio later.
+1. Physical PS4 validation of Alpha 1.2.9: sustained playback, transitions,
+   network recovery, decoder cleanup and controller focus.
+2. Validate Plex and Emby against real servers, including two servers of
+   different kinds, token refusal and reconnect.
+3. Add a second audio input to the FFmpeg player for YouTube separate video and
+   audio; keep HLS and muxed as the reliable routes until then.
+4. Bound resident search memory and page Stremio add-on results.
+5. Native collection sync, a season picker and next-episode autoplay.

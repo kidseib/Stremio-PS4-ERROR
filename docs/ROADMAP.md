@@ -212,7 +212,7 @@ Nothing below has been observed on a PS4 for the 1.9.x line:
 
 ## Not scheduled
 
-- Plex or Emby providers.
-- Server-side transcoding/HLS in the native Jellyfin path.
+- Any provider beyond Stremio, Jellyfin, Emby, Plex and native YouTube.
+- A second audio input for YouTube separate streams (tracked as next work).
 - Any hosted service, new paid provider or companion PC requirement.
 - Torrent seeding or on-disk piece storage.

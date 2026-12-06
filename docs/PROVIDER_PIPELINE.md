@@ -16,9 +16,10 @@ turning every screen into a provider switch.
 | `collections` | per-profile saved state keyed by the shared meta id, independent of any account |
 | `Discover` | one poster grid; server latest titles merge into Stremio catalogue cards with every source |
 
-Plex, Emby and YouTube are already names in `providers::Kind` and report no
-capability until a client exists. A stored connection of one of those kinds is
-parsed but never routed, which is the same safe answer as a disabled service.
+Plex and Emby are implemented through the shared server adapter; native YouTube
+has its own InnerTube search and playback path. Plex, Emby and YouTube remain
+independent services: removing one never changes another, and Stremio is never
+required.
 
 ## Adapter contract for a new server (Plex, Emby)
 
@@ -78,16 +79,19 @@ YouTube should be a provider with `CAP_BROWSE | CAP_SEARCH | CAP_PLAY`, but not
 false merges. It must not become mandatory, and no Google account is required
 for local history or subscriptions.
 
-## Order of work
+## Status
 
-1. Extract a provider adapter interface from the Jellyfin calls used by
-   `media_resolver`, `provider_play` and the library screens.
-2. Add Emby as the first second server (closest API), behind the same adapter.
-3. Add Plex (token header, rating keys, XML/JSON).
-4. Port PlayTube's InnerTube/stream selection into a YouTube adapter and test
-   muxed playback with the existing FFmpeg player.
-5. Add the second audio input only if separate 1080p streams are required.
-6. Evaluate libmpv only if the FFmpeg route cannot meet 1080p reliability.
+1. The shared server adapter is extracted; Jellyfin, Emby and Plex use it.
+2. Emby is implemented over the Jellyfin-compatible API.
+3. Plex is implemented with `X-Plex-Token`, rating keys, JSON parsing and
+   `includeGuids=1` search.
+4. The PlayTube InnerTube lessons are ported into `providers::youtube`:
+   visitor id, visionOS/iOS/Android client fallback, HLS then muxed H.264/AAC.
+5. A second audio input for separate 1080p video + AAC audio is the next
+   playback step; the current player deliberately errors instead of feeding
+   separate streams into one input.
+6. libmpv remains an option only if the FFmpeg route cannot meet 1080p
+   reliability.
 
-No provider is enabled by this note. Each step needs its own tests, a capability
-gate and a fallback that still works when the service is removed.
+Each step keeps its own tests, capability gate and a fallback that still works
+when the service is removed.
