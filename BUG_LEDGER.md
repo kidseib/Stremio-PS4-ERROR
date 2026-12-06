@@ -202,3 +202,17 @@ S3 degraded behaviour or edge case; S4 cosmetic.
   the path, POST for add and DELETE for remove.
 - **Verification:** 232 unit checks, 0 failed; desktop build clean. Live
   server/console confirmation pending.
+
+### PRISM-125-05 — A title-only match focused Watch later, not Sources
+
+- **Severity:** S3 (wrong control focused; the prompt said "Choose Servers").
+- **Subsystem:** `DetailsScreen::try_native`.
+- **Reproduction:** Resolve a title that has only a title/year server match. Play
+  Best refuses to autoplay it and focuses the action row. The highlighted button
+  was `Watch later` (index 2), so pressing Cross saved the title instead of
+  opening the server list.
+- **Root cause:** The focus index was written before the action row was
+  reordered; `Sources` is index 1.
+- **Fix:** Focus `Sources` (index 1) when confirmation is required.
+- **Verification:** Desktop build; 232 unit checks green. Rendered path uses the
+  same action row; no console claim.

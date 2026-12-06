@@ -513,7 +513,7 @@ bool DetailsScreen::try_native() {
 														: std::to_string(native_sources_.size()) + " servers have this. Choose Servers to pick one.",
 				true);
 		actions_focused_ = true;
-		action_ = 2;
+		action_ = 1; // Sources: the action that opens the server list
 		return true;
 	}
 	const int best = native_best();
