@@ -18,4 +18,10 @@ inline bool looks_like_hls(const std::string &url) {
         return url.find(".m3u8") != std::string::npos;
 }
 
+// Jellyfin reports ticks (100 ns each). A resume label must divide by 600,000,000,
+// not by 600,000: the latter printed "76000 min" for a 76-minute position.
+inline int resume_minutes(int64_t ticks) {
+        return ticks > 0 ? (int)(ticks / 600000000LL) : 0;
+}
+
 } // namespace video

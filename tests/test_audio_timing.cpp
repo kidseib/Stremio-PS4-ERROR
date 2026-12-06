@@ -75,3 +75,9 @@ TEST(hls_route_is_detected_in_a_path_or_query) {
   CHECK(video::looks_like_hls("https://server/videos/i1/master.m3u8?api_key=x"));
   CHECK(!video::looks_like_hls("https://server/Videos/i1/stream?static=true"));
 }
+
+TEST(resume_minutes_use_jellyfin_ticks) {
+  CHECK_EQ(video::resume_minutes(45600000000LL), 76);
+  CHECK_EQ(video::resume_minutes(0), 0);
+  CHECK_EQ(video::resume_minutes(-1), 0);
+}

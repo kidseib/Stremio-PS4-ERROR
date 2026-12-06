@@ -21,6 +21,7 @@
 #include "card.h"
 #include "../platform/platform.h"
 #include "player_screen.h"
+#include "../video/playback_route.h"
 #include "prism.h"
 #include "theme.h"
 
@@ -1207,7 +1208,7 @@ void DetailsScreen::draw(Renderer &r) {
 		ListRow row;
 		row.line1 = source.label;
 		row.line2 = "Native source";
-		const int minutes = (int)(source.resume_ticks / 600000);
+		const int minutes = video::resume_minutes(source.resume_ticks);
 		if (minutes > 0) row.line2 += "  \xC2\xB7  Resumes at " + std::to_string(minutes) + " min";
 		row.tag = n < (int)native_sources_.size() - native_title_only_ ? "On your server" : "Title match";
 		row.tag_bg = theme::ACCENT;
