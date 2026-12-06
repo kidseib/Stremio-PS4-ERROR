@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 
 namespace {
 
@@ -427,6 +428,8 @@ void DetailsScreen::resolve_native() {
 			toast_.show(native_sources_.size() == 1 ? "Already on " + native_sources_[0].label
 															: media_resolver::describe(outcome));
 		}
+		if (target_.type == "series" && meta_.videos.empty() && !native_episodes_requested_)
+			load_native_episodes();
 	});
 }
 
@@ -482,6 +485,89 @@ void DetailsScreen::play_native_source(int index, bool allow_stream) {
 					[this, next] {
 						if (!next()) toast_.show("No other source could play this title.", true);
 					});
+}
+
+void DetailsScreen::load_native_episodes() {
+        struct Pending {
+                int left = 0;
+                std::map<std::pair<int, int>, Video> episodes;
+                std::string error;
+        };
+        struct SeriesSource {
+                providers::Connection connection;
+                std::string item_id;
+        };
+        std::vector<SeriesSource> series;
+        for (const CardSource &source : native_sources_) {
+                if (source.type != "series") continue;
+                const providers::Connection *connection = providers::store().find(source.provider_id);
+                if (connection) series.push_back({ *connection, source.item_id });
+        }
+        if (series.empty()) return;
+        native_episodes_requested_ = true;
+        auto pending = std::make_shared<Pending>();
+        pending->left = (int)series.size();
+        const std::string meta_id = target_.meta_id.empty() ? target_.name : target_.meta_id;
+        const std::string series_name = target_.name;
+        std::weak_ptr<int> alive = alive_;
+        for (const SeriesSource &entry : series) {
+                jellyfin::fetch_episodes(entry.connection, entry.item_id,
+                                [this, alive, pending, meta_id, series_name](bool ok, std::vector<jellyfin::Item> &episodes,
+                                                const std::string &error) {
+                                        if (alive.expired() || pending->left <= 0) return;
+                                        if (ok) {
+                                                for (const jellyfin::Item &episode : episodes) {
+                                                        if (episode.season < 0 || episode.episode <= 0) continue;
+                                                        const std::pair<int, int> key(episode.season, episode.episode);
+                                                        if (pending->episodes.find(key) != pending->episodes.end()) continue;
+                                                        Video video;
+                                                        video.id = meta_id + ":" + std::to_string(episode.season) + ":" +
+                                                                        std::to_string(episode.episode);
+                                                        video.title = episode.name;
+                                                        video.season = episode.season;
+                                                        video.episode = episode.episode;
+                                                        pending->episodes.emplace(key, std::move(video));
+                                                }
+                                        } else if (pending->error.empty()) {
+                                                pending->error = error;
+                                        }
+                                        if (--pending->left > 0) return;
+                                        if (pending->episodes.empty()) {
+                                                streams_status_ = pending->error.empty()
+                                                                                ? "This show has no episodes the server can list."
+                                                                                : pending->error;
+                                                streams_loading_ = false;
+                                                streams_done_ = true;
+                                                return;
+                                        }
+                                        MetaItem meta;
+                                        meta.id = meta_id;
+                                        meta.type = "series";
+                                        meta.name = series_name;
+                                        meta.poster = target_.poster;
+                                        if (!target_.images.empty()) meta.background = target_.images.front();
+                                        meta.release_info = target_.release_info;
+                                        meta.certification = native_card_.age_rating;
+                                        meta.description = description_;
+                                        for (const auto &entry : pending->episodes) meta.videos.push_back(entry.second);
+                                        meta_ = meta;
+                                        has_meta_ = true;
+                                        episodes_list_.focus.assign(meta_.videos.size(), 0.0f);
+                                        if (video_id_.empty()) {
+                                                for (const Video &video : meta_.videos) {
+                                                        if (video.season > 0) {
+                                                                video_id_ = video.id;
+                                                                break;
+                                                        }
+                                                }
+                                                if (video_id_.empty()) video_id_ = meta_.videos.front().id;
+                                                load_streams(video_id_);
+                                        }
+                                        for (size_t i = 0; i < meta_.videos.size(); i++)
+                                                if (meta_.videos[i].id == video_id_) episodes_list_.selected = (int)i;
+                                        if (meta_.videos.size() > 1 && streams_.empty()) column_ = 0;
+                                });
+        }
 }
 
 void DetailsScreen::open_native_sources() {

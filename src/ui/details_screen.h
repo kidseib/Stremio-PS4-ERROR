@@ -47,6 +47,9 @@ private:
 	// permitted servers whether they already hold it, and offer those sources
 	// without changing the Stremio library entry.
 	void resolve_native();
+	// A server-only series has no Stremio meta to list its seasons. Build the
+	// episode list from the resolved server series so its Details page is real.
+	void load_native_episodes();
 	void open_native_sources();
 	// Policy fingerprint the native source list was built under; a change while
 	// this screen is open re-resolves, so a rule cannot be outlived by a list.
@@ -133,7 +136,8 @@ private:
 	std::vector<CardSource> native_sources_;
 	Card native_card_;
 	int native_gen_ = 0;
-	int native_title_only_ = 0; // sources matched by title/year, not by an id
+	int native_title_only_ = 0;
+	bool native_episodes_requested_ = false; // sources matched by title/year, not by an id
 	bool native_loading_ = false;
 	std::string native_note_;
 

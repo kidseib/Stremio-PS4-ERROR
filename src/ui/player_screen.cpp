@@ -4,6 +4,7 @@
 
 #include "../core/charset.h"
 #include "../core/languages.h"
+#include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"

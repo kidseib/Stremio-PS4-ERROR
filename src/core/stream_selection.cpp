@@ -1,5 +1,7 @@
 #include "stream_selection.h"
 
+#include "profile_controls.h"
+
 #include "../platform/platform.h"
 #include "../torrent/sha1.h"
 
