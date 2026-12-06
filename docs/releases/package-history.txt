@@ -96,3 +96,5 @@
 1.9.6 01.09  prism-ps4-alpha-1.2.7.pkg  828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942
 # Prism Alpha 1.2.8 (ps4-alpha-1.2.8), provider refresh and universal details polish
 1.9.7 01.09  prism-ps4-alpha-1.2.8.pkg  f2a511073c268a321ab6eb5a64f2c22132627a1c417b11705207395fa19e548d
+# Prism Alpha 1.2.9 (ps4-alpha-1.2.9), actions everywhere
+1.9.8 01.09  prism-ps4-alpha-1.2.9.pkg  5f3e2c1efe34e61f5545260b16e9fc8510f1056270c46bd87efb995f1e0e5750

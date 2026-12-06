@@ -20,13 +20,13 @@ leaving the old folder untouched.
 
 ## Alpha releases
 
-[Download Prism Alpha 1.2.9 for PS4](../../releases/download/ps4-alpha-1.2.9/prism-ps4-alpha-1.2.9.pkg) · [Release notes](../../releases/tag/ps4-alpha-1.2.9)
+[Download Prism Alpha 1.2.10 for PS4](../../releases/download/ps4-alpha-1.2.10/prism-ps4-alpha-1.2.10.pkg) · [Release notes](../../releases/tag/ps4-alpha-1.2.10)
 
 Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alpha updates continue with 1.2.1, 1.2.2 and later versions. The beta line starts at **Prism Beta 1.0.1** when the project enters beta.
 
 Use the [releases page](../../releases) to download a package. New builds include the channel and version in the filename, for example `prism-ps4-alpha-1.2.0.pkg`. Historical builds retain their preview numbers and tags for rollback. Title ID `PRSM00001` and the internal PS4 install version are independent of the public channel numbering.
 
-1.9.8 (Alpha 1.2.9) is the provider-unification release. Plex and Emby join
+1.9.9 (Alpha 1.2.10) is the provider-unification release. Plex and Emby join
 Jellyfin in the native server pipeline; Discover, Search, Library, Home,
 Continue Watching, details, seasons, episodes and Play Best merge every
 provider; native YouTube search and playback use a visitor-aware InnerTube

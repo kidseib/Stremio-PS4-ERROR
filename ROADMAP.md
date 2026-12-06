@@ -7,7 +7,7 @@ The authoritative completed, partial and outstanding list is
 
 ## Current release
 
-Prism Alpha 1.2.9 (`ps4-alpha-1.2.9`, internal 1.9.8) is the
+Prism Alpha 1.2.10 (`ps4-alpha-1.2.10`, internal 1.9.9) is the
 provider-unification package. Plex and Emby join Jellyfin in the native server
 pipeline, every screen merges Stremio and server copies, and native YouTube
 search and playback use a visitor-aware InnerTube client. The universal
@@ -15,7 +15,7 @@ Triangle menu reaches the server browser and its episode list.
 
 ## Next
 
-1. Physical PS4 validation of Alpha 1.2.9: sustained playback, transitions,
+1. Physical PS4 validation of Alpha 1.2.10: sustained playback, transitions,
    network recovery, decoder cleanup and controller focus.
 2. Validate Plex and Emby against real servers, including two servers of
    different kinds, token refusal and reconnect.
