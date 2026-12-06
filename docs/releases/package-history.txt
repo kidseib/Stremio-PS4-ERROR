@@ -100,3 +100,4 @@
 1.9.8 01.09  prism-ps4-alpha-1.2.9.pkg  5f3e2c1efe34e61f5545260b16e9fc8510f1056270c46bd87efb995f1e0e5750
 # Prism Alpha 1.2.10 (ps4-alpha-1.2.10), provider unification
 1.9.9 01.09  prism-ps4-alpha-1.2.10.pkg  757fe954bd4bfcc23c5b83f584e0eedf1dc9f614bab63ad9b3376c4a0d16cc19
+1.9.10 01.09  prism-ps4-alpha-1.2.11.pkg  3de5910a5e957a32f0f2d2b9463ccbed6901c533741463574e8ccdd03ebb8e5b

@@ -10,7 +10,7 @@ build (SDL2) used only for development and regression testing.
   and retired; release tags are the version checkpoints and rollback points.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.9 (Alpha 1.2.10) — see below.
+- **Current package:** 1.9.10 (Alpha 1.2.11) — see below.
 - **Master engineering plan:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
@@ -38,7 +38,8 @@ afterwards. History is not rewritten and nothing is force-pushed.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current alpha | `ps4-alpha-1.2.10` | `prism-ps4-alpha-1.2.10.pkg` | 41,877,504 | `757fe954bd4bfcc23c5b83f584e0eedf1dc9f614bab63ad9b3376c4a0d16cc19` |
+| Current alpha | `ps4-alpha-1.2.11` | `prism-ps4-alpha-1.2.11.pkg` | 42,008,576 | `3de5910a5e957a32f0f2d2b9463ccbed6901c533741463574e8ccdd03ebb8e5b` |
+| Rollback alpha | `ps4-alpha-1.2.10` | `prism-ps4-alpha-1.2.10.pkg` | 41,877,504 | `757fe954bd4bfcc23c5b83f584e0eedf1dc9f614bab63ad9b3376c4a0d16cc19` |
 | Rollback alpha | `ps4-alpha-1.2.9` | `prism-ps4-alpha-1.2.9.pkg` | 41,746,432 | `5f3e2c1efe34e61f5545260b16e9fc8510f1056270c46bd87efb995f1e0e5750` |
 | Rollback alpha | `ps4-alpha-1.2.7` | `prism-ps4-alpha-1.2.7.pkg` | 41,746,432 | `828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942` |
 | Rollback alpha | `ps4-alpha-1.2.6` | `prism-ps4-alpha-1.2.6.pkg` | 41,680,896 | `cb85782cf7f17b71fc615a28b037dc428fc4e83a78efa70c918a2b4958862b9c` |
@@ -57,26 +58,27 @@ afterwards. History is not rewritten and nothing is force-pushed.
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
-[Download prism-ps4-alpha-1.2.10.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.10/prism-ps4-alpha-1.2.10.pkg)
+[Download prism-ps4-alpha-1.2.11.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.11/prism-ps4-alpha-1.2.11.pkg)
 
-## Unreleased on `main` after Alpha 1.2.10
-
-The connection-onboarding pass makes every service easier to add without a
-keyboard. Jellyfin discovers servers over UDP and prefers Quick Connect, a short
-code approved in the server's own settings; password entry remains a fallback.
-Emby uses its own discovery probe and password sign-in. Plex keeps the short
-`plex.tv/link` code and the token-only path. Manual addresses remain one row
-away, and bare hostnames now receive the service's usual port (8096 for
-Jellyfin/Emby, 32400 for Plex).
-
+1.9.10 is the connection-onboarding release. Jellyfin discovers servers over
+UDP and prefers Quick Connect, a short code approved in the server's own
+settings; password entry remains a fallback. Emby uses its own discovery probe
+and password sign-in. Plex keeps the short `plex.tv/link` code and the
+token-only path. Manual addresses remain one row away, and bare hostnames now
+receive the service's usual port (8096 for Jellyfin/Emby, 32400 for Plex).
 The Connected Services list also stops its status line and token note from
 colliding with the controller hints when a sixth row is present. A discovered
 server keeps its advertised name instead of reverting to `host:port`.
 
-Verification on desktop: 262 unit checks, 0 failed; `ctest` 3/3 (`unit`,
-`http_transport`, `plex_live`); Quick Connect start, approval, session exchange
-and restart persistence exercised against the fake Jellyfin server on port
-8098; Plex link code requested from `plex.tv`; no physical PS4 verification.
+It was built and published by run
+[47628486509](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47628486509)
+from `e9441dc`; the publish job downloaded the public asset and matched
+`SHA256SUMS.txt`. An independent download is 42,008,576 bytes with SHA256
+`3de5910a…`. Desktop verification: 262 unit checks, 0 failed; `ctest` 3/3
+(`unit`, `http_transport`, `plex_live`); Quick Connect start, approval, session
+exchange and restart persistence exercised against the fake Jellyfin server on
+port 8098; Plex link code requested from `plex.tv`; no physical PS4
+verification.
 
 1.9.9 is the provider-unification release. Plex and Emby join Jellyfin in the
 native server pipeline; Home, Discover, Search, Library, Continue Watching,
