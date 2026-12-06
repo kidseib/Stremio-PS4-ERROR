@@ -343,7 +343,8 @@ void search(const Connection &connection, const std::string &term, int limit, je
 
 void search_page(const Connection &connection, const std::string &term, int start, int limit,
                 jellyfin::ItemsDone done) {
-        fetch_list(connection, "/search?query=" + urls::encode_unreserved(term), std::string(), start, limit, done);
+        fetch_list(connection, "/search?includeGuids=1&query=" + urls::encode_unreserved(term), std::string(), start,
+                        limit, done);
 }
 
 void find_by_imdb(const Connection &connection, const std::string &imdb_id, jellyfin::ItemsDone done) {
@@ -384,7 +385,9 @@ void set_played(const Connection &connection, const std::string &item_id, bool p
 
 void clear_resume(const Connection &connection, const std::string &item_id,
                 std::function<void(bool ok, const std::string &error)> done) {
-        request(connection, "/:/timeline?ratingKey=" + item_id + "&state=stopped&time=0", -1, -1,
+        request(connection, "/:/timeline?ratingKey=" + item_id + "&key=" +
+                                        urls::encode_unreserved("/library/metadata/" + item_id) +
+                                        "&state=stopped&time=0", -1, -1,
                         [done](bool ok, const http::Response &, const std::string &error) {
                                 if (done) done(ok, error);
                         });

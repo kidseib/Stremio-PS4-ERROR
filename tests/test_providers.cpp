@@ -898,6 +898,38 @@ TEST(plex_av1_never_becomes_direct_play) {
         }
 }
 
+TEST(plex_search_asks_for_guids_and_resume_clear_names_the_item) {
+        fake::reset();
+        bool searched = false, cleared = false;
+        fake::handler = [&](const http::Request &r) {
+                if (r.url.find("/search?") != std::string::npos) {
+                        searched = true;
+                        CHECK(r.url.find("includeGuids=1") != std::string::npos);
+                        CHECK(r.url.find("query=Dune") != std::string::npos);
+                        return fake::json(R"({"MediaContainer":{"Metadata":[]}})");
+                }
+                if (r.url.find("/:/timeline") != std::string::npos) {
+                        cleared = true;
+                        CHECK(r.url.find("ratingKey=10") != std::string::npos);
+                        CHECK(r.url.find("key=%2Flibrary%2Fmetadata%2F10") != std::string::npos);
+                        CHECK(r.url.find("state=stopped") != std::string::npos);
+                        return fake::json("{}");
+                }
+                return fake::json("{}");
+        };
+        providers::Connection plex = jellyfin_connection();
+        plex.kind = providers::Kind::PLEX;
+        plex.base_url = "http://plex.local:32400";
+        std::vector<jellyfin::Item> items;
+        jellyfin::search(plex, "Dune", 10, [&](bool ok, std::vector<jellyfin::Item> &out, const std::string &) {
+                if (ok) items = out;
+        });
+        jellyfin::clear_resume(plex, "10");
+        fake::settle();
+        CHECK(searched);
+        CHECK(cleared);
+}
+
 TEST(emby_requests_use_the_documented_header_pair) {
         fake::reset();
         fake::handler = [](const http::Request &r) {
