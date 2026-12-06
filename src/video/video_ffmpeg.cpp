@@ -641,6 +641,8 @@ private:
 		double offset = 0, skip_until = start_, start = start_;
 		uint32_t gen = generation_;
 		int vi = -1, ai = -1, si = -1;
+		bool video_track = false;
+		std::string video_codec_name;
 		AVCodecContext *sdec = nullptr;
 		int frames_converted = 0;
 		double convert_time = 0;
@@ -957,7 +959,16 @@ private:
 			}
 			if (ai >= 0) detected_format_.audio = avcodec_get_name(fmt->streams[ai]->codecpar->codec_id);
 		}
+		video_track = vi >= 0;
+		if (video_track) video_codec_name = avcodec_get_name(fmt->streams[vi]->codecpar->codec_id);
 		if (vi >= 0 && !open_decoder(vi, vdec)) vi = -1;
+		// Audio must never continue over a black picture. A video track whose
+		// decoder this build does not contain is a failed source, so Play Best
+		// can try another copy or a server transcode.
+		if (video::video_route_missing(video_track, vi >= 0)) {
+			fail("This video track is " + video_codec_name + ", which this player cannot decode");
+			goto done;
+		}
 		if (ai >= 0 && !open_decoder(ai, adec)) ai = -1;
 		if (vi < 0 && ai < 0) {
 			fail("No playable video or audio in this stream");
