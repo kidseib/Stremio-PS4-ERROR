@@ -315,3 +315,12 @@ S3 degraded behaviour or edge case; S4 cosmetic.
   shared menu.
 - **Verification:** Rendered the View All menu at 1920x1080; the panel and all
   eight labels fit inside the screen. 232 unit checks green.
+
+### PRISM-125-13 — Library "All" was Stremio-only
+
+- **Severity:** S2 (the unified Library did not show server content without opening a separate service page).
+- **Subsystem:** `LibraryScreen`.
+- **Reproduction:** Connect Jellyfin and Stremio, open Library → All. Only Stremio library entries appeared; Jellyfin movies and series were reachable only through the service shortcut. A signed-out console showed no server library at all.
+- **Root cause:** The card branch was gated on `s.logged_in()` and iterated only `s.library()`. The server's `/Views` and `/Items` data was never requested by the Library screen.
+- **Fix:** The first page of every permitted, browsable server view is fetched asynchronously and merged with Stremio's library through `unified::group`. Series entries keep a series identity even when they remember a resume episode, so a resumed Stremio series now merges with the same Jellyfin series. Stremio-only consoles, server-only consoles and both-provider consoles share one code path; server-only consoles also receive Movies and Series chips. Server and Stremio type filters use the same keys, and the A–Z sort applies to the merged set.
+- **Verification:** Desktop render at 1920x1080 with the mock Jellyfin and demo add-on: `Dune: Part Two` and `The Bear` each show one card with `2 sources`, while Jellyfin-only catalogue entries remain listed. 232 unit checks and CTest 2/2 pass. Hardware verification remains pending.

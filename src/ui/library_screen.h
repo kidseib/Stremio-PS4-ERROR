@@ -37,6 +37,10 @@ private:
 	// in-progress titles, one card per confidently matched title.
 	void load_continue();
 	void build_continue();
+	// Universal Library: the first page of every permitted server view is
+	// merged with Stremio's library, so "All" is not Stremio-only.
+	void load_server_library();
+	void ensure_server_library();
 	void open_card(const Card &card);
 
 	Fonts &fonts_;
@@ -64,4 +68,8 @@ private:
 	std::vector<Card> continue_cards_;
 	std::vector<unified::Item> continue_local_;
 	std::map<std::string, std::vector<unified::Item>> continue_by_source_;
+	int server_gen_ = 0;
+	bool server_loaded_ = false, server_loading_ = false;
+	std::string server_note_, server_signature_;
+	std::vector<unified::Item> server_items_;
 };

@@ -37,6 +37,108 @@ float view_h() { return tabs::content_bottom() - grid_top(); }
 
 const char *SORT_LABELS[] = { "Recent", "A\xE2\x80\x93Z", "Most watched" }; // Stremio::LibrarySort order
 
+unified::Item stremio_library_entry(const LibraryItem &item) {
+        unified::Item entry;
+        entry.kind = unified::Kind::STREMIO;
+        entry.connection_label = "Stremio";
+        entry.item_id = item.id;
+        entry.meta_id = item.id;
+        entry.video_id = item.resume_video_id();
+        entry.title = item.name;
+        entry.subtitle = item.episode_label();
+        entry.type = item.type;
+        entry.progress = item.progress();
+        entry.age_rating = access_policy::effective_certification(item.id, item.certification);
+        if (item.id.rfind("tt", 0) == 0) entry.imdb_id = item.id;
+        // A series card stays a series even when it remembers the next episode.
+        // Only an episode entry may claim an episode identity, otherwise a
+        // resumed series never merges with the same server series.
+        const std::vector<std::string> images = item.poster_images();
+        if (!images.empty()) entry.image_url = images.front();
+        const std::vector<std::string> wide = item.landscape_images();
+        if (!wide.empty()) entry.backdrop_url = wide.front();
+        entry.added_at = item.temp || item.removed ? 0 : item.created_at;
+        return entry;
+}
+
+unified::Item jellyfin_library_entry(const providers::Connection &connection, const jellyfin::Item &item) {
+        unified::Item entry;
+        entry.kind = unified::Kind::CONNECTION;
+        entry.connection_id = connection.id;
+        entry.connection_label = connection.label;
+        entry.item_id = item.id;
+        entry.title = item.name;
+        entry.subtitle = item.episode_label();
+        entry.type = item.is_episode() ? "episode" : item.is_series() ? "series" : "movie";
+        entry.imdb_id = item.imdb_id;
+        entry.tmdb_id = item.tmdb_id;
+        entry.series_imdb_id = item.series_imdb_id;
+        entry.season = item.season;
+        entry.episode = item.episode;
+        entry.year = item.year;
+        entry.progress = (float)item.progress();
+        entry.age_rating = item.official_rating;
+        entry.position_ticks = item.position_ticks;
+        entry.overview = item.overview;
+        entry.added_at = item.date_created;
+        if (!item.image_tag.empty()) {
+                entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false,
+                                connection.id);
+        }
+        if (!item.backdrop_tag.empty()) {
+                entry.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true,
+                                connection.id);
+        }
+        return entry;
+}
+
+Card card_from_group(const unified::Group &group) {
+        Card card;
+        card.title = group.primary.title;
+        card.subtitle = group.primary.subtitle;
+        card.type = group.primary.type;
+        card.meta_id = group.primary.meta_id;
+        card.imdb_id = group.primary.imdb_id;
+        card.age_rating = group.primary.age_rating;
+        card.poster = group.primary.image_url;
+        for (const unified::Item &member : group.sources) {
+                if (card.progress < member.progress) card.progress = member.progress;
+                if (card.meta_id.empty()) card.meta_id = member.meta_id;
+                if (card.age_rating.empty()) card.age_rating = member.age_rating;
+                if (card.images.empty() && !member.image_url.empty()) {
+                        card.images.push_back(member.image_url);
+                        if (const auto *connection = providers::store().find(member.connection_id))
+                                card.image_headers = jellyfin::auth_headers(*connection);
+                }
+                if (card.backdrop.empty() && !member.backdrop_url.empty()) {
+                        card.backdrop.push_back(member.backdrop_url);
+                        if (const auto *connection = providers::store().find(member.connection_id))
+                                card.backdrop_headers = jellyfin::auth_headers(*connection);
+                }
+                CardSource source;
+                source.provider_id = member.connection_id;
+                source.item_id = member.kind == unified::Kind::STREMIO ? member.video_id : member.item_id;
+                source.label = member.kind == unified::Kind::STREMIO ? "Stremio" : member.connection_label;
+                source.type = member.type;
+                source.meta_id = member.meta_id;
+                source.video_id = member.video_id;
+                source.season = member.season;
+                source.episode = member.episode;
+                source.series_id = member.type == "series" ? member.item_id : member.series_id;
+                source.series_name = member.type == "series" ? member.title : std::string();
+                source.resume_ticks = member.position_ticks;
+                card.sources.push_back(std::move(source));
+        }
+        if (group.sources.size() > 1) {
+                card.badge = std::to_string(group.sources.size()) + " sources";
+                card.subtitle = "Available from " + std::to_string(group.sources.size()) + " sources";
+        } else {
+                card.subtitle = group.primary.connection_label +
+                                (group.primary.subtitle.empty() ? "" : "  \xC2\xB7  " + group.primary.subtitle);
+        }
+        return card;
+}
+
 // The filters last chosen, kept while the app runs (switching tabs recreates
 // the screen).
 std::string g_type;
@@ -73,6 +175,18 @@ void LibraryScreen::rebuild(bool keep_selection) {
 	chips.push_back({ "Favorites", "@favorites" });
 	chips.push_back({ "Library", "@library" });
 	for (const std::string &t : types) chips.push_back({ type_label(t), t });
+	// A server-only console still needs type filters. These chips use the same
+	// keys as Stremio's library types, so the merge below is one path.
+	bool any_server = false;
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled || !profile_controls::current().can_open_service(connection.id)) continue;
+		if (!providers::supports(connection, providers::CAP_BROWSE)) continue;
+		any_server = true;
+	}
+	if (!stremio_ok && any_server) {
+		chips.push_back({ "Movies", "movie" });
+		chips.push_back({ "Series", "series" });
+	}
 	if (stremio_ok) {
 		for (int i = 0; i < 3; i++) {
 			Chip c;
@@ -157,39 +271,68 @@ void LibraryScreen::rebuild(bool keep_selection) {
 				: g_type == "@library" ? "Nothing saved yet. Press Triangle on a card and choose Add to Library."
 											  : "Watch later is empty. Open a title and choose Watch later.";
 		}
-	} else if (!s.logged_in() || !stremio_ok) {
-		status_ = "Stremio is blocked or signed out. Watch later, Favorites and Library still work; browse a server from the sidebar.";
-	} else if (!s.library_loaded()) {
-		status_ = "Loading your library\xE2\x80\xA6";
-	} else if (!s.library_error().empty()) {
-		status_ = "Couldn't load your library: " + s.library_error();
-		status_is_error_ = true;
 	} else {
+		// One Library. Stremio's own library and every permitted server view are
+		// grouped by the shared identity rules, so a title that exists in both is
+		// one card with both playable sources.
+		ensure_server_library();
 		const profile_controls::Settings &rules = profile_controls::current();
-		bool hidden = false;
-		for (const LibraryItem *item : s.library(g_type, (Stremio::LibrarySort)g_sort)) {
-			if (!access_policy::rating_allowed(rules, access_policy::effective_certification(item->id, item->certification))) {
+		bool hidden = false, stremio_loading = false;
+		std::string stremio_error;
+		std::vector<unified::Item> all;
+		if (stremio_ok && s.logged_in()) {
+			if (!s.library_loaded()) {
+				stremio_loading = true;
+			} else if (!s.library_error().empty()) {
+				stremio_error = s.library_error();
+			} else {
+				for (const LibraryItem *item : s.library(g_type, (Stremio::LibrarySort)g_sort)) {
+					if (!access_policy::rating_allowed(rules,
+								access_policy::effective_certification(item->id, item->certification))) {
+						hidden = true;
+						continue;
+					}
+					all.push_back(stremio_library_entry(*item));
+				}
+			}
+		}
+		for (const unified::Item &item : server_items_) {
+			if (!item.connection_id.empty() && !rules.can_open_service(item.connection_id)) continue;
+			if (!access_policy::rating_allowed(rules, item.age_rating)) {
 				hidden = true;
 				continue;
 			}
-			Card c;
-			c.title = item->name;
-			c.subtitle = item->episode_label();
-			if (item->is_in_continue_watching()) c.progress = item->progress();
-			const int n = s.notification_count(item->id);
-			if (n > 0) c.badge = std::to_string(n) + " new";
-			c.images = item->poster_images();
-			c.meta_id = item->id;
-			c.type = item->type;
-			c.poster = item->poster;
-			c.age_rating = access_policy::effective_certification(item->id, item->certification);
+			if (!g_type.empty() && item.type != g_type) continue;
+			all.push_back(item);
+		}
+		if (g_sort == (int)Stremio::LibrarySort::NAME) {
+			std::stable_sort(all.begin(), all.end(),
+					[](const unified::Item &a, const unified::Item &b) { return unified::title_key(a.title) < unified::title_key(b.title); });
+		}
+		for (const unified::Group &group : unified::group(all, all.size())) {
+			Card c = card_from_group(group);
+			if (group.sources.size() == 1 && group.primary.kind == unified::Kind::STREMIO) {
+				const int n = s.notification_count(group.primary.item_id);
+				if (n > 0) c.badge = std::to_string(n) + " new";
+			}
 			auto f = focus.find(c.meta_id);
 			if (f != focus.end()) c.focus = f->second;
-			cards_.push_back(c);
+			cards_.push_back(std::move(c));
 		}
 		if (cards_.empty()) {
-			status_ = hidden ? "Nothing here is allowed for this profile."
-							 : "Your library is empty. Open a title and press \xE2\x96\xB3 to add it.";
+			if (stremio_loading || (server_loading_ && !server_loaded_)) {
+				status_ = stremio_loading ? "Loading your library\xE2\x80\xA6" : "Gathering your services\xE2\x80\xA6";
+			} else if (!stremio_error.empty()) {
+				status_ = "Couldn't load your Stremio library: " + stremio_error;
+				status_is_error_ = true;
+			} else if (!server_note_.empty()) {
+				status_ = server_note_;
+				status_is_error_ = true;
+			} else if (!stremio_ok && !any_server) {
+				status_ = "Stremio is blocked or signed out. Watch later, Favorites and Library still work; connect a server in Settings.";
+			} else {
+				status_ = hidden ? "Nothing here is allowed for this profile." : "Nothing here yet. Add titles from Details or a server.";
+			}
 		}
 	}
 	selected_ = 0;
@@ -350,6 +493,104 @@ void LibraryScreen::build_continue() {
 		if (selected_ >= (int)cards_.size()) selected_ = 0;
 	}
 	scroll_ = 0;
+}
+
+void LibraryScreen::ensure_server_library() {
+	const profile_controls::Settings &rules = profile_controls::current();
+	std::string signature = access_policy::fingerprint(rules) + ";";
+	int servers = 0;
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled || !rules.can_open_service(connection.id)) continue;
+		if (!providers::supports(connection, providers::CAP_BROWSE)) continue;
+		servers++;
+		signature += connection.id + ":" + connection.base_url + ":" + connection.user_id + ";";
+	}
+	if (signature == server_signature_) {
+		if (servers > 0 && !server_loaded_ && !server_loading_) load_server_library();
+		return;
+	}
+	server_signature_ = signature;
+	server_gen_++;
+	server_loaded_ = servers == 0;
+	server_loading_ = false;
+	server_note_.clear();
+	server_items_.clear();
+	if (servers > 0) load_server_library();
+}
+
+void LibraryScreen::load_server_library() {
+	if (server_loading_) return;
+	const profile_controls::Settings rules = profile_controls::current();
+	std::vector<providers::Connection> permitted;
+	for (const providers::Connection &connection : providers::store().all()) {
+		if (!connection.enabled || !rules.can_open_service(connection.id)) continue;
+		if (!providers::supports(connection, providers::CAP_BROWSE)) continue;
+		permitted.push_back(connection);
+	}
+	server_loading_ = true;
+	server_loaded_ = false;
+	server_note_.clear();
+	server_items_.clear();
+	if (permitted.empty()) {
+		server_loading_ = false;
+		server_loaded_ = true;
+		return;
+	}
+	const int gen = server_gen_;
+	std::weak_ptr<int> alive = alive_;
+	auto pending = std::make_shared<int>((int)permitted.size());
+	auto finish_one = [this, alive, gen, pending]() {
+		if (alive.expired() || gen != server_gen_) return;
+		if (--*pending > 0) return;
+		server_loading_ = false;
+		server_loaded_ = true;
+		rebuild(true);
+	};
+	for (const providers::Connection &connection : permitted) {
+		jellyfin::fetch_views(connection,
+				[this, alive, gen, pending, finish_one, connection, rules](bool ok,
+						std::vector<jellyfin::Library> &views, const std::string &error) {
+					if (alive.expired() || gen != server_gen_) return;
+					if (!ok) {
+						server_note_ = error.empty() ? "A server's libraries could not be listed." : error;
+						finish_one();
+						return;
+					}
+					std::vector<jellyfin::Library> allowed;
+					for (const jellyfin::Library &view : views) {
+						if (!view.browsable()) continue;
+						if (!access_policy::library_allowed(rules,
+										access_policy::library_key(connection.id, view.id))) continue;
+						allowed.push_back(view);
+					}
+					if (allowed.empty()) {
+						finish_one();
+						return;
+					}
+					*pending += (int)allowed.size() - 1;
+					for (const jellyfin::Library &view : allowed) {
+						jellyfin::fetch_items(connection, view.id, 0, 200,
+								[this, alive, gen, finish_one, connection, rules, view](bool loaded,
+										std::vector<jellyfin::Item> &items, const std::string &item_error) {
+									if (alive.expired() || gen != server_gen_) return;
+									if (!loaded) {
+										if (server_note_.empty())
+											server_note_ = item_error.empty()
+													? "A server library could not be loaded."
+													: item_error;
+										finish_one();
+										return;
+									}
+									for (const jellyfin::Item &item : items) {
+										if (!access_policy::library_id_allowed(rules, connection.id, item.library_id)) continue;
+										if (!access_policy::rating_allowed(rules, item.official_rating)) continue;
+										server_items_.push_back(jellyfin_library_entry(connection, item));
+									}
+									finish_one();
+								});
+					}
+				});
+	}
 }
 
 void LibraryScreen::open_card(const Card &card) {
