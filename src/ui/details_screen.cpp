@@ -146,13 +146,24 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 		video_id_ = target_.meta_id; // movies: the meta id is the video id
 	}
 	std::weak_ptr<int> alive = alive_;
-	s.request_meta(target_.type, target_.meta_id, [this, alive](bool ok, const MetaItem &meta, const std::string &error) {
-		if (alive.expired()) return;
-		if (ok) on_meta(meta);
-		else meta_error_ = error;
-	});
+	const bool youtube = target_.provider_id == "youtube";
+	if (youtube) {
+		has_meta_ = true;
+		meta_.id = target_.item_id;
+		meta_.name = target_.name;
+		meta_.type = target_.type.empty() ? "video" : target_.type;
+		description_ = clean(target_.overview);
+	} else {
+		s.request_meta(target_.type, target_.meta_id, [this, alive](bool ok, const MetaItem &meta, const std::string &error) {
+			if (alive.expired()) return;
+			if (ok) on_meta(meta);
+			else meta_error_ = error;
+		});
+	}
 	if (!target_.provider_id.empty()) resolve_native();
-	if (!video_id_.empty()) {
+	if (youtube) {
+		streams_status_ = "Press Play Best to open this YouTube video.";
+	} else if (!video_id_.empty()) {
 		load_streams(video_id_);
 	} else {
 		streams_status_ = "Loading episodes\xE2\x80\xA6";
@@ -371,6 +382,22 @@ void DetailsScreen::resolve_native() {
 	native_loading_ = false;
 	native_title_only_ = 0;
 	native_note_.clear();
+	if (target_.provider_id == "youtube") {
+		native_loading_ = false;
+		CardSource source;
+		source.provider_id = "youtube";
+		source.item_id = target_.item_id;
+		source.label = "YouTube";
+		source.type = "video";
+		source.meta_id = target_.item_id;
+		native_sources_.push_back(std::move(source));
+		native_card_.title = target_.name;
+		native_card_.type = "video";
+		native_card_.meta_id = target_.meta_id;
+		native_card_.overview = target_.overview;
+		native_note_ = "YouTube";
+		return;
+	}
 	// One shared resolver answers for every permitted provider, whatever the
 	// title's origin: an IMDb id when there is one, otherwise the strict
 	// legacy fallback the resolver applies (exact title, type and known year).

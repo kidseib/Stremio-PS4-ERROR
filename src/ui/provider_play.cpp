@@ -6,6 +6,7 @@
 #include "../core/diagnostics.h"
 #include "../core/failure.h"
 #include "../providers/provider.h"
+#include "../providers/youtube.h"
 #include "details_screen.h"
 #include "player_screen.h"
 #include "../video/video_player.h"
@@ -190,6 +191,44 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
                 target.meta_id = source.meta_id;
                 target.type = source.type.empty() ? card.type : source.type;
                 open_details(target, fonts, nav);
+                return;
+        }
+        if (source.provider_id == "youtube") {
+                if (!access_policy::rating_allowed(profile_controls::current(), "")) {
+                        failed("Blocked by this profile's age rating limit.");
+                        return;
+                }
+                const int height = VideoPlayer::hardware_selected() ? 1080 : 720;
+                youtube::resolve(source.item_id, height,
+                                [&fonts, &nav, card, source, guard, failed](bool ok, youtube::Stream &stream,
+                                                const std::string &error) {
+                                        if (has_target(guard) && guard.expired()) return;
+                                        if (!ok) {
+                                                failed(error.empty() ? "YouTube did not offer a playable stream." : error);
+                                                return;
+                                        }
+                                        if (stream.needs_two_inputs()) {
+                                                failed("YouTube offered separate video and audio streams; this build needs a muxed H.264/AAC or HLS copy.");
+                                                return;
+                                        }
+                                        if (!stream.playable()) {
+                                                failed("YouTube did not offer a playable stream.");
+                                                return;
+                                        }
+                                        PlayerScreen::Args args;
+                                        args.stream.source = StreamItem::URL;
+                                        args.stream.url = stream.url;
+                                        if (!stream.user_agent.empty()) args.stream.request_headers.push_back("User-Agent: " + stream.user_agent);
+                                        args.stream.name = stream.title.empty() ? card.title : stream.title;
+                                        args.title = card.title;
+                                        args.subtitle = "YouTube";
+                                        args.type = "video";
+                                        args.provider_id = "youtube";
+                                        args.provider_item_id = source.item_id;
+                                        args.media_source_id = "youtube";
+                                        args.media_play_method = "DirectPlay";
+                                        nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
+                                });
                 return;
         }
         const providers::Connection *connection = providers::store().find(source.provider_id);

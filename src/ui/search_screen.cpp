@@ -9,6 +9,7 @@
 #include "../platform/platform.h"
 #include "../providers/connection_store.h"
 #include "../providers/provider.h"
+#include "../providers/youtube.h"
 #include "components.h"
 #include "keyboard_screen.h"
 #include "nav_policy.h"
@@ -61,6 +62,24 @@ Card card_for(const providers::Connection &connection, const jellyfin::Item &ite
 	source.series_name = item.is_series() ? item.name : item.series_name;
 	card.sources.push_back(std::move(source));
 	return card;
+}
+
+Card youtube_card(const youtube::Video &video) {
+        Card card;
+        card.title = video.title;
+        card.subtitle = video.channel;
+        if (!video.duration.empty()) card.subtitle += "  \xC2\xB7  " + video.duration;
+        card.type = "video";
+        card.meta_id = "youtube:" + video.id;
+        card.overview = video.description;
+        if (!video.thumbnail.empty()) card.images.push_back(video.thumbnail);
+        CardSource source;
+        source.provider_id = "youtube";
+        source.item_id = video.id;
+        source.label = "YouTube";
+        source.type = "video";
+        card.sources.push_back(std::move(source));
+        return card;
 }
 
 } // namespace
@@ -126,6 +145,8 @@ void SearchScreen::run_search() {
 	searched_query_ = query_;
 	const int gen = ++service_gen_;
 	service_rows_.clear();
+		youtube_row_ = CardRow();
+		youtube_loading_ = false;
 	service_loading_ = 0;
 	service_next_.clear();
 	service_more_.clear();
@@ -141,6 +162,31 @@ void SearchScreen::run_search() {
 	if (query_.empty()) {
 		rebuild_rows();
 		return;
+	}
+	if (filter_ == 0 && access_policy::rating_allowed(profile_controls::current(), "")) {
+		youtube_loading_ = true;
+		youtube_row_.key = "youtube";
+		youtube_row_.title = "YouTube";
+		youtube_row_.status = "Searching YouTube\xE2\x80\xA6";
+		std::weak_ptr<int> alive = alive_;
+		youtube::search(query_, 20, [this, alive, gen](bool ok, std::vector<youtube::Video> &videos,
+								const std::string &error) {
+			if (alive.expired() || gen != service_gen_) return;
+			youtube_loading_ = false;
+			CardRow row;
+			row.key = "youtube";
+			row.title = "YouTube";
+			row.revision = gen;
+			if (!ok) {
+				row.status = error.empty() ? "YouTube did not answer" : error;
+				row.status_is_error = true;
+			} else {
+				for (const youtube::Video &video : videos) row.cards.push_back(youtube_card(video));
+				if (row.cards.empty()) row.status = "No YouTube matches.";
+			}
+			youtube_row_ = std::move(row);
+			rebuild_rows();
+		});
 	}
 	std::vector<Service> asked;
 	if (filter_ == 0) {
@@ -333,6 +379,7 @@ void SearchScreen::rebuild_rows() {
 		std::vector<unified::Item> items;
 		std::vector<const Card *> by_item;
 		for (const CardRow &row : rows) {
+			if (row.key == "youtube") continue;
 			if (row.key.rfind("service:", 0) != 0) {
 				for (const Card &card : row.cards) {
 					if (card.type == "load-more") continue;
@@ -420,6 +467,7 @@ void SearchScreen::rebuild_rows() {
 			rows.insert(rows.begin(), std::move(row));
 		}
 	}
+	if (filter_ == 0 && (youtube_loading_ || !youtube_row_.cards.empty())) rows.push_back(youtube_row_);
 	// Age and library policy apply to every row this screen built, not only to
 	// Home. A cached service row keeps its cards but loses the ones the current
 	// profile may not see.

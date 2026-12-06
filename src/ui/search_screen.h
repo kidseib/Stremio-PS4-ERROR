@@ -9,6 +9,7 @@
 #pragma once
 
 #include "../providers/jellyfin.h"
+#include "../providers/youtube.h"
 #include "card.h"
 #include "components.h"
 #include "screen.h"
@@ -52,6 +53,8 @@ private:
 	float search_delay_ = -1; // seconds until the typed query is searched
 	std::vector<CardRow> rows_;      // assembled view (Stremio + services)
 	std::vector<CardRow> service_rows_; // one row per asked server
+	CardRow youtube_row_;              // native YouTube results for the current query
+	bool youtube_loading_ = false;
 	std::vector<Service> services_;  // permitted, enabled connections
 	int filter_ = 0;                 // 0 = All sources, 1 = Stremio, 2+ = services_[filter_-2]
 	std::string filter_signature_;
