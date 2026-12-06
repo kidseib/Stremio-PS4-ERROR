@@ -337,6 +337,7 @@ void Stremio::reset_account_data() {
 	addons_error_.clear();
 	notifications_.clear();
 	certification_requests_.clear();
+	pending_addon_requests_.clear();
 	board_.clear();
 	board_generation_++;
 	board_error_.clear();
@@ -492,6 +493,7 @@ void Stremio::refresh() {
 		add_extra_addons({ "https://v3-cinemeta.strem.io/manifest.json" }, [this] {
 			addons_loaded_ = true;
 			discover_rebuild();
+			flush_pending_addon_requests();
 			after_sync(true);
 		});
 		return;
@@ -615,6 +617,7 @@ void Stremio::sync_addons() {
 			if (gen != gen_) return;
 			addons_loaded_ = true;
 			discover_rebuild();
+			flush_pending_addon_requests();
 			after_sync(true);
 		};
 #if defined(STREMIO_DEV)
@@ -1398,7 +1401,22 @@ void Stremio::fetch_certifications() {
 	}
 }
 
+void Stremio::flush_pending_addon_requests() {
+	if (!addons_loaded_ || pending_addon_requests_.empty()) return;
+	auto pending = std::move(pending_addon_requests_);
+	pending_addon_requests_.clear();
+	for (auto &request : pending) request();
+}
+
 void Stremio::request_meta(const std::string &type, const std::string &id, MetaCallback cb) {
+	if (!addons_loaded_ && logged_in() && !demo_) {
+		const int gen = gen_;
+		pending_addon_requests_.push_back([this, gen, type, id, cb] {
+			if (gen != gen_) return;
+			request_meta(type, id, cb);
+		});
+		return;
+	}
 	auto candidates = std::make_shared<std::vector<std::string>>();
 	for (const Addon &addon : addons_) {
 		if (addon.is_resource_supported("meta", type, id)) {
@@ -1428,6 +1446,14 @@ void Stremio::request_meta(const std::string &type, const std::string &id, MetaC
 
 void Stremio::request_streams(const std::string &type, const std::string &video_id, StreamsCallback on_addon,
 		std::function<void()> on_done) {
+	if (!addons_loaded_ && logged_in() && !demo_) {
+		const int gen = gen_;
+		pending_addon_requests_.push_back([this, gen, type, video_id, on_addon, on_done] {
+			if (gen != gen_) return;
+			request_streams(type, video_id, on_addon, on_done);
+		});
+		return;
+	}
 	std::vector<const Addon *> pending;
 	for (const Addon &addon : addons_) {
 		if (addon.is_resource_supported("stream", type, video_id) && !addon.resource_url("stream", type, video_id).empty()) {

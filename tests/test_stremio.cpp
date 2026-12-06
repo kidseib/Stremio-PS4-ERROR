@@ -928,3 +928,39 @@ TEST(stremio_board_duplicate_id_uses_first_manifest_declaration) {
 	CHECK_EQ(s.board().at(0).title, "Popular - Series");
 	CHECK_EQ(board_requests(), size_t(0));
 }
+
+TEST(stremio_meta_and_stream_requests_wait_for_a_new_profiles_addons) {
+        fake::reset();
+        fake::unix_time = NOW;
+        fake::files["/fake/session.json"] = R"({"authKey":"key","user":{"email":"me@example.com"}})";
+        fake::handler = [](const http::Request &r) {
+                if (ends_with(r.url, "/meta/series/tt0903747.json")) {
+                        return fake::json(R"({"meta":{"id":"tt0903747","type":"series","name":"Breaking Bad","videos":[
+                                {"id":"tt0903747:2:5","season":2,"episode":5,"title":"Breakage"}]}})");
+                }
+                if (r.url.find("/stream/series/") != std::string::npos) {
+                        return fake::json(R"({"streams":[{"name":"Source","url":"https://cdn.example/e2.mp4"}]})");
+                }
+                return answer(r);
+        };
+        Stremio s;
+        s.init();
+        s.refresh();
+        // A profile switch clears addons_ until the collection arrives. Opening a
+        // series in that window must not fail permanently.
+        bool meta_ok = false, streams_ok = false, done = false;
+        s.request_meta("series", "tt0903747", [&](bool ok, const MetaItem &meta, const std::string &) {
+                meta_ok = ok && meta.name == "Breaking Bad" && meta.videos.size() == 1;
+        });
+        s.request_streams("series", "tt0903747:2:5",
+                        [&](const std::string &, std::vector<StreamItem> &streams, const std::string &) {
+                                streams_ok = streams_ok || !streams.empty();
+                        },
+                        [&] { done = true; });
+        CHECK(!meta_ok);
+        CHECK(!streams_ok);
+        fake::settle();
+        CHECK(meta_ok);
+        CHECK(streams_ok);
+        CHECK(done);
+}

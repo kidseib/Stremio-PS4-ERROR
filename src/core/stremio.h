@@ -256,6 +256,11 @@ private:
 
 	bool demo_ = false;
 	std::string auth_key_;
+	// Details can open while a profile switch is still fetching its add-ons.
+	// Keep those lookups until the collection arrives instead of answering "no
+	// add-on" and making the screen fail for good.
+	std::vector<std::function<void()>> pending_addon_requests_;
+	void flush_pending_addon_requests();
 	Json user_;
 	Json board_cache_;
 	BoardSyncStatus board_status_;
