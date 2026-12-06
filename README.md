@@ -205,6 +205,7 @@ and the bundled licences.
 | Document | Contents |
 |---|---|
 | [HANDOFF.md](HANDOFF.md) | Current checkpoint, verified status, known bugs, next priorities |
+| [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) | Long-term product, architecture, research and release plan |
 | [ROADMAP.md](docs/ROADMAP.md) | Completed, partial and outstanding work |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, video, torrents, network safety, PS4 pitfalls |
 | [docs/HISTORY.md](docs/HISTORY.md) | Dated release-by-release development archive |

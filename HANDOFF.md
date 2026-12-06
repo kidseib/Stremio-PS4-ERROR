@@ -1,6 +1,6 @@
 # Prism development handoff
 
-Prism is an unofficial, native Stremio client for jailbroken PS4 consoles. One
+Prism is an independent, native media centre for jailbroken PS4 consoles. One
 C++17 codebase builds the PS4 package (OpenOrbis, Piglet, FFmpeg) and a desktop
 build (SDL2) used only for development and regression testing.
 
@@ -11,6 +11,7 @@ build (SDL2) used only for development and regression testing.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
 - **Current package:** 1.9.3 (Alpha 1.2.4) — see below.
+- **Master engineering plan:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),

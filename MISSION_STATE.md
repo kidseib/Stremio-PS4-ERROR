@@ -1,31 +1,29 @@
-# Mission state — Prism Alpha 1.2.3 bug hunt
+# Mission state — continuous engineering
 
-Updated: 2026-12-05
+Updated: 2026-12-06
 
 ## Goal
-Find and fix reliability defects across identity, playback, Jellyfin
-compatibility, autoplay, unification, collections, profiles, performance,
-controller UI and failure recovery. Publish Alpha 1.2.3 after PS4 build,
-package validation and regression tests.
+Move Prism toward a stable public alpha: playback correctness, provider
+unification, universal collections, profiles and Kids Mode, comparative
+research, and measurable regression coverage.
 
 ## Baseline
-- HEAD at mission start: `bf8ba72` (Alpha 1.2.2).
-- Desktop build and 217 unit checks green before changes.
+- Starting HEAD: `ee0b93d` on `main`.
+- Current public release: Alpha 1.2.4 (internal 1.9.3).
+- Desktop build and 229 unit checks green; CTest 2/2.
 - No physical PS4 access in this environment.
 
-## Completed
-- Cycle 1: content identity in the shared resolver.
-- Cycle 2: Jellyfin negotiation, codec policy and HLS transport.
-- Cycle 3: cross-provider saved titles.
-- Cycle 4: universal next-episode autoplay.
-- Cycle 5: same-server copy/transcode fallback after a failed source.
-- Cycle 6: provider-neutral Play Best with multi-server support.
-- Regression suite: 225 unit checks, 0 failed; CTest 2/2.
+## Completed this mission
+- Adopted `docs/MASTER_PLAN.md` with owner-approved clarifications.
+- Reconciled the plan's baseline with Alpha 1.2.4 and the 229-check suite.
 
 ## Next
-- Screen-by-screen provider matrix on hardware.
-- Profiles, performance, rendered UI and failure injection on a desktop display.
-- Physical PS4 playback validation by the owner.
+- Play Best: replace provider-favouring resume/add-on priority with one
+  measurable, provider-neutral score.
+- Cross-provider fallback identity and retry bounds.
+- Rendered UI checks under Xvfb.
+- Comparative research against the master plan's reference repositories.
 
 ## Release
-- Tag `ps4-alpha-1.2.3`, package `prism-ps4-alpha-1.2.3.pkg`.
+- Latest published: `ps4-alpha-1.2.4`, package
+  `prism-ps4-alpha-1.2.4.pkg`, SHA256 `1cd8c5a9…`.
