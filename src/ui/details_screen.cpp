@@ -369,13 +369,16 @@ void DetailsScreen::resolve_native() {
 	// legacy fallback the resolver applies (exact title, type and known year).
 	media_resolver::Target target;
 	target.meta_id = meta_.id.empty() ? target_.meta_id : meta_.id;
-	target.imdb_id = media_resolver::valid_imdb_id(meta_.id) ? meta_.id : "";
+	target.imdb_id = media_resolver::valid_imdb_id(meta_.id) ? meta_.id
+		: (media_resolver::valid_imdb_id(target_.meta_id) ? target_.meta_id : "");
 	target.title = meta_.name.empty() ? target_.name : meta_.name;
 	target.type = target_.type;
 	target.year = media_resolver::year_from_text(meta_.release_info);
 	if (target.year == 0) target.year = media_resolver::year_from_text(meta_.released);
 	target.season = id_part(video_id_, 1);
 	target.episode = id_part(video_id_, 2);
+	if (target.season < 0) target.season = target_.season;
+	if (target.episode <= 0) target.episode = target_.episode;
 	if (const LibraryItem *item = stremio().library_item(target_.meta_id)) {
 		// A saved position (milliseconds) travels to a confidently matched
 		// version, so an entry whose add-on is gone resumes where it stopped.

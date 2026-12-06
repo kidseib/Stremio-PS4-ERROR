@@ -21,6 +21,9 @@ public:
 		std::vector<std::string> images;
 		// An episode to open directly (autoplay after the previous one).
 		std::string video_id;
+		// A server-only episode card has no Stremio video id; these carry the
+		// requested episode so the shared resolver can find it on every server.
+		int season = -1, episode = -1;
 		bool play_best = false; // start the best compatible source once streams arrive
 	};
 	DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target);

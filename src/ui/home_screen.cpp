@@ -359,9 +359,7 @@ unified::Item jellyfin_entry(const providers::Connection &connection, const jell
 	if (!item.image_tag.empty()) {
 		entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id);
 	}
-	if (!item.backdrop_tag.empty()) {
-		entry.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true, connection.id);
-	}
+	entry.backdrop_url = jellyfin::artwork_backdrop(connection.base_url, item, 1280, connection.id);
 	entry.overview = item.overview;
 	entry.added_at = item.date_created;
 	return entry;
@@ -437,6 +435,7 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 	std::string backdrop_url = group.primary.backdrop_url, overview = group.primary.overview;
 	std::string art_connection = group.primary.connection_id;
 	card.meta_id = group.primary.meta_id;
+	card.imdb_id = group.primary.imdb_id;
 	for (const unified::Item &source : group.sources) {
 		if (backdrop_url.empty() && !source.backdrop_url.empty()) {
 			backdrop_url = source.backdrop_url;
@@ -444,7 +443,11 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 		}
 		if (overview.empty()) overview = source.overview;
 		if (card.meta_id.empty()) card.meta_id = source.meta_id;
+		if (card.imdb_id.empty()) card.imdb_id = source.imdb_id;
 	}
+	// A server-only title still has a shared identity when it reports an IMDb id:
+	// that is what lets its quick actions reach every provider.
+	if (card.meta_id.empty()) card.meta_id = card.imdb_id;
 	if (!backdrop_url.empty()) {
 		card.backdrop.push_back(backdrop_url);
 		if (const providers::Connection *c = providers::store().find(art_connection)) {
@@ -453,6 +456,7 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 	}
 	card.overview = overview;
 	card.type = group.primary.type;
+	if (group.primary.year > 0) card.release_info = std::to_string(group.primary.year);
 	card.age_rating = group.primary.age_rating;
 	for (const unified::Item &source : group.sources) {
 		CardSource entry;

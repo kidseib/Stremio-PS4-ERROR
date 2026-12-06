@@ -379,6 +379,11 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 	}
 	card.meta_id = group.primary.meta_id;
 	card.imdb_id = group.primary.imdb_id;
+	for (const unified::Item &member : group.sources) {
+		if (card.meta_id.empty()) card.meta_id = member.meta_id;
+		if (card.imdb_id.empty()) card.imdb_id = member.imdb_id;
+	}
+	if (card.meta_id.empty()) card.meta_id = card.imdb_id;
 	std::string backdrop_url = group.primary.backdrop_url, overview = group.primary.overview;
 	std::string art_connection = group.primary.connection_id;
 	for (const unified::Item &source : group.sources) {

@@ -381,9 +381,15 @@ void SearchScreen::rebuild_rows() {
 			Card card;
 			card.title = group.primary.title;
 			card.type = group.primary.type;
-			card.meta_id = group.primary.item_id;
+			card.meta_id = group.primary.meta_id;
 			card.imdb_id = group.primary.imdb_id;
+			for (const unified::Item &member : group.sources) {
+				if (card.meta_id.empty()) card.meta_id = member.meta_id;
+				if (card.imdb_id.empty()) card.imdb_id = member.imdb_id;
+			}
+			if (card.meta_id.empty()) card.meta_id = card.imdb_id;
 			card.badge = std::to_string(group.sources.size()) + " sources";
+			if (group.primary.year > 0) card.release_info = std::to_string(group.primary.year);
 			for (size_t i = 0; i < items.size() && i < by_item.size(); i++) {
 				bool member = false;
 				for (const unified::Item &candidate : group.sources) {

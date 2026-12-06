@@ -297,13 +297,17 @@ void draw_poster(Renderer &r, Fonts &fonts, const Card &c, float x, float y, flo
 
 void open_details(const Card &c, Fonts &fonts, Navigator &nav, bool play_best) {
 	DetailsScreen::Target t;
-	t.meta_id = c.meta_id;
+	t.meta_id = !c.meta_id.empty() ? c.meta_id : c.imdb_id;
 	t.type = c.type;
 	t.name = c.title;
 	t.poster = c.poster;
 	t.release_info = c.release_info;
 	t.images = c.images;
 	t.play_best = play_best;
+	if (!c.sources.empty()) {
+		t.season = c.sources.front().season;
+		t.episode = c.sources.front().episode;
+	}
 	nav.push(std::unique_ptr<Screen>(new DetailsScreen(fonts, nav, t)));
 }
 

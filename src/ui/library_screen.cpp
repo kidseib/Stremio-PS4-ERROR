@@ -98,9 +98,11 @@ Card card_from_group(const unified::Group &group) {
         card.imdb_id = group.primary.imdb_id;
         card.age_rating = group.primary.age_rating;
         card.poster = group.primary.image_url;
+        if (group.primary.year > 0) card.release_info = std::to_string(group.primary.year);
         for (const unified::Item &member : group.sources) {
                 if (card.progress < member.progress) card.progress = member.progress;
                 if (card.meta_id.empty()) card.meta_id = member.meta_id;
+                if (card.imdb_id.empty()) card.imdb_id = member.imdb_id;
                 if (card.age_rating.empty()) card.age_rating = member.age_rating;
                 if (card.images.empty() && !member.image_url.empty()) {
                         card.images.push_back(member.image_url);
@@ -133,6 +135,7 @@ Card card_from_group(const unified::Group &group) {
                 card.subtitle = group.primary.connection_label +
                                 (group.primary.subtitle.empty() ? "" : "  \xC2\xB7  " + group.primary.subtitle);
         }
+        if (card.meta_id.empty()) card.meta_id = card.imdb_id;
         return card;
 }
 
@@ -458,6 +461,8 @@ void LibraryScreen::build_continue() {
 		card.age_rating = group.primary.age_rating;
 		card.progress = group.primary.progress;
 		for (const unified::Item &member : group.sources) {
+		        if (card.meta_id.empty()) card.meta_id = member.meta_id;
+		        if (card.imdb_id.empty()) card.imdb_id = member.imdb_id;
 			if (card.age_rating.empty() && !member.age_rating.empty()) card.age_rating = member.age_rating;
 			CardSource source;
 			source.provider_id = member.connection_id;
@@ -479,6 +484,7 @@ void LibraryScreen::build_continue() {
 			}
 		}
 		if (group.sources.size() > 1) card.badge = std::to_string(group.sources.size()) + " sources";
+		if (card.meta_id.empty()) card.meta_id = card.imdb_id;
 		continue_cards_.push_back(std::move(card));
 	}
 	continue_loaded_ = true;
