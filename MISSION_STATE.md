@@ -13,15 +13,19 @@ package validation and regression tests.
 - Desktop build and 217 unit checks green before changes.
 - No physical PS4 access in this environment.
 
-## Active work
+## Completed
 - Cycle 1: content identity in the shared resolver.
+- Cycle 2: Jellyfin negotiation, codec policy and HLS transport.
+- Cycle 3: cross-provider saved titles.
+- Cycle 4: universal next-episode autoplay.
+- Cycle 5: same-server copy/transcode fallback after a failed source.
+- Cycle 6: provider-neutral Play Best with multi-server support.
+- Regression suite: 225 unit checks, 0 failed; CTest 2/2.
 
 ## Next
-- Playback/audio decoder lifecycle.
-- Jellyfin negotiation and HLS transport.
-- Autoplay next episode.
-- Screen-by-screen provider matrix.
-- Collections, profiles, performance, UI, failure injection.
+- Screen-by-screen provider matrix on hardware.
+- Profiles, performance, rendered UI and failure injection on a desktop display.
+- Physical PS4 playback validation by the owner.
 
 ## Release
 - Tag `ps4-alpha-1.2.3`, package `prism-ps4-alpha-1.2.3.pkg`.

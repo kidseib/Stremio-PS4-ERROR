@@ -95,6 +95,34 @@ and explicitly superseded by 1.8.17. Published tags, packages, release bodies
 and the checksums in `package-history.txt` are immutable records: never edit or
 replace a published line.
 
+## State after Alpha 1.2.3 (5 December 2026)
+
+**Playback reliability and provider-neutral Play Best.** Alpha 1.2.3 builds on
+1.2.2 without adding a provider or a screen.
+
+- **Jellyfin HLS transcode:** FFmpeg now fetches the playlist and segments over
+  HTTP instead of passing them to the byte-range reader. AV1-only and
+  incompatible-audio titles can use a server transcode when the FFmpeg backend
+  is selected. Direct play and direct stream remain first choice.
+- **Audio policy:** the FFmpeg backend accepts DTS, TrueHD, FLAC and Opus and
+  converts to PCM; the hardware backend keeps its narrower list. A malformed
+  episode-shaped IMDb id is rejected before it reaches a server.
+- **Fallback:** a failed server copy falls back to another compatible copy on
+  the same server, then a transcode. The copy id and play method travel with
+  the fallback so progress is reported against the copy that is playing.
+- **Universal autoplay:** a finished episode reopens the universal Details
+  screen with Play Best, so the next episode can come from any provider. A
+  server-only show keeps its own episode order.
+- **Play Best:** saved position first, then an add-on's Recommended stream,
+  otherwise an identified server copy. Multiple identified servers use the
+  resolver order instead of forcing a manual choice. Only a title-year match
+  still asks for confirmation.
+- **Collections:** saved titles keep the shared id, so the same title from two
+  servers is one saved entry and survives provider removal and re-add.
+- **Tests:** 225 unit checks, 0 failed; `ctest` 2/2. No rendered UI (no X
+  server) and no local PS4 package (no OpenOrbis toolchain); the package is
+  built and validated by GitHub Actions.
+
 ## State after Alpha 1.2.2 (5 December 2026)
 
 **Unified media center.** Alpha 1.2.2 merges provider content and gives every
