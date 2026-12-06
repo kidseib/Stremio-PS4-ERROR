@@ -453,8 +453,10 @@ void DetailsScreen::resolve_native() {
 					break;
 				}
 			}
-			if (!duplicate) native_sources_.push_back(std::move(converted));
-			if (source.confidence != media_resolver::Confidence::IDENTIFIED) native_title_only_++;
+			if (!duplicate) {
+				native_sources_.push_back(std::move(converted));
+				if (source.confidence != media_resolver::Confidence::IDENTIFIED) native_title_only_++;
+			}
 		}
 		if (native_sources_.empty()) return;
 		native_card_ = Card();
