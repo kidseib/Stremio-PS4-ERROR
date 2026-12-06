@@ -665,7 +665,12 @@ void LibraryScreen::update(double dt, uint32_t pressed) {
 			const ui::QuickMenu::Action action = menu_items_[choice].action;
 			const std::string message = card_actions::run(action, menu_card_, fonts_, navigator_);
 			if (!message.empty()) toast_.show(message);
-			if (action == ui::QuickMenu::Action::RemoveProgress) rebuild(true);
+			if (action == ui::QuickMenu::Action::RemoveProgress ||
+					action == ui::QuickMenu::Action::WatchLater ||
+					action == ui::QuickMenu::Action::Favorites ||
+					action == ui::QuickMenu::Action::Library ||
+					action == ui::QuickMenu::Action::Watched)
+				rebuild(true);
 		}
 		return;
 	}

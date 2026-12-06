@@ -1023,7 +1023,12 @@ void HomeScreen::card_menu_action(int index, const Card &c) {
 	const ui::QuickMenu::Action action = card_menu_items_[index].action;
 	const std::string message = card_actions::run(action, c, fonts_, navigator_);
 	if (!message.empty()) toast_.show(message);
-	if (action == ui::QuickMenu::Action::RemoveProgress) rebuild_rows();
+	if (action == ui::QuickMenu::Action::RemoveProgress ||
+			action == ui::QuickMenu::Action::WatchLater ||
+			action == ui::QuickMenu::Action::Favorites ||
+			action == ui::QuickMenu::Action::Library ||
+			action == ui::QuickMenu::Action::Watched)
+		rebuild_rows();
 }
 
 void HomeScreen::draw(Renderer &r) {
