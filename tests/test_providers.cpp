@@ -4,6 +4,7 @@
 #include "../src/providers/jellyfin.h"
 #include "../src/providers/plex.h"
 #include "../src/providers/provider.h"
+#include "../src/providers/server_discovery.h"
 #include "fakes.h"
 #include "test.h"
 
@@ -43,6 +44,18 @@ TEST(provider_url_normalizes_addresses) {
 	CHECK_EQ(out, std::string("http://nas.local:8096"));
 	CHECK(providers::normalize_base_url("https://jelly.example/jellyfin/", out, error));
 	CHECK_EQ(out, std::string("https://jelly.example/jellyfin"));
+	// A bare LAN host gets the service's usual port, but an explicit scheme or
+	// port always wins.
+	CHECK(providers::normalize_base_url("192.168.1.5", providers::Kind::JELLYFIN, out, error));
+	CHECK_EQ(out, std::string("http://192.168.1.5:8096"));
+	CHECK(providers::normalize_base_url("192.168.1.5", providers::Kind::EMBY, out, error));
+	CHECK_EQ(out, std::string("http://192.168.1.5:8096"));
+	CHECK(providers::normalize_base_url("plex.local", providers::Kind::PLEX, out, error));
+	CHECK_EQ(out, std::string("http://plex.local:32400"));
+	CHECK(providers::normalize_base_url("https://plex.example", providers::Kind::PLEX, out, error));
+	CHECK_EQ(out, std::string("https://plex.example"));
+	CHECK(providers::normalize_base_url("192.168.1.5:9000", providers::Kind::JELLYFIN, out, error));
+	CHECK_EQ(out, std::string("http://192.168.1.5:9000"));
 	CHECK(providers::normalize_base_url("HTTPS://Jelly.Example", out, error));
 	CHECK_EQ(out, std::string("https://jelly.example"));
 }
@@ -1301,4 +1314,77 @@ TEST(plex_account_pin_and_server_discovery) {
                 CHECK_EQ(servers[0].token, std::string("server-token"));
                 CHECK_EQ(servers[0].client_id, std::string("srv1"));
         }
+}
+
+TEST(jellyfin_quick_connect_returns_a_session_without_a_password) {
+        fake::reset();
+        bool started = false, polled = false, authenticated = false;
+        fake::handler = [&](const http::Request &r) {
+                if (r.url.find("/QuickConnect/Initiate") != std::string::npos) {
+                        started = true;
+                        CHECK_EQ(r.method, std::string("POST"));
+                        return fake::json(R"({"Secret":"qc-secret","Code":"123456","Authenticated":false})");
+                }
+                if (r.url.find("/QuickConnect/Connect?secret=qc-secret") != std::string::npos) {
+                        polled = true;
+                        // Jellyfin's poll answer has no Secret; the client must keep the one it has.
+                        return fake::json(R"({"Authenticated":true})");
+                }
+                if (r.url.find("/Users/AuthenticateWithQuickConnect") != std::string::npos) {
+                        authenticated = true;
+                        CHECK(r.body.find("qc-secret") != std::string::npos);
+                        return fake::json(R"({"AccessToken":"qc-token","User":{"Id":"u1","Name":"owner"},"ServerName":"Jellyfin"})");
+                }
+                return fake::json("not found", 404);
+        };
+        providers::Connection c = jellyfin_connection();
+        c.token.clear();
+        jellyfin::QuickConnect state;
+        std::string error;
+        jellyfin::quick_connect_start(c, [&](bool ok, const jellyfin::QuickConnect &out, const std::string &why) {
+                CHECK(ok);
+                state = out;
+                error = why;
+        });
+        fake::settle();
+        CHECK(started);
+        CHECK(error.empty());
+        CHECK_EQ(state.secret, std::string("qc-secret"));
+        CHECK_EQ(state.code, std::string("123456"));
+
+        jellyfin::quick_connect_poll(c, state.secret, [&](bool ok, const jellyfin::QuickConnect &out, const std::string &) {
+                CHECK(ok);
+                CHECK(out.authenticated);
+                CHECK_EQ(out.secret, std::string("qc-secret"));
+        });
+        fake::settle();
+        CHECK(polled);
+
+        jellyfin::Auth auth;
+        jellyfin::quick_connect_authenticate(c, state.secret, [&](bool ok, const jellyfin::Auth &out, const std::string &) {
+                CHECK(ok);
+                auth = out;
+        });
+        fake::settle();
+        CHECK(authenticated);
+        CHECK_EQ(auth.token, std::string("qc-token"));
+        CHECK_EQ(auth.user_name, std::string("owner"));
+}
+
+TEST(server_discovery_parses_addresses_and_ignores_bad_answers) {
+        providers::DiscoveredServer server;
+        CHECK(providers::parse_discovery_response(
+                        R"({"Address":"http://192.168.1.5:8096","Id":"abc","Name":"Living room Jellyfin"})",
+                        server));
+        CHECK_EQ(server.address, std::string("http://192.168.1.5:8096"));
+        CHECK_EQ(server.name, std::string("Living room Jellyfin"));
+        CHECK_EQ(server.id, std::string("abc"));
+
+        // A bare host:port is accepted and normalized; a non-HTTP answer is not.
+        CHECK(providers::parse_discovery_response(
+                        R"({"Address":"192.168.1.6:8096","Id":"def","Name":""})", server));
+        CHECK_EQ(server.address, std::string("http://192.168.1.6:8096"));
+        CHECK(!server.name.empty());
+        CHECK(!providers::parse_discovery_response("not json", server));
+        CHECK(!providers::parse_discovery_response(R"({"Address":"ftp://host"})", server));
 }

@@ -33,6 +33,14 @@ struct Auth {
 	std::string token, user_id, user_name, server_name, server_version;
 };
 
+// Jellyfin Quick Connect: the server shows a short code, the user approves it
+// in the server's own web UI, and Prism receives a token without asking for a
+// password on the console.
+struct QuickConnect {
+	std::string secret, code;
+	bool authenticated = false;
+};
+
 struct Library {
 	// type is the server's CollectionType: "movies", "tvshows", "mixed",
 	// "boxsets", "music", ... A library the user created as "Mixed Movies and
@@ -201,6 +209,7 @@ std::string error_for(const http::Response &response, const std::string &fallbac
 std::string server_label(const std::string &base_url);
 
 using AuthDone = std::function<void(bool ok, const Auth &auth, const std::string &error)>;
+using QuickConnectDone = std::function<void(bool ok, const QuickConnect &state, const std::string &error)>;
 using ViewsDone = std::function<void(bool ok, std::vector<Library> &views, const std::string &error)>;
 using ItemsDone = std::function<void(bool ok, std::vector<Item> &items, const std::string &error)>;
 using ItemDone = std::function<void(bool ok, Item &item, const std::string &error)>;
@@ -208,6 +217,11 @@ using PlaybackDone = std::function<void(bool ok, std::vector<MediaSource> &sourc
 
 // Signs in. `connection.base_url` and `connection.device_id` are used.
 void login(const Connection &connection, const std::string &username, const std::string &password, AuthDone done);
+// Quick Connect is the password-free Jellyfin path. A server with it disabled
+// answers 401 to start(); callers then fall back to login().
+void quick_connect_start(const Connection &connection, QuickConnectDone done);
+void quick_connect_poll(const Connection &connection, const std::string &secret, QuickConnectDone done);
+void quick_connect_authenticate(const Connection &connection, const std::string &secret, AuthDone done);
 void fetch_views(const Connection &connection, ViewsDone done);
 void fetch_items(const Connection &connection, const std::string &library_id, int start, int limit, ItemsDone done);
 // 1.8.7: the same cursor with a server-side type filter ("Movie", "Series",

@@ -29,6 +29,8 @@ Endpoint compact(const char *p);
 // Non-blocking TCP / UDP sockets, -1 on failure.
 int tcp_socket();
 int udp_socket(uint16_t bind_port); // 0 = any port
+// Allows send_to() to reach 255.255.255.255. Call once after udp_socket().
+bool enable_broadcast(int fd);
 
 // Starts a TCP connect. True if it is under way (or done).
 bool connect_start(int fd, const Endpoint &to);

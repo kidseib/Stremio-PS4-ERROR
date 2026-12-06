@@ -100,7 +100,9 @@ bool implemented(Kind kind) { return kind == Kind::STREMIO || kind == Kind::JELL
 
 bool is_server(Kind kind) { return kind == Kind::JELLYFIN || kind == Kind::PLEX || kind == Kind::EMBY; }
 
-bool normalize_base_url(const std::string &input, std::string &out, std::string &error) {
+namespace {
+
+bool normalize_impl(const std::string &input, int default_port, std::string &out, std::string &error) {
 	out.clear();
 	error.clear();
 	std::string s = trim(input);
@@ -113,8 +115,9 @@ bool normalize_base_url(const std::string &input, std::string &out, std::string 
 		return false;
 	}
 	const size_t scheme_end = s.find("://");
+	const bool explicit_scheme = scheme_end != std::string::npos;
 	std::string scheme, rest;
-	if (scheme_end == std::string::npos) {
+	if (!explicit_scheme) {
 		scheme = "http";
 		rest = s; // "192.168.1.5:8096" is a host, not a path
 	} else {
@@ -134,6 +137,14 @@ bool normalize_base_url(const std::string &input, std::string &out, std::string 
 		error = s[cut] == '?' ? "Use the server address only, without ?query"
 							  : "Use the server address only, without #fragment";
 		return false;
+	}
+	if (!explicit_scheme && default_port > 0) {
+		const size_t slash_for_port = s.find('/');
+		const std::string host_part = slash_for_port == std::string::npos ? s : s.substr(0, slash_for_port);
+		if (host_part.find(':') == std::string::npos) {
+			s.insert(slash_for_port == std::string::npos ? s.size() : slash_for_port,
+					":" + std::to_string(default_port));
+		}
 	}
 	const size_t slash = s.find('/');
 	if (slash != std::string::npos) {
@@ -168,6 +179,17 @@ bool normalize_base_url(const std::string &input, std::string &out, std::string 
 	if (!path.empty() && path[0] != '/') path = "/" + path;
 	out = scheme + "://" + host + port + path;
 	return true;
+}
+
+} // namespace
+
+bool normalize_base_url(const std::string &input, std::string &out, std::string &error) {
+	return normalize_impl(input, 0, out, error);
+}
+
+bool normalize_base_url(const std::string &input, Kind kind, std::string &out, std::string &error) {
+	const int port = kind == Kind::PLEX ? 32400 : (kind == Kind::JELLYFIN || kind == Kind::EMBY) ? 8096 : 0;
+	return normalize_impl(input, port, out, error);
 }
 
 std::string new_id() { return make_id(); }

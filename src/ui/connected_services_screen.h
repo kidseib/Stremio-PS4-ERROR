@@ -9,11 +9,12 @@
 // Square shows or hides its rail shortcut, Options tests the saved session
 // against the server, Triangle removes it (twice, to confirm) — removing or
 // signing out of one service never touches another. "Add Jellyfin server"
-// runs the native sign-in: address, user name, password, then the server's own
-// authentication.
+// searches the local network and prefers Quick Connect (a short code approved
+// in Jellyfin), with manual address and password entry as fallbacks.
 #pragma once
 
 #include "../providers/connection_store.h"
+#include "../providers/jellyfin.h"
 #include "screen.h"
 #include "tab_bar.h"
 
@@ -30,7 +31,7 @@ public:
 private:
 	struct Draft {
 		providers::Kind service = providers::Kind::JELLYFIN;
-		std::string url, user, password;
+		std::string url, user, password, label;
 	};
 	enum class Kind { ADD, STREMIO, YOUTUBE, SERVER };
 	struct Row {
@@ -43,7 +44,10 @@ private:
 	void rebuild();
 	void activate();
 	void begin_add(providers::Kind service);
+	void begin_manual_add(providers::Kind service);
 	void connect_plex();
+	void connect_jellyfin(std::shared_ptr<Draft> draft);
+	void save_auth(const providers::Connection &connection, const jellyfin::Auth &auth);
 	void ask_user(std::shared_ptr<Draft> draft);
 	void ask_password(std::shared_ptr<Draft> draft, const std::string &reason);
 	void sign_in(std::shared_ptr<Draft> draft);

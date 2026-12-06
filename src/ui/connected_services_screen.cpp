@@ -11,7 +11,9 @@
 #include "components.h"
 #include "home_screen.h"
 #include "keyboard_screen.h"
+#include "jellyfin_quick_connect_screen.h"
 #include "plex_link_screen.h"
+#include "server_discovery_screen.h"
 #include "login_screen.h"
 #include "provider_screen.h"
 #include "search_screen.h"
@@ -89,7 +91,9 @@ void ConnectedServicesScreen::rebuild() {
 		add.label = "Add " + std::string(providers::kind_name(service)) + " server";
 		add.detail = service == providers::Kind::PLEX
 			? "Sign in with a short Plex code, or use a server token"
-			: "Sign in to an " + std::string(providers::kind_name(service)) + " server you already own";
+			: service == providers::Kind::JELLYFIN
+			? "Find it on your network, then approve a short code; no password typing"
+			: "Find it on your network, then sign in with your Emby account";
 		rows.push_back(add);
 	}
 	for (const providers::Connection &c : providers::store().all()) {
@@ -147,6 +151,29 @@ void ConnectedServicesScreen::begin_add(providers::Kind service) {
 		connect_plex();
 		return;
 	}
+	// Jellyfin and Emby both answer the local discovery probe, so the common
+	// case needs no address typed on a controller. Manual entry stays one row
+	// away for remote servers and networks where broadcast is blocked.
+	nav_.push(std::make_unique<ServerDiscoveryScreen>(fonts_, nav_, service,
+			[this, service](bool picked, const std::string &url, const std::string &name) {
+				if (!picked) {
+					begin_manual_add(service);
+					return;
+				}
+				auto draft = std::make_shared<Draft>();
+				draft->service = service;
+				draft->url = url;
+				draft->label = name;
+				if (url.rfind("http://", 0) == 0) {
+					status_ = "That server is not encrypted: sign-in works, but the password crosses the network in the clear.";
+					status_is_error_ = false;
+				}
+				if (service == providers::Kind::JELLYFIN) connect_jellyfin(draft);
+				else ask_user(draft);
+			}));
+}
+
+void ConnectedServicesScreen::begin_manual_add(providers::Kind service) {
 	auto draft = std::make_shared<Draft>();
 	draft->service = service;
 	const std::string name = providers::kind_name(service);
@@ -157,7 +184,7 @@ void ConnectedServicesScreen::begin_add(providers::Kind service) {
 			[this, draft](bool accepted, const std::string &text) {
 				if (!accepted) return;
 				std::string url, error;
-				if (!providers::normalize_base_url(text, url, error)) {
+				if (!providers::normalize_base_url(text, draft->service, url, error)) {
 					status_ = error;
 					status_is_error_ = true;
 					return;
@@ -167,8 +194,51 @@ void ConnectedServicesScreen::begin_add(providers::Kind service) {
 					status_ = "That server is not encrypted: sign-in works, but the password crosses the network in the clear.";
 					status_is_error_ = false;
 				}
-				ask_user(draft);
+				if (draft->service == providers::Kind::JELLYFIN) connect_jellyfin(draft);
+				else ask_user(draft);
 			}));
+}
+
+void ConnectedServicesScreen::connect_jellyfin(std::shared_ptr<Draft> draft) {
+	providers::Connection connection;
+	connection.kind = providers::Kind::JELLYFIN;
+	connection.base_url = draft->url;
+	connection.label = draft->label;
+	connection.device_id = providers::new_device_id(connection.kind);
+	std::weak_ptr<int> alive = alive_;
+	nav_.push(std::make_unique<JellyfinQuickConnectScreen>(fonts_, nav_, connection,
+			[this, alive, draft, connection](bool ok, const jellyfin::Auth &auth, const std::string &error,
+							bool use_password) {
+				if (alive.expired()) return;
+				if (ok) {
+					save_auth(connection, auth);
+					return;
+				}
+				if (use_password) {
+					ask_user(draft);
+					return;
+				}
+				if (!error.empty()) {
+					status_ = error;
+					status_is_error_ = true;
+				}
+			}));
+}
+
+void ConnectedServicesScreen::save_auth(const providers::Connection &connection, const jellyfin::Auth &auth) {
+	providers::Connection saved = connection;
+	saved.label = !auth.server_name.empty() ? auth.server_name
+			: !connection.label.empty() ? connection.label
+			: jellyfin::server_label(connection.base_url);
+	saved.username = auth.user_name;
+	saved.user_id = auth.user_id;
+	saved.token = auth.token;
+	providers::store().add(saved);
+	const bool ok_save = providers::save_store();
+	status_ = ok_save ? "Connected to " + saved.label + " as " + saved.username
+					  : "Connected to " + saved.label + ", but the connection could not be saved";
+	status_is_error_ = !ok_save;
+	rebuild();
 }
 
 void ConnectedServicesScreen::connect_plex() {
@@ -245,17 +315,7 @@ void ConnectedServicesScreen::sign_in(std::shared_ptr<Draft> draft) {
 					ask_password(again, error);
 					return;
 				}
-				providers::Connection saved = connection;
-				saved.label = auth.server_name.empty() ? jellyfin::server_label(connection.base_url) : auth.server_name;
-				saved.username = auth.user_name;
-				saved.user_id = auth.user_id;
-				saved.token = auth.token;
-				providers::store().add(saved);
-				const bool ok_save = providers::save_store();
-				status_ = ok_save ? "Connected to " + saved.label + " as " + saved.username
-								  : "Connected to " + saved.label + ", but the connection could not be saved";
-				status_is_error_ = !ok_save;
-				rebuild();
+				save_auth(connection, auth);
 			});
 }
 
@@ -528,8 +588,20 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 	r.text(fonts_.small, "Server tokens are stored in the app's private data folder (not encrypted). Stremio keeps its own session.",
 			margin_x(), S(896), theme::BASE_CONTENT_MUTED);
 
-	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x86\xBA \xE2\x86\xBB", "Enable" },
-		{ "\xE2\x96\xA1", "Show in rail" }, { "R1", "Rename" }, { "OPTIONS", "Test / sign out" },
-		{ "\xE2\x96\xB3", "Remove server" }, { "\xE2\x97\x8B", "Back" } };
+	const Row *focused = selected_row();
+	std::vector<ui::Hint> hints;
+	if (focused && focused->kind == Kind::ADD) {
+		hints = { { "\xC3\x97", "Find server" }, { "\xE2\x97\x8B", "Back" } };
+	} else if (focused && focused->kind == Kind::STREMIO) {
+		hints = { { "\xC3\x97", "Open" }, { "OPTIONS", "Sign out" }, { "\xE2\x97\x8B", "Back" } };
+	} else if (focused && focused->kind == Kind::YOUTUBE) {
+		hints = { { "\xC3\x97", "Open" }, { "\xE2\x86\xBA \xE2\x86\xBB", "On / Off" },
+			{ "\xE2\x97\x8B", "Back" } };
+	} else if (focused) {
+		hints = { { "\xC3\x97", "Open" }, { "\xE2\x96\xA1", "Rail" }, { "R1", "Rename" },
+			{ "OPTIONS", "Test" }, { "\xE2\x96\xB3", "Remove" }, { "\xE2\x97\x8B", "Back" } };
+	} else {
+		hints = { { "\xE2\x97\x8B", "Back" } };
+	}
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
 }

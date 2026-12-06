@@ -543,6 +543,95 @@ void login(const Connection &connection, const std::string &username, const std:
 	});
 }
 
+bool parse_quick_connect(const std::string &body, QuickConnect &out, std::string &error, bool require_secret = true) {
+        error.clear();
+        Json j = Json::parse(body);
+        if (j.is_null() || !j.is_object()) {
+                error = "The server's Quick Connect answer was not readable";
+                return false;
+        }
+        out.secret = j["Secret"].as_string();
+        if (out.secret.empty()) out.secret = j["secret"].as_string();
+        out.code = j["Code"].as_string();
+        if (out.code.empty()) out.code = j["code"].as_string();
+        out.authenticated = j["Authenticated"].as_bool(false) || j["authenticated"].as_bool(false);
+        if (require_secret && out.secret.empty()) {
+                error = "The server did not return a Quick Connect secret";
+                return false;
+        }
+        return true;
+}
+
+void quick_connect_start(const Connection &connection, QuickConnectDone done) {
+        if (connection.kind != providers::Kind::JELLYFIN) {
+                QuickConnect none;
+                done(false, none, "Quick Connect is a Jellyfin feature. Use the password sign-in for this server.");
+                return;
+        }
+        request(connection, "POST", "/QuickConnect/Initiate", std::string(),
+                        [done](bool ok, const http::Response &res, const std::string &error) {
+                                QuickConnect state;
+                                if (!ok) {
+                                        done(false, state, error);
+                                        return;
+                                }
+                                std::string parse_error;
+                                if (!parse_quick_connect(res.body, state, parse_error)) {
+                                        done(false, state, parse_error);
+                                        return;
+                                }
+                                done(true, state, std::string());
+                        });
+}
+
+void quick_connect_poll(const Connection &connection, const std::string &secret, QuickConnectDone done) {
+        if (connection.kind != providers::Kind::JELLYFIN || secret.empty()) {
+                QuickConnect none;
+                done(false, none, "This server does not offer Quick Connect.");
+                return;
+        }
+        const std::string path = "/QuickConnect/Connect?secret=" + urls::encode_component(secret);
+        request(connection, "GET", path, std::string(),
+                        [done, secret](bool ok, const http::Response &res, const std::string &error) {
+                                QuickConnect state;
+                                if (!ok) {
+                                        done(false, state, error);
+                                        return;
+                                }
+                                std::string parse_error;
+                                if (!parse_quick_connect(res.body, state, parse_error, false)) {
+                                        done(false, state, parse_error);
+                                        return;
+                                }
+                                state.secret = secret;
+                                done(true, state, std::string());
+                        });
+}
+
+void quick_connect_authenticate(const Connection &connection, const std::string &secret, AuthDone done) {
+        if (connection.kind != providers::Kind::JELLYFIN || secret.empty()) {
+                Auth none;
+                done(false, none, "This server does not offer Quick Connect.");
+                return;
+        }
+        Json body = Json::object();
+        body.set("Secret", secret);
+        request(connection, "POST", "/Users/AuthenticateWithQuickConnect", body.dump(),
+                        [done](bool ok, const http::Response &res, const std::string &error) {
+                                Auth auth;
+                                if (!ok) {
+                                        done(false, auth, error);
+                                        return;
+                                }
+                                std::string parse_error;
+                                if (!parse_auth(res.body, auth, parse_error)) {
+                                        done(false, auth, parse_error);
+                                        return;
+                                }
+                                done(true, auth, std::string());
+                        });
+}
+
 void fetch_views(const Connection &connection, ViewsDone done) {
 	if (connection.kind == providers::Kind::PLEX) { plex::fetch_views(connection, done); return; }
 	request(connection, "GET", views_path(connection.user_id), std::string(),

@@ -58,6 +58,9 @@ struct Connection {
 // schemes, embedded credentials and query/fragment parts, and returns a
 // message the settings screen can show.
 bool normalize_base_url(const std::string &input, std::string &out, std::string &error);
+// The same, with the service's usual port for a bare host: Jellyfin/Emby 8096,
+// Plex 32400. An explicit scheme or port always wins.
+bool normalize_base_url(const std::string &input, Kind kind, std::string &out, std::string &error);
 
 // A new stable id (16 lower-case hex characters).
 std::string new_id();

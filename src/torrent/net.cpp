@@ -122,6 +122,11 @@ int udp_socket(uint16_t bind_port) {
 	return fd;
 }
 
+bool enable_broadcast(int fd) {
+        const int one = 1;
+        return setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &one, sizeof(one)) == 0;
+}
+
 bool connect_start(int fd, const Endpoint &to) {
 	const sockaddr_in a = to_sockaddr(to);
 	return connect(fd, (const sockaddr *)&a, sizeof(a)) == 0 || would_block();

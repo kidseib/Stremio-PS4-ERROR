@@ -58,6 +58,7 @@ add_executable(stremio_ps4
     src/providers/connection_store.cpp
     src/providers/jellyfin.cpp
     src/providers/plex.cpp
+    src/providers/server_discovery.cpp
     src/providers/youtube.cpp
     src/net/http.cpp
     src/net/http_curl.cpp
@@ -82,6 +83,8 @@ add_executable(stremio_ps4
     src/ui/settings_screen.cpp
     src/ui/connected_services_screen.cpp
     src/ui/plex_link_screen.cpp
+    src/ui/jellyfin_quick_connect_screen.cpp
+    src/ui/server_discovery_screen.cpp
     src/ui/keyboard_screen.cpp
     src/ui/provider_screen.cpp
   src/ui/provider_details_screen.cpp
@@ -184,7 +187,9 @@ if(STREMIO_TESTS)
         src/providers/connection_store.cpp
         src/providers/jellyfin.cpp
     src/providers/plex.cpp
+    src/providers/server_discovery.cpp
     src/providers/youtube.cpp
+        src/torrent/net.cpp
         src/render/bidi.cpp
         src/ui/theme.cpp
     )

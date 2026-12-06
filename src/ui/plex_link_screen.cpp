@@ -114,7 +114,7 @@ void PlexLinkScreen::start_token_address() {
                         [this, alive](bool accepted, const std::string &text) {
                                 if (!accepted || alive.expired()) return;
                                 std::string url, error;
-                                if (!providers::normalize_base_url(text, url, error)) {
+                                if (!providers::normalize_base_url(text, providers::Kind::PLEX, url, error)) {
                                         fail(error);
                                         return;
                                 }
