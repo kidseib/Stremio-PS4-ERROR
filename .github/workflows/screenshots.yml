@@ -60,7 +60,7 @@ jobs:
           if [ -z "$script" ]; then
             # The canonical set. Waits are frames (60 per second): artwork and
             # catalog requests need a moment after each move.
-            script="wait 360; shot shots/home-hero.png; down; wait 120; shot shots/home-collapsed.png; up; wait 60; accept; wait 600; shot shots/details.png; right; wait 90; accept; wait 480; shot shots/sources.png; back; wait 180; r1; wait 240; shot shots/discover.png; r1; wait 150; accept; wait 40; wait 600; shot shots/search.png; r1; wait 240; shot shots/library.png; r1; wait 240; shot shots/settings.png; quit"
+            script="wait 360; shot shots/home-hero.png; down; wait 120; shot shots/home-collapsed.png; up; wait 60; accept; wait 600; shot shots/details.png; right; wait 90; accept; wait 480; shot shots/sources.png; back; wait 180; back; wait 120; r1; wait 240; shot shots/discover.png; r1; wait 240; shot shots/search.png; accept; wait 240; shot shots/search-keyboard.png; back; wait 120; r1; wait 240; shot shots/library.png; r1; wait 240; shot shots/settings.png; quit"
           fi
           echo "script: $script"
           xvfb-run -a -s "-screen 0 1920x1080x24" \

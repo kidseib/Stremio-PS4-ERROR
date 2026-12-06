@@ -166,3 +166,20 @@ S3 degraded behaviour or edge case; S4 cosmetic.
 - **Regression coverage:** the unified selector tests plus the existing
   provider and resolver suites; the UI path is compiled but not rendered in
   this environment.
+
+### PRISM-125-03 — Details actions showed "Sources" three times
+
+- **Severity:** S3 (misleading controls; Library and Watched were unreachable by label).
+- **Subsystem:** `DetailsScreen::action_label`.
+- **Reproduction:** Render the Details screen under Xvfb. The six-button row read
+  `Play Best · Sources · Watch later · Favorite · Sources · Sources`. Pressing
+  the last two still toggled Library and Watched, but the labels named the wrong
+  action.
+- **Root cause:** `action_label()` handled indices 0–3 and returned `"Sources"`
+  for every other index.
+- **Fix:** Indices 4 and 5 now return `Library`/`In Library` and
+  `Mark watched`/`Mark unwatched`.
+- **Evidence:** `shots/details-fixed.png`, rendered with Xvfb + Mesa llvmpipe at
+  1920x1080. The screenshot harness now also captures Discover, Search,
+  Search keyboard, Library and Settings with the correct back navigation.
+- **Verification:** Desktop build; rendered inspection. No console claim.

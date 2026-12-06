@@ -20,9 +20,13 @@ research, and measurable regression coverage.
   removed the old resume/add-on-first resolver rule.
 - Cycle 1: native failure now falls through to the best add-on stream, and a
   failed stream can fall back to an identified server once.
+- Cycle 2: rendered UI run under Xvfb found duplicate "Sources" labels on the
+  Details action row; Library and Watched labels fixed and re-rendered.
+- Cycle 2: screenshot harness now reaches Discover, Search, Library and Settings
+  instead of stopping on the search keyboard.
 
 ## Next
-- Rendered UI checks under Xvfb.
+- Blend native library items into Discover.
 - Autoplay identity and retry bounds.
 - Comparative research against the master plan's reference repositories.
 - Collection synchronization tombstones.

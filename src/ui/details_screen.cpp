@@ -626,6 +626,8 @@ const char *DetailsScreen::action_label(int index) const {
 	if (index == 1) return "Sources";
 	if (index == 2) return saved_watch_later_ ? "In Watch later" : "Watch later";
 	if (index == 3) return saved_favorite_ ? "In Favorites" : "Favorite";
+	if (index == 4) return saved_library_ ? "In Library" : "Library";
+	if (index == 5) return watched_ ? "Mark unwatched" : "Mark watched";
 	return "Sources";
 }
 
