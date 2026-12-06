@@ -377,18 +377,23 @@ void DiscoverScreen::move(int dx, int dy) {
 void DiscoverScreen::ensure_server_cards() {
         if (server_loading_ > 0) return;
         const profile_controls::Settings &rules = profile_controls::current();
-        const std::string signature = access_policy::fingerprint(rules);
-        if (server_loaded_ && signature == server_signature_) return;
-        server_signature_ = signature;
-        server_cards_.clear();
-        server_note_.clear();
-        server_loaded_ = false;
         std::vector<providers::Connection> eligible;
         for (const providers::Connection &connection : providers::store().all()) {
                 if (!connection.enabled || !rules.can_open_service(connection.id)) continue;
                 if (!providers::supports(connection, providers::CAP_PLAY)) continue;
                 eligible.push_back(connection);
         }
+        // A removed, disabled or relabelled server must not leave its old cards in
+        // the grid until restart. The policy fingerprint alone does not change when
+        // the connection store does.
+        std::string signature = access_policy::fingerprint(rules);
+        for (const providers::Connection &connection : eligible)
+                signature += ";" + connection.id + ":" + connection.base_url + ":" + connection.user_id + ":" + connection.label;
+        if (server_loaded_ && signature == server_signature_) return;
+        server_signature_ = signature;
+        server_cards_.clear();
+        server_note_.clear();
+        server_loaded_ = false;
         if (eligible.empty()) {
                 server_loaded_ = true;
                 rebuild();
