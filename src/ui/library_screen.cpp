@@ -12,8 +12,6 @@
 #include "../platform/platform.h"
 #include "components.h"
 #include "nav_policy.h"
-#include "provider_play.h"
-#include "source_picker.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -597,18 +595,13 @@ void LibraryScreen::load_server_library() {
 }
 
 void LibraryScreen::open_card(const Card &card) {
-	if (card.sources.size() > 1) {
-		navigator_.push(std::make_unique<SourcePickerScreen>(fonts_, navigator_, card.title, card, card.sources));
-		return;
-	}
-	if (!card.sources.empty()) {
-		provider_play::open(fonts_, navigator_, card, card.sources[0],
-				[this](const std::string &error) { status_ = error; status_is_error_ = true; }, alive_);
-		return;
-	}
-	Card copy = card;
-	if (const LibraryItem *item = stremio().library_item(copy.meta_id)) copy.images = item->landscape_images();
-	open_details(copy, fonts_, navigator_);
+    // Accept opens the universal Details page, even when several servers hold the
+    // title. Source choice belongs there, not in a picker that replaces it.
+    Card copy = card;
+    if (!copy.meta_id.empty()) {
+            if (const LibraryItem *item = stremio().library_item(copy.meta_id)) copy.images = item->landscape_images();
+    }
+    open_details(copy, fonts_, navigator_);
 }
 
 bool LibraryScreen::chip_active(const Chip &c) const {

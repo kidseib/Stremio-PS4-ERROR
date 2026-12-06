@@ -11,7 +11,6 @@
 #include "components.h"
 #include "nav_policy.h"
 #include "provider_details_screen.h"
-#include "provider_play.h"
 #include "source_picker.h"
 #include "theme.h"
 
@@ -480,36 +479,13 @@ void ViewAllScreen::move(int dx, int dy) {
 }
 
 void ViewAllScreen::activate() {
-	if (selected_ < 0 || selected_ >= (int)cards_.size()) return;
-	Card card = cards_[selected_];
-	if (!card.meta_id.empty() || !card.imdb_id.empty()) {
-		// A title with a shared id opens the one details page, where its native
-		// copies appear on the same All sources list. A server copy with only an
-		// IMDb id uses that id as the shared identity.
-		Card copy = card;
-		if (copy.meta_id.empty()) copy.meta_id = copy.imdb_id;
-		if (const LibraryItem *item = stremio().library_item(copy.meta_id)) copy.images = item->landscape_images();
-		open_details(copy, fonts_, nav_);
-		return;
-	}
-	if (!card.sources.empty() && !card.sources[0].provider_id.empty()) {
-		const providers::Connection *connection = providers::store().find(card.sources[0].provider_id);
-		if (!connection) {
-			status_ = "That service is no longer connected.";
-			status_is_error_ = true;
-			return;
-		}
-		const CardSource &source = card.sources[0];
-		jellyfin::Item item;
-		item.id = source.item_id;
-		item.name = card.title;
-		item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
-		item.position_ticks = source.resume_ticks;
-		item.official_rating = card.age_rating;
-		nav_.push(std::unique_ptr<Screen>(new ProviderDetailsScreen(fonts_, nav_, *connection, item, true)));
-		return;
-	}
-	open_details(card, fonts_, nav_);
+        if (selected_ < 0 || selected_ >= (int)cards_.size()) return;
+        Card copy = cards_[selected_];
+        if (copy.meta_id.empty()) copy.meta_id = copy.imdb_id;
+        if (!copy.meta_id.empty()) {
+                if (const LibraryItem *item = stremio().library_item(copy.meta_id)) copy.images = item->landscape_images();
+        }
+        open_details(copy, fonts_, nav_);
 }
 
 void ViewAllScreen::update(double dt, uint32_t pressed) {

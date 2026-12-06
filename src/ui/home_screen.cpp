@@ -712,22 +712,6 @@ void HomeScreen::play_provider_card(const Card &c) {
 	play_source(c, c.sources[0]);
 }
 
-void HomeScreen::open_native_details(const Card &c) {
-	if (c.sources.empty() || c.sources[0].provider_id.empty()) return;
-	const providers::Connection *connection = providers::store().find(c.sources[0].provider_id);
-	if (!connection) {
-		provider_error_ = "That service is no longer connected.";
-		return;
-	}
-	const CardSource &source = c.sources[0];
-	jellyfin::Item item;
-	item.id = source.item_id;
-	item.name = c.title;
-	item.type = source.type == "episode" ? "Episode" : source.type == "series" ? "Series" : "Movie";
-	item.position_ticks = source.resume_ticks;
-	item.official_rating = c.age_rating;
-	navigator_.push(std::make_unique<ProviderDetailsScreen>(fonts_, navigator_, *connection, item, true));
-}
 
 // --- layout -----------------------------------------------------------------------
 
@@ -917,14 +901,10 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 				const std::string key = c.meta_id.substr(c.meta_id.find(':') + 1);
 				navigator_.push(std::unique_ptr<Screen>(new ViewAllScreen(fonts_, navigator_, c.subtitle,
 						ViewAllScreen::mode_from_key(key))));
-			} else if (!c.meta_id.empty()) {
-				// A title with a Stremio id uses the shared details page, keeping
-				// its native sources on the same All sources list.
-				if (!c.backdrop.empty()) c.images = c.backdrop; // details wants wide artwork
-				open_details(c, fonts_, navigator_);
-			} else if (!c.sources.empty()) {
-				open_native_details(c);
 			} else {
+				// One Details screen for every title, whatever its provider or
+				// whether Stremio knows it at all.
+				if (!c.backdrop.empty()) c.images = c.backdrop; // details wants wide artwork
 				open_details(c, fonts_, navigator_);
 			}
 		}

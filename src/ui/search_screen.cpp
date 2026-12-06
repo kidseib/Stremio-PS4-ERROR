@@ -12,8 +12,6 @@
 #include "components.h"
 #include "keyboard_screen.h"
 #include "nav_policy.h"
-#include "provider_play.h"
-#include "source_picker.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -550,20 +548,9 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 					load_more(card.meta_id.substr(std::string("search-more:").size()));
 					return;
 				}
-				if (card.sources.size() > 1) {
-					navigator_.push(std::make_unique<SourcePickerScreen>(fonts_, navigator_, card.title, card, card.sources));
-				} else if (!card.sources.empty()) {
-					Card copy = card;
-					const CardSource source = card.sources[0];
-					if (!service_allowed(source.provider_id)) {
-						toast_.show("That service is not allowed for this profile", true);
-					} else {
-						provider_play::open(fonts_, navigator_, copy, source,
-								[this](const std::string &error) { toast_.show(error, true); }, alive_);
-					}
-				} else {
-					open_details(card, fonts_, navigator_);
-				}
+				// Every result opens the same Details page, where all compatible
+				// sources are listed together.
+				open_details(card, fonts_, navigator_);
 			}
 		}
 	}

@@ -73,6 +73,14 @@ for _i in range(1, 61):
                    "ProviderIds": {"Imdb": f"tt99{_i:06d}"},
                    "Overview": "A synthetic catalogue entry used to prove paging."})
 
+# A server-only title with no ids and no year: Prism must still open it from the
+# card's own item id instead of falling back to title/year matching.
+MOVIES.append({"Id": "m-local", "Name": "Local Home Video", "Type": "Movie",
+               "OfficialRating": "PG", "RunTimeTicks": 54000000000,
+               "ImageTags": {"Primary": "t-m-local"},
+               "Overview": "A home recording with no provider metadata at all.",
+               "UserData": {}})
+
 EPISODES = [
     {"Id": "e1", "Name": "System", "Type": "Episode", "SeriesId": "m2", "SeriesName": "The Bear",
      "ParentIndexNumber": 1, "IndexNumber": 1, "RunTimeTicks": 16200000000,
