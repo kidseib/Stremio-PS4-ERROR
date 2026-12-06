@@ -72,6 +72,18 @@ TEST(provider_artwork_url_has_one_query_string) {
 
 // --- Store -------------------------------------------------------------------------
 
+TEST(provider_backdrop_inherits_from_parent_and_poster) {
+        jellyfin::Item item;
+        item.id = "e1";
+        item.image_tag = "poster";
+        CHECK(jellyfin::artwork_backdrop("http://h", item, 1280, "p").find("/Items/e1/Images/Primary") != std::string::npos);
+        item.parent_backdrop_item_id = "s1";
+        item.parent_backdrop_tag = "wide";
+        CHECK(jellyfin::artwork_backdrop("http://h", item, 1280, "p").find("/Items/s1/Images/Backdrop/0") != std::string::npos);
+        item.backdrop_tag = "own";
+        CHECK(jellyfin::artwork_backdrop("http://h", item, 1280, "p").find("/Items/e1/Images/Backdrop/0") != std::string::npos);
+}
+
 TEST(provider_store_round_trips_and_keeps_identity) {
 	providers::Store s;
 	providers::Connection c = jellyfin_connection();

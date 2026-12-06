@@ -58,6 +58,9 @@ struct Item {
 	std::string imdb_id, tmdb_id, tvdb_id;
 	std::string series_imdb_id, series_tmdb_id, series_tvdb_id;
 	std::string image_tag, backdrop_tag;
+	// Some servers expose the backdrop on the item's parent (a series for an
+	// episode, a collection for a movie) instead of the item itself.
+	std::string parent_backdrop_item_id, parent_backdrop_tag;
 	int year = 0;
 	// DateCreated, epoch seconds; 0 when the server did not report one.
 	int64_t date_created = 0;
@@ -119,6 +122,11 @@ std::vector<MediaSource> fallback_sources(const std::vector<MediaSource> &source
 bool audio_codec_playable(const std::string &codec);
 // The narrower list the sceAvPlayer backend can output.
 bool audio_codec_playable_hardware(const std::string &codec);
+
+// The best wide artwork for an item: its own backdrop, then a parent backdrop,
+// then a cropped poster. Empty when the server published no image.
+std::string artwork_backdrop(const std::string &base_url, const Item &item, int max_width,
+                const std::string &scope);
 
 // The episode a show card should start: the requested season/episode when the
 // list has it, otherwise the first unwatched regular episode, otherwise the

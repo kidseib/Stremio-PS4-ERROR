@@ -95,10 +95,7 @@ unified::Item server_entry(const providers::Connection &connection, const jellyf
         e.added_at = item.date_created;
         if (!item.image_tag.empty())
                 e.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 600, false, connection.id);
-        if (!item.backdrop_tag.empty())
-                e.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true, connection.id);
-        else if (!item.image_tag.empty())
-                e.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 1280, false, connection.id);
+        e.backdrop_url = jellyfin::artwork_backdrop(connection.base_url, item, 1280, connection.id);
         return e;
 }
 

@@ -313,7 +313,7 @@ std::string items_path_typed(const std::string &user_id, const std::string &libr
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=" +
 			(item_type == "Movie" || item_type == "Series" ? item_type : std::string("Movie,Series")) +
 			"&Fields=ProductionYear,Overview,OfficialRating,DateCreated,"
-			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
+			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds,ParentBackdropItemId,ParentBackdropImageTags&"
 			"ImageTypeLimit=2&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&SortBy=SortName&SortOrder=Ascending&StartIndex=" +
 			std::to_string(std::max(0, start)) + "&Limit=" + std::to_string(std::max(1, limit)) +
 			(library_id.empty() ? std::string() : "&ParentId=" + library_id);
@@ -329,7 +329,7 @@ std::string latest_path(const std::string &user_id, const std::string &library_i
 
 std::string latest_path(const std::string &user_id, const std::string &library_id, int start, int limit) {
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,Overview,OfficialRating,DateCreated,"
-			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
+			"RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds,ParentBackdropItemId,ParentBackdropImageTags&"
 			"ImageTypeLimit=2&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&SortBy=DateCreated&SortOrder=Descending" +
 			(library_id.empty() ? std::string() : "&ParentId=" + library_id) +
 			"&StartIndex=" + std::to_string(std::max(0, start)) +
@@ -338,19 +338,19 @@ std::string latest_path(const std::string &user_id, const std::string &library_i
 
 std::string resume_path(const std::string &user_id, int limit) {
 	return "/Users/" + user_id + "/Items/Resume?MediaTypes=Video&Fields=ProductionYear,Overview,OfficialRating,"
-			"RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&ImageTypeLimit=2&"
+			"RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds,ParentBackdropItemId,ParentBackdropImageTags&ImageTypeLimit=2&"
 			"EnableImageTypes=Primary,Backdrop&Limit=" + std::to_string(std::max(1, limit));
 }
 
 std::string episodes_path(const std::string &user_id, const std::string &series_id) {
 	return "/Shows/" + series_id + "/Episodes?UserId=" + user_id +
-			"&Fields=ProductionYear,Overview,OfficialRating,RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&"
+			"&Fields=ProductionYear,Overview,OfficialRating,RunTimeTicks,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds,ParentBackdropItemId,ParentBackdropImageTags&"
 			"EnableImageTypes=Primary,Backdrop&SortBy=ParentIndexNumber,IndexNumber&SortOrder=Ascending";
 }
 
 std::string item_path(const std::string &user_id, const std::string &item_id) {
 	return "/Users/" + user_id + "/Items/" + item_id + "?Fields=ProductionYear,Overview,OfficialRating,RunTimeTicks,SeriesId,"
-			"IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds&EnableImageTypes=Primary,Backdrop";
+			"IndexNumber,ParentIndexNumber,ProviderIds,SeriesProviderIds,ParentBackdropItemId,ParentBackdropImageTags&EnableImageTypes=Primary,Backdrop";
 }
 
 std::string search_path(const std::string &user_id, const std::string &term, int limit) {
@@ -365,7 +365,7 @@ std::string search_page_path(const std::string &user_id, const std::string &term
 	// server's own StartIndex, never an offset into a locally downloaded list.
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
 			"Overview,OfficialRating,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
-			"SeriesProviderIds&ImageTypeLimit=2&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&"
+			"SeriesProviderIds,ParentBackdropItemId,ParentBackdropImageTags&ImageTypeLimit=2&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&"
 			"SortBy=SortName&SortOrder=Ascending&SearchTerm=" + urls::encode_unreserved(term) +
 			"&StartIndex=" + std::to_string(std::max(0, start)) +
 			"&Limit=" + std::to_string(std::min(std::max(1, limit), 200));
@@ -374,7 +374,7 @@ std::string search_page_path(const std::string &user_id, const std::string &term
 std::string provider_lookup_path(const std::string &user_id, const std::string &provider, const std::string &id, int limit) {
 	return "/Users/" + user_id + "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProductionYear,"
 			"Overview,RunTimeTicks,PrimaryImageAspectRatio,SeriesId,IndexNumber,ParentIndexNumber,ProviderIds,"
-			"SeriesProviderIds&ImageTypeLimit=2&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&"
+			"SeriesProviderIds,ParentBackdropItemId,ParentBackdropImageTags&ImageTypeLimit=2&EnableImageTypes=Primary,Backdrop&CollapseBoxSetItems=false&"
 			"AnyProviderIdEquals=" + urls::encode_unreserved(provider + "." + id) +
 			"&Limit=" + std::to_string(std::min(std::max(1, limit), 20));
 }
@@ -392,6 +392,18 @@ std::string artwork_url(const std::string &base_url, const std::string &item_id,
 	url += url.find('?') == std::string::npos ? "?" : "&";
 	url += "prism=" + scope;
 	return url;
+}
+
+std::string artwork_backdrop(const std::string &base_url, const Item &item, int max_width,
+                const std::string &scope) {
+        if (!item.backdrop_tag.empty())
+                return artwork_url(base_url, item.id, item.backdrop_tag, max_width, true, scope);
+        if (!item.parent_backdrop_tag.empty() && !item.parent_backdrop_item_id.empty())
+                return artwork_url(base_url, item.parent_backdrop_item_id, item.parent_backdrop_tag, max_width, true, scope);
+        // A poster is not a backdrop, but a cropped one gives the hero an image
+        // instead of a flat panel on servers that publish only primary art.
+        if (!item.image_tag.empty()) return artwork_url(base_url, item.id, item.image_tag, max_width, false, scope);
+        return std::string();
 }
 
 std::string progress_body(const std::string &item_id, const std::string &media_source_id, int64_t position_ticks,

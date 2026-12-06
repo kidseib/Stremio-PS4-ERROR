@@ -189,7 +189,9 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 	// Full-bleed artwork under the rail, then the same cool wash and scrims the
 	// rest of the app uses so text stays readable on any poster.
 	r.rect(0, 0, W, H, theme::BASE_100);
-	const Texture &art = images::get(backdrop_url(connection_, item_), jellyfin::auth_headers(connection_));
+	const std::string art_url = backdrop_url(connection_, item_);
+	const std::vector<std::string> art_headers = jellyfin::auth_headers(connection_);
+	const Texture &art = images::get(art_url, art_headers);
 	if (art.valid()) {
 		r.image_cover(art, 0, 0, W, H, 0.92f);
 		r.rect(0, 0, W, H, mix(theme::BASE_100, theme::SECONDARY, 0.55f).with_alpha(0.10f));
