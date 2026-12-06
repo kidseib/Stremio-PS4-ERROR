@@ -559,6 +559,28 @@ TEST(jellyfin_skips_av1_direct_and_remux_routes_and_can_use_another_copy) {
 	}
 }
 
+TEST(jellyfin_playback_profile_caps_ps4_to_1080p) {
+        // Switchfin's PS4 target is 1080p/8 Mbps. Prism allows a little more
+        // bitrate but must never ask the server to prefer a 4K direct copy.
+        fake::reset();
+        std::string sent;
+        fake::handler = [&](const http::Request &r) {
+                sent = r.body;
+                return fake::json(R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":true}]})");
+        };
+        jellyfin::fetch_playback(jellyfin_connection(), "i1", [](bool, std::vector<jellyfin::MediaSource> &, const std::string &) {});
+        fake::settle();
+        const Json body = Json::parse(sent);
+        CHECK(body["MaxStreamingBitrate"].as_int() <= 12000000);
+        bool capped = false;
+        for (const Json &profile : body["DeviceProfile"]["CodecProfiles"].elements()) {
+                for (const Json &condition : profile["Conditions"].elements()) {
+                        if (condition["Property"].as_string() == "Height" && condition["Value"].as_int() == 1080) capped = true;
+                }
+        }
+        CHECK(capped);
+}
+
 TEST(jellyfin_builds_the_static_route_when_only_direct_play_is_flagged) {
 	// Real servers may answer SupportsDirectPlay without DirectStreamUrl. That is
 	// still playable through Jellyfin's documented static stream route.

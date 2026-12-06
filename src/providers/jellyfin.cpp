@@ -686,7 +686,12 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	body.set("StartTimeTicks", 0);
 	body.set("IsPlayback", true);
 	body.set("AutoOpenLiveStream", true);
-	body.set("MaxStreamingBitrate", 120000000);
+	// Switchfin's PS4 profile is the closest published evidence for what a
+	// console can sustain: 1080p and 8 Mbps. Prism keeps a little more headroom
+	// for high-quality 1080p copies, but never advertises 4K as a preferred
+	// target. The server then offers a 1080p transcode instead of a 4K direct
+	// copy that software decode cannot sustain.
+	body.set("MaxStreamingBitrate", 12000000);
 	// Advertise the codecs built into the PS4 player that we accept for direct playback.
 	Json direct = Json::object();
 	direct.set("Type", "Video");
@@ -706,9 +711,21 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	transcode.set("MaxAudioChannels", "2");
 	transcode.set("MinSegments", 1);
 	transcode.set("BreakOnNonKeyFrames", true);
+	// A hard height cap makes the server choose a transcoded 1080p route for a
+	// 4K-only copy instead of offering an unplayable direct stream.
+	Json height = Json::object();
+	height.set("Condition", "LessThanEqual");
+	height.set("Property", "Height");
+	height.set("Value", 1080);
+	height.set("IsRequired", false);
+	Json codec_profile = Json::object();
+	codec_profile.set("Type", "Video");
+	codec_profile.set("Codec", "h264,hevc");
+	codec_profile.set("Conditions", Json::Array{height});
 	profile.set("Name", "Prism PS4");
 	profile.set("DirectPlayProfiles", Json::Array{direct});
 	profile.set("TranscodingProfiles", Json::Array{transcode});
+	profile.set("CodecProfiles", Json::Array{codec_profile});
 	body.set("DeviceProfile", profile);
 	request(connection, "POST", "/Items/" + item_id + "/PlaybackInfo?UserId=" + connection.user_id, body.dump(),
 			[connection, item_id, done](bool ok, const http::Response &res, const std::string &error) {

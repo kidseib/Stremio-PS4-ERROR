@@ -66,6 +66,11 @@ actual implementation, not README claims.
 4. Fail clearly when a stream has audio but no decodable video, instead of
    showing a black picture.
 5. Regression tests for each pure decision.
+6. Switchfin PS4 device profile: 1080p height cap and a bounded streaming
+   bitrate, so a 4K-only copy becomes a 1080p transcode rather than a direct
+   stream the console cannot sustain. Implemented in `jellyfin::fetch_playback`
+   with `jellyfin_playback_profile_caps_ps4_to_1080p`; Switchfin revision
+   `b0512dd` inspected 2026-12-06.
 
 ## Rejected
 

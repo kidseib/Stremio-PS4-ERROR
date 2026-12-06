@@ -324,3 +324,12 @@ S3 degraded behaviour or edge case; S4 cosmetic.
 - **Root cause:** The card branch was gated on `s.logged_in()` and iterated only `s.library()`. The server's `/Views` and `/Items` data was never requested by the Library screen.
 - **Fix:** The first page of every permitted, browsable server view is fetched asynchronously and merged with Stremio's library through `unified::group`. Series entries keep a series identity even when they remember a resume episode, so a resumed Stremio series now merges with the same Jellyfin series. Stremio-only consoles, server-only consoles and both-provider consoles share one code path; server-only consoles also receive Movies and Series chips. Server and Stremio type filters use the same keys, and the A–Z sort applies to the merged set.
 - **Verification:** Desktop render at 1920x1080 with the mock Jellyfin and demo add-on: `Dune: Part Two` and `The Bear` each show one card with `2 sources`, while Jellyfin-only catalogue entries remain listed. 232 unit checks and CTest 2/2 pass. Hardware verification remains pending.
+
+### PRISM-125-14 — Jellyfin advertised 4K as a preferred direct copy
+
+- **Severity:** S2 (a 4K-only library could offer no reliable route; the console tried to software-decode 4K instead of asking for 1080p).
+- **Subsystem:** `jellyfin::fetch_playback`.
+- **Evidence:** Switchfin's PS4 device profile caps height at 1080 and streaming bitrate at 8 Mbps (`app/src/activity/player_view.cpp`). Prism advertised 120 Mbps with no height condition.
+- **Fix:** `MaxStreamingBitrate` is 12 Mbps and `CodecProfiles` now requires `Height <= 1080` for H.264/HEVC. The server can therefore return a 1080p HLS transcode for a 4K-only copy instead of only a direct route. Direct 1080p copies still win through the existing score.
+- **Regression test:** `jellyfin_playback_profile_caps_ps4_to_1080p`.
+- **Verification:** 233 checks, 0 failed. Hardware confirmation pending.
