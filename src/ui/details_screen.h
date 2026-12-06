@@ -61,6 +61,7 @@ private:
 	smart::Assessment native_assessment(int index) const;
 	int action_count() const { return 7; } // play best, sources, watch later, favorite, library, watched, remove progress
 	collections::Entry collection_entry() const;
+	void sync_stremio_library(bool saved);
 	void toggle_collection(bool favorite, bool library = false);
 	void toggle_watched();
 	int best_index() const;

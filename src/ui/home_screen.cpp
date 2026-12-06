@@ -1065,7 +1065,31 @@ void HomeScreen::card_menu_action(int index, const Card &c) {
                         toast_.show(saved ? "Saved to Favorites" : "Removed from Favorites");
                         break;
                 }
-                case ui::QuickMenu::Action::Library: toggle(collections::Kind::Library, "Saved to Library", "Removed from Library"); break;
+                case ui::QuickMenu::Action::Library: {
+                        const bool saved = !collections::contains(collections::Kind::Library, entry);
+                        if (saved) collections::add(collections::Kind::Library, entry);
+                        else collections::remove(collections::Kind::Library, entry);
+                        if (stremio().logged_in() && !c.meta_id.empty()) {
+                                bool stremio_route = c.meta_id.rfind("tt", 0) == 0;
+                                for (const CardSource &source : c.sources) stremio_route = stremio_route || source.provider_id.empty();
+                                if (stremio_route) {
+                                        if (saved) {
+                                                MetaItem meta;
+                                                meta.id = c.meta_id;
+                                                meta.type = c.type;
+                                                meta.name = c.title;
+                                                meta.poster = c.images.empty() ? c.poster : c.images.front();
+                                                meta.description = c.overview;
+                                                meta.release_info = c.release_info;
+                                                stremio().add_to_library(meta);
+                                        } else {
+                                                stremio().remove_from_library(c.meta_id);
+                                        }
+                                }
+                        }
+                        toast_.show(saved ? "Saved to Library" : "Removed from Library");
+                        break;
+                }
                 case ui::QuickMenu::Action::RemoveProgress:
                         collections::add(collections::Kind::HiddenProgress, entry);
                         toast_.show("Removed from Continue watching");

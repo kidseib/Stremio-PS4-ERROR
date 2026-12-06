@@ -264,3 +264,27 @@ S3 degraded behaviour or edge case; S4 cosmetic.
   the 1920-wide content margin.
 - **Verification:** Rendered at 1920x1080 under Xvfb; all seven buttons are
   visible, focus ring intact, Sources panel untouched. 232 unit checks green.
+
+### PRISM-125-09 — Universal Library did not update Stremio's library
+
+- **Severity:** S2 (collection parity; the universal Library button was Prism-only).
+- **Subsystem:** Details, card quick menu and Home quick menu.
+- **Reproduction:** With Stremio connected, choose Library on a Stremio title. The
+  Prism collection changed, but Stremio's own library did not. Removing it had
+  the same gap.
+- **Fix:** The universal Library action now adds/removes the same title in
+  Stremio's library when the title has a Stremio route (a native Stremio source or
+  an IMDb id) and the account is signed in. Prism-only titles and a disconnected
+  Stremio account still work without the sync.
+- **Verification:** Desktop build; 232 unit checks green. Live account sync and
+  console behavior still to be confirmed.
+
+### PRISM-125-10 — Details footer advertised the wrong Triangle action
+
+- **Severity:** S3 (misleading control hint).
+- **Subsystem:** `DetailsScreen` footer hints.
+- **Reproduction:** The footer showed `Triangle Remove from library`, but pressing
+  Triangle calls `play_best()`. The hint named a collection action that the
+  button never performed.
+- **Fix:** The footer now reads `Triangle Play Best`, matching the handler.
+- **Verification:** Rendered at 1920x1080; 232 unit checks green.

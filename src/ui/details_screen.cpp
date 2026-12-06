@@ -651,6 +651,24 @@ collections::Entry DetailsScreen::collection_entry() const {
 	return entry;
 }
 
+void DetailsScreen::sync_stremio_library(bool saved) {
+	if (!stremio().logged_in() || target_.meta_id.empty()) return;
+	if (!has_meta_ && !media_resolver::valid_imdb_id(target_.meta_id)) return;
+	if (saved) {
+		if (stremio().in_library(target_.meta_id)) return;
+		MetaItem meta = has_meta_ ? meta_ : MetaItem();
+		if (meta.id.empty()) {
+			meta.id = target_.meta_id;
+			meta.type = target_.type;
+			meta.name = target_.name;
+			meta.poster = target_.poster;
+		}
+		stremio().add_to_library(meta);
+	} else if (stremio().in_library(target_.meta_id)) {
+		stremio().remove_from_library(target_.meta_id);
+	}
+}
+
 void DetailsScreen::toggle_collection(bool favorite, bool library) {
 	collections::Entry entry = collection_entry();
 	bool &flag = library ? saved_library_ : favorite ? saved_favorite_ : saved_watch_later_;
@@ -661,9 +679,11 @@ void DetailsScreen::toggle_collection(bool favorite, bool library) {
 	if (collections::contains(kind, entry)) {
 		collections::remove(kind, entry);
 		flag = false;
+		if (library) sync_stremio_library(false);
 		toast_.show(off);
 	} else if (collections::add(kind, entry)) {
 		flag = true;
+		if (library) sync_stremio_library(true);
 		toast_.show(on);
 	}
 	if (favorite) {
@@ -1114,11 +1134,10 @@ void DetailsScreen::draw(Renderer &r) {
 		draw_list(r, streams_list_, rows, -1, streams_x, streams_y, sw, streams_h);
 	}
 
-	const bool saved = stremio().in_library(target_.meta_id);
 	ui::hints(r, fonts_.small,
 			{ { "\xC3\x97", actions_focused_ ? action_label(action_) : column_ == 0 ? "Episode" : "Play" },
 				{ "\xE2\x96\xA1", show_unsupported_ ? "Hide unsupported" : "Show all" },
-				{ "\xE2\x96\xA3", saved ? "Remove from library" : "Add to library" },
+				{ "\xE2\x96\xA3", "Play Best" },
 				{ "\xE2\x97\x8B", "Back" } },
 			MARGIN, H - S(36));
 	toast_.draw(r, fonts_.body, W / 2, H - S(120));

@@ -88,6 +88,24 @@ std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navig
                                                 jellyfin::set_favorite(*connection, source.item_id, saved);
                                 }
                         }
+                        if (kind == collections::Kind::Library && stremio().logged_in() && !c.meta_id.empty()) {
+                                bool stremio_route = c.meta_id.rfind("tt", 0) == 0;
+                                for (const CardSource &source : c.sources) stremio_route = stremio_route || source.provider_id.empty();
+                                if (stremio_route) {
+                                        if (saved) {
+                                                MetaItem meta;
+                                                meta.id = c.meta_id;
+                                                meta.type = c.type;
+                                                meta.name = c.title;
+                                                meta.poster = c.images.empty() ? c.poster : c.images.front();
+                                                meta.description = c.overview;
+                                                meta.release_info = c.release_info;
+                                                stremio().add_to_library(meta);
+                                        } else {
+                                                stremio().remove_from_library(c.meta_id);
+                                        }
+                                }
+                        }
                         return saved ? "Saved to your collection" : "Removed from your collection";
                 }
                 case ui::QuickMenu::Action::RemoveProgress:
