@@ -1,13 +1,20 @@
 # Roadmap
 
-One authoritative status list for Prism, as of the 1.9.3 / Alpha 1.2.4 release
-(5 December 2026). Nothing here is promised. Dated release notes live in
+One authoritative status list for Prism, as of the 1.9.6 / Alpha 1.2.7 release
+(6 December 2026). Nothing here is promised. Dated release notes live in
 [`releases/`](releases/README.md); the long-form development log is
 [`HISTORY.md`](HISTORY.md). Development happens on `main`, the only development
 branch; every shipped checkpoint is a release tag, and `releases/README.md`
 says which package each tag carries.
 
 ## Completed
+
+- **Discover blending (1.9.6 / Alpha 1.2.7):** native server titles and Stremio
+  catalogue entries share one Discover grid. Server copies merge by IMDb, TMDB
+  or TVDB id first, then exact title/type/year; a merged Stremio card carries
+  every server source. Server-only titles remain normal cards. Mark Watched on
+  a merged movie syncs Stremio and every server. 236 unit checks pass; Discover
+  rendered at 1920x1080. No physical PS4 test.
 
 - **Playback reliability (1.9.3 / Alpha 1.2.4):** FFmpeg now has mbedTLS,
   HTTPS and a bundled CA list, so Jellyfin HLS transcoding works over verified
@@ -115,9 +122,10 @@ says which package each tag carries.
 
 ## Partial
 
-- **Discover aggregation.** Discover still browses Stremio catalogs as a poster
-  grid; native Jellyfin libraries appear only as entry tiles, not as merged
-  rows with sorting and deduplication.
+- **Discover aggregation.** Discover merges each server's latest titles into
+  the Stremio poster grid with identity-aware deduplication. It does not yet
+  page every server library into the grid or expose a combined sort across
+  providers; the full library remains on the server shortcut.
 - **Shared details contract.** Every entry point reaches the same resolver and
   Play Best, and service details offers **All sources**, but the details page
   itself is still per-entry-point rather than one shared page by default.
@@ -142,8 +150,10 @@ says which package each tag carries.
   roster.
 - **Torrent engine.** Download-only, memory-bounded and console-safe, but TCP
   only: no µTP, protocol encryption, IPv6 or remembered peers.
-- **Native Jellyfin playback.** Direct play only; a server that offers only a
-  transcode is reported instead of routed through the byte reader.
+- **Native Jellyfin playback.** Direct play, compatible remux and HTTPS HLS
+  transcoding are routed; AV1 and unsupported audio are refused before opening
+  the player. HLS seek, track switching and sustained console playback still
+  need physical verification.
 
 ## Outstanding
 
@@ -151,18 +161,16 @@ In rough priority order:
 
 1. **Hardware confirmation of the black-screen fixes** on the titles that were
    black, with `/data/prism_ps4/diagnostics.txt`; publish findings either way.
-2. **Aggregate native libraries into Discover**, with sorting, deduplication
-   and progressive loading, keeping the neutral entry tiles.
-3. **Make service details default to the shared resolver page** so every entry
-   point gives identical details and playback.
-4. **Bound resident search memory** (a window, or page the merged list) without
+2. **Page native libraries into Discover**, with a combined sort across
+   providers, keeping the neutral entry tiles.
+3. **Bound resident search memory** (a window, or page the merged list) without
    reintroducing a content cap.
-5. **Stremio add-on search paging** where the add-on exposes `skip`.
-6. **Native collection synchronisation** and a **season picker**; then the
+4. **Stremio add-on search paging** where the add-on exposes `skip`.
+5. **Native collection synchronisation** and a **season picker**; then the
    next-episode card that uses `MetaItem::next_video`.
-7. **NoTorrent 404 / `0x80951D78`**: needs a console trace or diagnostics
+6. **NoTorrent 404 / `0x80951D78`**: needs a console trace or diagnostics
    export, not a guess.
-8. **Compatibility labels:** audit `smart::Rating` claims against real
+7. **Compatibility labels:** audit `smart::Rating` claims against real
    providers on a console before calling the filtering reliable.
 9. **Test builds with a separate title** (`./build.sh ps4 --test N`) so
    development packages install beside the release.
