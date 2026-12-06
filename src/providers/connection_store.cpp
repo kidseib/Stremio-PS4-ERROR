@@ -297,6 +297,16 @@ bool Store::remove(const std::string &id) {
 	return true;
 }
 
+bool Store::rename(const std::string &id, const std::string &label) {
+        const size_t first = label.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return false;
+        const size_t last = label.find_last_not_of(" \t\r\n");
+        Connection *c = find(id);
+        if (!c) return false;
+        c->label = label.substr(first, last - first + 1);
+        return true;
+}
+
 bool Store::update(const Connection &connection) {
 	for (Connection &c : list_) {
 		if (c.id == connection.id) {

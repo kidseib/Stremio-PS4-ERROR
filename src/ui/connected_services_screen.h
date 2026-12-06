@@ -49,6 +49,7 @@ private:
 	void remove_selected();
 	void toggle_enabled();
 	void toggle_rail();
+	void rename_selected();
 	void test_selected();
 	void sign_out_stremio();
 	void open_stremio();

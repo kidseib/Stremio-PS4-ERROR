@@ -1217,3 +1217,26 @@ TEST(jellyfin_reads_source_or_stream_bitrate) {
         CHECK_EQ(sources.size(), size_t(1));
         if (sources.size() == 1) CHECK_EQ(sources[0].bitrate, int64_t(7192000));
 }
+
+TEST(provider_store_renames_without_changing_identity) {
+        providers::Store s;
+        providers::Connection c = jellyfin_connection();
+        c.id.clear();
+        c = s.add(c);
+        CHECK(s.rename(c.id, "  Family Plex  "));
+        const providers::Connection *back = s.find(c.id);
+        CHECK(back != nullptr);
+        if (back) {
+                CHECK_EQ(back->label, std::string("Family Plex"));
+                CHECK_EQ(back->base_url, std::string("https://jelly.example"));
+                CHECK_EQ(back->token, std::string("secret-token"));
+                CHECK(back->kind == providers::Kind::JELLYFIN);
+        }
+        CHECK(!s.rename(c.id, "   "));
+        CHECK(!s.rename("missing", "Name"));
+        providers::Store loaded;
+        CHECK(loaded.from_json(s.to_json()));
+        const providers::Connection *saved = loaded.find(c.id);
+        CHECK(saved != nullptr);
+        if (saved) CHECK_EQ(saved->label, std::string("Family Plex"));
+}

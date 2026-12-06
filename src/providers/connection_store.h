@@ -82,6 +82,9 @@ public:
 	Connection add(Connection connection);
 	bool remove(const std::string &id);
 	bool update(const Connection &connection); // by id
+	// Changes only the display label. The id, URL, account and token stay put;
+	// surrounding whitespace is dropped and an empty name is refused.
+	bool rename(const std::string &id, const std::string &label);
 	// Enabled connections in rail order.
 	std::vector<const Connection *> rail_shortcuts() const;
 

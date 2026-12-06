@@ -347,6 +347,36 @@ void ConnectedServicesScreen::toggle_rail() {
 	rebuild();
 }
 
+void ConnectedServicesScreen::rename_selected() {
+	const Row *row = selected_row();
+	if (!row) return;
+	if (row->kind != Kind::SERVER) {
+		status_ = "Only a saved server can be renamed.";
+		status_is_error_ = false;
+		return;
+	}
+	providers::Connection *connection = providers::store().find(row->id);
+	if (!connection) return;
+	const std::string id = row->id;
+	const std::string current = connection->label;
+	std::weak_ptr<int> alive = alive_;
+	nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "Rename service",
+			"A short name for this server, e.g. jelly1 or Family Plex", current, false,
+			[this, alive, id](bool accepted, const std::string &text) {
+				if (!accepted || alive.expired()) return;
+				if (!providers::store().rename(id, text)) {
+					status_ = "Enter a name, or cancel to keep the current one.";
+					status_is_error_ = true;
+					return;
+				}
+				const bool saved = providers::save_store();
+				status_ = saved ? "Renamed to " + providers::store().find(id)->label
+								: "Renamed, but the connection list could not be saved";
+				status_is_error_ = !saved;
+				rebuild();
+			}));
+}
+
 void ConnectedServicesScreen::remove_selected() {
 	const Row *row = selected_row();
 	if (!row) return;
@@ -385,6 +415,7 @@ void ConnectedServicesScreen::update(double dt, uint32_t pressed) {
 	if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT)) toggle_enabled();
 	if (pressed & platform::BUTTON_ACCEPT) activate();
 	if (pressed & platform::BUTTON_SQUARE) toggle_rail();
+	if (pressed & platform::BUTTON_R1) rename_selected();
 	if (pressed & platform::BUTTON_OPTIONS) test_selected();
 	if (pressed & platform::BUTTON_TRIANGLE) remove_selected();
 }
@@ -484,7 +515,7 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 			margin_x(), S(896), theme::BASE_CONTENT_MUTED);
 
 	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x86\xBA \xE2\x86\xBB", "Enable" },
-		{ "\xE2\x96\xA1", "Show in rail" }, { "OPTIONS", "Test / sign out" }, { "\xE2\x96\xB3", "Remove server" },
-		{ "\xE2\x97\x8B", "Back" } };
+		{ "\xE2\x96\xA1", "Show in rail" }, { "R1", "Rename" }, { "OPTIONS", "Test / sign out" },
+		{ "\xE2\x96\xB3", "Remove server" }, { "\xE2\x97\x8B", "Back" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
 }
