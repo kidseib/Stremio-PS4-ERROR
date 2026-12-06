@@ -25,7 +25,7 @@ AboutScreen::AboutScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav
 	rows_ = {
 		{ "Prism for PlayStation 4", "", true },
 		{ "Version", APP_VERSION },
-		{ "Package", std::string("prism-ps4-") + APP_VERSION + ".pkg · title PRSM00001 · APP_VER 01.08" },
+		{ "Package", std::string("prism-ps4-") + APP_VERSION + ".pkg · title PRSM00001" },
 		{ "Build", std::string(__DATE__) + " " + __TIME__ },
 		{ "Maintainer", "kidseib · github.com/kidseib" },
 		{ "Original upstream developer", "Navinas3460 (Catalog Stream, the project Prism grew from)" },
