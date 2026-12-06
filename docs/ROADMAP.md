@@ -1,6 +1,6 @@
 # Roadmap
 
-One authoritative status list for Prism, as of the 1.9.6 / Alpha 1.2.7 release
+One authoritative status list for Prism, as of the 1.9.7 / Alpha 1.2.8 release
 (6 December 2026). Nothing here is promised. Dated release notes live in
 [`releases/`](releases/README.md); the long-form development log is
 [`HISTORY.md`](HISTORY.md). Development happens on `main`, the only development
@@ -9,12 +9,15 @@ says which package each tag carries.
 
 ## Completed
 
-- **Discover blending (1.9.6 / Alpha 1.2.7):** native server titles and Stremio
-  catalogue entries share one Discover grid. Server copies merge by IMDb, TMDB
-  or TVDB id first, then exact title/type/year; a merged Stremio card carries
-  every server source. Server-only titles remain normal cards. Mark Watched on
-  a merged movie syncs Stremio and every server. 236 unit checks pass; Discover
-  rendered at 1920x1080. No physical PS4 test.
+- **Discover blending (1.9.6–1.9.7 / Alpha 1.2.7–1.2.8):** native server titles
+  and Stremio catalogue entries share one Discover grid. Server copies merge by
+  IMDb, TMDB or TVDB id first, then exact title/type/year; a merged card carries
+  every server source and a source-count badge. Provider changes refresh the
+  grid, and provider-scoped keys keep equal local ids apart. Server-only Details
+  shows server metadata without a false add-on error. Mark Watched on a merged
+  movie syncs Stremio and every server. 236 unit checks pass; Discover and
+  Details rendered at 1920x1080, and a mock H.264 copy played through the range
+  reader. No physical PS4 test.
 
 - **Playback reliability (1.9.3 / Alpha 1.2.4):** FFmpeg now has mbedTLS,
   HTTPS and a bundled CA list, so Jellyfin HLS transcoding works over verified
