@@ -149,7 +149,17 @@ std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navig
 
 collections::Entry collection_entry(const Card &c) {
         collections::Entry e;
-        e.meta_id = c.meta_id;
+        // Only a cross-provider id belongs in meta_id. A server's local item id is
+        // not unique across servers, so keeping it here would make two different
+        // films with the same id look like one saved title.
+        bool local_id = false;
+        for (const CardSource &source : c.sources) {
+                if (!source.provider_id.empty() && (c.meta_id == source.item_id || c.meta_id == source.meta_id)) {
+                        local_id = true;
+                        break;
+                }
+        }
+        e.meta_id = !c.imdb_id.empty() ? c.imdb_id : local_id ? std::string() : c.meta_id;
         e.type = c.type;
         e.title = c.title;
         e.rating = c.age_rating;
@@ -166,9 +176,9 @@ collections::Entry collection_entry(const Card &c) {
                 if (source.provider_id.empty()) continue;
                 e.provider_id = source.provider_id;
                 e.item_id = source.item_id;
-                e.meta_id = source.meta_id.empty() ? c.meta_id : source.meta_id;
                 break;
         }
+        if (e.meta_id.empty() && e.provider_id.empty()) e.meta_id = c.meta_id;
         return e;
 }
 
