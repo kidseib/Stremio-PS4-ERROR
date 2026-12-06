@@ -826,9 +826,16 @@ void DetailsScreen::toggle_collection(bool favorite, bool library) {
 		toast_.show(on);
 	}
 	if (favorite) {
+		bool direct = false;
 		for (const CardSource &source : native_sources_) {
-			if (const providers::Connection *connection = providers::store().find(source.provider_id))
+			if (const providers::Connection *connection = providers::store().find(source.provider_id)) {
 				jellyfin::set_favorite(*connection, source.item_id, flag);
+				direct = direct || (source.provider_id == target_.provider_id && source.item_id == target_.item_id);
+			}
+		}
+		if (!direct && !target_.provider_id.empty() && !target_.item_id.empty()) {
+			if (const providers::Connection *connection = providers::store().find(target_.provider_id))
+				jellyfin::set_favorite(*connection, target_.item_id, flag);
 		}
 	}
 }
@@ -840,14 +847,22 @@ void DetailsScreen::toggle_watched() {
 	else collections::remove(collections::Kind::Watched, entry);
 	watched_ = watched;
 	// Where the service has a watched flag, keep it in step; where it does not,
-	// the Prism collection still records the choice.
-	if (has_meta_) {
+	// the Prism collection still records the choice. A server-only title must
+	// never send its local item id to Stremio.
+	if (has_meta_ && target_.provider_id.empty()) {
 		const std::string id = meta_.id.empty() ? target_.meta_id : meta_.id;
 		stremio().set_watched(id, video_id_, watched);
 	}
+	bool played_direct = false;
 	for (const CardSource &source : native_sources_) {
-		if (const providers::Connection *connection = providers::store().find(source.provider_id))
+		if (const providers::Connection *connection = providers::store().find(source.provider_id)) {
 			jellyfin::set_played(*connection, source.item_id, watched);
+			played_direct = played_direct || (source.provider_id == target_.provider_id && source.item_id == target_.item_id);
+		}
+	}
+	if (!played_direct && !target_.provider_id.empty() && !target_.item_id.empty()) {
+		if (const providers::Connection *connection = providers::store().find(target_.provider_id))
+			jellyfin::set_played(*connection, target_.item_id, watched);
 	}
 	toast_.show(watched ? "Marked watched" : "Marked unwatched");
 }

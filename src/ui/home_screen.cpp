@@ -89,6 +89,7 @@ void HomeScreen::rebuild_rows() {
 	seen_library_rev_ = s.library_rev;
 	seen_board_rev_ = s.board_rev;
 	seen_notifications_rev_ = s.notifications_rev;
+	seen_collections_rev_ = collections::revision();
 	policy_signature_ = access_policy::fingerprint(profile_controls::current());
 	if (stremio_only_) {
 		rebuild_stremio_rows();

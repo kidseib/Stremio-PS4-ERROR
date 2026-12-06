@@ -73,6 +73,7 @@ private:
 	std::string rail_card_id_, rail_card_type_;
 	float content_scroll_ = 0;
 	int seen_library_rev_ = -1, seen_board_rev_ = -1, seen_notifications_rev_ = -1;
+	int seen_collections_rev_ = -1;
 
 	// Featured panel artwork and metadata (fetch debounced, one at a time).
 	float hero_h_ = theme::S(430);

@@ -113,13 +113,21 @@ std::string run(ui::QuickMenu::Action action, const Card &c, Fonts &fonts, Navig
                         const bool watched = !collections::contains(collections::Kind::Watched, entry);
                         if (watched) collections::add(collections::Kind::Watched, entry);
                         else collections::remove(collections::Kind::Watched, entry);
+                        bool stremio_synced = false;
                         for (const CardSource &source : c.sources) {
                                 if (source.provider_id.empty()) {
-                                        if (!source.meta_id.empty()) stremio().set_watched(source.meta_id, source.video_id, watched);
+                                        if (!source.meta_id.empty()) {
+                                                stremio().set_watched(source.meta_id, source.video_id, watched);
+                                                stremio_synced = true;
+                                        }
                                 } else if (const providers::Connection *connection = providers::store().find(source.provider_id)) {
                                         jellyfin::set_played(*connection, source.item_id, watched);
                                 }
                         }
+                        // A plain Stremio catalog card carries no source list. A movie's
+                        // meta id is its video id, so its watched flag can still sync.
+                        if (!stremio_synced && c.sources.empty() && !c.meta_id.empty() && c.type == "movie")
+                                stremio().set_watched(c.meta_id, c.meta_id, watched);
                         return watched ? "Marked watched" : "Marked unwatched";
                 }
                 case ui::QuickMenu::Action::Details:
