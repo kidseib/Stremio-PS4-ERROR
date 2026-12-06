@@ -303,6 +303,7 @@ TEST(jellyfin_parses_playback_sources) {
 	// Artwork and API paths never carry the token.
 	CHECK(jellyfin::image_path("i1", "tag1", 640, false).find("token") == std::string::npos);
 	CHECK(jellyfin::items_path("u1", "lib", 0, 60).find("EnableImageTypes=Primary,Backdrop") != std::string::npos);
+        CHECK(jellyfin::items_path("u1", "lib", 0, 60).find("ImageTypeLimit=2") != std::string::npos);
 	CHECK(jellyfin::items_path("u1", "lib", 0, 60).find("secret") == std::string::npos);
 }
 

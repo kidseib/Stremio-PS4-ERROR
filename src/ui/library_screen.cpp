@@ -88,6 +88,9 @@ unified::Item jellyfin_library_entry(const providers::Connection &connection, co
         if (!item.backdrop_tag.empty()) {
                 entry.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true,
                                 connection.id);
+        } else if (!item.image_tag.empty()) {
+                entry.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 1280, false,
+                                connection.id);
         }
         return entry;
 }
