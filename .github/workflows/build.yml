@@ -169,6 +169,8 @@ jobs:
             sleep 0.2
           done
           ./build/jellyfin_live http://127.0.0.1:8096 http://127.0.0.1:8097
+      - name: Plex client (live HTTP)
+        run: python3 tests/plex_live_runner.py ./build/plex_live .
       - name: Build with developer tools
         run: |
           rm -rf build
