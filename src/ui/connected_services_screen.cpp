@@ -27,7 +27,7 @@ using theme::S;
 float margin_x() { return tabs::content_left(); }
 float item_w() { return S(1120); }
 float item_h() { return S(92); }
-float item_gap() { return S(14); }
+float item_gap() { return S(8); }
 float items_top() { return S(190); }
 const float REMOVE_CONFIRM_SECONDS = 3.0f;
 
@@ -581,12 +581,13 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 					items_top() + (last - first) * (item_h() + item_gap()) + S(6), theme::BASE_CONTENT_MUTED);
 	}
 
+	const float hint_baseline = 1080 - S(46);
 	if (!status_.empty()) {
-		r.text(fonts_.small, fonts_.small.ellipsize(status_, 1400), margin_x(), S(860),
+		r.text(fonts_.small, fonts_.small.ellipsize(status_, 1400), margin_x(), hint_baseline - S(64),
 				status_is_error_ ? theme::ERROR : theme::PRIMARY);
 	}
 	r.text(fonts_.small, "Server tokens are stored in the app's private data folder (not encrypted). Stremio keeps its own session.",
-			margin_x(), S(896), theme::BASE_CONTENT_MUTED);
+			margin_x(), hint_baseline - S(30), theme::BASE_CONTENT_MUTED);
 
 	const Row *focused = selected_row();
 	std::vector<ui::Hint> hints;
@@ -603,5 +604,5 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 	} else {
 		hints = { { "\xE2\x97\x8B", "Back" } };
 	}
-	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
+	ui::hints(r, fonts_.small, hints, margin_x(), hint_baseline);
 }
