@@ -18,7 +18,7 @@ class DetailsScreen : public Screen {
 public:
 	struct Target {
 		std::string meta_id, type, name, poster, release_info;
-		std::vector<std::string> images;
+		std::vector<std::string> images, image_headers;
 		// An episode to open directly (autoplay after the previous one).
 		std::string video_id;
 		// A server-only episode card has no Stremio video id; these carry the

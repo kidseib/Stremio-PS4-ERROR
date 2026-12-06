@@ -168,7 +168,10 @@ void DetailsScreen::on_meta(const MetaItem &meta) {
 	description_ = clean(meta.description);
 	if (!meta.name.empty()) target_.name = meta.name;
 	if (!meta.release_info.empty()) target_.release_info = meta.release_info;
-	if (!meta.landscape_images().empty()) target_.images = meta.landscape_images();
+	if (!meta.landscape_images().empty()) {
+		target_.images = meta.landscape_images();
+		target_.image_headers.clear(); // server credentials never travel to an add-on CDN
+	}
 	episodes_list_.focus.assign(meta_.videos.size(), 0.0f);
 	if (video_id_.empty()) {
 		video_id_ = meta_.direct_video_id();
@@ -1124,7 +1127,7 @@ void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 
 void DetailsScreen::draw(Renderer &r) {
 	// The title's own artwork, edge to edge, under the cinematic scrims.
-	prism::backdrop(r, target_.images, MARGIN, 1.0f);
+	prism::backdrop(r, target_.images, MARGIN, 1.0f, target_.image_headers);
 	r.rect(0, 0, W, H, theme::BASE_100.with_alpha(0.16f));
 
 	// Rating badge above the title, as on the Home hero.

@@ -287,6 +287,15 @@ void open_details(const Card &c, Fonts &fonts, Navigator &nav, bool play_best) {
 	t.poster = c.poster;
 	t.release_info = c.release_info;
 	t.images = c.images;
+	if (!c.backdrop.empty()) {
+		t.images = c.backdrop;
+		t.image_headers = c.backdrop_headers;
+	} else if (t.images.empty() && !c.poster.empty()) {
+		t.images.push_back(c.poster);
+		t.image_headers = c.image_headers;
+	} else {
+		t.image_headers = c.image_headers;
+	}
 	t.play_best = play_best;
 	if (!c.sources.empty()) {
 		t.season = c.sources.front().season;
