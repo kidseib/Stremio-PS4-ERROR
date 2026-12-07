@@ -51,6 +51,9 @@ public:
 	virtual ~Navigator() = default;
 	virtual void push(std::unique_ptr<Screen> screen) = 0;
 	virtual void pop() = 0;
+	// Replace a completed player and its directly underlying title Details.
+	// Other underlying screens remain intact; this bounds autoplay stack depth.
+	virtual void replace_player_with_details(std::unique_ptr<Screen> screen) = 0;
 	// Replaces the bottom screen (switching tabs) and drops everything above.
 	virtual void replace_root(std::unique_ptr<Screen> screen) = 0;
 };

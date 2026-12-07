@@ -271,8 +271,8 @@ bool PlayerScreen::advance() {
 		target.video_id = next->id;
 		target.play_best = true;
 		stop_session();
-		nav_.push(std::unique_ptr<Screen>(new DetailsScreen(fonts_, nav_, target)));
-		nav_.pop();
+		leaving_ = true;
+		nav_.replace_player_with_details(std::make_unique<DetailsScreen>(fonts_, nav_, target));
 		return true;
 	}
 	if (args_.series_id.empty() || args_.season < 0 || args_.episode <= 0) return false;
@@ -286,7 +286,8 @@ bool PlayerScreen::advance() {
 	const int season = args_.season, episode = args_.episode;
 	provider_play::play_next(fonts_, nav_, *connection, series_id, series_name, season, episode, alive,
 			[this] {
-				exit();
+				leaving_ = true;
+				stop_session();
 			},
 			[this](const std::string &error) {
 				advancing_ = false;

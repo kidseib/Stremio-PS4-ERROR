@@ -302,11 +302,14 @@ void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connec
                                         target.season = next->season;
                                         target.episode = next->episode;
                                         target.play_best = true;
-                                        nav.push(std::unique_ptr<Screen>(new DetailsScreen(fonts, nav, target)));
                                         opened();
+                                        nav.replace_player_with_details(std::make_unique<DetailsScreen>(fonts, nav, target));
                                         return;
                                 }
-                                negotiate_item(fonts, nav, connection, copy, nullptr, alive, opened, failed, std::string(), {});
+                                negotiate_item(fonts, nav, connection, copy, nullptr, alive, [&nav, opened] {
+                                        opened();
+                                        nav.pop();
+                                }, failed, std::string(), {});
                         });
 }
 

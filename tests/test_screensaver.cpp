@@ -142,3 +142,15 @@ TEST(autoplay_waits_for_every_source_resolution_path) {
 	// A series with no episode and no sources must conclude rather than hang.
 	CHECK(sources_ready(false, false, false, false, false, true));
 }
+
+TEST(autoplay_replaces_prior_details_instead_of_growing_the_stack) {
+	using playback_intent::autoplay_pop_count;
+	int depth = 3; // home, details, player
+	for (int episode = 0; episode < 40; ++episode) {
+		depth -= autoplay_pop_count(true, depth > 2);
+		depth += 2; // new details and new player
+		CHECK_EQ(depth, 3);
+	}
+	CHECK_EQ(autoplay_pop_count(false, true), 1); // preserve a source picker or Home
+	CHECK_EQ(autoplay_pop_count(true, false), 1); // cannot remove root
+}

@@ -338,7 +338,10 @@ TEST(stremio_board_drops_queued_work_at_logout) {
 	CHECK_EQ(s.board().size(), size_t(16));
 	CHECK_EQ(board_requests(), size_t(3));
 	s.suspend_catalogs(true);
+	s.suspend_catalogs(true); // successor constructed before predecessor is destroyed
 	fake::settle();
+	CHECK_EQ(board_requests(), size_t(3));
+	s.suspend_catalogs(false);
 	CHECK_EQ(board_requests(), size_t(3));
 	s.suspend_catalogs(false);
 	CHECK_EQ(board_requests(), size_t(6));
@@ -968,4 +971,25 @@ TEST(stremio_meta_and_stream_requests_wait_for_a_new_profiles_addons) {
         CHECK(streams_ok);
         CHECK(done);
         CHECK(weak.expired());
+}
+
+TEST(stremio_switching_episodes_clears_previous_seek_offset) {
+	Stremio s;
+	signed_in(s);
+	const MetaItem meta = MetaItem::from_json(Json::parse(R"({"id":"tt0903747","type":"series","name":"Breaking Bad","videos":[
+		{"id":"tt0903747:2:5","season":2,"episode":5},
+		{"id":"tt0903747:2:6","season":2,"episode":6}]})"));
+	s.player_start("tt0903747", "tt0903747:2:5", &meta);
+	s.player_time_changed(900000, 2700000);
+	s.player_stop();
+	CHECK_EQ(s.player_start("tt0903747", "tt0903747:2:6", &meta), (int64_t)0);
+	s.player_time_changed(2000, 2600000);
+	s.player_stop();
+	const LibraryItem *item = s.library_item("tt0903747");
+	CHECK(item != nullptr);
+	if (item) {
+		CHECK_EQ(item->video_id, std::string("tt0903747:2:6"));
+		CHECK_EQ(item->time_offset, (int64_t)2000);
+		CHECK_EQ(item->duration, (int64_t)2600000);
+	}
 }

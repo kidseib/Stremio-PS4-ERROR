@@ -35,4 +35,9 @@ inline bool sources_ready(bool meta_pending, bool native_pending, bool direct_pe
 	return !meta_pending && !native_pending && !direct_pending && !episodes_pending &&
 		(streams_done || no_video);
 }
+// Drop the previous player's Details page too when it is directly below the
+// player, so episode transitions retain one Details page instead of a chain.
+inline int autoplay_pop_count(bool has_underlying_details, bool has_parent_below_details) {
+	return has_underlying_details && has_parent_below_details ? 2 : 1;
+}
 } // namespace playback_intent

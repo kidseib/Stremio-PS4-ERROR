@@ -37,7 +37,8 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
 
 // Continues a show on the server that is playing it: fetches the series' own
 // episode order, takes the episode after `season`/`episode`, re-negotiates its
-// best direct source and pushes a new player. `failed` also reports the natural
+// best direct source and replaces the completed player. `opened` stops the old
+// session; this function owns the navigation. `failed` also reports the natural
 // end of the show ("This was the last episode.") so the caller can simply exit.
 void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const std::string &series_id,
 		const std::string &series_name, int season, int episode, std::weak_ptr<int> alive,

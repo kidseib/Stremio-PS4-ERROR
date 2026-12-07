@@ -10,6 +10,8 @@
 #include "render/font.h"
 #include "render/renderer.h"
 #include "ui/home_screen.h"
+#include "ui/details_screen.h"
+#include "ui/playback_intent.h"
 #include "ui/login_screen.h"
 #include "ui/prism.h"
 #include "ui/player_screen.h"
@@ -149,6 +151,13 @@ int main() {
 		std::unique_ptr<Screen> new_root;
 		void push(std::unique_ptr<Screen> screen) override { to_push.push_back(std::move(screen)); }
 		void pop() override { to_pop++; }
+		void replace_player_with_details(std::unique_ptr<Screen> screen) override {
+			const bool underlying_details = screens.size() >= 2 &&
+				dynamic_cast<PlayerScreen *>(screens.back().get()) &&
+				dynamic_cast<DetailsScreen *>(screens[screens.size() - 2].get());
+			to_pop += playback_intent::autoplay_pop_count(underlying_details, screens.size() > 2);
+			to_push.push_back(std::move(screen));
+		}
 		void replace_root(std::unique_ptr<Screen> screen) override { new_root = std::move(screen); }
 		void apply() {
 			if (new_root) {
