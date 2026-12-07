@@ -249,6 +249,8 @@ void PlayerScreen::stop_session() {
 }
 
 void PlayerScreen::exit() {
+	if (leaving_) return;
+	leaving_ = true;
 	stop_session();
 	nav_.pop();
 }
@@ -284,11 +286,12 @@ bool PlayerScreen::advance() {
 	const int season = args_.season, episode = args_.episode;
 	provider_play::play_next(fonts_, nav_, *connection, series_id, series_name, season, episode, alive,
 			[this] {
-				stop_session();
-				nav_.pop();
+				exit();
 			},
 			[this](const std::string &error) {
 				advancing_ = false;
+				if (error == "This was the last episode.") { exit(); return; }
+				recovery_error_ = "Could not start the next episode: " + error + " Press Circle to go back.";
 				toast_.show(error, true);
 			},
 			args_.series_meta_id);
@@ -548,6 +551,7 @@ void PlayerScreen::update_menu(uint32_t pressed) {
 // --- Frame ---------------------------------------------------------------------------
 
 void PlayerScreen::update(double dt, uint32_t pressed) {
+	if (leaving_) return; // asynchronous continuation already queued navigation
 	player_->update();
 	const VideoPlayer::State state = player_->state();
 	if (pressed & platform::BUTTON_SQUARE && !menu_open_) {
@@ -579,7 +583,7 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 				toast_.update(dt);
 				return;
 			}
-			if (advance()) return;
+			if (!(pressed & platform::BUTTON_BACK) && advance()) return;
 			exit();
 			return;
 		}

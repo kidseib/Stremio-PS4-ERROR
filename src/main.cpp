@@ -182,7 +182,9 @@ int main() {
 	screensaver::Settings saver = screensaver::load();
 	// Wall-clock inactivity: see screensaver::idle_seconds(). The splash time
 	// counts, so the first activation is a full timeout after launch.
-	double saver_reload = 0, last_activity = platform::now(), saver_since = 0;
+	double saver_reload = 0, saver_since = 0;
+	screensaver::IdleTracker idle;
+	screensaver::WakeInput wake_input;
 	bool saver_active = false, saver_preview = false;
 	double last = platform::now();
 	uint32_t held = 0;
@@ -236,7 +238,8 @@ int main() {
 #endif
 		Screen &top = *stack.screens.back();
 		uint32_t pressed = input.update(held, now, top.wants_back_repeat());
-		if (held != 0) last_activity = now;
+		auto activity = top.saver_activity();
+		idle.observe(now, activity, held != 0);
 
 		saver_reload -= dt;
 		if (saver_reload <= 0 && !dynamic_cast<PlayerScreen *>(&top)) { // settings changed elsewhere are picked up
@@ -244,25 +247,32 @@ int main() {
 			saver_reload = 2.0;
 		}
 		PlayerScreen *player = dynamic_cast<PlayerScreen *>(&top);
-		if (!saver_active && screensaver::take_preview()) {
+		if (!screensaver::allows_idle(activity, saver)) {
+			saver_active = false;
+			saver_preview = false;
+		}
+		const bool preview_requested = screensaver::take_preview();
+		if (!saver_active && preview_requested && screensaver::allows_idle(activity, saver)) {
 			saver_active = true;
 			saver_since = now;
 			saver_preview = true;
-			last_activity = now;
+			idle.observe(now, activity, true);
 		}
 		if (saver_active && saver_preview && now - saver_since >= 8.0) {
 			saver_active = false; // a preview returns on its own
 			saver_preview = false;
-			last_activity = now;
+			idle.observe(now, activity, true);
 		}
-		if (saver_active && (pressed != 0 || held != 0)) {
+		const bool waking = saver_active && (pressed != 0 || held != 0);
+		if (wake_input.consume(saver_active, held != 0, pressed != 0)) pressed = 0;
+		if (waking) {
 			// Consumed: the press only wakes Prism, so the control under the
 			// cursor is not also activated. The stack and focus are untouched.
 			saver_active = false;
 			saver_preview = false;
 			platform::log("screensaver: controller wake");
 			pressed = 0;
-			last_activity = now;
+			idle.observe(now, activity, true);
 		}
 		double saver_wait = saver.timeout_minutes * 60.0;
 #if defined(STREMIO_DEV)
@@ -274,14 +284,20 @@ int main() {
 		// the player keeps its state. The PlayerScreen, not a service flag, is the
 		// truth about what is on screen.
 		const bool player_open = player != nullptr;
-		const bool player_paused = player && player->paused();
-		if (!saver_active && screensaver::should_activate(screensaver::idle_seconds(now, last_activity), saver_wait, saver, splash_left <= 0.0,
-				player_open, player_paused)) {
+		if (!saver_active && screensaver::allows_idle(activity, saver) &&
+				screensaver::should_activate(idle.seconds(now), saver_wait, saver, splash_left <= 0.0, false, false)) {
 			saver_active = true;
 			saver_since = now;
-			platform::log("screensaver: %s after %.1f s idle", screensaver::mode_name(saver.mode), now - last_activity);
+			platform::log("screensaver: %s after %.1f s idle", screensaver::mode_name(saver.mode), idle.seconds(now));
 		}
 		top.update(dt, pressed);
+		// An update may begin playback or resume a paused video this frame.
+		activity = top.saver_activity();
+		idle.observe(now, activity);
+		if (!screensaver::allows_idle(activity, saver)) {
+			saver_active = false;
+			saver_preview = false;
+		}
 		renderer.begin_frame(theme::BASE_100);
 		if (!player_open) prism::theme_backdrop(renderer);
 		top.draw(renderer);

@@ -9,6 +9,7 @@
 #include "test.h"
 
 #include <algorithm>
+#include <memory>
 
 namespace {
 
@@ -949,9 +950,12 @@ TEST(stremio_meta_and_stream_requests_wait_for_a_new_profiles_addons) {
         // A profile switch clears addons_ until the collection arrives. Opening a
         // series in that window must not fail permanently.
         bool meta_ok = false, streams_ok = false, done = false;
-        s.request_meta("series", "tt0903747", [&](bool ok, const MetaItem &meta, const std::string &) {
+        auto token = std::make_shared<int>(1);
+        std::weak_ptr<int> weak = token;
+        s.request_meta("series", "tt0903747", [&, token](bool ok, const MetaItem &meta, const std::string &) {
                 meta_ok = ok && meta.name == "Breaking Bad" && meta.videos.size() == 1;
         });
+        token.reset();
         s.request_streams("series", "tt0903747:2:5",
                         [&](const std::string &, std::vector<StreamItem> &streams, const std::string &) {
                                 streams_ok = streams_ok || !streams.empty();
@@ -963,4 +967,5 @@ TEST(stremio_meta_and_stream_requests_wait_for_a_new_profiles_addons) {
         CHECK(meta_ok);
         CHECK(streams_ok);
         CHECK(done);
+        CHECK(weak.expired());
 }

@@ -60,6 +60,9 @@ public:
 	void draw(Renderer &r) override;
 	// True while playback is paused, not buffering or ending. The screensaver
 	// may start over a paused video when the owner enabled "While paused".
+	screensaver::Activity saver_activity() const override {
+		return paused() && !advancing_ ? screensaver::Activity::Paused : screensaver::Activity::Busy;
+	}
 	bool paused() const { return recovery_error_.empty() && player_ && player_->state() == VideoPlayer::PAUSED; }
 
 private:
@@ -125,7 +128,7 @@ private:
 	double state_since_ = 0, resume_ = 0;
 	size_t next_fallback_ = 0;
 	bool outcome_recorded_ = false;
-	bool advancing_ = false;
+	bool advancing_ = false, leaving_ = false;
 	bool exhausted_ = false;
 	bool hardware_ = VideoPlayer::hardware_selected();
 	smart::History history_;

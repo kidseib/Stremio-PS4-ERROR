@@ -181,7 +181,8 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
 
 void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &source,
                 std::function<void(const std::string &error)> failed, std::weak_ptr<int> guard,
-                std::function<void()> exhausted) {
+                std::function<void()> exhausted, std::function<void()> opened) {
+        if (!opened) opened = [] {};
         if (source.provider_id.empty()) {
                 if (source.meta_id.empty()) {
                         failed("This Stremio entry has no id to open.");
@@ -191,6 +192,7 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
                 target.meta_id = source.meta_id;
                 target.type = source.type.empty() ? card.type : source.type;
                 open_details(target, fonts, nav);
+                opened();
                 return;
         }
         if (source.provider_id == "youtube") {
@@ -200,7 +202,7 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
                 }
                 const int height = VideoPlayer::hardware_selected() ? 1080 : 720;
                 youtube::resolve(source.item_id, height,
-                                [&fonts, &nav, card, source, guard, failed](bool ok, youtube::Stream &stream,
+                                [&fonts, &nav, card, source, guard, failed, opened](bool ok, youtube::Stream &stream,
                                                 const std::string &error) {
                                         if (has_target(guard) && guard.expired()) return;
                                         if (!ok) {
@@ -228,6 +230,7 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
                                         args.media_source_id = "youtube";
                                         args.media_play_method = "DirectPlay";
                                         nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
+                                        opened();
                                 });
                 return;
         }
@@ -251,7 +254,7 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
         item.library_id = source.library_id.empty() ? card.library_id : source.library_id;
         auto lifetime = std::make_shared<int>(0); // owned by the request until it answers
         const bool show = item.is_series() || item.type == "Episode";
-        negotiate_item(fonts, nav, *connection, item, lifetime, guard, [] {}, failed, show ? card.meta_id : std::string(), exhausted);
+        negotiate_item(fonts, nav, *connection, item, lifetime, guard, opened, failed, show ? card.meta_id : std::string(), exhausted);
 }
 
 void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection, const jellyfin::Item &item,
@@ -294,6 +297,10 @@ void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connec
                                         target.name = series_name;
                                         target.video_id = series_meta_id + ":" + std::to_string(next->season) + ":" +
                                                         std::to_string(next->episode);
+                                        target.provider_id = connection.id;
+                                        target.item_id = next->id;
+                                        target.season = next->season;
+                                        target.episode = next->episode;
                                         target.play_best = true;
                                         nav.push(std::unique_ptr<Screen>(new DetailsScreen(fonts, nav, target)));
                                         opened();

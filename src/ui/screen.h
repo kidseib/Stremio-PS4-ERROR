@@ -4,6 +4,7 @@
 #include "../render/font.h"
 #include "../render/renderer.h"
 #include "theme.h"
+#include "screensaver.h"
 
 #include <cstdint>
 #include <memory>
@@ -36,6 +37,7 @@ public:
 	// player or details page closed). Screens use it to refresh provider state
 	// that changed while they were covered.
 	virtual void on_show() {}
+	virtual screensaver::Activity saver_activity() const { return screensaver::Activity::Browse; }
 	// True for screens where holding Circle/B means "keep deleting": the input
 	// layer then auto-repeats BUTTON_BACK. Off everywhere else, so a held Back
 	// can never pop several screens in a row.

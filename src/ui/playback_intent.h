@@ -1,0 +1,38 @@
+// Pure decisions shared by Details and its regression tests.
+#pragma once
+
+#include <string>
+
+namespace playback_intent {
+
+// Explicit episode (including autoplay) always wins over persisted progress.
+inline std::string initial_video(const std::string &requested, const std::string &resume,
+		const std::string &type, const std::string &meta_id) {
+	if (!requested.empty()) return requested;
+	if (!resume.empty()) return resume;
+	return type == "series" ? std::string() : meta_id;
+}
+
+// Namespaced add-on IDs may contain colons themselves. Only the last two
+// components are episode coordinates; reject malformed or overflowing values.
+inline int episode_part(const std::string &id, int index) {
+	const size_t last = id.rfind(':');
+	if (last == std::string::npos || last == 0) return -1;
+	const size_t prior = id.rfind(':', last - 1);
+	if (prior == std::string::npos) return -1;
+	const std::string piece = index == 1 ? id.substr(prior + 1, last - prior - 1) : id.substr(last + 1);
+	if (piece.empty() || piece.size() > 8) return -1;
+	int result = 0;
+	for (char c : piece) {
+		if (c < '0' || c > '9') return -1;
+		result = result * 10 + c - '0';
+	}
+	return result;
+}
+
+inline bool sources_ready(bool meta_pending, bool native_pending, bool direct_pending,
+		bool episodes_pending, bool streams_done, bool no_video) {
+	return !meta_pending && !native_pending && !direct_pending && !episodes_pending &&
+		(streams_done || no_video);
+}
+} // namespace playback_intent

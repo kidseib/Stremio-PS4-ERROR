@@ -102,3 +102,73 @@ TEST(resolver_does_not_send_an_episode_meta_id_as_an_imdb_id) {
         CHECK(!media_resolver::valid_imdb_id(episode.meta_id));
         CHECK(media_resolver::valid_imdb_id("tt1234567"));
 }
+
+#include "../src/core/confirmed_matches.h"
+#include "../src/providers/connection_store.h"
+#include "fakes.h"
+#include <cstdio>
+
+TEST(resolver_autoplay_reuses_confirmed_series_not_previous_episode) {
+	fake::reset();
+	const auto original = providers::store();
+	providers::store() = providers::Store();
+	providers::Connection connection;
+	connection.id = "resolver-autoplay";
+	connection.kind = providers::Kind::JELLYFIN;
+	connection.label = "Test";
+	connection.base_url = "https://jelly.example";
+	connection.user_id = "user";
+	connection.token = "test-token";
+	connection = providers::store().add(connection);
+
+	const std::string path = "/tmp/prism-confirmed-autoplay-test.json";
+	std::remove(path.c_str());
+	confirmed_matches::set_store_path_for_tests(path);
+	confirmed_matches::Match saved;
+	saved.connection_id = connection.id;
+	saved.item_id = "e3";
+	saved.type = "episode";
+	saved.season = 2;
+	saved.episode = 3;
+	CHECK(confirmed_matches::remember("tt1234567", saved));
+
+	fake::handler = [](const http::Request &r) {
+		if (r.url.find("/Items/e3?") != std::string::npos)
+			return fake::json(R"({"Id":"e3","Name":"Previous","Type":"Episode","SeriesId":"series","ParentIndexNumber":2,"IndexNumber":3})");
+		if (r.url.find("/Shows/series/Episodes?") != std::string::npos)
+			return fake::json(R"({"Items":[{"Id":"e3","Type":"Episode","SeriesId":"series","ParentIndexNumber":2,"IndexNumber":3},{"Id":"e4","Type":"Episode","SeriesId":"series","ParentIndexNumber":2,"IndexNumber":4}]})");
+		return fake::json("unexpected request", 404);
+	};
+	auto alive = std::make_shared<int>(1);
+	media_resolver::Target t;
+	t.meta_id = "tt1234567";
+	t.type = "episode";
+	t.season = 2;
+	t.episode = 4;
+	media_resolver::Outcome result;
+	int completed = 0;
+	media_resolver::resolve(t, alive, [&](media_resolver::Outcome outcome) {
+		result = std::move(outcome);
+		++completed;
+	});
+	fake::settle();
+	CHECK_EQ(completed, 1);
+	CHECK_EQ(result.sources.size(), size_t(1));
+	if (!result.sources.empty()) {
+		CHECK_EQ(result.sources[0].item_id, std::string("e4"));
+		CHECK_EQ(result.sources[0].episode, 4);
+	}
+	// If S02E05 is not on the server, do not substitute S02E03 or S02E04.
+	t.episode = 5;
+	result = {};
+	completed = 0;
+	media_resolver::resolve(t, alive, [&](media_resolver::Outcome outcome) {
+		result = std::move(outcome);
+		++completed;
+	});
+	fake::settle();
+	CHECK_EQ(completed, 1);
+	CHECK(result.sources.empty());
+	providers::store() = original;
+	std::remove(path.c_str());
+}

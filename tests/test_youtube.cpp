@@ -2,6 +2,7 @@
 
 #include "fakes.h"
 #include "test.h"
+#include <memory>
 
 TEST(youtube_reads_the_visitor_id_from_sw_json) {
         std::string visitor;
@@ -125,4 +126,20 @@ TEST(youtube_resolve_keeps_a_muxed_mp4_when_the_player_also_offers_hls) {
         CHECK(ok);
         CHECK(error.empty());
         CHECK_EQ(stream.url, std::string("https://v/720.mp4"));
+}
+
+TEST(youtube_resolve_releases_callback_after_all_profiles_fail) {
+        fake::reset();
+        fake::handler = [](const http::Request &) { return fake::json("not available", 404); };
+        auto token = std::make_shared<int>(1);
+        std::weak_ptr<int> weak = token;
+        int completed = 0;
+        youtube::resolve("abc123", 720, [token, &completed](bool ok, youtube::Stream &, const std::string &) {
+                CHECK(!ok);
+                ++completed;
+        });
+        token.reset();
+        fake::settle();
+        CHECK_EQ(completed, 1);
+        CHECK(weak.expired());
 }

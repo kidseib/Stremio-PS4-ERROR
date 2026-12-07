@@ -33,7 +33,7 @@ void play(Fonts &fonts, Navigator &nav, const providers::Connection &connection,
 // played nothing), while the guard still cancels after the screen is gone.
 void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &source,
 		std::function<void(const std::string &error)> failed, std::weak_ptr<int> guard = {},
-		std::function<void()> exhausted = {});
+		std::function<void()> exhausted = {}, std::function<void()> opened = {});
 
 // Continues a show on the server that is playing it: fetches the series' own
 // episode order, takes the episode after `season`/`episode`, re-negotiates its

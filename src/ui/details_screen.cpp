@@ -1,4 +1,5 @@
 #include "details_screen.h"
+#include "playback_intent.h"
 
 #include "../core/access_policy.h"
 #include "../core/collections.h"
@@ -116,36 +117,15 @@ void rating_colours(smart::Rating rating, Color &bg, Color &fg) {
 }
 
 
-// "<meta id>:<season>:<episode>" (Stremio's video ids). -1 when absent.
-int id_part(const std::string &id, int index) {
-	int part = 0;
-	size_t start = 0;
-	while (start <= id.size()) {
-		const size_t colon = id.find(':', start);
-		const std::string piece = id.substr(start, colon == std::string::npos ? std::string::npos : colon - start);
-		if (part == index) {
-			if (piece.empty()) return -1;
-			for (char c : piece)
-				if (c < '0' || c > '9') return -1;
-			return std::stoi(piece);
-		}
-		if (colon == std::string::npos) break;
-		start = colon + 1;
-		part++;
-	}
-	return -1;
-}
 } // namespace
 
 DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 	: fonts_(fonts), nav_(nav), target_(target) {
 	play_best_pending_ = target_.play_best;
 	Stremio &s = stremio();
-	if (const LibraryItem *item = s.library_item(target_.meta_id)) {
-		video_id_ = item->resume_video_id();
-	} else if (target_.type != "series") {
-		video_id_ = target_.meta_id; // movies: the meta id is the video id
-	}
+	const LibraryItem *item = s.library_item(target_.meta_id);
+	video_id_ = playback_intent::initial_video(target_.video_id, item ? item->resume_video_id() : "",
+			target_.type, target_.meta_id);
 	std::weak_ptr<int> alive = alive_;
 	const bool youtube = target_.provider_id == "youtube";
 	if (youtube) {
@@ -157,18 +137,21 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 		video_id_ = target_.item_id;
 		resolve_youtube();
 	} else {
+		meta_loading_ = true;
 		s.request_meta(target_.type, target_.meta_id, [this, alive](bool ok, const MetaItem &meta, const std::string &error) {
 			if (alive.expired()) return;
+			meta_loading_ = false;
 			if (ok) on_meta(meta);
-			else meta_error_ = error;
+			else { meta_error_ = error; finish_native_resolution(); }
 		});
 	}
-	if (!target_.provider_id.empty()) resolve_native();
+	if (youtube) resolve_native();
 	if (youtube) {
 		// resolve_youtube() owns the stream list.
-	} else if (!video_id_.empty()) {
+	} else if (!video_id_.empty() && !streams_loading_ && !streams_done_) {
 		load_streams(video_id_);
-	} else {
+	} else if (video_id_.empty()) {
+		if (native_gen_ == 0) resolve_native();
 		streams_status_ = "Loading episodes\xE2\x80\xA6";
 	}
 }
@@ -257,12 +240,12 @@ void DetailsScreen::resolve_youtube() {
 		refilter();
 		if (streams_.empty()) streams_status_ = "YouTube returned no playable stream.";
 		else streams_status_.clear();
-		maybe_autoplay();
 	});
 }
 
 void DetailsScreen::load_streams(const std::string &video_id) {
 	video_id_ = video_id;
+	const int stream_gen = ++streams_gen_;
 	streams_.clear();
 	assessments_.clear();
 	provider_error_.clear();
@@ -288,8 +271,8 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 		return;
 	}
 	stremio().request_streams(target_.type, video_id,
-			[this, alive, requested](const std::string &provider, std::vector<StreamItem> &streams, const std::string &error) {
-				if (alive.expired() || requested != video_id_) return;
+			[this, alive, requested, stream_gen](const std::string &provider, std::vector<StreamItem> &streams, const std::string &error) {
+				if (alive.expired() || stream_gen != streams_gen_ || requested != video_id_) return;
 				if (!streams.empty() && std::find(addons_.begin(), addons_.end(), streams[0].addon_name) == addons_.end()) {
 					addons_.push_back(streams[0].addon_name);
 				}
@@ -315,13 +298,12 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 				if (!streams_.empty()) streams_status_.clear();
 				else if (!provider_error_.empty()) streams_status_ = provider_error_;
 			},
-			[this, alive, requested]() {
-				if (alive.expired() || requested != video_id_) return;
+			[this, alive, requested, stream_gen]() {
+				if (alive.expired() || stream_gen != streams_gen_ || requested != video_id_) return;
 				streams_loading_ = false;
 				streams_done_ = true;
 				if (streams_.empty()) streams_status_ = provider_error_.empty() ? "No streams returned by your add-ons." : provider_error_;
 				else if (visible_.empty()) streams_status_ = "No compatible results in this view. Press Square to show all.";
-				maybe_autoplay();
 			});
 }
 
@@ -392,31 +374,22 @@ int DetailsScreen::native_best() const {
 }
 
 void DetailsScreen::play_best() {
-	if (!playable_rating()) {
-		toast_.show("Blocked by this profile's age rating limit.", true);
-		return;
-	}
-	if (streams_loading_) {
-		toast_.show("Finding the best source\xE2\x80\xA6");
-		return;
-	}
-	const int native = native_best();
-	const int pick = best_index();
-	if (native < 0 && pick < 0) {
-		if (try_native()) return;
-		toast_.show(streams_status_.empty() ? std::string("No sources for this selection") : clean(streams_status_), true);
-		return;
-	}
-	if (native >= 0 && (pick < 0 ||
-			!smart::preferred(assessments_[pick], native_assessment(native), smart_settings_.preferred_height))) {
-		play_native_source(native, true);
-		return;
-	}
-	play(static_cast<size_t>(pick), native >= 0);
+	if (native_launch_pending_) return;
+	play_best_pending_ = true;
+	if (!maybe_autoplay()) toast_.show("Finding the best source\xE2\x80\xA6");
+}
+
+bool DetailsScreen::sources_ready() const {
+	return playback_intent::sources_ready(meta_loading_, native_loading_, native_direct_loading_,
+			native_episodes_loading_, streams_done_, video_id_.empty());
 }
 
 void DetailsScreen::resolve_native() {
 	const int gen = ++native_gen_;
+	if (native_episodes_loading_) {
+		native_episodes_loading_ = false;
+		native_episodes_requested_ = false;
+	}
 	// Saved state is read once per title, from the profile's own collections.
 	collections::Entry saved = collection_entry();
 	saved_watch_later_ = collections::contains(collections::Kind::WatchLater, saved);
@@ -426,6 +399,7 @@ void DetailsScreen::resolve_native() {
 	native_sources_.clear();
 	native_card_ = Card();
 	native_loading_ = false;
+	native_direct_loading_ = false;
 	native_title_only_ = 0;
 	native_note_.clear();
 	if (target_.provider_id == "youtube") {
@@ -448,51 +422,74 @@ void DetailsScreen::resolve_native() {
 	target.type = target_.type;
 	target.year = media_resolver::year_from_text(meta_.release_info);
 	if (target.year == 0) target.year = media_resolver::year_from_text(meta_.released);
-	target.season = id_part(video_id_, 1);
-	target.episode = id_part(video_id_, 2);
-	if (target.season < 0) target.season = target_.season;
-	if (target.episode <= 0) target.episode = target_.episode;
+	target.season = playback_intent::episode_part(video_id_, 1);
+	target.episode = playback_intent::episode_part(video_id_, 2);
+	if (const Video *video = meta_.find_video(video_id_)) {
+		if (video->season >= 0) target.season = video->season;
+		if (video->episode > 0) target.episode = video->episode;
+	}
+	if (video_id_.empty() || video_id_ == target_.video_id || target_.type == "episode") {
+		if (target.season < 0) target.season = target_.season;
+		if (target.episode <= 0) target.episode = target_.episode;
+	}
+	if (target_.type == "series" && target.season >= 0 && target.episode > 0) target.type = "episode";
 	if (const LibraryItem *item = stremio().library_item(target_.meta_id)) {
 		// A saved position (milliseconds) travels to a confidently matched
 		// version, so an entry whose add-on is gone resumes where it stopped.
-		target.resume_ticks = item->time_offset * 10000;
+		if (item->resume_video_id() == video_id_) target.resume_ticks = item->time_offset * 10000;
 		if (target.title.empty()) target.title = item->name;
 	}
 	std::weak_ptr<int> alive = alive_;
 	native_loading_ = true;
 	if (!target_.provider_id.empty() && !target_.item_id.empty()) {
-		if (const providers::Connection *connection = providers::store().find(target_.provider_id)) {
+		if (const providers::Connection *connection = providers::store().find(target_.provider_id);
+				connection && connection->enabled && profile_controls::current().can_open_service(connection->id)) {
+			native_direct_loading_ = true;
 			jellyfin::fetch_item(*connection, target_.item_id,
-					[this, gen, alive, connection = *connection](bool ok, jellyfin::Item &item, const std::string &) {
-						if (alive.expired() || gen != native_gen_ || !ok) return;
+					[this, gen, alive, target, connection = *connection](bool ok, jellyfin::Item &item, const std::string &) {
+						if (alive.expired() || gen != native_gen_) return;
+						native_direct_loading_ = false;
+						if (!ok || item.id != target_.item_id) { finish_native_resolution(); return; }
 						const profile_controls::Settings &rules = profile_controls::current();
-						if (!access_policy::rating_allowed(rules, item.official_rating) ||
-										!access_policy::library_id_allowed(rules, connection.id, item.library_id))
-							return;
-						for (const CardSource &existing : native_sources_) {
-							if (existing.provider_id == connection.id && existing.item_id == item.id) return;
+						if (!rules.can_open_service(connection.id) || !access_policy::rating_allowed(rules, item.official_rating) ||
+										!access_policy::library_id_allowed(rules, connection.id, item.library_id)) {
+							finish_native_resolution(); return;
 						}
 						CardSource converted;
 						converted.provider_id = connection.id;
 						converted.item_id = item.id;
 						converted.label = connection.label.empty() ? jellyfin::server_label(connection.base_url) : connection.label;
 						converted.type = item.is_series() ? "series" : item.is_episode() ? "episode" : "movie";
-						converted.meta_id = item.id;
 						converted.season = item.season;
 						converted.episode = item.episode;
 						converted.series_id = item.is_series() ? item.id : item.series_id;
+						converted.series_name = item.series_name;
 						converted.rating = item.official_rating;
 						converted.library_id = item.library_id;
 						converted.resume_ticks = item.position_ticks;
-						native_sources_.push_back(converted);
-						if (native_card_.title.empty()) {
-							native_card_.title = item.name;
-							native_card_.type = converted.type;
-							native_card_.meta_id = target_.meta_id;
-							if (native_card_.overview.empty()) native_card_.overview = item.overview;
+						if (target.type == "episode" && (!item.is_episode() ||
+								item.season != target.season || item.episode != target.episode)) {
+							// A card can name the show or a previously selected episode.
+							// Negotiate the exact new episode in that series, never the old item.
+							if (converted.series_id.empty()) { finish_native_resolution(); return; }
+							converted.item_id = converted.series_id;
+							converted.type = "series";
+							converted.season = target.season;
+							converted.episode = target.episode;
+							converted.resume_ticks = 0;
 						}
-						if (target_.type == "series" && meta_.videos.empty() && !native_episodes_requested_)
-							load_native_episodes();
+						converted.meta_id = converted.item_id;
+						auto duplicate = std::find_if(native_sources_.begin(), native_sources_.end(), [&](const CardSource &source) {
+							return source.provider_id == converted.provider_id && source.item_id == converted.item_id;
+						});
+						if (duplicate != native_sources_.end()) {
+							if (duplicate >= native_sources_.end() - native_title_only_) --native_title_only_;
+							native_sources_.erase(duplicate);
+						}
+						// Keep identified copies ahead of title-only matches, even when
+						// this asynchronous direct request finishes last.
+						native_sources_.insert(native_sources_.begin(), std::move(converted));
+						finish_native_resolution();
 					});
 		}
 	}
@@ -510,6 +507,7 @@ void DetailsScreen::resolve_native() {
 			converted.season = source.season;
 			converted.episode = source.episode;
 			converted.series_id = source.series_id.empty() && source.type == "series" ? source.item_id : source.series_id;
+			converted.series_name = target_.name;
 			converted.rating = source.rating;
 			converted.library_id = source.library_id;
 			converted.resume_ticks = source.resume_ticks;
@@ -525,30 +523,34 @@ void DetailsScreen::resolve_native() {
 				if (source.confidence != media_resolver::Confidence::IDENTIFIED) native_title_only_++;
 			}
 		}
-		if (native_sources_.empty()) return;
-		native_card_ = Card();
-		native_card_.title = target_.name;
-		native_card_.subtitle = meta_.release_info;
-		native_card_.type = target_.type;
-		native_card_.meta_id = target_.meta_id;
-		native_card_.overview = target_.overview;
-		for (const CardSource &source : native_sources_) {
-			if (!source.rating.empty()) native_card_.age_rating = source.rating;
-		}
-		if (!target_.images.empty()) native_card_.images.push_back(target_.images.front());
-		native_card_.sources = native_sources_;
-		if (native_title_only_ == (int)native_sources_.size()) {
-			toast_.show(native_sources_.size() == 1
-					? "Possible match on " + native_sources_[0].label + " \xE2\x80\x94 confirm it before playing"
-					: "Possible matches on " + std::to_string(native_sources_.size()) + " servers \xE2\x80\x94 confirm one",
-					true);
-		} else {
-			toast_.show(native_sources_.size() == 1 ? "Already on " + native_sources_[0].label
-															: media_resolver::describe(outcome));
-		}
-		if (target_.type == "series" && meta_.videos.empty() && !native_episodes_requested_)
-			load_native_episodes();
+		finish_native_resolution();
 	});
+}
+
+void DetailsScreen::finish_native_resolution() {
+	if (native_loading_ || native_direct_loading_ || native_sources_.empty()) return;
+	native_card_ = Card();
+	native_card_.title = target_.name;
+	native_card_.subtitle = meta_.release_info;
+	native_card_.type = target_.type;
+	native_card_.meta_id = target_.meta_id;
+	native_card_.overview = target_.overview;
+	for (const CardSource &source : native_sources_) {
+		if (!source.rating.empty()) native_card_.age_rating = source.rating;
+	}
+	if (!target_.images.empty()) native_card_.images.push_back(target_.images.front());
+	native_card_.sources = native_sources_;
+	if (native_title_only_ == (int)native_sources_.size()) {
+		toast_.show(native_sources_.size() == 1
+				? "Possible match on " + native_sources_[0].label + " \xE2\x80\x94 confirm it before playing"
+				: "Possible matches on " + std::to_string(native_sources_.size()) + " servers \xE2\x80\x94 confirm one",
+				true);
+	} else {
+		toast_.show(native_sources_.size() == 1 ? "Already on " + native_sources_[0].label
+														: "Available on " + std::to_string(native_sources_.size()) + " servers");
+	}
+	if (!meta_loading_ && target_.type == "series" && meta_.videos.empty() && !native_episodes_requested_)
+		load_native_episodes();
 }
 
 void DetailsScreen::remember_native(const CardSource &source) {
@@ -563,13 +565,15 @@ void DetailsScreen::remember_native(const CardSource &source) {
 	match.year = media_resolver::year_from_text(meta_.release_info);
 	if (match.year == 0) match.year = media_resolver::year_from_text(meta_.released);
 	if (match.type == "episode" || match.type == "Episode") {
-		match.season = id_part(video_id_, 1);
-		match.episode = id_part(video_id_, 2);
+		match.season = source.season;
+		match.episode = source.episode;
 	}
 	confirmed_matches::remember(target_.meta_id, match);
 }
 
 void DetailsScreen::play_native_source(int index, bool allow_stream) {
+	if (native_launch_pending_) return;
+	if (meta_loading_ || native_loading_ || native_direct_loading_) { toast_.show("Finding server sources..."); return; }
 	if (index < 0 || index >= (int)native_sources_.size()) {
 		toast_.show("No other source could play this title.", true);
 		return;
@@ -578,10 +582,13 @@ void DetailsScreen::play_native_source(int index, bool allow_stream) {
 		toast_.show("Blocked by this profile's age rating limit.", true);
 		return;
 	}
+	native_launch_pending_ = true;
+	native_launch_guard_ = std::make_shared<int>(0);
 	const int gen = native_gen_;
 	const int identified = (int)native_sources_.size() - native_title_only_;
 	auto next = [this, gen, index, identified, allow_stream]() -> bool {
 		if (gen != native_gen_) return true;
+		native_launch_pending_ = false;
 		if (index + 1 < identified) {
 			play_native_source(index + 1, allow_stream);
 			return true;
@@ -599,10 +606,10 @@ void DetailsScreen::play_native_source(int index, bool allow_stream) {
 		if (!next()) toast_.show(error, true);
 	};
 	remember_native(native_sources_[index]);
-	provider_play::open(fonts_, nav_, native_card_, native_sources_[index], try_next, alive_,
+	provider_play::open(fonts_, nav_, native_card_, native_sources_[index], try_next, native_launch_guard_,
 					[this, next] {
 						if (!next()) toast_.show("No other source could play this title.", true);
-					});
+					}, [this] { native_launch_pending_ = false; });
 }
 
 void DetailsScreen::load_native_episodes() {
@@ -617,22 +624,24 @@ void DetailsScreen::load_native_episodes() {
         };
         std::vector<SeriesSource> series;
         for (const CardSource &source : native_sources_) {
-                if (source.type != "series") continue;
+                if (source.type != "series" && source.series_id.empty()) continue;
                 const providers::Connection *connection = providers::store().find(source.provider_id);
-                if (connection) series.push_back({ *connection, source.item_id });
+                if (connection) series.push_back({ *connection, source.type == "series" ? source.item_id : source.series_id });
         }
         if (series.empty()) return;
         native_episodes_requested_ = true;
+        native_episodes_loading_ = true;
         auto pending = std::make_shared<Pending>();
         pending->left = (int)series.size();
         const std::string meta_id = target_.meta_id.empty() ? target_.name : target_.meta_id;
         const std::string series_name = target_.name;
+        const int gen = native_gen_;
         std::weak_ptr<int> alive = alive_;
         for (const SeriesSource &entry : series) {
                 jellyfin::fetch_episodes(entry.connection, entry.item_id,
-                                [this, alive, pending, meta_id, series_name](bool ok, std::vector<jellyfin::Item> &episodes,
+                                [this, alive, pending, meta_id, series_name, gen](bool ok, std::vector<jellyfin::Item> &episodes,
                                                 const std::string &error) {
-                                        if (alive.expired() || pending->left <= 0) return;
+                                        if (alive.expired() || gen != native_gen_ || pending->left <= 0) return;
                                         if (ok) {
                                                 for (const jellyfin::Item &episode : episodes) {
                                                         if (episode.season < 0 || episode.episode <= 0) continue;
@@ -650,12 +659,15 @@ void DetailsScreen::load_native_episodes() {
                                                 pending->error = error;
                                         }
                                         if (--pending->left > 0) return;
+                                        native_episodes_loading_ = false;
                                         if (pending->episodes.empty()) {
                                                 streams_status_ = pending->error.empty()
                                                                                 ? "This show has no episodes the server can list."
                                                                                 : pending->error;
-                                                streams_loading_ = false;
-                                                streams_done_ = true;
+                                                if (video_id_.empty()) {
+                                                        streams_loading_ = false;
+                                                        streams_done_ = true;
+                                                }
                                                 return;
                                         }
                                         MetaItem meta;
@@ -726,27 +738,32 @@ bool DetailsScreen::try_native() {
 	return true;
 }
 
-void DetailsScreen::maybe_autoplay() {
-	if (!play_best_pending_ || !streams_done_) return;
+bool DetailsScreen::maybe_autoplay() {
+	if (!play_best_pending_ || !sources_ready()) return false;
 	play_best_pending_ = false;
+	if (!playable_rating()) {
+		toast_.show("Blocked by this profile's age rating limit.", true);
+		return true;
+	}
 	const int native = native_best();
 	const int pick = best_index();
 	if (native >= 0 && (pick < 0 ||
 			!smart::preferred(assessments_[pick], native_assessment(native), smart_settings_.preferred_height))) {
 		play_native_source(native, true);
-		return;
+		return true;
 	}
 	if (pick >= 0) {
 		play(static_cast<size_t>(pick), native >= 0);
-		return;
+		return true;
 	}
-	if (try_native()) return;
+	if (try_native()) return true;
 	play_best_note_ = streams_.empty() ? "No sources were returned for this title."
 					: "No confidently compatible source. The list is ranked; choose one to try.";
 	toast_.show(play_best_note_, true);
 	actions_focused_ = false;
 	filter_focused_ = false;
 	column_ = 1;
+	return true;
 }
 
 std::vector<float> DetailsScreen::filter_widths() {
@@ -757,6 +774,9 @@ std::vector<float> DetailsScreen::filter_widths() {
 }
 
 void DetailsScreen::play(size_t index, bool allow_native) {
+	if (target_.provider_id != "youtube" && !access_policy::stremio_allowed(profile_controls::current())) {
+		toast_.show("Stremio is blocked for this profile.", true); return;
+	}
 	if (!playable_rating()) {
 		toast_.show("Blocked by this profile's age rating limit.", true);
 		return;
@@ -797,6 +817,15 @@ void DetailsScreen::play(size_t index, bool allow_native) {
 	args.type = target_.type;
 	args.video_id = video_id_;
 	args.title = target_.name;
+	if (target_.provider_id == "youtube") {
+		// A YouTube Details page is not a Stremio title. Do not create a
+		// fake Stremio watch-history entry or send its progress to that account.
+		args.provider_id = "youtube";
+		args.provider_item_id = target_.item_id;
+		args.media_source_id = "youtube";
+		args.media_play_method = "DirectPlay";
+		args.subtitle = "YouTube";
+	}
 	if (has_meta_) {
 		args.has_meta = true;
 		args.meta = meta_;
@@ -937,8 +966,9 @@ void DetailsScreen::toggle_watched() {
 }
 
 void DetailsScreen::update(double dt, uint32_t pressed) {
-	maybe_autoplay();
 	if (pressed & platform::BUTTON_BACK) {
+		play_best_pending_ = false;
+		native_launch_guard_.reset();
 		nav_.pop();
 		return;
 	}
@@ -948,10 +978,14 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 			policy_signature_ = policy;
 		} else if (policy != policy_signature_) {
 			policy_signature_ = policy;
+			native_launch_guard_.reset();
+			native_launch_pending_ = false;
 			resolve_native(); // servers only: Stremio streams carry no per-copy rule
 		}
 	}
-	if (pressed & platform::BUTTON_TRIANGLE) play_best();
+	if (maybe_autoplay() || native_launch_pending_) return;
+	if (play_best_pending_ && pressed != 0 && !(pressed & platform::BUTTON_TRIANGLE)) play_best_pending_ = false;
+	if (pressed & platform::BUTTON_TRIANGLE) { play_best(); return; }
 	if (pressed & platform::BUTTON_OPTIONS) {
 		if (!provider_error_.empty()) toast_.show(provider_error_, true);
 		else if (column_ == 1 && !visible_.empty()) {

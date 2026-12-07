@@ -32,6 +32,9 @@ public:
 	DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+	screensaver::Activity saver_activity() const override {
+		return play_best_pending_ || native_launch_pending_ ? screensaver::Activity::Busy : screensaver::Activity::Browse;
+	}
 
 private:
 	struct ListState {
@@ -46,7 +49,9 @@ private:
 	// Play Best: the highest-ranked credible source, or a ranked manual list
 	// with the reason when nothing is credible.
 	void play_best();
-	void maybe_autoplay();
+	bool maybe_autoplay();
+	bool sources_ready() const;
+	void finish_native_resolution();
 	// 1.8.1 Watch Later recovery: when this title is identified by IMDb, ask the
 	// permitted servers whether they already hold it, and offer those sources
 	// without changing the Stremio library entry.
@@ -106,7 +111,7 @@ private:
 	Target target_;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0); // guards async callbacks
 
-	bool has_meta_ = false;
+	bool has_meta_ = false, meta_loading_ = false;
 	MetaItem meta_;
 	std::string description_;
 	std::string meta_error_;
@@ -141,8 +146,12 @@ private:
 	Card native_card_;
 	int native_gen_ = 0;
 	int native_title_only_ = 0;
-	bool native_episodes_requested_ = false; // sources matched by title/year, not by an id
-	bool native_loading_ = false;
+	bool native_episodes_requested_ = false;
+	bool native_episodes_loading_ = false; // sources matched by title/year, not by an id
+	bool native_loading_ = false, native_direct_loading_ = false;
+	bool native_launch_pending_ = false;
+	std::shared_ptr<int> native_launch_guard_;
+	int streams_gen_ = 0;
 	std::string native_note_;
 
 	ListState episodes_list_, streams_list_;

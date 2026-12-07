@@ -1427,7 +1427,10 @@ void Stremio::request_meta(const std::string &type, const std::string &id, MetaC
 	// Try add-ons in order until one answers with a meta.
 	auto attempt = std::make_shared<std::function<void(size_t, std::string)>>();
 	const int gen = gen_;
-	*attempt = [this, candidates, attempt, cb, gen](size_t i, std::string last_error) {
+	std::weak_ptr<std::function<void(size_t, std::string)>> weak_attempt = attempt;
+	*attempt = [this, candidates, weak_attempt, cb, gen](size_t i, std::string last_error) {
+		const auto attempt = weak_attempt.lock();
+		if (!attempt || gen != gen_) return;
 		if (i >= candidates->size()) {
 			cb(false, MetaItem(), last_error.empty() ? "No add-on can show details for this title" : last_error);
 			return;
