@@ -296,7 +296,7 @@ bool PlayerScreen::advance() {
 				if (alive.expired()) return;
 				for (auto &stream : streams) candidates->push_back(std::move(stream));
 			},
-			[this, alive, candidates, next_id, next_label, fallback] {
+			[this, alive, candidates, next_id, next_label, fallback, target] {
 				if (alive.expired() || leaving_) return;
 				advance_timeout_ = {};
 				const auto &policy = profile_controls::current();
@@ -316,6 +316,11 @@ bool PlayerScreen::advance() {
 				next_args.subtitle = next_label;
 				next_args.has_meta = true;
 				next_args.meta = args_.meta;
+				// The preferred add-on may negotiate successfully but fail to play.
+				// After its alternatives are exhausted, return to universal resolution.
+				next_args.on_exhausted = [fonts = &fonts_, nav = &nav_, target] {
+					nav->push(std::make_unique<DetailsScreen>(*fonts, *nav, target));
+				};
 				for (size_t i = 0; i < candidates->size(); ++i)
 					if (i != static_cast<size_t>(pick) && smart::credible(assessments[i])) next_args.fallback.push_back((*candidates)[i]);
 				stop_session();

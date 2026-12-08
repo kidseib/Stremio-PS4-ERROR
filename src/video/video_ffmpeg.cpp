@@ -341,6 +341,11 @@ public:
 			return;
 		}
 		if (state_ == OPENING && opened_) {
+			if (!audio_ok_ && audio_sel_ >= 0) {
+				error_ = "Could not open the audio output.";
+				state_ = FAILED;
+				return;
+			}
 			state_ = want_playing_ ? PLAYING : PAUSED;
 			if (state_ == PLAYING) {
 				wall_running_ = true;

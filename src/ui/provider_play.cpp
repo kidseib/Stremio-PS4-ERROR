@@ -324,10 +324,26 @@ void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connec
                                         opened();
                                         nav.replace_player_with_details(std::make_unique<DetailsScreen>(fonts, nav, target));
                                 };
+                                std::function<void()> exhausted;
+                                if (!series_meta_id.empty()) {
+                                        exhausted = [&fonts, &nav, connection, copy, series_meta_id, series_name] {
+                                                DetailsScreen::Target target;
+                                                target.meta_id = series_meta_id;
+                                                target.type = "series";
+                                                target.name = series_name;
+                                                target.video_id = series_meta_id + ":" + std::to_string(copy.season) + ":" + std::to_string(copy.episode);
+                                                target.provider_id = connection.id;
+                                                target.item_id = copy.id;
+                                                target.season = copy.season;
+                                                target.episode = copy.episode;
+                                                target.play_best = true;
+                                                nav.push(std::make_unique<DetailsScreen>(fonts, nav, target));
+                                        };
+                                }
                                 negotiate_item(fonts, nav, connection, copy, nullptr, alive, [&nav, opened] {
                                         opened();
                                         nav.pop();
-                                }, fallback, series_meta_id, {}, true);
+                                }, fallback, series_meta_id, exhausted, true);
                         });
 }
 
