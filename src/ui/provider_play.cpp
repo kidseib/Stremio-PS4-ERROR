@@ -5,6 +5,7 @@
 
 #include "../core/diagnostics.h"
 #include "../core/failure.h"
+#include "../core/stream_selection.h"
 #include "../providers/provider.h"
 #include "../providers/youtube.h"
 #include "details_screen.h"
@@ -89,8 +90,9 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                 resolve_series(fonts, nav, connection, item, lifetime, guard, opened, failed, series_meta_id, exhausted);
                 return;
         }
+        const int preferred_height = smart::load_settings().preferred_height;
         jellyfin::fetch_playback(connection, item.id,
-                        [lifetime, guard, &fonts, &nav, connection, item, opened, failed, series_meta_id, exhausted](bool ok,
+                        [lifetime, guard, &fonts, &nav, connection, item, opened, failed, series_meta_id, exhausted, preferred_height](bool ok,
                                         std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
                                 if (has_target(guard) && guard.expired()) return; // the screen that asked is gone
                                 if (!ok) {
@@ -108,7 +110,7 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                         return;
                                 }
                                 const bool hardware = VideoPlayer::hardware_selected();
-                                const jellyfin::PlaybackChoice choice = jellyfin::choose_source(sources, hardware);
+                                const jellyfin::PlaybackChoice choice = jellyfin::choose_source(sources, hardware, preferred_height);
                                 const jellyfin::MediaSource *best = choice.source;
                                 if (!best) {
                                         const jellyfin::MediaSource *audio_blocked = nullptr;
@@ -151,7 +153,7 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 // A failed copy falls back to another compatible copy of
                                 // the same item, then to a server transcode. The copy id
                                 // and method travel with it so progress stays truthful.
-                                for (const jellyfin::MediaSource &f : jellyfin::fallback_sources(sources, hardware, best->id)) {
+                                for (const jellyfin::MediaSource &f : jellyfin::fallback_sources(sources, hardware, best->id, choice.transcode)) {
                                         const bool direct = (hardware ? f.video_playable_hardware() && f.audio_playable_hardware()
                                                                                                   : f.video_playable() && f.audio_playable()) &&
                                                         f.has_direct_url();
@@ -176,7 +178,7 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 args.on_exhausted = exhausted;
                                 nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
                                 opened();
-                        });
+                        }, preferred_height);
 }
 
 } // namespace
@@ -219,10 +221,15 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
                                                 failed("YouTube did not offer a playable stream.");
                                                 return;
                                         }
+                                        if (!stream.hls.empty() && VideoPlayer::hardware_selected()) {
+                                                failed("This YouTube route requires the FFmpeg player (HLS).");
+                                                return;
+                                        }
                                         PlayerScreen::Args args;
                                         args.stream.source = StreamItem::URL;
                                         args.stream.url = stream.url;
                                         if (!stream.user_agent.empty()) args.stream.request_headers.push_back("User-Agent: " + stream.user_agent);
+                                        if (!stream.hls.empty()) args.stream.request_headers.push_back("Referer: https://www.youtube.com/");
                                         args.stream.name = stream.title.empty() ? card.title : stream.title;
                                         args.title = card.title;
                                         args.subtitle = "YouTube";

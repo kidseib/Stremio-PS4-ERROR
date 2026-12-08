@@ -143,3 +143,55 @@ TEST(youtube_resolve_releases_callback_after_all_profiles_fail) {
         CHECK_EQ(completed, 1);
         CHECK(weak.expired());
 }
+
+TEST(youtube_resolve_does_not_let_first_360p_response_hide_later_hd) {
+        fake::reset();
+        int replies = 0;
+        fake::handler = [&replies](const http::Request &r) {
+                if (r.url.find("sw.js_data") != std::string::npos) return fake::json("no visitor", 404);
+                if (r.url.find("/player?") == std::string::npos) return fake::json("not found", 404);
+                if (++replies == 1) return fake::json(
+                        R"({"playabilityStatus":{"status":"OK"},"streamingData":{"formats":[)"
+                        R"({"itag":18,"url":"https://v/360.mp4","mimeType":"video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"","height":360}]}})");
+                return fake::json(
+                        R"({"playabilityStatus":{"status":"OK"},"streamingData":{"formats":[)"
+                        R"({"itag":22,"url":"https://v/720.mp4","mimeType":"video/mp4; codecs=\"avc1.64001F, mp4a.40.2\"","height":720},)"
+                        R"({"itag":37,"url":"https://v/1080.mp4","mimeType":"video/mp4; codecs=\"avc1.640028, mp4a.40.2\"","height":1080}],)"
+                        R"("hlsManifestUrl":"https://v/hls.m3u8"}})");
+        };
+        youtube::Stream stream;
+        int completed = 0;
+        youtube::resolve("video", 720, [&](bool ok, youtube::Stream &value, const std::string &) {
+                CHECK(ok);
+                ++completed;
+                stream = value;
+        });
+        fake::settle();
+        CHECK_EQ(completed, 1);
+        CHECK_EQ(stream.height, 720);
+        CHECK_EQ(stream.url, std::string("https://v/720.mp4"));
+        CHECK_EQ(stream.formats.size(), size_t(4));
+        if (stream.formats.size() == 4) {
+                CHECK_EQ(stream.formats[0].height, 1080);
+                CHECK_EQ(stream.formats[1].height, 720);
+                CHECK_EQ(stream.formats[2].height, 360);
+                CHECK(stream.formats[0].user_agent == stream.user_agent);
+                CHECK(stream.formats[3].hls);
+                CHECK_EQ(stream.formats[3].height, 0);
+        }
+}
+
+TEST(youtube_hls_route_does_not_inherit_an_unplayable_adaptive_pair) {
+        youtube::Stream stream;
+        std::string error;
+        CHECK(youtube::parse_player(
+                R"({"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[)"
+                R"({"itag":137,"url":"https://v/video.mp4","mimeType":"video/mp4; codecs=\"avc1.640028\"","height":1080},)"
+                R"({"itag":140,"url":"https://v/audio.m4a","mimeType":"audio/mp4; codecs=\"mp4a.40.2\""}],)"
+                R"("hlsManifestUrl":"https://v/hls.m3u8"}})", stream, error, 1080));
+        CHECK(stream.playable());
+        CHECK(!stream.needs_two_inputs());
+        CHECK_EQ(stream.height, 0);
+        CHECK_EQ(stream.url, std::string("https://v/hls.m3u8"));
+        CHECK_EQ(stream.formats.size(), size_t(1));
+}

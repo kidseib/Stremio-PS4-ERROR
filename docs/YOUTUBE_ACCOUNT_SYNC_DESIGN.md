@@ -1,6 +1,6 @@
 # YouTube account linking: follow-on implementation contract
 
-This is the supported account-sync design, **not a completed sign-in feature**.
+This is the supported account-sync design, **not a completed sign-in feature**. The dev branch contains an experimental, read-only device-flow screen under Connected Services → YouTube; it requires an owner-configured OAuth client, retains tokens only in memory, and does not connect account data or credentials to the public playback resolver. Real authentication, PS4 operation, and a compliant playback design remain release gates.
 Keep authentication, account data and playback transport separate. Do not
 attach credentials to the current public-video resolver or forward OAuth
 tokens to a media CDN.

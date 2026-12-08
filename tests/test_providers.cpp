@@ -1388,3 +1388,45 @@ TEST(server_discovery_parses_addresses_and_ignores_bad_answers) {
         CHECK(!providers::parse_discovery_response("not json", server));
         CHECK(!providers::parse_discovery_response(R"({"Address":"ftp://host"})", server));
 }
+
+TEST(jellyfin_remote_quality_preference_sets_bandwidth_and_height) {
+        fake::reset();
+        std::string sent;
+        fake::handler = [&](const http::Request &r) {
+                sent = r.body;
+                return fake::json(R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":true}]})");
+        };
+        jellyfin::fetch_playback(jellyfin_connection(), "i1",
+                [](bool, std::vector<jellyfin::MediaSource> &, const std::string &) {}, 720);
+        fake::settle();
+        const Json body = Json::parse(sent);
+        CHECK_EQ(body["MaxStreamingBitrate"].as_int(), int64_t(5000000));
+        CHECK_EQ(body["DeviceProfile"]["MaxStreamingBitrate"].as_int(), int64_t(5000000));
+        CHECK_EQ(body["DeviceProfile"]["CodecProfiles"][0]["Conditions"][0]["Value"].as_int(), int64_t(720));
+}
+
+TEST(jellyfin_low_bandwidth_chooses_transcode_and_keeps_same_copy_fallback) {
+        jellyfin::MediaSource source;
+        source.id = "same";
+        source.direct_url = "https://server/video.mp4";
+        source.transcoding_url = "https://server/master.m3u8";
+        source.play_method = "DirectPlay";
+        source.video_codec = "h264";
+        source.audio_codec = "aac";
+        source.container = "mp4";
+        source.height = 1080;
+        source.bitrate = 9000000;
+        const std::vector<jellyfin::MediaSource> sources{source};
+        auto choice = jellyfin::choose_source(sources, false, 720);
+        CHECK(choice.source && choice.transcode);
+        choice = jellyfin::choose_source(sources, false, 1080);
+        CHECK(choice.source && !choice.transcode);
+        auto fallback = jellyfin::fallback_sources(sources, false, source.id, false);
+        CHECK_EQ(fallback.size(), size_t(1));
+        if (!fallback.empty()) {
+                CHECK(fallback[0].direct_url.empty());
+                CHECK_EQ(fallback[0].transcoding_url, source.transcoding_url);
+                CHECK_EQ(fallback[0].play_method, std::string("Transcode"));
+        }
+        CHECK(jellyfin::fallback_sources(sources, true, source.id, false).empty());
+}

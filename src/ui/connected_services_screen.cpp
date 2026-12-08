@@ -17,6 +17,7 @@
 #include "login_screen.h"
 #include "provider_screen.h"
 #include "search_screen.h"
+#include "youtube_account_screen.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -79,7 +80,7 @@ void ConnectedServicesScreen::rebuild() {
 	youtube_row.detail = !rules.youtube_enabled
 		? "Off for this profile  \xC2\xB7  Left/Right turns it on"
 		: !youtube_rated ? "Blocked for this profile because YouTube videos have no age rating"
-		: "Built in  \xC2\xB7  Search YouTube without an account; H.264/AAC playback";
+		: "Built in  \xC2\xB7  Guest search or optional account linking";
 	rows.push_back(std::move(youtube_row));
 
 	for (const providers::Kind service : { providers::Kind::JELLYFIN, providers::Kind::EMBY, providers::Kind::PLEX }) {
@@ -369,7 +370,8 @@ void ConnectedServicesScreen::open_stremio() {
 }
 
 void ConnectedServicesScreen::open_youtube() {
-	nav_.push(std::make_unique<SearchScreen>(fonts_, nav_, true));
+	if (profile_controls::current().age_limit) nav_.push(std::make_unique<SearchScreen>(fonts_, nav_, true));
+	else nav_.push(std::make_unique<YouTubeAccountScreen>(fonts_, nav_));
 }
 
 void ConnectedServicesScreen::toggle_enabled() {

@@ -117,13 +117,13 @@ struct PlaybackChoice {
 	const MediaSource *source = nullptr;
 	bool transcode = false;
 };
-PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend);
+PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend, int preferred_height = 1080);
 
 // Other copies that can actually play, in fallback order: remaining direct
 // routes first, then transcode routes when the FFmpeg backend can open HLS.
-// `chosen_id` is left out so a failed source is not retried immediately.
+// Exclude only the failed route, not a distinct transcode of the same copy.
 std::vector<MediaSource> fallback_sources(const std::vector<MediaSource> &sources, bool hardware_backend,
-                const std::string &chosen_id);
+                const std::string &chosen_id, bool chosen_transcode = false);
 
 // The audio codecs the FFmpeg software decoder handles on the console. Pure and
 // exposed so the play path and the tests use one list.
@@ -237,7 +237,7 @@ void fetch_latest_page(const Connection &connection, const std::string &library_
 void fetch_resume(const Connection &connection, int limit, ItemsDone done);
 void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done);
 void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done);
-void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done);
+void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done, int preferred_height = 1080);
 void search(const Connection &connection, const std::string &term, int limit, ItemsDone done);
 void search_page(const Connection &connection, const std::string &term, int start, int limit, ItemsDone done);
 // Matches a Stremio library entry (IMDb id) against this server. Empty answer

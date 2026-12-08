@@ -815,7 +815,17 @@ void fetch_item(const Connection &connection, const std::string &item_id, ItemDo
 			});
 }
 
-void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done) {
+namespace {
+int streaming_height(int preferred) {
+        return preferred > 0 && preferred <= 480 ? 480 : preferred > 0 && preferred <= 720 ? 720 : 1080;
+}
+int streaming_bitrate(int preferred) {
+        const int height = streaming_height(preferred);
+        return height == 480 ? 2500000 : height == 720 ? 5000000 : 12000000;
+}
+} // namespace
+
+void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done, int preferred_height) {
 	if (connection.kind == providers::Kind::PLEX) { plex::fetch_playback(connection, item_id, done); return; }
 	Json body = Json::object();
 	body.set("UserId", connection.user_id);
@@ -827,7 +837,7 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	// for high-quality 1080p copies, but never advertises 4K as a preferred
 	// target. The server then offers a 1080p transcode instead of a 4K direct
 	// copy that software decode cannot sustain.
-	body.set("MaxStreamingBitrate", 12000000);
+	body.set("MaxStreamingBitrate", streaming_bitrate(preferred_height));
 	// Advertise the codecs built into the PS4 player that we accept for direct playback.
 	Json direct = Json::object();
 	direct.set("Type", "Video");
@@ -852,13 +862,14 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	Json height = Json::object();
 	height.set("Condition", "LessThanEqual");
 	height.set("Property", "Height");
-	height.set("Value", 1080);
+	height.set("Value", streaming_height(preferred_height));
 	height.set("IsRequired", false);
 	Json codec_profile = Json::object();
 	codec_profile.set("Type", "Video");
-	codec_profile.set("Codec", "h264,hevc");
+	codec_profile.set("Codec", "h264,hevc,mpeg4,mpeg2video,vp8,vp9");
 	codec_profile.set("Conditions", Json::Array{height});
 	profile.set("Name", "Prism PS4");
+	profile.set("MaxStreamingBitrate", streaming_bitrate(preferred_height));
 	profile.set("DirectPlayProfiles", Json::Array{direct});
 	profile.set("TranscodingProfiles", Json::Array{transcode});
 	profile.set("CodecProfiles", Json::Array{codec_profile});
@@ -1017,7 +1028,7 @@ int direct_copy_score(const MediaSource &source) {
 
 } // namespace
 
-PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend) {
+PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend, int preferred_height) {
         const MediaSource *best = nullptr;
         int best_score = 0;
         for (const MediaSource &s : sources) {
@@ -1025,13 +1036,24 @@ PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardw
                 const bool video_ok = hardware_backend ? s.video_playable_hardware() : s.video_playable();
                 const bool audio_ok = hardware_backend ? s.audio_playable_hardware() : s.audio_playable();
                 if (!video_ok || !audio_ok) continue;
-                const int score = direct_copy_score(s);
+                const bool oversized = s.height > streaming_height(preferred_height) || s.bitrate > streaming_bitrate(preferred_height);
+                const int score = direct_copy_score(s) - (oversized ? 100 : 0);
                 if (!best || score > best_score) {
                         best = &s;
                         best_score = score;
                 }
         }
-        if (best) return { best, false };
+        if (best) {
+                const bool oversized = best->height > streaming_height(preferred_height) ||
+                        best->bitrate > streaming_bitrate(preferred_height);
+                if (!hardware_backend && oversized && !best->transcoding_url.empty())
+                        return { best, true };
+                // If another version has a transcode route, use it rather than
+                // knowingly ignoring an explicit 480p/720p bandwidth target.
+                if (!hardware_backend && oversized && preferred_height > 0 && preferred_height <= 720)
+                        for (const MediaSource &s : sources) if (!s.transcoding_url.empty()) return { &s, true };
+                return { best, false };
+        }
         if (hardware_backend) return {}; // sceAvPlayer has no HLS reader
         for (const MediaSource &s : sources) {
                 if (!s.transcoding_url.empty()) return { &s, true };
@@ -1040,17 +1062,23 @@ PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardw
 }
 
 std::vector<MediaSource> fallback_sources(const std::vector<MediaSource> &sources, bool hardware_backend,
-                const std::string &chosen_id) {
+                const std::string &chosen_id, bool chosen_transcode) {
 	std::vector<MediaSource> direct, transcode;
 	for (const MediaSource &source : sources) {
-		if (!chosen_id.empty() && source.id == chosen_id) continue;
+		const bool chosen = !chosen_id.empty() && source.id == chosen_id;
 		const bool video = hardware_backend ? source.video_playable_hardware() : source.video_playable();
 		const bool audio = hardware_backend ? source.audio_playable_hardware() : source.audio_playable();
-		if (video && audio && source.has_direct_url()) {
-			direct.push_back(source);
-		} else if (!hardware_backend && !source.transcoding_url.empty()) {
-			transcode.push_back(source);
-		}
+		if (video && audio && source.has_direct_url() && (!chosen || chosen_transcode)) {
+                        direct.push_back(source);
+                }
+                if (!hardware_backend && !source.transcoding_url.empty() && (!chosen || !chosen_transcode)) {
+                        // Represent this as a distinct route, not a direct copy
+                        // with incidental transcode metadata.
+                        MediaSource route = source;
+                        route.direct_url.clear();
+                        route.play_method = "Transcode";
+                        transcode.push_back(std::move(route));
+                }
 	}
 	std::stable_sort(direct.begin(), direct.end(), [](const MediaSource &a, const MediaSource &b) {
 		return direct_copy_score(a) > direct_copy_score(b);
