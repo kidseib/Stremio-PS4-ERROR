@@ -47,3 +47,4 @@ __pycache__/
 # Google OAuth device client configuration (local testing only).
 youtube_oauth_client.json
 /build-dev/
+/build-asan/
