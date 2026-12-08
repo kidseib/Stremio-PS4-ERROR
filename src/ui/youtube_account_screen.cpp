@@ -257,7 +257,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         float qr_px = 0;
         if (qr_size_ > 0) {
             const int total = qr_size_ + 8; // four-module quiet zone each side
-            const float module = std::max(1.0f, std::floor(S(300) / total));
+            const float module = std::max(1.0f, (float)std::floor(S(300) / total));
             qr_px = module * total;
             const float qx = x + room - qr_px, qy = S(180);
             r.rect(qx, qy, qr_px, qr_px, rgb(0xFFFFFF));
