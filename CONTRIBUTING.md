@@ -47,10 +47,10 @@ the app never touches your real session and never writes progress or library
 changes to your Stremio account. Only sign in with your own account to test
 syncing on purpose.
 
-Work lands on `main`, the only development branch. A temporary branch is fine
-for a change that cannot go straight there; open a pull request so CI runs the
-same build and package checks, then merge it and delete the branch. Release
-tags are the checkpoints, not branches.
+Work lands on `dev`, the permanent development branch. Open a pull request
+from `dev` to `main` for accepted release source. Both branches run CI;
+only a release tag or explicit release dispatch publishes a package.
+Do not create extra permanent branches or rewrite release tags.
 
 ## Making a change
 

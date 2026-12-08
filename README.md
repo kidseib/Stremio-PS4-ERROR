@@ -20,7 +20,7 @@ leaving the old folder untouched.
 
 ## Alpha releases
 
-[Download Prism Alpha 1.2.10 for PS4](../../releases/download/ps4-alpha-1.2.10/prism-ps4-alpha-1.2.10.pkg) · [Release notes](../../releases/tag/ps4-alpha-1.2.10)
+[Download Prism Alpha 1.2.12 for PS4](../../releases/download/ps4-alpha-1.2.12/prism-ps4-alpha-1.2.12.pkg) · [Release notes](../../releases/tag/ps4-alpha-1.2.12)
 
 Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alpha updates continue with 1.2.1, 1.2.2 and later versions. The beta line starts at **Prism Beta 1.0.1** when the project enters beta.
 

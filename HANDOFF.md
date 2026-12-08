@@ -21,8 +21,8 @@ The owner requested exactly two permanent branches: `main` for published
 source, `dev` for development. Integrate and validate changes on `dev`;
 promote accepted code to `main` by fast-forward or merge, never force-push.
 A branch push builds but does not publish. Release tags and explicit release
-dispatch are the publishing inputs; existing tags are never moved. The older
-asset-only commits are preserved by archival tags.
+dispatch are the publishing inputs; existing tags are never moved. Before retiring the older asset-only branches, preserve the exact commits by
+archival tags so historical package links remain reachable.
 
 ## Current package and rollback
 
