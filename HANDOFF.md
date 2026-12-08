@@ -28,7 +28,8 @@ archival tags so historical package links remain reachable.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current alpha | `ps4-alpha-1.2.15` | `prism-ps4-alpha-1.2.15.pkg` | 42,205,184 | `f48113b82f7e380d43d7262825c193d2b534a2af81194d7c441562d4688cbc4d` |
+| Current alpha | `ps4-alpha-1.2.16` | `prism-ps4-alpha-1.2.16.pkg` | 42,860,544 | `7f5f1d9f02e72773cebc36724a526b9489bbf5dd8b7e9a2cc1010ff57420ccdd` |
+| Rollback alpha | `ps4-alpha-1.2.15` | `prism-ps4-alpha-1.2.15.pkg` | 42,205,184 | `f48113b82f7e380d43d7262825c193d2b534a2af81194d7c441562d4688cbc4d` |
 | Rollback alpha | `ps4-alpha-1.2.14` | `prism-ps4-alpha-1.2.14.pkg` | 42,205,184 | `5939cf1badd7c2d4f881e9f1cf307e5eae031c47a5ac8f909fbcb6ee4c7e0e36` |
 | Rollback alpha | `ps4-alpha-1.2.13` | `prism-ps4-alpha-1.2.13.pkg` | 42,139,648 | `ee56ad1c3a97ff834d5f1ad2a96667615be4acbb60ce82f5c7c246cad10585d4` |
 | Rollback alpha | `ps4-alpha-1.2.12` | `prism-ps4-alpha-1.2.12.pkg` | 42,008,576 | `0f0ca00bbdcb9efdbdc5ff51ce468625d7587118f39fbfcb750741413cf908be` |
@@ -52,7 +53,9 @@ archival tags so historical package links remain reachable.
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
-[Download prism-ps4-alpha-1.2.15.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.15/prism-ps4-alpha-1.2.15.pkg)
+[Download prism-ps4-alpha-1.2.16.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.16/prism-ps4-alpha-1.2.16.pkg)
+
+Alpha 1.2.16 was published from `7d775ef` in [run 48033573744](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/48033573744); the PS4 package passed `PkgTool.Core pkg_validate`, both build jobs passed, and the publish job re-downloaded the public asset and matched `SHA256SUMS.txt`. An independent download is 42,860,544 bytes with SHA256 `7f5f1d9f…`. This release adds the scannable YouTube device-login QR. 295 unit checks, 0 failed; CTest 3/3. No physical PS4 verification is claimed.
 
 Alpha 1.2.15 was published from `1db39d8` in [run 48027430978](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/48027430978); the PS4 package passed `PkgTool.Core pkg_validate`, both build jobs passed, and the publish job re-downloaded the public asset and matched `SHA256SUMS.txt`. An independent download is 42,205,184 bytes with SHA256 `f48113b8…`. This release adds in-app YouTube OAuth client setup. 293 unit checks, 0 failed; CTest 3/3. No physical PS4 verification is claimed.
 
