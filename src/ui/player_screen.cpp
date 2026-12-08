@@ -285,7 +285,7 @@ bool PlayerScreen::advance() {
 		const auto &policy = profile_controls::current();
 		if (!access_policy::stremio_allowed(policy) ||
 				!access_policy::rating_allowed(policy, access_policy::effective_certification(args_.meta_id, args_.meta.certification))) return false;
-		if (args_.stream.addon_name.empty()) { fallback(); return true; }
+		if (args_.stream.addon_transport.empty()) { fallback(); return true; }
 		advancing_ = true;
 		advance_deadline_ = platform::now() + 12.0;
 		advance_timeout_ = fallback;
@@ -333,7 +333,7 @@ bool PlayerScreen::advance() {
 				player_ = VideoPlayer::create(); // idle placeholder until navigation applies
 				nav_.pop();
 				nav_.push(std::make_unique<PlayerScreen>(fonts_, nav_, next_args));
-			}, args_.stream.addon_name);
+			}, args_.stream.addon_transport);
 		return true;
 	}
 	if (args_.series_id.empty() || args_.season < 0 || args_.episode <= 0) return false;

@@ -1460,7 +1460,7 @@ void Stremio::request_streams(const std::string &type, const std::string &video_
 	}
 	std::vector<const Addon *> pending;
 	for (const Addon &addon : addons_) {
-		if (!preferred_addon.empty() && addon.name != preferred_addon) continue;
+		if (!preferred_addon.empty() && addon.transport_url != preferred_addon) continue;
 		if (addon.is_resource_supported("stream", type, video_id) && !addon.resource_url("stream", type, video_id).empty()) {
 			pending.push_back(&addon);
 		}
@@ -1472,14 +1472,18 @@ void Stremio::request_streams(const std::string &type, const std::string &video_
 	auto remaining = std::make_shared<int>((int)pending.size());
 	const int gen = gen_;
 	for (const Addon *addon : pending) {
-		const std::string name = addon->name;
-		fetch_json(addon->resource_url("stream", type, video_id), [this, gen, name, remaining, on_addon, on_done](bool ok, const Json &json, const std::string &error) {
+		const std::string name = addon->name, transport = addon->transport_url;
+		fetch_json(addon->resource_url("stream", type, video_id), [this, gen, name, transport, remaining, on_addon, on_done](bool ok, const Json &json, const std::string &error) {
 			if (gen != gen_) return;
 			std::vector<StreamItem> streams;
 			std::string err = error;
 			if (ok && json["streams"].is_array()) {
 				for (const Json &st : json["streams"].elements()) {
-					if (st.is_object()) streams.push_back(StreamItem::from_json(st, name));
+					if (st.is_object()) {
+						auto stream = StreamItem::from_json(st, name);
+						stream.addon_transport = transport;
+						streams.push_back(std::move(stream));
+					}
 				}
 			} else if (ok) {
 				err = "unexpected streams response";

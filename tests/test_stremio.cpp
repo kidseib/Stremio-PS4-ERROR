@@ -993,3 +993,46 @@ TEST(stremio_switching_episodes_clears_previous_seek_offset) {
 		CHECK_EQ(item->duration, (int64_t)2600000);
 	}
 }
+
+TEST(stremio_autoplay_requests_only_exact_previous_addon_transport) {
+	Stremio s;
+	fake::reset();
+	board_session();
+	Json collection = Json::parse(ADDONS);
+	Json duplicate = collection["addons"][1];
+	duplicate.set("transportUrl", "https://other.example/manifest.json");
+	Json addons = collection["addons"];
+	addons.push(duplicate);
+	collection.set("addons", addons);
+	fake::handler = [&](const http::Request &r) {
+		if (ends_with(r.url, "/addonCollectionGet")) return fake::api_result(collection.dump());
+		if (r.url.find("/stream/series/") != std::string::npos)
+			return fake::json(R"({"streams":[{"url":"https://video.example/next.mp4","name":"1080p"}]})");
+		return answer(r);
+	};
+	s.init();
+	s.refresh();
+	fake::settle();
+	fake::requests.clear();
+	int results = 0, done = 0;
+	s.request_streams("series", "tt0903747:2:6",
+		[&](const std::string &, std::vector<StreamItem> &streams, const std::string &) {
+			for (const auto &stream : streams) {
+				++results;
+				CHECK_EQ(stream.addon_transport, "https://streams.example/manifest.json");
+			}
+		}, [&] { ++done; }, "https://streams.example/manifest.json");
+	fake::settle();
+	CHECK_EQ(results, 1);
+	CHECK_EQ(done, 1);
+	CHECK_EQ(fake::requests.size(), size_t(1));
+	CHECK(fake::requests[0].url.find("https://streams.example/stream/series/") == 0);
+	CHECK(fake::requests[0].url.find("2:6") != std::string::npos || fake::requests[0].url.find("2%3A6") != std::string::npos);
+	s.request_streams("series", "tt0903747:2:7",
+		[&](const std::string &, std::vector<StreamItem> &, const std::string &) { ++results; },
+		[&] { ++done; }, "https://missing.example/manifest.json");
+	fake::settle();
+	CHECK_EQ(results, 1);
+	CHECK_EQ(done, 2);
+	CHECK_EQ(fake::requests.size(), size_t(1));
+}
