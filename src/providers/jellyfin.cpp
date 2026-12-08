@@ -1126,44 +1126,41 @@ bool MediaSource::video_playable_hardware() const {
 
 namespace {
 bool regular(const Item &episode) { return episode.season > 0 && episode.episode > 0; }
+bool before(const Item &a, const Item &b) {
+        return a.season < b.season || (a.season == b.season && a.episode < b.episode);
+}
 } // namespace
 
 const Item *choose_episode(const std::vector<Item> &episodes, int season, int episode) {
         if (episodes.empty()) return nullptr;
         if (season >= 0 && episode > 0) {
-                // A merged card names an exact episode. Falling back to the first
-                // episode of whatever series this server returned is how Prism used
-                // to play a different show when the ids came from two servers.
+                // Exact merged episode identities must never silently fall back.
                 for (const Item &candidate : episodes) {
                         if (candidate.season == season && candidate.episode == episode) return &candidate;
                 }
                 return nullptr;
         }
+        const Item *first = nullptr, *unwatched = nullptr;
         for (const Item &candidate : episodes) {
-                if (regular(candidate) && !candidate.played) return &candidate;
+                if (!regular(candidate)) continue;
+                if (!first || before(candidate, *first)) first = &candidate;
+                if (!candidate.played && (!unwatched || before(candidate, *unwatched))) unwatched = &candidate;
         }
-        for (const Item &candidate : episodes) {
-                if (regular(candidate)) return &candidate;
-        }
-        return &episodes.front();
+        return unwatched ? unwatched : first ? first : &episodes.front();
 }
 
 const Item *episode_after(const std::vector<Item> &episodes, int season, int episode) {
-        if (episodes.empty()) return nullptr;
-        // Server order is the series' own order (the episode request sorts by
-        // parent and index), so the next regular episode is the next entry after
-        // the one being watched. A missing current episode yields the first.
-        bool seen = false;
+        // Provider responses may be unsorted or contain multiple copies of an
+        // episode. Require the current episode and choose the earliest strictly
+        // later regular episode, regardless of response order.
+        const Item *current = choose_episode(episodes, season, episode);
+        if (!current || season < 0 || episode <= 0) return nullptr;
+        const Item *next = nullptr;
         for (const Item &candidate : episodes) {
-                if (candidate.season == season && candidate.episode == episode) {
-                        seen = true;
-                        continue;
-                }
-                if (seen && regular(candidate)) return &candidate;
+                if (!regular(candidate) || !before(*current, candidate)) continue;
+                if (!next || before(candidate, *next)) next = &candidate;
         }
-        // The episode being watched is not in this list: never start at the first
-        // episode of an unrelated show.
-        return nullptr;
+        return next;
 }
 
 } // namespace jellyfin
