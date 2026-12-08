@@ -187,6 +187,11 @@ void YouTubeAccountScreen::draw(Renderer &r) {
     auto line = [&](const std::string &text, float y) {
         r.text(fonts_.small, fonts_.small.ellipsize(text, room), x, S(y), theme::BASE_CONTENT_MUTED);
     };
+    auto line_at = [&](const std::string &text, float y) {
+        r.text(fonts_.small, fonts_.small.ellipsize(text, room), x, y, theme::BASE_CONTENT_MUTED);
+    };
+    const float status_y = 1080 - S(170);
+    const float footer_y = 1080 - S(100);
     if (!permitted()) {
         line("YouTube is unavailable for this profile.", 216);
     } else if (account_permitted() && !code_.device.empty()) {
@@ -199,14 +204,17 @@ void YouTubeAccountScreen::draw(Renderer &r) {
             list_ == List::Playlists ? "Playlists" : list_ == List::Channel ? "Your channel" :
             list_ == List::ChannelUploads ? "Channel uploads" : "Playlist videos";
         r.text(fonts_.section, fonts_.section.ellipsize(collection_title_.empty() ? title : collection_title_, room), x, S(200), theme::BASE_CONTENT);
-        const int first = std::max(0, index_-5);
-        for (int i = first; i < (int)page_.items.size() && i < first+6; ++i) {
-            const float y = S(225 + (i-first)*74);
+        const float list_top = S(225), row_step = S(74);
+        const int total = (int)page_.items.size();
+        const int max_rows = std::clamp((int)((status_y - S(60) - list_top) / row_step), 1, 6);
+        const int first = std::clamp(index_ - max_rows + 1, 0, std::max(0, total - max_rows));
+        for (int i = first; i < total && i < first + max_rows; ++i) {
+            const float y = list_top + (i-first)*row_step;
             r.rounded_rect(x, y, room, S(66), theme::radius_field(), i == index_ && !rail_focus_ ? theme::BASE_300 : theme::BASE_200);
             r.text(fonts_.body, fonts_.body.ellipsize(page_.items[i].title, room-S(40)), x+S(20), y+S(43), theme::BASE_CONTENT);
         }
-        line(std::string(page_.previous.empty() ? "" : "Left Previous page    ") + (page_.next.empty() ? "" : "Right Next page"), 700);
-        line("Triangle Sign out    Cross Open / retry    Circle Back", 875);
+        line_at(std::string(page_.previous.empty() ? "" : "Left Previous page    ") + (page_.next.empty() ? "" : "Right Next page"), status_y - S(28));
+        line_at("Triangle Sign out    Cross Open / retry    Circle Back", footer_y);
     } else {
         r.rounded_rect(x, S(200), room, S(112), theme::radius_field(), theme::BASE_200);
         r.text(fonts_.section, "Search YouTube", x+S(24), S(248), theme::BASE_CONTENT);
@@ -216,7 +224,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? (client_.configured() ? "Cross: connect your account using a phone or PC" : "Account linking needs a configured Prism OAuth client.") : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
         r.text(fonts_.small, "Subscriptions, channel uploads and playlists", x+S(24), S(455), theme::BASE_CONTENT_MUTED);
     }
-    if (permitted()) line(status_, 767);
-    line(standalone_ ? "Square Guest search    Circle Back" : "Square Guest search    Circle / Left Sidebar", 825);
+    if (permitted()) line_at(status_, status_y);
+    line_at(standalone_ ? "Square Guest search    Circle Back" : "Square Guest search    Circle / Left Sidebar", footer_y);
     if (!standalone_) bar_.draw(r, fonts_);
 }
