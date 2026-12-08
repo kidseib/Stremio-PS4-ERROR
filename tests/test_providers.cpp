@@ -1041,11 +1041,31 @@ TEST(jellyfin_episode_order_helpers) {
         CHECK(chosen && chosen->id == "e2");
         const jellyfin::Item *next = jellyfin::episode_after(episodes, 1, 2);
         CHECK(next && next->id == "e3");
-        // Crossing a season boundary follows the server's own order.
+        // Crossing a season boundary follows season/episode order.
         next = jellyfin::episode_after(episodes, 1, 3);
         CHECK(next && next->id == "e4");
         CHECK(jellyfin::episode_after(episodes, 2, 1) == nullptr); // end of the show
         CHECK(jellyfin::episode_after({}, 1, 1) == nullptr);
+}
+
+TEST(jellyfin_autoplay_ignores_server_order_and_duplicate_episode_numbers) {
+        std::vector<jellyfin::Item> episodes(7);
+        const int seasons[] = {2, 1, 1, 0, 1, 1, 1};
+        const int numbers[] = {1, 3, 2, 1, 2, 1, 4};
+        for (size_t i = 0; i < episodes.size(); ++i) {
+                episodes[i].season = seasons[i];
+                episodes[i].episode = numbers[i];
+                episodes[i].id = std::to_string(i);
+        }
+        episodes[5].played = true;
+        const auto *first = jellyfin::choose_episode(episodes, -1, -1);
+        CHECK(first && first->season == 1 && first->episode == 2);
+        const auto *next = jellyfin::episode_after(episodes, 1, 2);
+        CHECK(next && next->season == 1 && next->episode == 3);
+        next = jellyfin::episode_after(episodes, 1, 4);
+        CHECK(next && next->season == 2 && next->episode == 1);
+        CHECK(jellyfin::episode_after(episodes, 1, 9) == nullptr);
+        CHECK(jellyfin::episode_after(episodes, 2, 1) == nullptr);
 }
 
 TEST(jellyfin_choose_source_prefers_direct_and_falls_back_to_hls) {
