@@ -228,6 +228,10 @@ bool PlayerScreen::exhaust_provider() {
 	exhausted_ = true;
 	auto next = args_.on_exhausted;
 	stop_session();
+	leaving_ = true;
+	alive_.reset();
+	player_.reset();
+	player_ = VideoPlayer::create();
 	nav_.pop();
 	next();
 	return true;
@@ -336,6 +340,12 @@ bool PlayerScreen::advance() {
 	const providers::Connection *connection = providers::store().find(args_.provider_id);
 	if (!connection) return false;
 	advancing_ = true;
+	advance_deadline_ = platform::now() + 20.0;
+	advance_timeout_ = [this] {
+		advancing_ = false;
+		recovery_error_ = "The server timed out while finding the next episode. Press Circle to go back.";
+		toast_.show(recovery_error_, true);
+	};
 	show_overlay();
 	toast_.show("Starting the next episode\xE2\x80\xA6");
 	std::weak_ptr<int> alive = alive_;
@@ -350,6 +360,7 @@ bool PlayerScreen::advance() {
 			},
 			[this](const std::string &error) {
 				advancing_ = false;
+				advance_timeout_ = {};
 				if (error == "This was the last episode.") { exit(); return; }
 				recovery_error_ = "Could not start the next episode: " + error + " Press Circle to go back.";
 				toast_.show(error, true);
@@ -660,7 +671,7 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		}
 	}
 	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK)) {
-		if (try_fallback()) return;
+		if (try_fallback(true)) return;
 		if (exhaust_provider()) return;
 	}
 

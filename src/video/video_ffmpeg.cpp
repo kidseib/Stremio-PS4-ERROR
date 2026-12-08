@@ -140,6 +140,8 @@ public:
 		stop_ = false;
 		running_ = true;
 		output_error_ = 0;
+		draining_ = false;
+		paused_ = true;
 		if (!threads::start(entry, this, 256 * 1024, "stremio_audio_out")) {
 			running_ = false;
 			sceAudioOutClose(port_);
@@ -174,9 +176,11 @@ public:
 	}
 
 	void set_paused(bool paused) { paused_ = paused; }
+	void drain_tail() { draining_ = true; }
 
 	void clear() {
 		threads::Lock lock(mutex_);
+		draining_ = false;
 		ring_.clear();
 	}
 
@@ -194,10 +198,12 @@ private:
 			bool have = false;
 			{
 				threads::Lock lock(mutex_);
-				if (!paused_ && ring_.size() >= grain.size()) {
-					std::copy(ring_.begin(), ring_.begin() + grain.size(), grain.begin());
-					ring_.erase(ring_.begin(), ring_.begin() + grain.size());
-					in_flight_ = GRAIN;
+				if (!paused_ && (ring_.size() >= grain.size() || (draining_ && !ring_.empty()))) {
+					const size_t count = std::min(ring_.size(), grain.size());
+					std::fill(grain.begin(), grain.end(), 0);
+					std::copy(ring_.begin(), ring_.begin() + count, grain.begin());
+					ring_.erase(ring_.begin(), ring_.begin() + count);
+					in_flight_ = static_cast<int>(count / CHANNELS);
 					have = true;
 				}
 			}
@@ -221,6 +227,7 @@ private:
 
 	int port_ = -1;
 	std::atomic<int> output_error_{0};
+	std::atomic<bool> draining_{false};
 	threads::Mutex mutex_;
 	std::deque<int16_t> ring_;
 	int in_flight_ = 0;
@@ -248,6 +255,7 @@ public:
 	void write(const int16_t *samples, int frames) { SDL_QueueAudio(dev_, samples, (Uint32)(frames * CHANNELS * 2)); }
 	double queued() { return SDL_GetQueuedAudioSize(dev_) / (double)(RATE * CHANNELS * 2); }
 	void set_paused(bool paused) { SDL_PauseAudioDevice(dev_, paused ? 1 : 0); }
+	void drain_tail() {} // SDL accepts partial buffers
 	void clear() { SDL_ClearQueuedAudio(dev_); }
 
 private:
@@ -357,6 +365,12 @@ public:
 		bool have = false, ended = false;
 		{
 			threads::Lock lock(mutex_);
+			if (state_ == PLAYING && eof_ && has_audio_ && audio_.queued() <= 0.0) {
+				wall_pts_ = audio_end_.load();
+				wall_start_ = platform::now();
+				wall_running_ = true;
+				has_audio_ = false;
+			}
 			const double now = clock();
 			const bool show_first = show_next_ && !frames_.empty();
 			while (frames_.size() >= 2 && frames_[1].pts <= now) {
@@ -1100,6 +1114,7 @@ private:
 				if ((err == AVERROR_EOF || avio_feof(fmt->pb)) && reader_error.empty()) {
 					if (vdec) { avcodec_send_packet(vdec, nullptr); drain(vdec, true); avcodec_flush_buffers(vdec); }
 					if (adec) { avcodec_send_packet(adec, nullptr); drain(adec, false); avcodec_flush_buffers(adec); }
+					if (audio_ok_) audio_.drain_tail();
 					eof_ = true;
 					continue;
 				}

@@ -294,7 +294,14 @@ void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connec
                                         failed(error.empty() ? "The server did not list this show's episodes." : error);
                                         return;
                                 }
-                                const jellyfin::Item *next = jellyfin::episode_after(episodes, season, episode);
+                                std::vector<jellyfin::Item> owned;
+                                for (const auto &candidate : episodes)
+                                        if (candidate.series_id == series_id) owned.push_back(candidate);
+                                if (owned.empty() && !episodes.empty()) {
+                                        failed("The server did not return verifiable episodes for this series.");
+                                        return;
+                                }
+                                const jellyfin::Item *next = jellyfin::episode_after(owned, season, episode);
                                 if (!next) {
                                         failed("This was the last episode.");
                                         return;
