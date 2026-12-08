@@ -12,6 +12,7 @@
 //     audio thread feeds sceAudioOutOutput (which blocks for one grain).
 //   - With autoStart the first event is PLAY (no READY); STOP at the end.
 #include "video_player.h"
+#include "playback_limits.h"
 
 #include "nv12.h"
 
@@ -380,6 +381,7 @@ public:
 	void update() override {
 		if (state_ == IDLE || state_ == FAILED) return;
 		handle_events();
+		if (state_ == FAILED) return;
 		if (state_ == OPENING) {
 			const std::string reason = stream_ ? stream_->get_error() : "";
 			if (!reason.empty()) {
@@ -452,6 +454,7 @@ private:
 				case SCE_AVPLAYER_STATE_READY:
 				case SCE_AVPLAYER_STATE_PLAY:
 					if (!started_) on_started();
+					if (state_ == FAILED) return;
 					if (user_paused_) {
 						sceAvPlayerPause(handle_);
 						state_ = PAUSED;
@@ -492,7 +495,12 @@ private:
 				// tell a real audio-only file from a video stream that never presents
 				// a frame (the black-picture failure); a missing frame then gets
 				// bounded instead of hidden behind working audio.
-				detected_format_.video = "h264";
+				if (!video::ps4_dimensions_supported(info.details.video.width, info.details.video.height)) {
+                    sceAvPlayerPause(handle_);
+                    fail("Stream exceeds the PS4 1080p playback limit. Choose a smaller version or server transcode.");
+                    return;
+                }
+                detected_format_.video = "h264";
 				detected_format_.height = static_cast<int>(info.details.video.height);
 				platform::log("avplayer: video %ux%u, %.0f s", info.details.video.width, info.details.video.height,
 						info.duration / 1000.0);

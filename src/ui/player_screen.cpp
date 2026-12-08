@@ -172,7 +172,12 @@ void PlayerScreen::open_source(double resume) {
 	format_recorded_ = false;
 	diagnostics::record(diagnostics::Event::PlaybackStart, static_cast<int>(args_.stream.source),
 			hardware_, static_cast<int>(args_.stream.request_headers.size()));
-	player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume);
+	if (!args_.provider_id.empty()) {
+        const auto *connection = providers::store().find(args_.provider_id);
+        if (connection) diagnostics::record(diagnostics::Event::ProviderAttempt, static_cast<int>(connection->kind),
+            args_.media_play_method == "Transcode" ? 3 : args_.media_play_method == "DirectStream" ? 2 : 1, hardware_);
+    }
+    player_->open(args_.stream.playable_url(), args_.stream.request_headers, resume);
 
 	// Add-on subtitles are a Stremio feature; a provider stream keeps its own
 	// embedded tracks and does not query the Stremio add-ons.

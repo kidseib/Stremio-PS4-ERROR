@@ -105,7 +105,7 @@ TEST(stream_selection_play_best_only_launches_credible_sources) {
 	// The preferred resolution breaks ties between equally compatible sources.
 	const std::vector<smart::Assessment> sizes = { { Rating::Compatible, "", 2160, 0 }, { Rating::Compatible, "", 1080, 0 } };
 	CHECK(smart::best_candidate(sizes, 1080) == 1);
-	CHECK(smart::best_candidate(sizes, 2160) == 0);
+	CHECK(smart::best_candidate(sizes, 2160) == 1); // old preference cannot override the PS4 limit
 }
 
 TEST(stream_selection_labels_are_honest) {
@@ -225,4 +225,13 @@ TEST(play_best_route_and_resolution_are_ordered_after_reliability) {
         hls.route = 0;
         hls.height = 1080;
         CHECK(smart::preferred(direct, hls, 1080));
+}
+
+
+TEST(stream_selection_rejects_known_uhd_even_with_success_history) {
+    const smart::Assessment prior{smart::Rating::MayStutter, "4K", 2160, 5};
+    CHECK(!smart::credible(prior));
+    CHECK(smart::best_candidate({prior}, 1080) == -1);
+    const auto cropped = smart::advertised_format(source("Movie.3840x1000.H264.AAC.MP4"));
+    CHECK(cropped.height > 1088);
 }

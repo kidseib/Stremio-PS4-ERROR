@@ -13,6 +13,7 @@
 #include "nv12.h"
 #include "audio_timing.h"
 #include "playback_route.h"
+#include "playback_limits.h"
 
 #include "../core/diagnostics.h"
 #include "../core/languages.h"
@@ -705,6 +706,14 @@ private:
 			}
 		};
 		auto on_video = [&]() {
+#if defined(STREMIO_PS4)
+            if (!video::ps4_dimensions_supported(frame->width, frame->height)) {
+                diagnostics::record(diagnostics::Event::VideoFormat, 0, frame->height, 0);
+                fail("Stream exceeds the PS4 1080p playback limit. Choose a smaller version or server transcode.");
+                abort_ = true;
+                return;
+            }
+#endif
 			const double pts = pts_of(vi);
 			if (pts >= 0 && pts < skip_until - 0.04) return;
 			int w = frame->width & ~1, h = frame->height & ~1;
@@ -902,7 +911,7 @@ private:
 			si = index;
 		};
 		auto drain = [&](AVCodecContext *ctx, bool video) {
-			while (avcodec_receive_frame(ctx, frame) >= 0) {
+			while (!abort_ && avcodec_receive_frame(ctx, frame) >= 0) {
 				video ? on_video() : on_audio();
 				av_frame_unref(frame);
 			}
@@ -961,7 +970,14 @@ private:
 		}
 		video_track = vi >= 0;
 		if (video_track) video_codec_name = avcodec_get_name(fmt->streams[vi]->codecpar->codec_id);
-		if (vi >= 0 && !open_decoder(vi, vdec)) vi = -1;
+		#if defined(STREMIO_PS4)
+        if (vi >= 0 && !video::ps4_dimensions_supported(fmt->streams[vi]->codecpar->width,
+                                                       fmt->streams[vi]->codecpar->height)) {
+            fail("Stream exceeds the PS4 1080p playback limit. Choose a smaller version or server transcode.");
+            goto done;
+        }
+#endif
+        if (vi >= 0 && !open_decoder(vi, vdec)) vi = -1;
 		// Audio must never continue over a black picture. A video track whose
 		// decoder this build does not contain is a failed source, so Play Best
 		// can try another copy or a server transcode.

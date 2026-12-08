@@ -1,4 +1,5 @@
 #include "stream_selection.h"
+#include "../video/playback_limits.h"
 
 #include "profile_controls.h"
 
@@ -65,7 +66,8 @@ int dimension_height(const std::string &text) {
 		if (x - start < 3 || end - x - 1 < 3) continue; // a resolution, not "4x4"
 		const int width = std::atoi(text.substr(start, x - start).c_str());
 		const int height = std::atoi(text.substr(x + 1, end - x - 1).c_str());
-		if (width >= 640 && height >= 240 && width > height && height <= 4320) return height;
+		if (width >= 640 && height >= 240 && width > height && height <= 4320)
+			return !video::ps4_dimensions_supported(width, height) ? std::max(1440, height) : height;
 	}
 	return 0;
 }
@@ -119,7 +121,7 @@ Settings load_settings() {
 	settings.hide_unsupported = j["hideUnsupported"].as_bool(true);
 	settings.fallback = j["fallback"].as_bool();
 	const auto height = j["preferredHeight"].as_int(1080);
-	if (height == 0 || height == 480 || height == 720 || height == 1080 || height == 2160) {
+	if (height == 0 || height == 480 || height == 720 || height == 1080) {
 		settings.preferred_height = static_cast<int>(height);
 	}
 	return settings;
@@ -151,7 +153,8 @@ Format advertised_format(const StreamItem &s) {
 	else if (contains(text, "1080p")) f.height = 1080;
 	else if (contains(text, "720p")) f.height = 720;
 	else if (contains(text, "480p")) f.height = 480;
-	if (!f.height) f.height = dimension_height(text);
+	const int inferred = dimension_height(text);
+	if (!f.height || inferred > 1088) f.height = std::max(f.height, inferred);
 	f.fps = reading_before(text, "fps", 240, 1);
 	f.kbps = reading_before(text, "mbps", 300000, 1000);
 	if (!f.kbps) f.kbps = reading_before(text, "kbps", 300000, 1);
@@ -338,7 +341,7 @@ bool preferred(const Assessment &a, const Assessment &b, int height) {
 }
 
 bool credible(const Assessment &a) {
-	if (a.history < 0 || a.rating == Rating::Unsupported) return false;
+	if (!video::ps4_dimensions_supported(0, a.height) || a.history < 0 || a.rating == Rating::Unsupported) return false;
 	if (a.availability == -2) return false; // explicitly dead swarm
 	return a.rating == Rating::Recommended || a.rating == Rating::Compatible || a.history > 0;
 }

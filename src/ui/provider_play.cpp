@@ -114,16 +114,19 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 const jellyfin::MediaSource *best = choice.source;
                                 if (!best) {
                                         const jellyfin::MediaSource *audio_blocked = nullptr;
-                                        bool transcode_available = false, av1_only = false;
+                                        bool transcode_available = false, av1_only = false, oversized = false;
                                         for (const jellyfin::MediaSource &s : sources) {
                                                 if (!s.audio_playable()) {
                                                         if (!audio_blocked) audio_blocked = &s;
                                                 }
                                                 transcode_available = transcode_available || !s.transcoding_url.empty();
                                                 av1_only = av1_only || !s.video_playable();
+                                                oversized = oversized || !s.direct_dimensions_safe();
                                         }
                                         if (transcode_available && hardware) {
                                                 failed("This title needs server transcoding, but the hardware player cannot open HLS. Switch Settings \xE2\x86\x92 Playback to the FFmpeg player, or pick a directly playable version.");
+                                        } else if (oversized) {
+                                                failed("This server only offers an oversized video without a compatible route. Choose a 1080p or smaller copy, or enable server transcoding.");
                                         } else if (audio_blocked) {
                                                 failed("The only copy of this title carries " +
                                                                 std::string(audio_blocked->audio_codec.empty() ? "an audio track" : audio_blocked->audio_codec) +
@@ -133,10 +136,12 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                         } else if (transcode_available) {
                                                 failed("The server offered only a transcode route that could not be opened.");
                                         } else {
-                                                failed("This server offered no playable source.");
+                                                failed("No copy meets your playback quality target. Try a lower-bitrate version, enable server transcoding, or increase the preferred resolution to 1080p.");
                                         }
                                         return;
                                 }
+                                diagnostics::record(diagnostics::Event::NativeRoute, best->width, best->height,
+                                        choice.transcode ? 3 : best->play_method == "DirectStream" ? 2 : 1);
                                 PlayerScreen::Args args;
                                 args.stream.source = StreamItem::URL;
                                 args.stream.url = choice.transcode ? best->transcoding_url : best->direct_url;
@@ -153,7 +158,7 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 // A failed copy falls back to another compatible copy of
                                 // the same item, then to a server transcode. The copy id
                                 // and method travel with it so progress stays truthful.
-                                for (const jellyfin::MediaSource &f : jellyfin::fallback_sources(sources, hardware, best->id, choice.transcode)) {
+                                for (const jellyfin::MediaSource &f : jellyfin::fallback_sources(sources, hardware, best->id, choice.transcode, preferred_height)) {
                                         const bool direct = (hardware ? f.video_playable_hardware() && f.audio_playable_hardware()
                                                                                                   : f.video_playable() && f.audio_playable()) &&
                                                         f.has_direct_url();

@@ -1,4 +1,5 @@
 #include "plex.h"
+#include "../video/playback_limits.h"
 
 #include "../net/urls.h"
 #include "../platform/platform.h"
@@ -206,11 +207,14 @@ std::string all_path(const std::string &library_id, const std::string &sort, con
         return path;
 }
 
-std::string transcode_url(const Connection &c, const std::string &id, int media_index) {
+std::string transcode_url(const Connection &c, const std::string &id, int media_index, int preferred_height) {
         return c.base_url + "/video/:/transcode/universal/start.m3u8?path=" +
                         urls::encode_unreserved("/library/metadata/" + id) + "&mediaIndex=" +
                         std::to_string(media_index) + "&partIndex=0&protocol=hls&fastSeek=1&directPlay=0"
-                        "&directStream=0&subtitles=auto&session=" + urls::encode_unreserved(c.device_id);
+                        "&directStream=0&subtitles=auto&videoResolution=" +
+                        std::to_string(video::streaming_width(preferred_height)) + "x" + std::to_string(video::streaming_height(preferred_height)) +
+                        "&videoBitrate=" + std::to_string(video::streaming_bitrate(preferred_height) / 1000) +
+                        "&session=" + urls::encode_unreserved(c.device_id);
 }
 
 bool video_ok(const std::string &codec) {
@@ -220,7 +224,7 @@ bool video_ok(const std::string &codec) {
 }
 
 void playback_from(const std::string &body, const Connection &connection, const std::string &item_id,
-                std::vector<MediaSource> &out) {
+                std::vector<MediaSource> &out, int preferred_height) {
         Json j = Json::parse(body);
         if (j.is_null() || !j["MediaContainer"].is_object()) return;
         const Json &container = j["MediaContainer"];
@@ -246,7 +250,9 @@ void playback_from(const std::string &body, const Connection &connection, const 
                 source.video_codec = folded(media["videoCodec"].as_string());
                 source.audio_codec = folded(media["audioCodec"].as_string());
                 source.height = (int)media["height"].as_int(0);
-                source.bitrate = media["bitrate"].as_int(0);
+                source.width = (int)media["width"].as_int(0);
+                const int64_t kbps = media["bitrate"].as_int(0);
+                source.bitrate = kbps > 0 && kbps <= 1000000 ? kbps * 1000 : 0;
                 source.runtime_ticks = media["duration"].as_int(0) * 10000;
                 source.supports_direct_play = true;
                 const std::string key = part["key"].as_string();
@@ -262,7 +268,7 @@ void playback_from(const std::string &body, const Connection &connection, const 
                         source.play_method = "Transcode";
                         source.direct_url.clear();
                 }
-                source.transcoding_url = transcode_url(connection, item_id, index);
+                source.transcoding_url = transcode_url(connection, item_id, index, preferred_height);
                 out.push_back(std::move(source));
                 index++;
         }
@@ -448,15 +454,15 @@ void fetch_item(const Connection &connection, const std::string &item_id, jellyf
                         });
 }
 
-void fetch_playback(const Connection &connection, const std::string &item_id, jellyfin::PlaybackDone done) {
+void fetch_playback(const Connection &connection, const std::string &item_id, jellyfin::PlaybackDone done, int preferred_height) {
         request(connection, "/library/metadata/" + item_id + "?includeGuids=1", -1, -1,
-                        [connection, item_id, done](bool ok, const http::Response &res, const std::string &error) {
+                        [connection, item_id, done, preferred_height](bool ok, const http::Response &res, const std::string &error) {
                                 std::vector<MediaSource> sources;
                                 if (!ok) {
                                         done(false, sources, error);
                                         return;
                                 }
-                                playback_from(res.body, connection, item_id, sources);
+                                playback_from(res.body, connection, item_id, sources, preferred_height);
                                 if (sources.empty()) {
                                         done(false, sources, "Plex offered no playable copy of this title.");
                                         return;

@@ -24,3 +24,24 @@ Physical console test matrix:
   server identifiers private.
 - Confirm seek/restart, next episode, same-source fallback and no regressions
   on the better server. A sustained-playback test is required before beta.
+
+## Follow-up: wired gigabit and suspected 4K original
+
+Owner reports the slower movie may have been its 4K version. Native
+negotiation now rejects direct copies over 1920x1088 (1088 is coded padding)
+regardless of the preference or bitrate. Cropped UHD is caught by width.
+A bounded HD route or server-provided HLS transcode may still be attempted;
+raw UHD is excluded from every fallback list, and the PS4 decoder checks
+actual dimensions if a server or add-on misreports them. Plex quality
+targets use kbps and explicit resolution. Explicit 480p/720p preferences
+do not silently fall back to larger native copies; at 1080p, the bitrate
+target remains advisory if the only dimension-safe copy exceeds it.
+Old saved 2160p preferences load as 1080p. Play Best will never select a
+known oversized add-on stream, even with prior success history.
+
+Diagnostics: native-route fields are original source width, height and route
+(1 direct, 2 remux, 3 transcode); provider-attempt logs each actual opening,
+with provider kind, route and backend. No title, server URL, or credentials
+are included. Actual transcode output dimensions are verified at playback.
+Retest the exact movie on both servers; if transcode fails, check whether the
+server account is allowed to transcode and whether it can sustain real time.

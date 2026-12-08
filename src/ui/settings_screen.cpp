@@ -201,9 +201,9 @@ public:
 		switch (selected_) {
 		case 0: settings_.sorting = !settings_.sorting; break;
 		case 1: {
-			const int choices[] = { 0, 480, 720, 1080, 2160 };
+			const int choices[] = { 0, 480, 720, 1080 };
 			const int current = static_cast<int>(std::find(std::begin(choices), std::end(choices), settings_.preferred_height) - choices);
-			settings_.preferred_height = choices[(current + (pressed & platform::BUTTON_LEFT ? 4 : 1)) % 5];
+			settings_.preferred_height = choices[(current + (pressed & platform::BUTTON_LEFT ? 3 : 1)) % 4];
 			break;
 		}
 		case 2: settings_.hide_unsupported = !settings_.hide_unsupported; break;
@@ -216,7 +216,7 @@ public:
 		r.text(fonts_.page_header, editing_ ? "Smart Stream Selection" : "Playback", margin_x(), S(96), theme::BASE_CONTENT);
 		if (editing_) {
 			row(r, "Stream sorting", settings_.sorting ? "Compatibility first" : "Add-on order", 0);
-			row(r, "Preferred resolution", settings_.preferred_height ? std::to_string(settings_.preferred_height) + "p" : "Any", 1);
+			row(r, "Preferred resolution", settings_.preferred_height ? std::to_string(settings_.preferred_height) + "p" : "Auto (up to 1080p)", 1);
 			row(r, "Compatibility filtering", settings_.hide_unsupported ? "Hide known unsupported" : "Show all", 2);
 			row(r, "Automatic fallback", settings_.fallback ? "On" : "Off", 3);
 			if (save_error_) r.text(fonts_.small, "Could not save playback preferences", margin_x(), S(610), theme::ERROR);
