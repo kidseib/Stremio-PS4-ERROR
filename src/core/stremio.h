@@ -299,7 +299,7 @@ private:
 
 	void push_library_item(LibraryItem item);
 	void player_push_throttled();
-	bool catalogs_suspended_ = false;
+	unsigned catalogs_suspended_ = 0; // one lease per overlapping player
 	bool player_active_ = false;
 	LibraryItem player_item_;
 	std::string player_video_id_;

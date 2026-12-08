@@ -73,3 +73,84 @@ TEST(screensaver_respects_disabled_splash_and_playback) {
 	s.on_pause = true;
 	CHECK(!screensaver::should_activate(600.0, 600.0, s, true, true, false));
 }
+
+TEST(screensaver_does_not_count_video_or_autoplay_handoff_as_idle) {
+	using namespace screensaver;
+	Settings s;
+	IdleTracker tracker;
+	tracker.observe(100, Activity::Browse);
+	tracker.observe(110, Activity::Busy);
+	tracker.observe(4000, Activity::Busy); // a long episode
+	CHECK_EQ(tracker.seconds(4000), 0.0);
+	CHECK(!allows_idle(Activity::Busy, s)); // resolving the next episode too
+	tracker.observe(4015, Activity::Busy);
+	tracker.observe(4020, Activity::Browse); // no next episode / exhausted sources
+	CHECK_EQ(tracker.seconds(4020), 0.0);
+	CHECK(!should_activate(tracker.seconds(4619), 600, s, true, false, false));
+	CHECK(should_activate(tracker.seconds(4620), 600, s, true, false, false));
+}
+
+TEST(screensaver_starts_a_fresh_timer_when_paused_and_resumed) {
+	using namespace screensaver;
+	IdleTracker tracker;
+	Settings s;
+	tracker.observe(100, Activity::Busy);
+	tracker.observe(2000, Activity::Paused);
+	CHECK_EQ(tracker.seconds(2000), 0.0);
+	CHECK(allows_idle(Activity::Paused, s));
+	CHECK_EQ(tracker.seconds(2600), 600.0);
+	s.on_pause = false;
+	CHECK(!allows_idle(Activity::Paused, s));
+	tracker.observe(2601, Activity::Busy);
+	CHECK_EQ(tracker.seconds(2601), 0.0);
+	CHECK(!allows_idle(Activity::Busy, s));
+}
+
+TEST(screensaver_wake_consumes_held_button_until_release) {
+	screensaver::WakeInput wake;
+	CHECK(wake.consume(true, true, true));
+	CHECK(wake.consume(false, true, false));
+	CHECK(wake.consume(false, true, true)); // controller repeat
+	CHECK(wake.consume(false, false, false)); // release frame
+	CHECK(!wake.consume(false, true, true)); // new intentional input
+}
+
+#include "../src/ui/playback_intent.h"
+
+TEST(autoplay_requested_episode_wins_over_saved_progress) {
+	using namespace playback_intent;
+	CHECK_EQ(initial_video("tt1234567:2:4", "tt1234567:2:3", "series", "tt1234567"),
+			std::string("tt1234567:2:4"));
+	CHECK_EQ(initial_video("", "tt1234567:2:3", "series", "tt1234567"),
+			std::string("tt1234567:2:3"));
+	CHECK(initial_video("", "", "series", "tt1234567").empty());
+	CHECK_EQ(initial_video("", "", "movie", "tt1234567"), std::string("tt1234567"));
+	CHECK_EQ(episode_part("custom:provider:show:2:4", 1), 2);
+	CHECK_EQ(episode_part("custom:provider:show:2:4", 2), 4);
+	CHECK_EQ(episode_part("tt1234567", 1), -1);
+	CHECK_EQ(episode_part("tt1234567:999999999999:4", 1), -1);
+}
+
+TEST(autoplay_waits_for_every_source_resolution_path) {
+	using playback_intent::sources_ready;
+	CHECK(!sources_ready(true, false, false, false, true, false));
+	CHECK(!sources_ready(false, true, false, false, true, false));
+	CHECK(!sources_ready(false, false, true, false, true, false));
+	CHECK(!sources_ready(false, false, false, true, true, false));
+	CHECK(!sources_ready(false, false, false, false, false, false));
+	CHECK(sources_ready(false, false, false, false, true, false));
+	// A series with no episode and no sources must conclude rather than hang.
+	CHECK(sources_ready(false, false, false, false, false, true));
+}
+
+TEST(autoplay_replaces_prior_details_instead_of_growing_the_stack) {
+	using playback_intent::autoplay_pop_count;
+	int depth = 3; // home, details, player
+	for (int episode = 0; episode < 40; ++episode) {
+		depth -= autoplay_pop_count(true, depth > 2);
+		depth += 2; // new details and new player
+		CHECK_EQ(depth, 3);
+	}
+	CHECK_EQ(autoplay_pop_count(false, true), 1); // preserve a source picker or Home
+	CHECK_EQ(autoplay_pop_count(true, false), 1); // cannot remove root
+}

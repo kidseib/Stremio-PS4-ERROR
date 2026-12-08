@@ -63,6 +63,44 @@ inline bool should_activate(double idle, double wait_seconds, const Settings &se
 	return idle >= wait_seconds;
 }
 
+// Playback and its asynchronous handoff are one continuous busy period.
+enum class Activity { Browse, Paused, Busy };
+
+inline bool allows_idle(Activity activity, const Settings &settings) {
+	return activity == Activity::Browse ||
+		(activity == Activity::Paused && settings.on_pause);
+}
+
+class IdleTracker {
+public:
+	void observe(double now, Activity activity, bool input = false) {
+		if (!initialized_ || now < anchor_ || activity != activity_ ||
+				activity == Activity::Busy || input) anchor_ = now;
+		activity_ = activity;
+		initialized_ = true;
+	}
+	double seconds(double now) const {
+		return activity_ == Activity::Busy ? 0.0 : idle_seconds(now, anchor_);
+	}
+private:
+	Activity activity_ = Activity::Browse;
+	double anchor_ = 0;
+	bool initialized_ = false;
+};
+
+// Suppress repeats from the button that dismissed the overlay until release.
+class WakeInput {
+public:
+	bool consume(bool active, bool held, bool pressed) {
+		if (active && (held || pressed)) swallowing_ = true;
+		const bool result = swallowing_;
+		if (!held) swallowing_ = false;
+		return result;
+	}
+private:
+	bool swallowing_ = false;
+};
+
 // One cached poster: the URL plus the provider headers it needs (empty for
 // Stremio). Artwork comes from every permitted source, not only Stremio.
 struct Art {

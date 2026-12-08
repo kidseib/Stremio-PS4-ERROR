@@ -4,6 +4,7 @@
 #include "../render/font.h"
 #include "../render/renderer.h"
 #include "theme.h"
+#include "screensaver.h"
 
 #include <cstdint>
 #include <memory>
@@ -36,6 +37,7 @@ public:
 	// player or details page closed). Screens use it to refresh provider state
 	// that changed while they were covered.
 	virtual void on_show() {}
+	virtual screensaver::Activity saver_activity() const { return screensaver::Activity::Browse; }
 	// True for screens where holding Circle/B means "keep deleting": the input
 	// layer then auto-repeats BUTTON_BACK. Off everywhere else, so a held Back
 	// can never pop several screens in a row.
@@ -49,6 +51,9 @@ public:
 	virtual ~Navigator() = default;
 	virtual void push(std::unique_ptr<Screen> screen) = 0;
 	virtual void pop() = 0;
+	// Replace a completed player and its directly underlying title Details.
+	// Other underlying screens remain intact; this bounds autoplay stack depth.
+	virtual void replace_player_with_details(std::unique_ptr<Screen> screen) = 0;
 	// Replaces the bottom screen (switching tabs) and drops everything above.
 	virtual void replace_root(std::unique_ptr<Screen> screen) = 0;
 };

@@ -1032,8 +1032,9 @@ bool Stremio::export_diagnostics() const {
 }
 
 void Stremio::suspend_catalogs(bool suspend) {
-	catalogs_suspended_ = suspend;
-	if (!suspend) fetch_board_rows();
+	if (suspend) { ++catalogs_suspended_; return; }
+	if (catalogs_suspended_ > 0) --catalogs_suspended_;
+	if (catalogs_suspended_ == 0) fetch_board_rows();
 }
 
 void Stremio::fetch_board_rows() {
@@ -1427,7 +1428,10 @@ void Stremio::request_meta(const std::string &type, const std::string &id, MetaC
 	// Try add-ons in order until one answers with a meta.
 	auto attempt = std::make_shared<std::function<void(size_t, std::string)>>();
 	const int gen = gen_;
-	*attempt = [this, candidates, attempt, cb, gen](size_t i, std::string last_error) {
+	std::weak_ptr<std::function<void(size_t, std::string)>> weak_attempt = attempt;
+	*attempt = [this, candidates, weak_attempt, cb, gen](size_t i, std::string last_error) {
+		const auto attempt = weak_attempt.lock();
+		if (!attempt || gen != gen_) return;
 		if (i >= candidates->size()) {
 			cb(false, MetaItem(), last_error.empty() ? "No add-on can show details for this title" : last_error);
 			return;
@@ -1563,6 +1567,8 @@ void Stremio::player_time_changed(int64_t time_ms, int64_t duration_ms) {
 		item.overall_time_watched += item.time_watched;
 		item.time_watched = 0;
 		item.flagged_watched = 0;
+		item.time_offset = 0;
+		item.duration = duration_ms;
 	} else {
 		const int64_t watched = std::max<int64_t>(0, time_ms - item.time_offset);
 		item.time_watched += watched;

@@ -1,11 +1,10 @@
 name: Build
 
-# main is the development branch: every push there builds and validates a
-# package, a channel tag publishes a release, pull requests run the same jobs so a
-# temporary branch is checked before it lands, and agent branches build on push.
+# main contains published code; dev is the integration branch. Both build and
+# validate packages, but only a channel tag or explicit dispatch publishes.
 on:
   push:
-    branches: [main, "freebuff/**"]
+    branches: [main, dev]
     tags: ["ps4-alpha-*", "ps4-beta-*"]
   pull_request:
   workflow_dispatch:

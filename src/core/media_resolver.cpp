@@ -27,7 +27,7 @@ bool is_series_type(const std::string &type) { return type == "series" || type =
 bool is_episode_type(const std::string &type) { return type == "episode" || type == "Episode"; }
 
 bool usable_imdb(const std::string &id) {
-	return id.rfind("tt", 0) == 0 && id.size() >= 9;
+	return valid_imdb_id(id);
 }
 
 std::string item_kind(const jellyfin::Item &item) {
@@ -212,11 +212,15 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 		}
 		// A saved position travels only to the same episode, never to a different
 		// cut or a neighbouring episode.
-		const bool same_episode = is_episode_type(target.type)
-				? (item.season == target.season && item.episode == target.episode)
-				: true;
+		const bool exact_episode = is_episode_type(target.type) ||
+				(is_series_type(target.type) && target.season >= 0 && target.episode > 0);
+		if (exact_episode && (!item.is_episode() || item.season != target.season ||
+				item.episode != target.episode)) {
+			finish();
+			return;
+		}
 		add_source(connection, item, matched_by, confidence,
-				confidence == Confidence::IDENTIFIED && same_episode ? target.resume_ticks : 0,
+				confidence == Confidence::IDENTIFIED ? target.resume_ticks : 0,
 				pending->outcome);
 		finish();
 	};
@@ -293,14 +297,18 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 					[pending, target, alive, finish, connection, accept, mapping](bool ok, jellyfin::Item &item,
 							const std::string &error) {
 						if (alive.expired()) return;
-						if (!ok) {
+						if (!ok || item.id != mapping.item_id) {
 							if (pending->outcome.note.empty()) pending->outcome.note = error;
 							finish();
 							return;
 						}
 						if (!mapping.library_id.empty()) item.library_id = mapping.library_id;
 						if (item.official_rating.empty() && !mapping.rating.empty()) item.official_rating = mapping.rating;
-						if (item.is_series() && is_episode_type(target.type) && target.season >= 0) {
+						const bool wants_episode = is_episode_type(target.type) ||
+								(is_series_type(target.type) && target.season >= 0 && target.episode > 0);
+						const bool different_episode = item.is_episode() &&
+								(item.season != target.season || item.episode != target.episode);
+						if (wants_episode && target.season >= 0 && (item.is_series() || different_episode)) {
 							// The owner confirmed the series, not one episode. Resolve the
 							// requested episode inside it instead of letting playback pick
 							// the first episode of that series.
@@ -308,7 +316,9 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 							const std::string library = item.library_id;
 							const std::string rating = item.official_rating;
 							std::weak_ptr<int> guard = alive;
-							jellyfin::fetch_episodes(connection, item.id,
+							const std::string series_id = item.is_series() ? item.id : item.series_id;
+							if (series_id.empty()) { finish(); return; }
+							jellyfin::fetch_episodes(connection, series_id,
 									[guard, season, episode, library, rating, connection, accept, finish](bool ok2,
 										std::vector<jellyfin::Item> &episodes, const std::string &) {
 										if (guard.expired()) return;

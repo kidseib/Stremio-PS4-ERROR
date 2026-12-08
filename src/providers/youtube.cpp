@@ -271,8 +271,10 @@ void resolve(const std::string &video_id, int max_height, StreamDone done) {
         };
 
         auto try_next = std::make_shared<std::function<void()>>();
-        *try_next = [state, finish, try_next]() {
-                if (state->finished) return;
+        std::weak_ptr<std::function<void()>> weak_next = try_next;
+        *try_next = [state, finish, weak_next]() {
+                const auto try_next = weak_next.lock();
+                if (!try_next || state->finished) return;
                 if (state->profile >= sizeof(kProfiles) / sizeof(kProfiles[0])) {
                         if (state->has_muxed) {
                                 finish(true, state->muxed, std::string());
