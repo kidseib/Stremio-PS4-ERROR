@@ -1,11 +1,10 @@
 name: Build
 
-# main is the development branch: every push there builds and validates a
-# package, a channel tag publishes a release, pull requests run the same jobs so a
-# temporary branch is checked before it lands, and agent branches build on push.
+# main contains published code; dev is the integration branch. Both build and
+# validate packages, but only a channel tag or explicit dispatch publishes.
 on:
   push:
-    branches: [main, "freebuff/**", "codex/alpha-1.2.12"]
+    branches: [main, dev]
     tags: ["ps4-alpha-*", "ps4-beta-*"]
   pull_request:
   workflow_dispatch:
@@ -24,7 +23,7 @@ concurrency:
   # A push may cancel an older test build, but never a release run: its tag
   # must not be left half-published.
   group: build-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/codex/alpha-1.2.12' && inputs.release_tag == '' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && inputs.release_tag == '' }}
 
 jobs:
   ps4:
@@ -181,7 +180,7 @@ jobs:
     # A package is only published after BOTH the PS4 validation and the desktop
     # tests succeeded, and never from a cancelled or failed run.
     needs: [ps4, desktop]
-    if: ${{ !cancelled() && !failure() && (github.ref_type == 'tag' || inputs.release_tag != '' || github.ref == 'refs/heads/codex/alpha-1.2.12') }}
+    if: ${{ !cancelled() && !failure() && (github.ref_type == 'tag' || inputs.release_tag != '') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -197,7 +196,7 @@ jobs:
       # tag is never moved: if it points somewhere else, stop before publishing.
       - name: Verify release tag
         env:
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag || (github.ref == 'refs/heads/codex/alpha-1.2.12' && 'ps4-alpha-1.2.12') }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
         run: |
           set -euo pipefail
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
@@ -216,7 +215,7 @@ jobs:
         working-directory: dist
         env:
           VERSION: ${{ needs.ps4.outputs.version }}
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag || (github.ref == 'refs/heads/codex/alpha-1.2.12' && 'ps4-alpha-1.2.12') }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
         run: |
           set -euo pipefail
           if [[ ! "$TAG" =~ ^ps4-(alpha|beta)-((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
@@ -234,7 +233,7 @@ jobs:
 
       - name: Release notes
         env:
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag || (github.ref == 'refs/heads/codex/alpha-1.2.12' && 'ps4-alpha-1.2.12') }}
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
           RELEASE_TITLE: ${{ steps.naming.outputs.title }}
           VERSION: ${{ needs.ps4.outputs.version }}
           APP_VER: ${{ needs.ps4.outputs.app_ver }}
@@ -277,7 +276,7 @@ jobs:
       - name: Publish
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag || (github.ref == 'refs/heads/codex/alpha-1.2.12' && 'ps4-alpha-1.2.12') }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
           # Never let the tag land on the default branch HEAD.
           target_commitish: ${{ github.sha }}
           name: ${{ steps.naming.outputs.title }}
@@ -300,7 +299,7 @@ jobs:
       - name: Verify the published download
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag || (github.ref == 'refs/heads/codex/alpha-1.2.12' && 'ps4-alpha-1.2.12') }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
         run: |
           set -euo pipefail
           mkdir -p published
