@@ -205,6 +205,9 @@ uint32_t pad_buttons(uint32_t b) {
 	if (b & ORBIS_PAD_BUTTON_R1) held |= BUTTON_R1;
 	if (b & ORBIS_PAD_BUTTON_TRIANGLE) held |= BUTTON_TRIANGLE;
 	if (b & ORBIS_PAD_BUTTON_SQUARE) held |= BUTTON_SQUARE;
+#ifdef ORBIS_PAD_BUTTON_R3
+	if (b & ORBIS_PAD_BUTTON_R3) held |= BUTTON_R3;
+#endif
 	return held;
 }
 

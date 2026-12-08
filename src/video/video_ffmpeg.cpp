@@ -273,6 +273,11 @@ public:
 	void open(const std::string &url, const std::vector<std::string> &headers, double start) override {
 		close();
 		state_ = OPENING;
+		open_started_ = platform::now();
+		startup_ms_ = 0;
+		seek_recovery_ms_ = 0;
+		seek_started_ = 0;
+		seek_pending_ = false;
 		error_.clear();
 		abort_ = false;
 		eof_ = false;
@@ -319,6 +324,8 @@ public:
 		if (state_ == IDLE || state_ == FAILED) return;
 		double target = std::max(0.0, seconds);
 		if (duration_ > 0) target = std::min(target, std::max(0.0, duration_.load() - 1.0));
+		seek_started_ = platform::now();
+		seek_pending_ = true;
 		{
 			threads::Lock lock(mutex_);
 			recycle_all();
@@ -390,7 +397,13 @@ public:
 			const bool audio_drained = !has_audio_ || audio_.queued() <= 0.0;
 			ended = state_ == PLAYING && eof_ && frames_.empty() && audio_drained;
 		}
-		if (have) upload(shown_);
+		if (have) {
+			upload(shown_);
+			if (seek_pending_) {
+				seek_recovery_ms_ = (platform::now() - seek_started_) * 1000.0;
+				seek_pending_ = false;
+			}
+		}
 		if (ended) state_ = ENDED;
 	}
 
@@ -404,6 +417,47 @@ public:
 	smart::Format detected_format() const override {
 		threads::Lock lock(mutex_);
 		return detected_format_;
+	}
+
+	video::PlaybackStats stats() override {
+		video::PlaybackStats s;
+		s.valid = true;
+		s.backend = "FFmpeg (software)";
+		s.hardware = false;
+		threads::Lock lock(mutex_);
+		s.container = detected_format_.container;
+		s.video_codec = detected_format_.video;
+		s.audio_codec = detected_format_.audio;
+		s.decoder = detected_format_.video;
+		s.width = detected_format_.width;
+		s.height = detected_format_.height;
+		s.source_fps = detected_format_.fps;
+		s.bitrate_bps = (int64_t)detected_format_.kbps * 1000;
+		s.audio_channels = detected_format_.channels;
+		s.sample_rate = detected_format_.sample_rate;
+		s.bit_depth = detected_format_.ten_bit ? 10 : 8;
+		s.hdr = detected_format_.hdr;
+		s.decoded = decoded_.load();
+		s.presented = presented_.load();
+		s.dropped = (uint64_t)dropped_;
+		s.failed_uploads = (uint64_t)failed_uploads_;
+		const uint64_t samples = std::max<uint64_t>(1, decoded_.load());
+		s.frame_time_ms = (convert_us_.load() + upload_us_.load()) / 1000.0 / samples;
+		s.upload_ms = upload_us_.load() / 1000.0 / std::max<uint64_t>(1, uploads_.load());
+		s.convert_ms = convert_us_.load() / 1000.0 / samples;
+		s.video_queue = (int)frames_.size();
+		s.audio_queue_ms = audio_.queued() * 1000.0;
+		s.position = std::max(0.0, clock());
+		s.duration = duration_;
+		s.av_offset_ms = shown_.width > 0 ? (clock() - shown_.pts) * 1000.0 : 0;
+		s.startup_ms = startup_ms_;
+		s.seek_recovery_ms = seek_recovery_ms_;
+		if (reader_) {
+			s.network = reader_->metrics();
+			s.transport = "HTTP range";
+		}
+		if (url_.find(".m3u8") != std::string::npos) s.transport = "HLS";
+		return s;
 	}
 
 	std::string source_status() const override {
@@ -580,8 +634,13 @@ private:
 		presented_ = 0;
 		upload_us_ = 0;
 		uploads_ = 0;
+		convert_us_ = 0;
+		decoded_ = 0;
 		dropped_ = 0;
 		failed_uploads_ = 0;
+		startup_ms_ = 0;
+		seek_recovery_ms_ = 0;
+		seek_pending_ = false;
 	}
 
 	static int interrupt(void *self) { return static_cast<FfmpegPlayer *>(self)->abort_.load(); }
@@ -825,7 +884,10 @@ private:
 					std::fill(row + w, row + tw, row[w - 1]);
 				}
 			}
-			convert_time += platform::now() - t0;
+			const double converted = platform::now() - t0;
+			convert_time += converted;
+			convert_us_.fetch_add((int64_t)(converted * 1e6), std::memory_order_relaxed);
+			decoded_.fetch_add(1, std::memory_order_relaxed);
 			if (++frames_converted % 300 == 0) {
 				platform::log("ffmpeg: %d frames, avg convert %.1f ms, avg upload %.1f ms", frames_converted,
 						convert_time * 1000 / frames_converted, upload_us_.load(std::memory_order_relaxed) / 1000.0 / std::max(1, uploads_.load()));
@@ -1006,6 +1068,7 @@ private:
 				const auto *parameters = fmt->streams[vi]->codecpar;
 				detected_format_.video = avcodec_get_name(parameters->codec_id);
 				detected_format_.video_decoder_missing = !avcodec_find_decoder(parameters->codec_id);
+				detected_format_.width = parameters->width;
 				detected_format_.height = parameters->height;
 				const AVRational fps = av_guess_frame_rate(fmt, fmt->streams[vi], nullptr);
 				if (fps.num > 0 && fps.den > 0) detected_format_.fps = static_cast<int>(av_q2d(fps) + 0.5);
@@ -1014,7 +1077,12 @@ private:
 				const auto *pixel = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(parameters->format));
 				detected_format_.ten_bit = parameters->bits_per_raw_sample >= 10 || (pixel && pixel->comp[0].depth >= 10);
 			}
-			if (ai >= 0) detected_format_.audio = avcodec_get_name(fmt->streams[ai]->codecpar->codec_id);
+							if (ai >= 0) {
+					const auto *parameters = fmt->streams[ai]->codecpar;
+					detected_format_.audio = avcodec_get_name(parameters->codec_id);
+					detected_format_.channels = parameters->ch_layout.nb_channels;
+					detected_format_.sample_rate = parameters->sample_rate;
+				}
 		}
 		video_track = vi >= 0;
 		if (video_track) video_codec_name = avcodec_get_name(fmt->streams[vi]->codecpar->codec_id);
@@ -1074,6 +1142,7 @@ private:
 			wall_pts_ = 0;
 		}
 		if (start > 0) do_seek(start);
+		startup_ms_ = (platform::now() - open_started_) * 1000.0;
 		opened_ = true;
 
 		while (!abort_) {
@@ -1189,11 +1258,14 @@ private:
 	std::atomic<bool> wall_running_{ false };
 	std::atomic<bool> audio_tail_clock_{ false };
 	// Timing stats.
-	std::atomic<int64_t> upload_us_{ 0 };
+	std::atomic<int64_t> upload_us_{ 0 }, convert_us_{ 0 };
 	std::atomic<int> uploads_{ 0 };
-	std::atomic<uint64_t> presented_{ 0 };
+	std::atomic<uint64_t> presented_{ 0 }, decoded_{ 0 };
 	int dropped_ = 0;
 	int failed_uploads_ = 0;
+        double open_started_ = 0, seek_started_ = 0;
+        std::atomic<double> startup_ms_{ 0 }, seek_recovery_ms_{ 0 };
+	bool seek_pending_ = false;
 };
 
 } // namespace

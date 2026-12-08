@@ -35,6 +35,7 @@ public:
 	// Makes pending and future reads return -1 (e.g. the player is closing).
 	void abort() override;
 	std::string error() override;
+	Metrics metrics() override;
 
 private:
 	static const int WORKERS = 4;
@@ -68,4 +69,6 @@ private:
 	int requests_ = 0;
 	uint64_t bytes_ = 0;
 	double started_ = 0;
+	uint64_t retries_ = 0, http_errors_ = 0, timeouts_ = 0, interruptions_ = 0;
+	double last_metrics_time_ = 0, last_metrics_bytes_ = 0, current_bps_ = 0, peak_bps_ = 0;
 };

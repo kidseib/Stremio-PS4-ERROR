@@ -163,6 +163,7 @@ if(STREMIO_TESTS)
         tests/test_unified.cpp
         tests/test_stremio.cpp
         tests/test_stream_selection.cpp
+        tests/test_playback_stats.cpp
         tests/test_subtitles.cpp
         tests/test_torrent.cpp
         tests/test_urls.cpp

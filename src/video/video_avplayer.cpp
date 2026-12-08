@@ -405,6 +405,39 @@ public:
 
 	State state() const override { return state_; }
 	smart::Format detected_format() const override { return detected_format_; }
+	video::PlaybackStats stats() override {
+		video::PlaybackStats s;
+		s.valid = true;
+		s.backend = "AvPlayer (hardware)";
+		s.hardware = true;
+		s.container = detected_format_.container;
+		s.video_codec = detected_format_.video;
+		s.audio_codec = detected_format_.audio;
+		s.decoder = detected_format_.video;
+		s.width = detected_format_.width;
+		s.height = detected_format_.height;
+		s.source_fps = detected_format_.fps;
+		s.bitrate_bps = (int64_t)detected_format_.kbps * 1000;
+		s.audio_channels = detected_format_.channels;
+		s.sample_rate = detected_format_.sample_rate;
+		s.bit_depth = 8;
+		s.hdr = detected_format_.hdr;
+		s.decoded = uploads_;
+		s.presented = presented_;
+		s.failed_uploads = (uint64_t)failed_uploads_;
+		s.frame_time_ms = (convert_us_.load() + upload_us_.load()) / 1000.0 / std::max<uint64_t>(1, uploads_);
+		s.upload_ms = upload_us_.load() / 1000.0 / std::max<uint64_t>(1, uploads_);
+		s.convert_ms = convert_us_.load() / 1000.0 / std::max<uint64_t>(1, uploads_);
+		s.audio_queue_ms = audio_queue_ms_.load();
+		s.position = position();
+		s.duration = duration_;
+		s.startup_ms = startup_ms_;
+		if (stream_ && stream_->reader) {
+			s.network = stream_->reader->metrics();
+			s.transport = "HTTP range";
+		}
+		return s;
+	}
 	double position() const override {
 		if (!handle_ || !started_) return start_ms_ / 1000.0;
 		return sceAvPlayerCurrentTime(handle_) / 1000.0;
@@ -484,6 +517,7 @@ private:
 
 	void on_started() {
 		started_ = true;
+		startup_ms_ = (platform::now() - open_time_) * 1000.0;
 		const int count = sceAvPlayerStreamCount(handle_);
 		for (int i = 0; i < count && i < 16; i++) {
 			SceAvPlayerStreamInfo info;
@@ -501,10 +535,14 @@ private:
                     return;
                 }
                 detected_format_.video = "h264";
+				detected_format_.width = static_cast<int>(info.details.video.width);
 				detected_format_.height = static_cast<int>(info.details.video.height);
 				platform::log("avplayer: video %ux%u, %.0f s", info.details.video.width, info.details.video.height,
 						info.duration / 1000.0);
 			} else if (info.type == SCE_AVPLAYER_AUDIO) {
+				detected_format_.audio = "aac";
+				detected_format_.channels = static_cast<int>(info.details.audio.channelCount);
+				detected_format_.sample_rate = static_cast<int>(info.details.audio.sampleRate);
 				platform::log("avplayer: audio %u ch, %u Hz", info.details.audio.channelCount, info.details.audio.sampleRate);
 			}
 		}
@@ -529,6 +567,7 @@ private:
 		}
 		const bool probe = uploads_ == 0 || uploads_ % 300 == 0; // first frame and every ~10 s
 		for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {} // clear earlier draw errors
+		const double upload_start = platform::now();
 		if (texture_.valid() && texture_.width == w && texture_.height == h) {
 			glBindTexture(GL_TEXTURE_2D, texture_.id);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buffers_[front_]);
@@ -537,6 +576,7 @@ private:
 			texture_ = make_texture(w, h, buffers_[front_]);
 		}
 		const GLenum error = glGetError();
+		upload_us_ += (uint64_t)((platform::now() - upload_start) * 1000000.0);
 		const bool ok = texture_.valid() && error == GL_NO_ERROR;
 		if (!ok) failed_uploads_++;
 		const bool report = probe || failed_uploads_ == 1 || (failed_uploads_ > 0 && failed_uploads_ % 30 == 0);
@@ -607,7 +647,9 @@ private:
 		const uint8_t *uv_plane = y_plane + (size_t)pitch * v.height;
 		y_plane += (size_t)v.cropTopOffset * pitch + (v.cropLeftOffset & ~1u);
 		uv_plane += (size_t)(v.cropTopOffset / 2) * pitch + (v.cropLeftOffset & ~1u);
+		const double convert_start = platform::now();
 		nv12::nv12_to_rgba(y_plane, uv_plane, pitch, w, h, v.height >= 720, v.videoFullRangeFlag != 0, buffers_[back]);
+		convert_us_ += (uint64_t)((platform::now() - convert_start) * 1000000.0);
 		threads::Lock lock(frame_mutex_);
 		std::swap(ready_, back);
 		ready_w_ = w;
@@ -624,6 +666,7 @@ private:
 				continue;
 			}
 			const double ms = pull_audio(pending);
+			audio_queue_ms_ = (int)(pending.size() / 2 * 1000 / 48000);
 			if (ms <= 0) {
 				usleep(3000);
 			} else if (audio_port_ < 0) {
@@ -673,11 +716,16 @@ private:
 			}
 		}
 		frame_ready_ = false;
+		uploads_ = 0;
 		presented_ = 0;
 		failed_uploads_ = 0;
+		convert_us_ = 0;
+		upload_us_ = 0;
+		audio_queue_ms_ = 0;
 		started_ = false;
 		user_paused_ = false;
 		duration_ = 0;
+		startup_ms_ = 0;
 		detected_format_ = {};
 		state_ = IDLE;
 	}
@@ -688,7 +736,7 @@ private:
 
 	std::atomic<State> state_{ IDLE };
 	std::string error_;
-	double open_time_ = 0;
+	double open_time_ = 0, startup_ms_ = 0;
 	uint64_t start_ms_ = 0;
 	std::atomic<uint64_t> skip_until_ms_{ 0 };
 	uint64_t last_time_ms_ = 0;
@@ -706,9 +754,8 @@ private:
 	int ready_ = 0, front_ = 1; // indices; the video thread owns the third
 	int ready_w_ = 0, ready_h_ = 0;
 	bool frame_ready_ = false;
-	uint64_t uploads_ = 0;
-	uint64_t presented_ = 0;
-	int failed_uploads_ = 0;
+	std::atomic<uint64_t> uploads_{ 0 }, presented_{ 0 }, convert_us_{ 0 }, upload_us_{ 0 };
+	std::atomic<int> failed_uploads_{ 0 }, audio_queue_ms_{ 0 };
 	Texture texture_;
 	smart::Format detected_format_;
 

@@ -35,6 +35,13 @@ TEST(http_range_reader_retries_short_reads_before_caching) {
 	CHECK_EQ(reader.read(0, buffer, sizeof(buffer)), 6);
 	CHECK_EQ(buffer[5], 0x42);
 	CHECK_EQ(block_fetches.load(), 2);
+
+	const ByteSource::Metrics metrics = reader.metrics();
+	CHECK_EQ(metrics.bytes_downloaded, 6u);
+	CHECK(metrics.requests >= 1u);
+	CHECK(metrics.average_bps > 0);
+	CHECK(!metrics.torrent);
+	CHECK_EQ(metrics.torrent_peers, -1);
 }
 
 TEST(http_range_reader_rejects_full_size_body_from_error_response) {

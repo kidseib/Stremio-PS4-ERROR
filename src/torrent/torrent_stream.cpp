@@ -99,6 +99,7 @@ public:
 	void stop();
 	std::string error();
 	std::string status();
+	ByteSource::Metrics metrics();
 
 private:
 	struct Request {
@@ -221,7 +222,8 @@ private:
 	bool starved_ = false;
 	double started_ = 0, last_tick_ = 0, last_announce_ = 0, last_dht_ = 0, last_status_ = 0;
 	uint64_t total_bytes_ = 0, rate_bytes_ = 0;
-	double rate_ = 0;
+	double rate_ = 0, peak_rate_ = 0;
+	int advertised_seeders_ = -1;
 	int pieces_bad_ = 0;
 	int attempts_ = 0, connects_ = 0, handshakes_ = 0; // for the log
 	double last_log_ = 0;
@@ -322,6 +324,7 @@ void *Engine::announce_entry(void *arg) {
 		}
 		threads::Lock lock(e.mutex_);
 		e.incoming_peers_.insert(e.incoming_peers_.end(), r.peers.begin(), r.peers.end());
+		if (r.seeders >= 0) e.advertised_seeders_ = std::max(e.advertised_seeders_, r.seeders);
 	}
 	threads::Lock lock(e.mutex_);
 	e.announces_running_--;
@@ -384,6 +387,32 @@ std::string Engine::error() {
 std::string Engine::status() {
 	threads::Lock lock(mutex_);
 	return status_;
+}
+
+ByteSource::Metrics Engine::metrics() {
+	threads::Lock lock(mutex_);
+	ByteSource::Metrics m;
+	m.torrent = true;
+	m.bytes_downloaded = total_bytes_;
+	m.buffered_bytes = cache_bytes_;
+	m.throughput_bps = rate_;
+	m.average_bps = total_bytes_ / std::max(0.001, platform::now() - started_);
+	m.peak_bps = peak_rate_;
+	m.torrent_seeders = advertised_seeders_;
+	int active = 0, sending = 0;
+	for (const auto &p : peers_) {
+		if (p->state != Peer::ACTIVE) continue;
+		active++;
+		if (!p->choked) sending++;
+	}
+	m.torrent_peers = active;
+	m.torrent_sending = sending;
+	if (piece_len_ > 0 && !have_.empty()) {
+		const int first = first_piece(), last = last_piece();
+		m.torrent_pieces = std::max(0, last - first + 1);
+		for (int i = first; i <= last && i < (int)have_.size(); i++) if (have_[i]) m.torrent_have++;
+	}
+	return m;
 }
 
 // --- engine loop ----------------------------------------------------------------------
@@ -648,6 +677,7 @@ void Engine::update_status(double now) {
 	const double dt = now - last_status_;
 	last_status_ = now;
 	rate_ = rate_ * 0.5 + (rate_bytes_ / std::max(dt, 0.001)) * 0.5;
+	if (rate_ > peak_rate_) peak_rate_ = rate_;
 	rate_bytes_ = 0;
 	int active = 0, sending = 0;
 	for (auto &p : peers_) {
@@ -1142,4 +1172,8 @@ std::string TorrentStream::error() {
 
 std::string TorrentStream::status() {
 	return engine_ ? engine_->status() : std::string();
+}
+
+ByteSource::Metrics TorrentStream::metrics() {
+	return engine_ ? engine_->metrics() : ByteSource::Metrics{};
 }

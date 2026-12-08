@@ -7,6 +7,7 @@
 
 #include "../render/renderer.h"
 #include "../core/stream_selection.h"
+#include "playback_stats.h"
 
 #include <cstdint>
 #include <memory>
@@ -72,4 +73,6 @@ public:
 	// What the input is doing while the player waits (torrent peers and
 	// speed); empty when there's nothing to add to "Buffering…".
 	virtual std::string source_status() const { return std::string(); }
+	// Measured playback telemetry for the R3 overlay and support reports.
+	virtual video::PlaybackStats stats() { return {}; }
 };

@@ -10,6 +10,8 @@ struct Format {
 	std::string video, audio, container;
 	int height = 0, fps = 0, kbps = 0;
 	bool hdr = false, ten_bit = false, video_decoder_missing = false;
+	int width = 0;
+	int channels = 0, sample_rate = 0;
 };
 
 struct Settings {

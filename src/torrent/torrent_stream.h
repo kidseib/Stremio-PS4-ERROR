@@ -26,6 +26,7 @@ public:
 	void abort() override;
 	std::string error() override;
 	std::string status() override;
+	Metrics metrics() override;
 
 private:
 	std::shared_ptr<torrent::Engine> engine_; // shared with the engine's threads

@@ -171,6 +171,11 @@ void PlayerScreen::open_source(double resume) {
 	playback_format_known_ = false;
 	format_probe_at_ = 0;
 	format_recorded_ = false;
+	stats_ = {};
+	buffering_events_ = starvation_events_ = state_changes_ = 0;
+	buffering_seconds_ = 0;
+	buffering_started_ = 0;
+	buffering_active_ = false;
 	diagnostics::record(diagnostics::Event::PlaybackStart, static_cast<int>(args_.stream.source),
 			hardware_, static_cast<int>(args_.stream.request_headers.size()));
 	if (!args_.provider_id.empty()) {
@@ -636,22 +641,31 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 	}
 	player_->update();
 	const VideoPlayer::State state = player_->state();
-	if (pressed & platform::BUTTON_SQUARE && !menu_open_) {
+	if (pressed & platform::BUTTON_R3 && !menu_open_) {
 		show_stats_ = !show_stats_;
+		stats_page_ = 0;
 		next_stats_ = 0;
 	}
 	if (show_stats_ && platform::now() >= next_stats_) {
 		next_stats_ = platform::now() + 1;
-		stats_text_ = std::string(hardware_ ? "AvPlayer" : "FFmpeg") + "   " +
-				std::to_string(playback_format_.height) + "p   " + std::to_string(player_->presented_frames()) +
-				" presented   " + std::to_string((int)player_->position()) + " s";
+		refresh_stats();
 	}
 	if (state != last_state_) {
 		const double now = platform::now();
+		state_changes_++;
 		diagnostics::record(diagnostics::Event::PlaybackState, static_cast<int>(state),
 				static_cast<int>(last_state_), static_cast<int>((now - state_since_) * 1000));
 		state_since_ = now;
 		platform::log("player: state %d", static_cast<int>(state));
+		if (buffering_active_ && state != VideoPlayer::BUFFERING) {
+			buffering_seconds_ += now - buffering_started_;
+			buffering_active_ = false;
+		}
+		if (state == VideoPlayer::BUFFERING) {
+			buffering_events_++;
+			buffering_started_ = now;
+			buffering_active_ = true;
+		}
 		last_state_ = state;
 		if (state == VideoPlayer::FAILED) {
 			history_.record(args_.stream, hardware_, false, player_->detected_format());
@@ -747,7 +761,12 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		}
 	}
 
-	if (menu_open_) {
+	if (show_stats_) {
+		if (pressed & platform::BUTTON_BACK) show_stats_ = false;
+		if (pressed & platform::BUTTON_L1) stats_page_ = (stats_page_ + 3) % 4;
+		if (pressed & platform::BUTTON_R1) stats_page_ = (stats_page_ + 1) % 4;
+		if (pressed & platform::BUTTON_TRIANGLE) export_playback_report();
+	} else if (menu_open_) {
 		update_menu(pressed);
 	} else {
 		if (pressed & platform::BUTTON_BACK) {
@@ -803,6 +822,145 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		columns_[i].scroll = ui::follow(columns_[i].scroll, columns_[i].selected * (row_h() + row_gap()), row_h(), list_bottom() - top, dt);
 	}
 	toast_.update(dt);
+}
+
+void PlayerScreen::refresh_stats() {
+	stats_ = player_->stats();
+	std::string provider = "Stremio add-on";
+	if (!args_.provider_id.empty()) {
+		if (const providers::Connection *c = providers::store().find(args_.provider_id))
+			provider = providers::kind_name(c->kind);
+		else
+			provider = "Media server";
+	}
+	stats_.provider_label = provider;
+	stats_.source_label = args_.stream.name.empty() ? args_.stream.addon_name : args_.stream.name;
+	if (stats_.source_label.empty()) stats_.source_label = "Unnamed source";
+	stats_.playback_mode = args_.provider_id.empty() ? "Add-on stream" : args_.media_play_method;
+	if (stats_.playback_mode.empty()) stats_.playback_mode = "Unknown";
+	if (stats_.transport.empty()) {
+		if (args_.stream.source == StreamItem::TORRENT) stats_.transport = "Torrent";
+		else if (args_.stream.source == StreamItem::YOUTUBE) stats_.transport = "YouTube";
+		else stats_.transport = "HTTP range";
+	}
+	stats_.buffering_events = buffering_events_;
+	stats_.buffering_seconds = buffering_seconds_ + (buffering_active_ ? platform::now() - buffering_started_ : 0);
+	starvation_events_ = std::max(starvation_events_, (int)stats_.network.interruptions);
+	stats_.starvation_events = starvation_events_;
+}
+
+void PlayerScreen::export_playback_report() {
+	refresh_stats();
+	const int64_t now = platform::unix_time();
+	std::string out = video::playback_report(stats_, args_.title, APP_VERSION, now);
+	out += "state_changes: " + std::to_string(state_changes_) + "\n";
+	out += "player_state: " + std::to_string((int)player_->state()) + "\n";
+	out += "error: " + (player_->error().empty() ? std::string("none") : player_->error()) + "\n";
+	out += "source_status: " + (player_->source_status().empty() ? std::string("none") : player_->source_status()) + "\n";
+	out += "\nEvents (UTC epoch, event, three numeric fields)\n" + diagnostics::snapshot();
+	const std::string path = platform::data_dir() + "playback-report-" + std::to_string(now) + ".txt";
+	const bool saved = platform::write_file(path, out);
+	toast_.show(saved ? "Playback report saved to the data folder" : "Could not save the playback report");
+}
+
+void PlayerScreen::draw_stats(Renderer &r) {
+	static const char *pages[] = { "Playback", "Decoder", "Network", "Session" };
+	std::vector<std::pair<std::string, std::string>> rows;
+	auto num = [](double v, int decimals) {
+		char buf[48];
+		snprintf(buf, sizeof(buf), "%.*f", decimals, v);
+		return std::string(buf);
+	};
+	switch (stats_page_) {
+		case 0:
+			rows = {
+				{ "State", std::to_string((int)player_->state()) },
+				{ "Position", video::duration_label(stats_.position) + " / " + video::duration_label(stats_.duration) },
+				{ "Backend", stats_.backend },
+				{ "Mode", stats_.playback_mode },
+				{ "Transport", stats_.transport },
+				{ "Resolution", video::resolution_label(stats_) },
+				{ "Codecs", video::codec_label(stats_.video_codec, stats_.audio_codec) },
+				{ "Bitrate", video::bitrate_label(stats_.bitrate_bps) },
+				{ "Frame rate", stats_.source_fps > 0 ? std::to_string(stats_.source_fps) + " fps" : "n/a" },
+				{ "HDR", stats_.hdr ? "yes" : "no" },
+				{ "Audio", stats_.audio_channels > 0 ? std::to_string(stats_.audio_channels) + " ch / " +
+					(stats_.sample_rate > 0 ? std::to_string(stats_.sample_rate) + " Hz" : "rate n/a") : "n/a" },
+				{ "Container", stats_.container.empty() ? "n/a" : stats_.container },
+			};
+			break;
+		case 1:
+			rows = {
+				{ "Decoder", stats_.decoder.empty() ? "n/a" : stats_.decoder + (stats_.hardware ? " (hw)" : " (sw)") },
+				{ "Decoded", std::to_string(stats_.decoded) },
+				{ "Presented", std::to_string(stats_.presented) },
+				{ "Dropped", std::to_string(stats_.dropped) },
+				{ "Failed uploads", std::to_string(stats_.failed_uploads) },
+				{ "Frame time", stats_.frame_time_ms > 0 ? video::ms_label(stats_.frame_time_ms) : "n/a" },
+				{ "Convert avg", stats_.convert_ms > 0 ? video::ms_label(stats_.convert_ms) : "n/a" },
+				{ "Upload avg", stats_.upload_ms > 0 ? video::ms_label(stats_.upload_ms) : "n/a" },
+				{ "A/V offset", video::ms_label(stats_.av_offset_ms) },
+				{ "Video queue", std::to_string(stats_.video_queue) + " frames" },
+				{ "Audio queue", stats_.audio_queue_ms > 0 ? video::ms_label(stats_.audio_queue_ms) : "n/a" },
+				{ "Startup", stats_.startup_ms > 0 ? video::ms_label(stats_.startup_ms) : "n/a" },
+				{ "Seek recovery", stats_.seek_recovery_ms > 0 ? video::ms_label(stats_.seek_recovery_ms) : "n/a" },
+				{ "Buffer events", std::to_string(stats_.buffering_events) },
+			};
+			break;
+		case 2:
+			rows = {
+				{ "Transport", stats_.transport },
+				{ "Throughput", video::rate_label(stats_.network.throughput_bps) },
+				{ "Average", video::rate_label(stats_.network.average_bps) },
+				{ "Peak", video::rate_label(stats_.network.peak_bps) },
+				{ "Downloaded", video::bytes_label(stats_.network.bytes_downloaded) },
+				{ "Buffered", video::bytes_label(stats_.network.buffered_bytes) },
+				{ "Requests", std::to_string(stats_.network.requests) },
+				{ "Retries", std::to_string(stats_.network.retries) },
+				{ "HTTP errors", std::to_string(stats_.network.http_errors) },
+				{ "Timeouts", std::to_string(stats_.network.timeouts) },
+				{ "Interruptions", std::to_string(stats_.network.interruptions) },
+				{ "Workers", std::to_string(stats_.network.active_workers) },
+			};
+			if (stats_.network.torrent) {
+				rows.push_back({ "Torrent peers", std::to_string(stats_.network.torrent_peers) + " / " +
+					std::to_string(stats_.network.torrent_sending) + " sending" });
+				rows.push_back({ "Torrent pieces", std::to_string(stats_.network.torrent_have) + " / " +
+					std::to_string(stats_.network.torrent_pieces) });
+			}
+			break;
+		default:
+			rows = {
+				{ "Provider", stats_.provider_label },
+				{ "Source", stats_.source_label },
+				{ "Playback state", std::to_string((int)player_->state()) },
+				{ "State changes", std::to_string(state_changes_) },
+				{ "Buffering", num(stats_.buffering_seconds, 1) + " s" },
+				{ "Starvation events", std::to_string(stats_.starvation_events) },
+				{ "Startup", stats_.startup_ms > 0 ? video::ms_label(stats_.startup_ms) : "n/a" },
+				{ "Seek recovery", stats_.seek_recovery_ms > 0 ? video::ms_label(stats_.seek_recovery_ms) : "n/a" },
+				{ "Source status", player_->source_status().empty() ? "n/a" : player_->source_status() },
+				{ "Last error", player_->error().empty() ? "none" : player_->error() },
+				{ "Report", "Triangle exports a sanitized file" },
+				{ "Note", "Press R3 to close" },
+			};
+			break;
+	}
+
+	const float x = S(48), y = S(48), w = S(900), h = S(700);
+	r.rounded_rect(x, y, w, h, S(18), rgb(0x000000, 0.88f));
+	r.text(fonts_.page_header, "Stats for nerds", x + S(28), y + S(48), theme::BASE_CONTENT);
+	const std::string page = std::string(pages[stats_page_]) + "   " + std::to_string(stats_page_ + 1) + "/4";
+	r.text(fonts_.body, page, x + w - fonts_.body.measure(page) - S(28), y + S(48), theme::PRIMARY);
+	float row_y = y + S(100);
+	const float label_x = x + S(28), value_x = x + S(300), value_w = w - S(328);
+	for (const auto &row : rows) {
+		r.text(fonts_.small, row.first, label_x, row_y, theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.body, fonts_.body.ellipsize(row.second, value_w), value_x, row_y, theme::BASE_CONTENT);
+		row_y += S(39);
+	}
+	const std::string hint = "R3 close   L1/R1 page   Triangle export report";
+	r.text(fonts_.small, hint, x + S(28), y + h - S(24), theme::BASE_CONTENT_MUTED);
 }
 
 void PlayerScreen::draw_subtitles(Renderer &r, float vx, float vy, float vw, float vh) {
@@ -927,11 +1085,6 @@ void PlayerScreen::draw(Renderer &r) {
 		r.image_stretch(frame, vx, vy, vw, vh);
 	}
 
-	if (show_stats_) {
-		r.rect(S(24), S(24), fonts_.small.measure(stats_text_) + S(32), S(56), rgb(0x000000));
-		r.text(fonts_.small, stats_text_, S(40), S(62), rgb(0xFFFFFF));
-	}
-
 	// Status in the middle.
 	const VideoPlayer::State state = player_->state();
 	std::string status;
@@ -990,12 +1143,14 @@ void PlayerScreen::draw(Renderer &r) {
 		const std::string total = format_time(duration);
 		r.text(fonts_.body, total, right - fonts_.body.measure(total), ty, theme::BASE_CONTENT);
 		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play / Pause" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Seek" },
-			{ "Options", "Audio & subtitles" }, { "\xE2\x96\xB3", "Aspect ratio" }, { "\xE2\x97\x8B", "Back" } };
+				{ "Options", "Audio & subtitles" }, { "\xE2\x96\xB3", "Aspect ratio" }, { "R3", "Stats" },
+				{ "\xE2\x97\x8B", "Back" } };
 		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, ty);
 		r.pop();
 	}
 
 	if (menu_ > 0.01f) draw_menu(r);
+	if (show_stats_) draw_stats(r);
 
 	toast_.draw(r, fonts_.body, W / 2, S(40));
 }

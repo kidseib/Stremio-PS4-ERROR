@@ -107,6 +107,9 @@ private:
 	void update_menu(uint32_t pressed);
 	void draw_subtitles(Renderer &r, float vx, float vy, float vw, float vh);
 	void draw_menu(Renderer &r);
+	void refresh_stats();
+	void draw_stats(Renderer &r);
+	void export_playback_report();
 
 	Fonts &fonts_;
 	Navigator &nav_;
@@ -122,7 +125,11 @@ private:
 	float overlay_ = 1;          // overlay opacity
 	bool show_stats_ = false;
 	double next_stats_ = 0;
-	std::string stats_text_;
+	int stats_page_ = 0;
+	video::PlaybackStats stats_;
+	int buffering_events_ = 0, starvation_events_ = 0, state_changes_ = 0;
+	double buffering_seconds_ = 0, buffering_started_ = 0;
+	bool buffering_active_ = false;
 	double overlay_timer_ = 0;
 	bool session_ = false;
 	double state_since_ = 0, resume_ = 0;

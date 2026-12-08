@@ -76,6 +76,37 @@ std::string RangeReader::error() {
 	return error_;
 }
 
+ByteSource::Metrics RangeReader::metrics() {
+	threads::Lock lock(mutex_);
+	Metrics m;
+	m.bytes_downloaded = bytes_;
+	m.requests = (uint64_t)requests_;
+	m.retries = retries_;
+	m.http_errors = http_errors_;
+	m.timeouts = timeouts_;
+	m.interruptions = interruptions_;
+	const double now = platform::now();
+	const double dt = now - last_metrics_time_;
+	if (last_metrics_time_ > 0 && dt > 0.05) {
+		const double delta = (double)(bytes_ - (uint64_t)last_metrics_bytes_) / dt;
+		current_bps_ = current_bps_ > 0 ? current_bps_ * 0.5 + delta * 0.5 : delta;
+		if (current_bps_ > peak_bps_) peak_bps_ = current_bps_;
+		last_metrics_time_ = now;
+		last_metrics_bytes_ = (double)bytes_;
+	} else if (last_metrics_time_ == 0) {
+		last_metrics_time_ = now;
+		last_metrics_bytes_ = (double)bytes_;
+	}
+	m.throughput_bps = current_bps_;
+	m.average_bps = bytes_ / std::max(0.001, now - started_);
+	m.peak_bps = peak_bps_;
+	for (const auto &entry : blocks_) m.buffered_bytes += entry.second->size();
+	for (const Worker &w : workers_) {
+		if (w.fetching != UINT64_MAX) m.active_workers++;
+	}
+	return m;
+}
+
 void RangeReader::fail(const std::string &message) {
 	threads::Lock lock(mutex_);
 	if (error_.empty()) error_ = message;
@@ -224,6 +255,10 @@ void RangeReader::download_loop(Worker &w) {
 			if (w.cancel || abort_) break;
 			if (got == 401 || got == 403 || got == 429) {
 				diagnostics::record(diagnostics::Event::RangeFailure, got);
+				{
+					threads::Lock lock(mutex_);
+					http_errors_++;
+				}
 				fail("Stream provider rejected byte ranges (HTTP " + std::to_string(got) + "). Choose another source.");
 				break;
 			}
@@ -238,6 +273,12 @@ void RangeReader::download_loop(Worker &w) {
 			const bool transient = got < 0 && retryable_connection_error(err);
 			if (transient) {
 				if (outage_from == 0) outage_from = platform::now();
+				{
+					threads::Lock lock(mutex_);
+					interruptions_++;
+					retries_++;
+					if (err.find("timed out") != std::string::npos || err.find("timeout") != std::string::npos) timeouts_++;
+				}
 				if (platform::now() - outage_from > NETWORK_GRACE) {
 					fail(err.empty() ? "The video download stopped" : err);
 					break;
@@ -254,6 +295,11 @@ void RangeReader::download_loop(Worker &w) {
 			// (A CDN may answer the first request with the whole file while it
 			// fills its cache, then ranges: retry.)
 			if (!w.cancel && !abort_) {
+				{
+					threads::Lock lock(mutex_);
+					retries_++;
+					if (got > 0) http_errors_++;
+				}
 				platform::log("range: block %llu failed (%d %s), retrying", (unsigned long long)next, got, err.c_str());
 				usleep(300 * 1000);
 			}
