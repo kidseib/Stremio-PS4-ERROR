@@ -5,40 +5,31 @@ C++17 codebase builds the PS4 package (OpenOrbis, Piglet, FFmpeg) and a desktop
 build (SDL2) used only for development and regression testing.
 
 - **Repository:** https://github.com/kidseib/Stremio-PS4-ERROR
-- **Authoritative branch:** `main`, the repository's default branch and its only
-  permanent development branch. `develop` was merged into it on 5 December 2026
-  and retired; release tags are the version checkpoints and rollback points.
+- **Branches:** `main` is the default published-source branch; `dev` is the ongoing integration branch. Release tags remain immutable.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.10 (Alpha 1.2.11) — see below.
+- **Current package:** 1.9.11 (Alpha 1.2.12) — see below.
 - **Master engineering plan:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
   [docs/releases/package-history.txt](docs/releases/package-history.txt).
 
-## Repository consolidation (5 December 2026)
+## Repository consolidation (8 December 2026)
 
-`main` is the single development branch and the repository default; work no
-longer happens on `develop`. This was a merge, not a rewrite: `cca5bb6` has the
-old `main` and `develop` as parents and its merged tree is identical to
-`5289bbd`, so every commit, tag and release is still reachable, and CI on the
-result passed (run
-[47464200579](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47464200579)).
-
-The retired tips are kept as tags of the same name and the `release-assets/*`
-heads stay because the 1.2.0 notes download from them; the Branches section of
-[docs/MAINTENANCE.md](docs/MAINTENANCE.md) has the table, the four SHAs and the
-retirement record. Going forward: commit to `main`, let CI build and validate
-the package, tag the commit to publish. A temporary branch is allowed only for
-work that cannot go straight to `main`, and must be merged and deleted
-afterwards. History is not rewritten and nothing is force-pushed.
+The owner requested exactly two permanent branches: `main` for published
+source, `dev` for development. Integrate and validate changes on `dev`;
+promote accepted code to `main` by fast-forward or merge, never force-push.
+A branch push builds but does not publish. Release tags and explicit release
+dispatch are the publishing inputs; existing tags are never moved. The older
+asset-only commits are preserved by archival tags.
 
 ## Current package and rollback
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current alpha | `ps4-alpha-1.2.11` | `prism-ps4-alpha-1.2.11.pkg` | 42,008,576 | `3de5910a5e957a32f0f2d2b9463ccbed6901c533741463574e8ccdd03ebb8e5b` |
+| Current alpha | `ps4-alpha-1.2.12` | `prism-ps4-alpha-1.2.12.pkg` | 42,008,576 | `0f0ca00bbdcb9efdbdc5ff51ce468625d7587118f39fbfcb750741413cf908be` |
+| Rollback alpha | `ps4-alpha-1.2.11` | `prism-ps4-alpha-1.2.11.pkg` | 42,008,576 | `3de5910a5e957a32f0f2d2b9463ccbed6901c533741463574e8ccdd03ebb8e5b` |
 | Rollback alpha | `ps4-alpha-1.2.10` | `prism-ps4-alpha-1.2.10.pkg` | 41,877,504 | `757fe954bd4bfcc23c5b83f584e0eedf1dc9f614bab63ad9b3376c4a0d16cc19` |
 | Rollback alpha | `ps4-alpha-1.2.9` | `prism-ps4-alpha-1.2.9.pkg` | 41,746,432 | `5f3e2c1efe34e61f5545260b16e9fc8510f1056270c46bd87efb995f1e0e5750` |
 | Rollback alpha | `ps4-alpha-1.2.7` | `prism-ps4-alpha-1.2.7.pkg` | 41,746,432 | `828c26d1dd590105d388d517a1868a1c6c00abe3fe5c8c203f8bea365bdb0942` |
@@ -58,7 +49,9 @@ afterwards. History is not rewritten and nothing is force-pushed.
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
-[Download prism-ps4-alpha-1.2.11.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.11/prism-ps4-alpha-1.2.11.pkg)
+[Download prism-ps4-alpha-1.2.12.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.12/prism-ps4-alpha-1.2.12.pkg)
+
+Alpha 1.2.12 passed the PS4 package and desktop CI jobs and public download verification; current physical PS4 acceptance is pending.
 
 1.9.10 is the connection-onboarding release. Jellyfin discovers servers over
 UDP and prefers Quick Connect, a short code approved in the server's own
