@@ -105,3 +105,4 @@
 1.9.11 01.09  prism-ps4-alpha-1.2.12.pkg  0f0ca00bbdcb9efdbdc5ff51ce468625d7587118f39fbfcb750741413cf908be
 # Prism Alpha 1.2.13 (ps4-alpha-1.2.13), playback reliability and QA
 1.9.12 01.09  prism-ps4-alpha-1.2.13.pkg  ee56ad1c3a97ff834d5f1ad2a96667615be4acbb60ce82f5c7c246cad10585d4
+1.9.12 01.09  prism-ps4-alpha-1.2.14.pkg  5939cf1badd7c2d4f881e9f1cf307e5eae031c47a5ac8f909fbcb6ee4c7e0e36
