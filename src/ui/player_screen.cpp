@@ -855,8 +855,9 @@ void PlayerScreen::export_playback_report() {
 	std::string out = video::playback_report(stats_, args_.title, APP_VERSION, now);
 	out += "state_changes: " + std::to_string(state_changes_) + "\n";
 	out += "player_state: " + std::to_string((int)player_->state()) + "\n";
-	out += "error: " + (player_->error().empty() ? std::string("none") : player_->error()) + "\n";
-	out += "source_status: " + (player_->source_status().empty() ? std::string("none") : player_->source_status()) + "\n";
+	out += "error: " + (player_->error().empty() ? std::string("none") : video::url_free(player_->error())) + "\n";
+	out += "source_status: " +
+	       (player_->source_status().empty() ? std::string("none") : video::url_free(player_->source_status())) + "\n";
 	out += "\nEvents (UTC epoch, event, three numeric fields)\n" + diagnostics::snapshot();
 	const std::string path = platform::data_dir() + "playback-report-" + std::to_string(now) + ".txt";
 	const bool saved = platform::write_file(path, out);

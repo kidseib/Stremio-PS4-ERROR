@@ -33,6 +33,9 @@ TEST(playback_stats_report_contains_only_measured_fields_and_no_urls) {
 	s.duration = 3600;
 	s.startup_ms = 850;
 	s.seek_recovery_ms = 410;
+	s.frame_time_ms = 16.7;
+	s.upload_ms = 1.2;
+	s.convert_ms = 4.5;
 	s.buffering_events = 3;
 	s.buffering_seconds = 2.5;
 	s.network.bytes_downloaded = 734003200;
@@ -56,7 +59,23 @@ TEST(playback_stats_report_contains_only_measured_fields_and_no_urls) {
 	CHECK(report.find("downloaded: 700.0 MB") != std::string::npos);
 	CHECK(report.find("throughput: 12.50 MB/s") != std::string::npos);
 	CHECK(report.find("requests: 44") != std::string::npos);
+	CHECK(report.find("upload_avg: 1.2 ms") != std::string::npos);
+	CHECK(report.find("convert_avg: 4.5 ms") != std::string::npos);
 	CHECK(report.find("http://") == std::string::npos);
 	CHECK(report.find("https://") == std::string::npos);
 	CHECK(report.find("magnet:") == std::string::npos);
+}
+
+TEST(playback_stats_report_redacts_url_like_labels) {
+	video::PlaybackStats s;
+	s.valid = true;
+	s.source_label = "https://example.invalid/stream?token=secret";
+	s.provider_label = "magnet:?xt=urn:btih:deadbeef";
+	const std::string report = video::playback_report(s, "https://example.invalid/title", "1.9.12", 1700000000);
+	CHECK(report.find("token=secret") == std::string::npos);
+	CHECK(report.find("deadbeef") == std::string::npos);
+	CHECK(report.find("example.invalid") == std::string::npos);
+	CHECK(report.find("source: (hidden)") != std::string::npos);
+	CHECK(report.find("provider: (hidden)") != std::string::npos);
+	CHECK(report.find("title: (hidden)") != std::string::npos);
 }

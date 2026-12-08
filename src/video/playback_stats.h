@@ -91,6 +91,11 @@ inline std::string codec_label(const std::string &video, const std::string &audi
         return out;
 }
 
+inline std::string url_free(std::string value) {
+        if (value.find("://") != std::string::npos || value.rfind("magnet:", 0) == 0) return "(hidden)";
+        return value;
+}
+
 // Fixed-shape, URL-free text for support reports. The caller appends the
 // sanitized diagnostics snapshot. Control characters are removed so a title
 // cannot break the line format.
@@ -106,9 +111,9 @@ inline std::string playback_report(const PlaybackStats &s, const std::string &ti
         std::string out = "Prism playback report\n";
         out += line("generated", std::to_string(timestamp));
         out += line("version", app_version.empty() ? "unknown" : app_version);
-        out += line("title", safe_title.empty() ? "(untitled)" : safe_title);
-        out += line("provider", s.provider_label.empty() ? "Stremio add-on" : s.provider_label);
-        out += line("source", s.source_label.empty() ? "(unnamed)" : s.source_label);
+        out += line("title", safe_title.empty() ? "(untitled)" : url_free(safe_title));
+        out += line("provider", s.provider_label.empty() ? "Stremio add-on" : url_free(s.provider_label));
+        out += line("source", s.source_label.empty() ? "(unnamed)" : url_free(s.source_label));
         out += line("backend", s.backend.empty() ? "n/a" : s.backend);
         out += line("decoder", s.decoder.empty() ? "n/a" : s.decoder);
         out += line("transport", s.transport.empty() ? "n/a" : s.transport);

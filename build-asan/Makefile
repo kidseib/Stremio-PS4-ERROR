@@ -997,6 +997,33 @@ src/providers/plex.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/plex_live.dir/build.make CMakeFiles/plex_live.dir/src/providers/plex.cpp.s
 .PHONY : src/providers/plex.cpp.s
 
+src/providers/server_discovery.o: src/providers/server_discovery.cpp.o
+.PHONY : src/providers/server_discovery.o
+
+# target to build an object file
+src/providers/server_discovery.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/providers/server_discovery.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/src/providers/server_discovery.cpp.o
+.PHONY : src/providers/server_discovery.cpp.o
+
+src/providers/server_discovery.i: src/providers/server_discovery.cpp.i
+.PHONY : src/providers/server_discovery.i
+
+# target to preprocess a source file
+src/providers/server_discovery.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/providers/server_discovery.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/src/providers/server_discovery.cpp.i
+.PHONY : src/providers/server_discovery.cpp.i
+
+src/providers/server_discovery.s: src/providers/server_discovery.cpp.s
+.PHONY : src/providers/server_discovery.s
+
+# target to generate assembly for a file
+src/providers/server_discovery.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/providers/server_discovery.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/src/providers/server_discovery.cpp.s
+.PHONY : src/providers/server_discovery.cpp.s
+
 src/providers/youtube.o: src/providers/youtube.cpp.o
 .PHONY : src/providers/youtube.o
 
@@ -1029,6 +1056,33 @@ src/providers/youtube.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/youtube_live.dir/build.make CMakeFiles/youtube_live.dir/src/providers/youtube.cpp.s
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/jellyfin_live.dir/build.make CMakeFiles/jellyfin_live.dir/src/providers/youtube.cpp.s
 .PHONY : src/providers/youtube.cpp.s
+
+src/providers/youtube_account.o: src/providers/youtube_account.cpp.o
+.PHONY : src/providers/youtube_account.o
+
+# target to build an object file
+src/providers/youtube_account.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/providers/youtube_account.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/src/providers/youtube_account.cpp.o
+.PHONY : src/providers/youtube_account.cpp.o
+
+src/providers/youtube_account.i: src/providers/youtube_account.cpp.i
+.PHONY : src/providers/youtube_account.i
+
+# target to preprocess a source file
+src/providers/youtube_account.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/providers/youtube_account.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/src/providers/youtube_account.cpp.i
+.PHONY : src/providers/youtube_account.cpp.i
+
+src/providers/youtube_account.s: src/providers/youtube_account.cpp.s
+.PHONY : src/providers/youtube_account.s
+
+# target to generate assembly for a file
+src/providers/youtube_account.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/providers/youtube_account.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/src/providers/youtube_account.cpp.s
+.PHONY : src/providers/youtube_account.cpp.s
 
 src/render/bidi.o: src/render/bidi.cpp.o
 .PHONY : src/render/bidi.o
@@ -1199,6 +1253,7 @@ src/torrent/net.o: src/torrent/net.cpp.o
 src/torrent/net.cpp.o:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/torrent/net.cpp.o
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/torrent_fetch.dir/build.make CMakeFiles/torrent_fetch.dir/src/torrent/net.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/src/torrent/net.cpp.o
 .PHONY : src/torrent/net.cpp.o
 
 src/torrent/net.i: src/torrent/net.cpp.i
@@ -1208,6 +1263,7 @@ src/torrent/net.i: src/torrent/net.cpp.i
 src/torrent/net.cpp.i:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/torrent/net.cpp.i
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/torrent_fetch.dir/build.make CMakeFiles/torrent_fetch.dir/src/torrent/net.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/src/torrent/net.cpp.i
 .PHONY : src/torrent/net.cpp.i
 
 src/torrent/net.s: src/torrent/net.cpp.s
@@ -1217,6 +1273,7 @@ src/torrent/net.s: src/torrent/net.cpp.s
 src/torrent/net.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/torrent/net.cpp.s
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/torrent_fetch.dir/build.make CMakeFiles/torrent_fetch.dir/src/torrent/net.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/src/torrent/net.cpp.s
 .PHONY : src/torrent/net.cpp.s
 
 src/torrent/sha1.o: src/torrent/sha1.cpp.o
@@ -1495,6 +1552,30 @@ src/ui/home_screen.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/home_screen.cpp.s
 .PHONY : src/ui/home_screen.cpp.s
 
+src/ui/jellyfin_quick_connect_screen.o: src/ui/jellyfin_quick_connect_screen.cpp.o
+.PHONY : src/ui/jellyfin_quick_connect_screen.o
+
+# target to build an object file
+src/ui/jellyfin_quick_connect_screen.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/jellyfin_quick_connect_screen.cpp.o
+.PHONY : src/ui/jellyfin_quick_connect_screen.cpp.o
+
+src/ui/jellyfin_quick_connect_screen.i: src/ui/jellyfin_quick_connect_screen.cpp.i
+.PHONY : src/ui/jellyfin_quick_connect_screen.i
+
+# target to preprocess a source file
+src/ui/jellyfin_quick_connect_screen.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/jellyfin_quick_connect_screen.cpp.i
+.PHONY : src/ui/jellyfin_quick_connect_screen.cpp.i
+
+src/ui/jellyfin_quick_connect_screen.s: src/ui/jellyfin_quick_connect_screen.cpp.s
+.PHONY : src/ui/jellyfin_quick_connect_screen.s
+
+# target to generate assembly for a file
+src/ui/jellyfin_quick_connect_screen.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/jellyfin_quick_connect_screen.cpp.s
+.PHONY : src/ui/jellyfin_quick_connect_screen.cpp.s
+
 src/ui/keyboard_screen.o: src/ui/keyboard_screen.cpp.o
 .PHONY : src/ui/keyboard_screen.o
 
@@ -1590,6 +1671,30 @@ src/ui/player_screen.s: src/ui/player_screen.cpp.s
 src/ui/player_screen.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/player_screen.cpp.s
 .PHONY : src/ui/player_screen.cpp.s
+
+src/ui/plex_link_screen.o: src/ui/plex_link_screen.cpp.o
+.PHONY : src/ui/plex_link_screen.o
+
+# target to build an object file
+src/ui/plex_link_screen.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/plex_link_screen.cpp.o
+.PHONY : src/ui/plex_link_screen.cpp.o
+
+src/ui/plex_link_screen.i: src/ui/plex_link_screen.cpp.i
+.PHONY : src/ui/plex_link_screen.i
+
+# target to preprocess a source file
+src/ui/plex_link_screen.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/plex_link_screen.cpp.i
+.PHONY : src/ui/plex_link_screen.cpp.i
+
+src/ui/plex_link_screen.s: src/ui/plex_link_screen.cpp.s
+.PHONY : src/ui/plex_link_screen.s
+
+# target to generate assembly for a file
+src/ui/plex_link_screen.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/plex_link_screen.cpp.s
+.PHONY : src/ui/plex_link_screen.cpp.s
 
 src/ui/prism.o: src/ui/prism.cpp.o
 .PHONY : src/ui/prism.o
@@ -1783,6 +1888,30 @@ src/ui/search_screen.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/search_screen.cpp.s
 .PHONY : src/ui/search_screen.cpp.s
 
+src/ui/server_discovery_screen.o: src/ui/server_discovery_screen.cpp.o
+.PHONY : src/ui/server_discovery_screen.o
+
+# target to build an object file
+src/ui/server_discovery_screen.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/server_discovery_screen.cpp.o
+.PHONY : src/ui/server_discovery_screen.cpp.o
+
+src/ui/server_discovery_screen.i: src/ui/server_discovery_screen.cpp.i
+.PHONY : src/ui/server_discovery_screen.i
+
+# target to preprocess a source file
+src/ui/server_discovery_screen.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/server_discovery_screen.cpp.i
+.PHONY : src/ui/server_discovery_screen.cpp.i
+
+src/ui/server_discovery_screen.s: src/ui/server_discovery_screen.cpp.s
+.PHONY : src/ui/server_discovery_screen.s
+
+# target to generate assembly for a file
+src/ui/server_discovery_screen.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/server_discovery_screen.cpp.s
+.PHONY : src/ui/server_discovery_screen.cpp.s
+
 src/ui/settings_screen.o: src/ui/settings_screen.cpp.o
 .PHONY : src/ui/settings_screen.o
 
@@ -1905,6 +2034,30 @@ src/ui/view_all_screen.s: src/ui/view_all_screen.cpp.s
 src/ui/view_all_screen.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/view_all_screen.cpp.s
 .PHONY : src/ui/view_all_screen.cpp.s
+
+src/ui/youtube_account_screen.o: src/ui/youtube_account_screen.cpp.o
+.PHONY : src/ui/youtube_account_screen.o
+
+# target to build an object file
+src/ui/youtube_account_screen.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/youtube_account_screen.cpp.o
+.PHONY : src/ui/youtube_account_screen.cpp.o
+
+src/ui/youtube_account_screen.i: src/ui/youtube_account_screen.cpp.i
+.PHONY : src/ui/youtube_account_screen.i
+
+# target to preprocess a source file
+src/ui/youtube_account_screen.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/youtube_account_screen.cpp.i
+.PHONY : src/ui/youtube_account_screen.cpp.i
+
+src/ui/youtube_account_screen.s: src/ui/youtube_account_screen.cpp.s
+.PHONY : src/ui/youtube_account_screen.s
+
+# target to generate assembly for a file
+src/ui/youtube_account_screen.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4.dir/build.make CMakeFiles/stremio_ps4.dir/src/ui/youtube_account_screen.cpp.s
+.PHONY : src/ui/youtube_account_screen.cpp.s
 
 src/video/video_ffmpeg.o: src/video/video_ffmpeg.cpp.o
 .PHONY : src/video/video_ffmpeg.o
@@ -2440,6 +2593,30 @@ tests/test_nv12.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/tests/test_nv12.cpp.s
 .PHONY : tests/test_nv12.cpp.s
 
+tests/test_playback_stats.o: tests/test_playback_stats.cpp.o
+.PHONY : tests/test_playback_stats.o
+
+# target to build an object file
+tests/test_playback_stats.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/tests/test_playback_stats.cpp.o
+.PHONY : tests/test_playback_stats.cpp.o
+
+tests/test_playback_stats.i: tests/test_playback_stats.cpp.i
+.PHONY : tests/test_playback_stats.i
+
+# target to preprocess a source file
+tests/test_playback_stats.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/tests/test_playback_stats.cpp.i
+.PHONY : tests/test_playback_stats.cpp.i
+
+tests/test_playback_stats.s: tests/test_playback_stats.cpp.s
+.PHONY : tests/test_playback_stats.s
+
+# target to generate assembly for a file
+tests/test_playback_stats.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/tests/test_playback_stats.cpp.s
+.PHONY : tests/test_playback_stats.cpp.s
+
 tests/test_profile_controls.o: tests/test_profile_controls.cpp.o
 .PHONY : tests/test_profile_controls.o
 
@@ -2824,6 +3001,30 @@ tests/test_youtube.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/tests/test_youtube.cpp.s
 .PHONY : tests/test_youtube.cpp.s
 
+tests/test_youtube_account.o: tests/test_youtube_account.cpp.o
+.PHONY : tests/test_youtube_account.o
+
+# target to build an object file
+tests/test_youtube_account.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/tests/test_youtube_account.cpp.o
+.PHONY : tests/test_youtube_account.cpp.o
+
+tests/test_youtube_account.i: tests/test_youtube_account.cpp.i
+.PHONY : tests/test_youtube_account.i
+
+# target to preprocess a source file
+tests/test_youtube_account.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/tests/test_youtube_account.cpp.i
+.PHONY : tests/test_youtube_account.cpp.i
+
+tests/test_youtube_account.s: tests/test_youtube_account.cpp.s
+.PHONY : tests/test_youtube_account.s
+
+# target to generate assembly for a file
+tests/test_youtube_account.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/stremio_ps4_tests.dir/build.make CMakeFiles/stremio_ps4_tests.dir/tests/test_youtube_account.cpp.s
+.PHONY : tests/test_youtube_account.cpp.s
+
 tests/youtube_live.o: tests/youtube_live.cpp.o
 .PHONY : tests/youtube_live.o
 
@@ -2969,9 +3170,15 @@ help:
 	@echo "... src/providers/plex.o"
 	@echo "... src/providers/plex.i"
 	@echo "... src/providers/plex.s"
+	@echo "... src/providers/server_discovery.o"
+	@echo "... src/providers/server_discovery.i"
+	@echo "... src/providers/server_discovery.s"
 	@echo "... src/providers/youtube.o"
 	@echo "... src/providers/youtube.i"
 	@echo "... src/providers/youtube.s"
+	@echo "... src/providers/youtube_account.o"
+	@echo "... src/providers/youtube_account.i"
+	@echo "... src/providers/youtube_account.s"
 	@echo "... src/render/bidi.o"
 	@echo "... src/render/bidi.i"
 	@echo "... src/render/bidi.s"
@@ -3026,6 +3233,9 @@ help:
 	@echo "... src/ui/home_screen.o"
 	@echo "... src/ui/home_screen.i"
 	@echo "... src/ui/home_screen.s"
+	@echo "... src/ui/jellyfin_quick_connect_screen.o"
+	@echo "... src/ui/jellyfin_quick_connect_screen.i"
+	@echo "... src/ui/jellyfin_quick_connect_screen.s"
 	@echo "... src/ui/keyboard_screen.o"
 	@echo "... src/ui/keyboard_screen.i"
 	@echo "... src/ui/keyboard_screen.s"
@@ -3038,6 +3248,9 @@ help:
 	@echo "... src/ui/player_screen.o"
 	@echo "... src/ui/player_screen.i"
 	@echo "... src/ui/player_screen.s"
+	@echo "... src/ui/plex_link_screen.o"
+	@echo "... src/ui/plex_link_screen.i"
+	@echo "... src/ui/plex_link_screen.s"
 	@echo "... src/ui/prism.o"
 	@echo "... src/ui/prism.i"
 	@echo "... src/ui/prism.s"
@@ -3062,6 +3275,9 @@ help:
 	@echo "... src/ui/search_screen.o"
 	@echo "... src/ui/search_screen.i"
 	@echo "... src/ui/search_screen.s"
+	@echo "... src/ui/server_discovery_screen.o"
+	@echo "... src/ui/server_discovery_screen.i"
+	@echo "... src/ui/server_discovery_screen.s"
 	@echo "... src/ui/settings_screen.o"
 	@echo "... src/ui/settings_screen.i"
 	@echo "... src/ui/settings_screen.s"
@@ -3077,6 +3293,9 @@ help:
 	@echo "... src/ui/view_all_screen.o"
 	@echo "... src/ui/view_all_screen.i"
 	@echo "... src/ui/view_all_screen.s"
+	@echo "... src/ui/youtube_account_screen.o"
+	@echo "... src/ui/youtube_account_screen.i"
+	@echo "... src/ui/youtube_account_screen.s"
 	@echo "... src/video/video_ffmpeg.o"
 	@echo "... src/video/video_ffmpeg.i"
 	@echo "... src/video/video_ffmpeg.s"
@@ -3143,6 +3362,9 @@ help:
 	@echo "... tests/test_nv12.o"
 	@echo "... tests/test_nv12.i"
 	@echo "... tests/test_nv12.s"
+	@echo "... tests/test_playback_stats.o"
+	@echo "... tests/test_playback_stats.i"
+	@echo "... tests/test_playback_stats.s"
 	@echo "... tests/test_profile_controls.o"
 	@echo "... tests/test_profile_controls.i"
 	@echo "... tests/test_profile_controls.s"
@@ -3191,6 +3413,9 @@ help:
 	@echo "... tests/test_youtube.o"
 	@echo "... tests/test_youtube.i"
 	@echo "... tests/test_youtube.s"
+	@echo "... tests/test_youtube_account.o"
+	@echo "... tests/test_youtube_account.i"
+	@echo "... tests/test_youtube_account.s"
 	@echo "... tests/youtube_live.o"
 	@echo "... tests/youtube_live.i"
 	@echo "... tests/youtube_live.s"
