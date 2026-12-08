@@ -57,6 +57,16 @@ Alpha 1.2.14 was published from `d2a7885` in [run 48021989228](https://github.co
 
 Alpha 1.2.13 was published from `e64ac5f` in [run 47988213057](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47988213057); both build jobs and the published-download verification passed. Independent download matched the published SHA256. Local QA: 289 tests under ASan/UBSan, mock HTTP integrations, rendered H.264/HEVC playback and seek/pause/resume, and Watch Later add/remove. Physical PS4 acceptance and real account/server sync remain pending.
 
+## YouTube account setup (8 December 2026)
+
+YouTube account linking no longer requires an FTP copy and restart. With no
+saved client, Cross opens a two-step client ID/secret entry, saves
+`youtube_oauth_client.json` in the Prism data folder and starts the official
+device flow. A client file is still accepted from the data folder or a USB
+root, and `installed`, `web` and flat JSON shapes are parsed. A Google Cloud
+OAuth client for TVs and limited-input devices is still required because Google
+does not allow anonymous device sign-in. Tokens remain session-only.
+
 ## QA pass 8 December 2026 (1.9.12)
 
 Two layout defects found by rendered UI checks at the maximum 130% UI scale

@@ -351,3 +351,11 @@ S3 degraded behaviour or edge case; S4 cosmetic.
 - **Root cause:** Fixed 1080p baselines were multiplied by the UI scale, so `S(767)` and `S(825)` landed past the logical screen height.
 - **Fix:** Status and footer baselines now anchor to the bottom edge (`1080 - S(170)` / `1080 - S(100)`), and the visible list row count is computed from the space above them. The selection scrolls the window.
 - **Verification:** Rendered signed-out and signed-in states at 100% and 130%; status, page hints and footer remain visible. 292 unit checks and CTest 3/3 green.
+
+### PRISM-125-17 — YouTube OAuth setup required an out-of-app file copy
+
+- **Severity:** S2 (account linking could not be started from the console UI).
+- **Subsystem:** `YouTubeAccountScreen`, `youtube_account::configured_client`.
+- **Reproduction:** Open YouTube without `youtube_oauth_client.json` already in the data folder and press Cross. The screen fell back to guest search and said a developer-configured client was required.
+- **Fix:** Cross now opens a two-step client ID/secret entry. `save_client()` writes `youtube_oauth_client.json` into the Prism data folder and the device flow starts immediately. The loader also accepts `installed`, `web` and flat JSON, trims whitespace, and can import the file from a USB root.
+- **Verification:** 293 unit checks, 0 failed; CTest 3/3; rendered the account and client-ID screens at 130%; PS4 package build and validation passed.
