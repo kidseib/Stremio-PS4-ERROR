@@ -62,9 +62,10 @@ void token_request(const std::string &body, const std::string &old_refresh, Toke
 
 Client configured_client() {
     std::string text;
-    if (!platform::read_file(platform::data_dir() + "/youtube_oauth_client.json", text) || text.size() > 16384) return {};
+    if (!platform::read_file(platform::data_dir() + "youtube_oauth_client.json", text) || text.size() > 16384) return {};
     const Json j = Json::parse(text);
-    Client c{j["client_id"].as_string(), j["client_secret"].as_string()};
+    const Json &keys = j["installed"].is_object() ? j["installed"] : j;
+    Client c{keys["client_id"].as_string(), keys["client_secret"].as_string()};
     if (!safe(c.id, 1024) || !safe(c.secret, 1024)) return {};
     return c;
 }
@@ -103,13 +104,30 @@ void list(const Token &token, List kind, const std::string &cursor, const std::s
     if (!safe(token.access, 8192) || token.expires_at <= platform::unix_time()) {
         done(false, {}, "Account session expired. Link again."); return;
     }
+    if (kind == List::ChannelUploads) {
+        if (!safe(playlist, 256)) { done(false, {}, "Select a channel."); return; }
+        http::Request request;
+        request.url = "https://youtube.googleapis.com/youtube/v3/channels?part=contentDetails&id=" + urls::encode_unreserved(playlist);
+        request.headers = {"Authorization: Bearer " + token.access};
+        request.max_body = 1024 * 1024;
+        http::send(request, [token, cursor, done](http::Response &response) {
+            const Json j = Json::parse(response.body);
+            const auto &items = j["items"].elements();
+            if (!response.ok() || items.empty()) { done(false, {}, "Could not load channel uploads."); return; }
+            const auto id = items[0]["contentDetails"]["relatedPlaylists"]["uploads"].as_string();
+            if (!safe(id, 256)) { done(false, {}, "No uploads playlist available."); return; }
+            list(token, List::PlaylistItems, cursor, id, done);
+        });
+        return;
+    }
     std::string path;
     switch (kind) {
         case List::Subscriptions: path = "subscriptions?part=snippet&mine=true&maxResults=50"; break;
         case List::Playlists: path = "playlists?part=snippet&mine=true&maxResults=50"; break;
         case List::Channel: path = "channels?part=snippet&mine=true&maxResults=1"; break;
+        case List::ChannelUploads: return; // handled above
         case List::PlaylistItems:
-            if (playlist.empty()) { done(false, {}, "Select a playlist."); return; }
+            if (!safe(playlist, 256)) { done(false, {}, "Select a playlist."); return; }
             path = "playlistItems?part=snippet&maxResults=50&playlistId=" + urls::encode_unreserved(playlist); break;
     }
     if (!cursor.empty()) path += "&pageToken=" + urls::encode_unreserved(cursor);
@@ -127,13 +145,15 @@ void list(const Token &token, List kind, const std::string &cursor, const std::s
         if (!j["items"].is_array()) { done(false, {}, "Invalid YouTube response."); return; }
         Page page;
         page.next = j["nextPageToken"].as_string();
+        page.previous = j["prevPageToken"].as_string();
+        if (!safe(page.previous, 2048)) page.previous.clear();
         if (!page.next.empty() && !safe(page.next, 2048)) page.next.clear();
         for (const Json &item : j["items"].elements()) {
             if (page.items.size() >= 50) break;
             Entry e;
-            e.id = kind == List::Subscriptions ? item["snippet"]["resourceId"]["channelId"].as_string() : item["id"].as_string();
+            e.id = kind == List::Subscriptions ? item["snippet"]["resourceId"]["channelId"].as_string() : kind == List::PlaylistItems ? item["snippet"]["resourceId"]["videoId"].as_string() : item["id"].as_string();
             e.title = item["snippet"]["title"].as_string();
-            if (!e.id.empty() && !e.title.empty() && e.title.size() <= 1024) page.items.push_back(std::move(e));
+            if (safe(e.id, 256) && !e.title.empty() && e.title.size() <= 1024) page.items.push_back(std::move(e));
         }
         done(true, std::move(page), "");
     });

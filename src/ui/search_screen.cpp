@@ -84,11 +84,12 @@ Card youtube_card(const youtube::Video &video) {
 
 } // namespace
 
-SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav, bool youtube_only) : fonts_(fonts), navigator_(nav) {
+SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav, bool youtube_only) : fonts_(fonts), navigator_(nav),
+		youtube_only_(youtube_only), bar_(youtube_only ? tabs::TabBar(tabs::Hub::YouTube) : tabs::TabBar(tabs::SEARCH)) {
 	// Come back to the last search (e.g. after opening a result).
-	query_ = stremio().search_query();
+	query_ = youtube_only_ ? std::string() : stremio().search_query();
 	refresh_filters();
-	if (youtube_only && youtube_allowed()) filter_ = youtube_filter();
+	if (youtube_only_) filter_ = youtube_filter();
 	rebuild_rows();
 }
 
@@ -110,6 +111,7 @@ void SearchScreen::refresh_filters() {
 		if (filter_ == 1 && !stremio_offered()) filter_ = 0;
 		if (filter_ == youtube_filter() && !youtube_allowed()) filter_ = 0;
 	}
+	if (youtube_only_) filter_ = youtube_filter();
 }
 
 bool SearchScreen::stremio_offered() const {
@@ -133,6 +135,7 @@ bool SearchScreen::service_allowed(const std::string &id) const {
 }
 
 void SearchScreen::cycle_filter(int step) {
+	if (youtube_only_) return;
 	const int count = (stremio_offered() ? 2 : 1) + (int)services_.size() + (youtube_allowed() ? 1 : 0);
 	if (count <= 1) return;
 	filter_ = (filter_ + step + count) % count;
@@ -142,7 +145,7 @@ void SearchScreen::cycle_filter(int step) {
 void SearchScreen::open_editor() {
 	std::weak_ptr<int> alive = alive_;
 	navigator_.push(std::make_unique<TextEntryScreen>(fonts_, navigator_, "Search",
-			"Type a title, or part of one. Square on this screen switches source.", query_, false,
+			youtube_only_ ? "Type a YouTube video or channel title." : "Type a title, or part of one. Square on this screen switches source.", query_, false,
 			[this, alive](bool accepted, const std::string &text) {
 				if (!accepted || alive.expired()) return; // Cancel keeps the previous query
 				query_ = text;
@@ -166,7 +169,7 @@ void SearchScreen::run_search() {
 	const bool want_stremio = stremio_offered() && filter_ <= 1;
 	if (want_stremio) {
 		if (query_ != stremio().search_query()) stremio().search(query_);
-	} else {
+	} else if (!youtube_only_) {
 		stremio().search(std::string()); // clear rows this filter must not show
 	}
 	if (query_.empty()) {
@@ -477,7 +480,7 @@ void SearchScreen::rebuild_rows() {
 			rows.insert(rows.begin(), std::move(row));
 		}
 	}
-	if ((filter_ == 0 || filter_ == youtube_filter()) && (youtube_loading_ || !youtube_row_.cards.empty()))
+	if (youtube_allowed() && (filter_ == 0 || filter_ == youtube_filter()) && (youtube_loading_ || !youtube_row_.cards.empty()))
 		rows.push_back(youtube_row_);
 	// Age and library policy apply to every row this screen built, not only to
 	// Home. A cached service row keeps its cards but loses the ones the current
@@ -529,6 +532,7 @@ void SearchScreen::move_results(int dx, int dy) {
 
 void SearchScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
+	if (youtube_only_ && !youtube_allowed()) { navigator_.pop(); return; }
 	if (menu_.active()) {
 		const int choice = menu_.update(dt, pressed);
 		if (choice >= 0 && choice < (int)menu_items_.size()) {
@@ -553,10 +557,15 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 	const std::string policy = access_policy::fingerprint(profile_controls::current());
 	if (policy != policy_signature_) rebuild_rows();
 	if (stremio().search_rev != seen_search_rev_) rebuild_rows();
-	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
+	if (youtube_only_ && (pressed & platform::BUTTON_BACK)) {
+		if (area_ == RESULTS) area_ = FIELD; else navigator_.pop();
+		return;
+	}
+	if (!youtube_only_ && bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 
 	// Square cycles which sources a search covers, matching the chips.
 	if (pressed & platform::BUTTON_SQUARE) {
+		if (youtube_only_) { open_editor(); return; }
 		cycle_filter(1);
 		search_delay_ = -1;
 		return;
@@ -675,7 +684,7 @@ void SearchScreen::draw(Renderer &r) {
 
 	// Header band: the query field and the source filter, over scrolled results.
 	r.rect(0, 0, W, results_top() - S(12), theme::BASE_100);
-	r.text(fonts_.page_header, "Search", margin_x(), S(96), theme::BASE_CONTENT);
+	r.text(fonts_.page_header, youtube_only_ ? "YouTube search" : "Search", margin_x(), S(96), theme::BASE_CONTENT);
 
 	const float ring = area_ == FIELD ? 1.0f : 0.0f;
 	ui::begin_focus(r, margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
@@ -694,10 +703,11 @@ void SearchScreen::draw(Renderer &r) {
 	if (stremio_offered()) labels.push_back("Stremio");
 	for (const Service &service : services_) labels.push_back(service.label);
 	if (youtube_allowed()) labels.push_back("YouTube");
+	if (youtube_only_) labels = {"YouTube"};
 	float cx = margin_x();
 	const float cy = filter_y();
 	for (int i = 0; i < (int)labels.size(); i++) {
-		const bool on = i == filter_;
+		const bool on = youtube_only_ || i == filter_;
 		const float cw = fonts_.small.measure(labels[i]) + S(30);
 		if (cx + cw > tabs::content_right()) break;
 		r.rounded_rect(cx, cy, cw, filter_h(), filter_h() / 2,
@@ -708,7 +718,8 @@ void SearchScreen::draw(Renderer &r) {
 
 	std::vector<ui::Hint> hints = { { "\xC3\x97", "Type" }, { "\xE2\x96\xA1", "Source" } };
 	if (next_row_with_cards(rows_, -1, 1) >= 0) hints.push_back({ "\xE2\x96\xB6", "Results" });
-	hints.push_back({ "\xE2\x97\x8B", "Rail" });
+	hints.push_back({ "\xE2\x97\x8B", youtube_only_ ? "Back" : "Rail" });
+	if (youtube_only_) hints.erase(hints.begin()+1);
 	ui::hints(r, fonts_.small, hints, margin_x(), hints_y());
 
 	menu_.draw(r, fonts_);

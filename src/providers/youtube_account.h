@@ -20,13 +20,13 @@ struct Token {
     int64_t expires_at = 0;
 };
 enum class Poll { Authorized, Pending, SlowDown, Expired, Denied, Retry, Failed };
-enum class List { Subscriptions, Playlists, PlaylistItems, Channel };
+enum class List { Subscriptions, Playlists, PlaylistItems, Channel, ChannelUploads };
 struct Entry {
     std::string id, title;
 };
 struct Page {
     std::vector<Entry> items;
-    std::string next;
+    std::string next, previous;
 };
 Client configured_client();
 using CodeDone = std::function<void(bool, Code, std::string)>;

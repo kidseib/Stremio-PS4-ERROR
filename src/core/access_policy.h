@@ -35,6 +35,12 @@ void set_library_allowed(profile_controls::Settings &settings, const std::string
 // only removes its shortcuts.
 bool stremio_allowed(const profile_controls::Settings &settings);
 bool stremio_visible(const profile_controls::Settings &settings);
+inline bool youtube_visible(const profile_controls::Settings &s) {
+    return s.youtube_enabled && rating_allowed(s, "");
+}
+inline bool youtube_account_allowed(const profile_controls::Settings &s) {
+    return youtube_visible(s) && !s.age_limit;
+}
 
 // Stremio's library items often carry no certification even when the title's
 // meta does, which made a restricted profile hide titles it had already

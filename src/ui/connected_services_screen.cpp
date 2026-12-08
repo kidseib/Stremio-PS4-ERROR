@@ -370,8 +370,7 @@ void ConnectedServicesScreen::open_stremio() {
 }
 
 void ConnectedServicesScreen::open_youtube() {
-	if (profile_controls::current().age_limit) nav_.push(std::make_unique<SearchScreen>(fonts_, nav_, true));
-	else nav_.push(std::make_unique<YouTubeAccountScreen>(fonts_, nav_));
+	nav_.push(std::make_unique<YouTubeAccountScreen>(fonts_, nav_));
 }
 
 void ConnectedServicesScreen::toggle_enabled() {

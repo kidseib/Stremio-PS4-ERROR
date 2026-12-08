@@ -20,6 +20,7 @@
 
 namespace tabs {
 
+enum class Hub { YouTube };
 enum Tab { HOME, DISCOVER, SEARCH, LIBRARY, SETTINGS, COUNT };
 
 // Layout shared by the tab screens.
@@ -67,6 +68,7 @@ std::vector<ProviderShortcut> provider_shortcuts();
 class TabBar {
 public:
 	explicit TabBar(Tab active) : active_(active) {}
+	explicit TabBar(Hub) : youtube_root_(true) {}
 	explicit TabBar(bool stremio_root) : stremio_root_(stremio_root) {}
 	explicit TabBar(const std::string &provider_id) : provider_root_(true), provider_id_(provider_id) {}
 
@@ -84,7 +86,7 @@ public:
 
 private:
 	// One row of the rail. Profile is drawn separately at the foot.
-	enum Kind { ITEM_TAB, ITEM_STREMIO, ITEM_SERVICE, ITEM_ADD, ITEM_SETTINGS };
+	enum Kind { ITEM_TAB, ITEM_STREMIO, ITEM_YOUTUBE, ITEM_SERVICE, ITEM_ADD, ITEM_SETTINGS };
 	struct Item {
 		Kind kind = ITEM_TAB;
 		int tab = HOME;        // ITEM_TAB
@@ -103,6 +105,7 @@ private:
 	Tab active_ = HOME;
 	bool provider_root_ = false;
 	bool stremio_root_ = false;
+	bool youtube_root_ = false;
 	std::string provider_id_;
 	int index_ = 0;
 	int offset_ = 0; // first drawn row when the rail is longer than the screen

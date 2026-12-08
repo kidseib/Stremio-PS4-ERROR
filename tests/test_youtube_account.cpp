@@ -1,4 +1,5 @@
 #include "../src/providers/youtube_account.h"
+#include "../src/platform/platform.h"
 #include "fakes.h"
 #include "test.h"
 
@@ -68,4 +69,40 @@ TEST(youtube_account_reads_only_owned_subscriptions_and_keeps_tokens_out_of_urls
     };
     unlink("adult"); CHECK(session("adult").access.empty());
     fake::settle();
+}
+
+TEST(youtube_account_reads_downloaded_tv_client_configuration) {
+    fake::reset();
+    const std::string path = platform::data_dir() + "youtube_oauth_client.json";
+    CHECK(!configured_client().configured());
+    platform::write_file(path, R"({"installed":{"client_id":"tv-client","client_secret":"tv-secret"}})");
+    CHECK_EQ(configured_client().id, std::string("tv-client"));
+    CHECK_EQ(configured_client().secret, std::string("tv-secret"));
+    platform::write_file(path, R"({"client_id":"invalid id","client_secret":"test"})");
+    CHECK(!configured_client().configured());
+}
+
+TEST(youtube_account_channel_uploads_uses_official_playlist_and_video_ids) {
+    fake::reset();
+    const Token token{"access","refresh",fake::unix_time+3600};
+    int calls = 0;
+    fake::handler = [&](const http::Request &r) {
+        CHECK_EQ(r.headers.at(0), std::string("Authorization: Bearer access"));
+        ++calls;
+        if (calls == 1) {
+            CHECK_EQ(r.url, std::string("https://youtube.googleapis.com/youtube/v3/channels?part=contentDetails&id=UC123"));
+            return fake::json(R"({"items":[{"contentDetails":{"relatedPlaylists":{"uploads":"UU123"}}}]})");
+        }
+        CHECK(r.url.find("https://youtube.googleapis.com/youtube/v3/playlistItems?") == 0);
+        CHECK(r.url.find("playlistId=UU123") != std::string::npos);
+        CHECK(r.url.find("pageToken=cursor") != std::string::npos);
+        return fake::json(R"({"prevPageToken":"prev","nextPageToken":"next","items":[{"id":"record","snippet":{"title":"Video","resourceId":{"videoId":"video123"}}}]})");
+    };
+    list(token, List::ChannelUploads, "cursor", "UC123", [](bool ok, Page p, std::string) {
+        CHECK(ok); CHECK_EQ(p.items.size(), size_t(1));
+        if (!p.items.empty()) CHECK_EQ(p.items[0].id, std::string("video123"));
+        CHECK_EQ(p.previous, std::string("prev")); CHECK_EQ(p.next, std::string("next"));
+    });
+    fake::settle();
+    CHECK_EQ(calls, 2);
 }
