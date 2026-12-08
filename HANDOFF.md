@@ -8,7 +8,7 @@ build (SDL2) used only for development and regression testing.
 - **Branches:** `main` is the default published-source branch; `dev` is the ongoing integration branch. Release tags remain immutable.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.12 (Alpha 1.2.13) — see below.
+- **Current package:** 1.9.12 (Alpha 1.2.17) — see below.
 - **Master engineering plan:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
@@ -28,7 +28,8 @@ archival tags so historical package links remain reachable.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current alpha | `ps4-alpha-1.2.16` | `prism-ps4-alpha-1.2.16.pkg` | 42,860,544 | `7f5f1d9f02e72773cebc36724a526b9489bbf5dd8b7e9a2cc1010ff57420ccdd` |
+| Current alpha | `ps4-alpha-1.2.17` | `prism-ps4-alpha-1.2.17.pkg` | 42,860,544 | `0423f2254f4e6d5221ec5333aa64672fb1133ea61e585e9055b3246d2def7df7` |
+| Rollback alpha | `ps4-alpha-1.2.16` | `prism-ps4-alpha-1.2.16.pkg` | 42,860,544 | `7f5f1d9f02e72773cebc36724a526b9489bbf5dd8b7e9a2cc1010ff57420ccdd` |
 | Rollback alpha | `ps4-alpha-1.2.15` | `prism-ps4-alpha-1.2.15.pkg` | 42,205,184 | `f48113b82f7e380d43d7262825c193d2b534a2af81194d7c441562d4688cbc4d` |
 | Rollback alpha | `ps4-alpha-1.2.14` | `prism-ps4-alpha-1.2.14.pkg` | 42,205,184 | `5939cf1badd7c2d4f881e9f1cf307e5eae031c47a5ac8f909fbcb6ee4c7e0e36` |
 | Rollback alpha | `ps4-alpha-1.2.13` | `prism-ps4-alpha-1.2.13.pkg` | 42,139,648 | `ee56ad1c3a97ff834d5f1ad2a96667615be4acbb60ce82f5c7c246cad10585d4` |
@@ -53,7 +54,9 @@ archival tags so historical package links remain reachable.
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
-[Download prism-ps4-alpha-1.2.16.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.16/prism-ps4-alpha-1.2.16.pkg)
+[Download prism-ps4-alpha-1.2.17.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.17/prism-ps4-alpha-1.2.17.pkg)
+
+Alpha 1.2.17 was published from `348e9c9` in [run 48039881131](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/48039881131); the PS4 package passed `PkgTool.Core pkg_validate`, both build jobs passed, and the publish job re-downloaded the public asset and matched `SHA256SUMS.txt`. An independent download is 42,860,544 bytes with SHA256 `0423f225…`. This release makes YouTube QR sign-in work without entering an OAuth client. 297 unit checks, 0 failed; CTest 3/3. No physical PS4 verification is claimed.
 
 Alpha 1.2.16 was published from `7d775ef` in [run 48033573744](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/48033573744); the PS4 package passed `PkgTool.Core pkg_validate`, both build jobs passed, and the publish job re-downloaded the public asset and matched `SHA256SUMS.txt`. An independent download is 42,860,544 bytes with SHA256 `7f5f1d9f…`. This release adds the scannable YouTube device-login QR. 295 unit checks, 0 failed; CTest 3/3. No physical PS4 verification is claimed.
 
@@ -62,6 +65,21 @@ Alpha 1.2.15 was published from `1db39d8` in [run 48027430978](https://github.co
 Alpha 1.2.14 was published from `d2a7885` in [run 48021989228](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/48021989228); the PS4 package passed `PkgTool.Core pkg_validate` and the title/content ID checks, both build jobs passed, and the publish job re-downloaded the public asset and matched `SHA256SUMS.txt`. An independent download is 42,205,184 bytes with SHA256 `5939cf1b…`. Local QA: 292 unit checks, 0 failed; CTest 3/3; rendered UI checks at 100% and 130%; desktop HTTP-range H.264/AAC playback with seek, pause/resume, stats pages and auto-advance. No physical PS4 verification is claimed.
 
 Alpha 1.2.13 was published from `e64ac5f` in [run 47988213057](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47988213057); both build jobs and the published-download verification passed. Independent download matched the published SHA256. Local QA: 289 tests under ASan/UBSan, mock HTTP integrations, rendered H.264/HEVC playback and seek/pause/resume, and Watch Later add/remove. Physical PS4 acceptance and real account/server sync remain pending.
+
+## YouTube QR login without setup (8 December 2026)
+
+Alpha 1.2.17 makes the YouTube screen usable on a fresh install. Pressing Cross
+now starts Google's device flow immediately and shows the QR, short code and
+expiry. The built-in identity is the public YouTube TV OAuth client shipped by
+PlayTubePS4; Google restricts it to YouTube's own device endpoints and the
+`https://www.googleapis.com/auth/youtube` scope. A custom client can still be
+supplied with Options → Client, `youtube_oauth_client.json` in the data folder
+or USB root, or `PRISM_YOUTUBE_CLIENT_ID`/`PRISM_YOUTUBE_CLIENT_SECRET`.
+Account playlist and channel-upload videos now open the shared Details page and
+play through the public resolver by video ID; OAuth tokens never reach the
+resolver or CDN. The TV token endpoint returns `authorization_pending` with HTTP
+200, which is now handled. Verified with a real device-code request and QR
+decodes at 100% and 130% UI scale. Physical PS4 testing is still the owner's.
 
 ## YouTube QR login (8 December 2026)
 

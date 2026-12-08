@@ -27,7 +27,10 @@ Internal package version 1.9.12. Public channel Alpha 1.2.17.
 - Real Google device-code request with the built-in client succeeded.
 - Real QR decoded from the rendered screen at 100% and 130% UI scale.
 - 297 unit checks, 0 failed; CTest 3/3.
-- PS4 package build and validation run in GitHub Actions.
+- PS4 package built and validated in [run 48039881131](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/48039881131).
+- Published package: `prism-ps4-alpha-1.2.17.pkg`, 42,860,544 bytes,
+  SHA256 `0423f2254f4e6d5221ec5333aa64672fb1133ea61e585e9055b3246d2def7df7`.
+  Independently downloaded and verified.
 
 ## Limitations
 

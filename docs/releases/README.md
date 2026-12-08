@@ -16,7 +16,9 @@ Per-release verification status is in each note and summarised in
 
 | Version | Package | Status | Summary |
 |---|---|---|---|
-| 1.9.12 | `ps4-alpha-1.2.13` | **Current** | HD playback routing, autoplay and episode-order fixes, audio lifecycle, YouTube hub, isolation; 289 local tests, rendered playback and validated package; no physical PS4 test. |
+| 1.9.12 | `ps4-alpha-1.2.17` | **Current** | YouTube QR sign-in without OAuth setup, built-in TV client, account videos open shared Details; real device-code and QR checks, 297 local tests, validated package; no physical PS4 test. |
+| 1.9.12 | `ps4-alpha-1.2.16` | **Rollback** | Scannable QR on YouTube device login; 295 local tests, validated package; no physical PS4 test. |
+| 1.9.12 | `ps4-alpha-1.2.13` | **Rollback** | HD playback routing, autoplay and episode-order fixes, audio lifecycle, YouTube hub, isolation; 289 local tests, rendered playback and validated package; no physical PS4 test. |
 | 1.9.11 | `ps4-alpha-1.2.12` | **Rollback** | Playback handoff, episode identity, screensaver and resume fixes. PS4 package and CI validated; physical console acceptance pending. |
 | 1.9.10 | `ps4-alpha-1.2.11` | **Rollback** | Connection onboarding: Jellyfin Quick Connect and LAN discovery, Emby discovery, Plex short-code and token sign-in, service-aware default ports, and a Connected Services layout that keeps status and hints separate. Package built, validated and independently checksum-verified; no physical PS4 test |
 | 1.9.9 | `ps4-alpha-1.2.10` | **Rollback** | Provider unification: Plex and Emby join Jellyfin, every screen merges Stremio and server copies by IMDb/TMDB/TVDB or strict title/year, universal Triangle actions reach the server browser, YouTube uses a visitor-aware InnerTube client, and Library/View All carry TVDB identities. Package built, validated and independently checksum-verified; no physical PS4 test |
