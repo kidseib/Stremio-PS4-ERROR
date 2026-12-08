@@ -8,7 +8,7 @@ build (SDL2) used only for development and regression testing.
 - **Branches:** `main` is the default published-source branch; `dev` is the ongoing integration branch. Release tags remain immutable.
 - **Checkpoint:** the commit that adds this file. `git log -1` is authoritative;
   this document intentionally does not repeat a SHA that goes stale.
-- **Current package:** 1.9.11 (Alpha 1.2.12) — see below.
+- **Current package:** 1.9.12 (Alpha 1.2.13) — see below.
 - **Master engineering plan:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 - **Long-form release history:** [docs/HISTORY.md](docs/HISTORY.md).
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
@@ -28,7 +28,8 @@ archival tags so historical package links remain reachable.
 
 | Role | Tag | Package | Size | SHA256 |
 |---|---|---|---|---|
-| Current alpha | `ps4-alpha-1.2.12` | `prism-ps4-alpha-1.2.12.pkg` | 42,008,576 | `0f0ca00bbdcb9efdbdc5ff51ce468625d7587118f39fbfcb750741413cf908be` |
+| Current alpha | `ps4-alpha-1.2.13` | `prism-ps4-alpha-1.2.13.pkg` | 42,139,648 | `ee56ad1c3a97ff834d5f1ad2a96667615be4acbb60ce82f5c7c246cad10585d4` |
+| Rollback alpha | `ps4-alpha-1.2.12` | `prism-ps4-alpha-1.2.12.pkg` | 42,008,576 | `0f0ca00bbdcb9efdbdc5ff51ce468625d7587118f39fbfcb750741413cf908be` |
 | Rollback alpha | `ps4-alpha-1.2.11` | `prism-ps4-alpha-1.2.11.pkg` | 42,008,576 | `3de5910a5e957a32f0f2d2b9463ccbed6901c533741463574e8ccdd03ebb8e5b` |
 | Rollback alpha | `ps4-alpha-1.2.10` | `prism-ps4-alpha-1.2.10.pkg` | 41,877,504 | `757fe954bd4bfcc23c5b83f584e0eedf1dc9f614bab63ad9b3376c4a0d16cc19` |
 | Rollback alpha | `ps4-alpha-1.2.9` | `prism-ps4-alpha-1.2.9.pkg` | 41,746,432 | `5f3e2c1efe34e61f5545260b16e9fc8510f1056270c46bd87efb995f1e0e5750` |
@@ -49,9 +50,9 @@ archival tags so historical package links remain reachable.
 | Rollback, older | `ps4-1.9.0-preview.2` | `prism-ps4-1.9.0.pkg` | 40,304,640 | `69ac362bdec5366190b12e081d4e3f0afa55162d7996774754684c21b1832391` |
 | Last accepted for playback | `ps4-1.8.4-preview.1` | `prism-ps4-1.8.4.pkg` | — | `53eb8d55350f4a9dbde0d6d8661e85ef285c4e5f35ad6303ccbbe0f86baa35b1` |
 
-[Download prism-ps4-alpha-1.2.12.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.12/prism-ps4-alpha-1.2.12.pkg)
+[Download prism-ps4-alpha-1.2.13.pkg](https://github.com/kidseib/Stremio-PS4-ERROR/releases/download/ps4-alpha-1.2.13/prism-ps4-alpha-1.2.13.pkg)
 
-Alpha 1.2.12 passed the PS4 package and desktop CI jobs and public download verification; current physical PS4 acceptance is pending.
+Alpha 1.2.13 was published from `e64ac5f` in [run 47988213057](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47988213057); both build jobs and the published-download verification passed. Independent download matched the published SHA256. Local QA: 289 tests under ASan/UBSan, mock HTTP integrations, rendered H.264/HEVC playback and seek/pause/resume, and Watch Later add/remove. Physical PS4 acceptance and real account/server sync remain pending.
 
 1.9.10 is the connection-onboarding release. Jellyfin discovers servers over
 UDP and prefers Quick Connect, a short code approved in the server's own

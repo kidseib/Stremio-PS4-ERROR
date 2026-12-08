@@ -406,3 +406,13 @@ publishing; each release job re-checks the public download against its checksum.
 - YouTube or any other provider work: out of scope for this pass.
 - The desktop numbers use llvmpipe software rendering at 960x540. They compare
   builds to each other; they are not a frame-rate prediction for the console.
+
+## Alpha 1.2.13 — QA and release (7 December 2026, Pacific)
+
+- Source `e64ac5f4dffc5a066fab15f0855226327548e8e3` (PR #3), identical tree to tested `dev` commit `7984942`. [Development CI](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47987497972) and [publish CI](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47988213057) passed both PS4 and desktop jobs, including the published download checksum and tag checks.
+- Reproduction: unordered native provider episode lists with duplicate episode numbers made `choose_episode`/`episode_after` select the wrong episode or autoplay past series end. The new regression failed four checks before the fix. Earliest eligible season/episode now wins regardless of list order; exact requested episode remains exact; no backwards or duplicate autoplay.
+- Rebuilt 289 unit tests under ASan/UBSan with zero failed checks. LeakSanitizer was unavailable under the execution environment, so leak detection was not claimed. Real libcurl range/redirect fixture and two-server Jellyfin plus Plex mock HTTP integrations passed. Version/source parity and diff checks passed.
+- Rebuilt developer desktop app without warnings. Mesa softpipe/offscreen, SDL dummy audio: H.264 720p/AAC 12 s and HEVC 1080p/AAC 9 s opened in 0.1 s over local HTTP byte ranges, rendered video, reached ENDED, and closed without decoder errors. 32 s H.264 480p fixture: forward seek, pause at approximately 13 s, resume and exit; screenshots showed valid video and changing position. Software render timings are not PS4 performance; audio was not listened to.
+- Rendered Home demo and controller Triangle menu, added Watch Later then removed it; the badge and menu label updated, and the backdrop loaded. No live account writes were used.
+- Package: `prism-ps4-alpha-1.2.13.pkg`, 42,139,648 bytes, SHA256 `ee56ad1c3a97ff834d5f1ad2a96667615be4acbb60ce82f5c7c246cad10585d4`. Independently downloaded and checked against published SHA256SUMS.txt. Previous Alpha 1.2.12 remains rollback.
+- Not verified: physical PS4, real multi-profile Stremio/Jellyfin sync, long endurance, actual HDMI/audio output, and full hardware playback or UI acceptance.

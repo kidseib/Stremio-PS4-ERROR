@@ -20,7 +20,7 @@ leaving the old folder untouched.
 
 ## Alpha releases
 
-[Download Prism Alpha 1.2.12 for PS4](../../releases/download/ps4-alpha-1.2.12/prism-ps4-alpha-1.2.12.pkg) · [Release notes](../../releases/tag/ps4-alpha-1.2.12)
+[Download Prism Alpha 1.2.13 for PS4](../../releases/download/ps4-alpha-1.2.13/prism-ps4-alpha-1.2.13.pkg) · [Release notes](../../releases/tag/ps4-alpha-1.2.13)
 
 Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alpha updates continue with 1.2.1, 1.2.2 and later versions. The beta line starts at **Prism Beta 1.0.1** when the project enters beta.
 
@@ -41,9 +41,8 @@ source to another copy and then another provider.
 [ROADMAP.md](docs/ROADMAP.md), and the playback situation is in
 [HANDOFF.md](HANDOFF.md).
 
-`main` is the authoritative branch and the only development branch; `develop`
-was merged into it and retired in December 2026. Download a published release,
-not a branch build.
+`main` holds published source; `dev` is the integration branch. Download a
+published release, not a branch build.
 
 ## Screenshots
 
