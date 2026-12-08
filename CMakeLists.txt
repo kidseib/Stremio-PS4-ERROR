@@ -84,6 +84,8 @@ add_executable(stremio_ps4
     src/ui/settings_screen.cpp
     src/ui/connected_services_screen.cpp
     src/ui/youtube_account_screen.cpp
+    src/ui/qr_code.cpp
+    third_party/qrcodegen/qrcodegen.cpp
     src/ui/plex_link_screen.cpp
     src/ui/jellyfin_quick_connect_screen.cpp
     src/ui/server_discovery_screen.cpp
@@ -100,7 +102,7 @@ add_executable(stremio_ps4
     src/video/video_ffmpeg.cpp
     src/video/video_player.cpp
 )
-target_include_directories(stremio_ps4 PRIVATE third_party/stb)
+target_include_directories(stremio_ps4 PRIVATE third_party/stb third_party/qrcodegen)
 target_link_libraries(stremio_ps4 PRIVATE PkgConfig::DEPS)
 target_compile_options(stremio_ps4 PRIVATE -Wall -Wno-unused-function)
 target_compile_definitions(stremio_ps4 PRIVATE APP_VERSION="${APP_VERSION}")
@@ -152,6 +154,7 @@ if(STREMIO_TESTS)
         tests/test_providers.cpp
         tests/test_youtube.cpp
         tests/test_youtube_account.cpp
+        tests/test_qr.cpp
         tests/test_resolver.cpp
         tests/test_confirmed.cpp
         tests/test_collections.cpp
@@ -194,10 +197,13 @@ if(STREMIO_TESTS)
     src/providers/server_discovery.cpp
     src/providers/youtube.cpp
     src/providers/youtube_account.cpp
+        src/ui/qr_code.cpp
+        third_party/qrcodegen/qrcodegen.cpp
         src/torrent/net.cpp
         src/render/bidi.cpp
         src/ui/theme.cpp
     )
+    target_include_directories(stremio_ps4_tests PRIVATE third_party/qrcodegen)
     target_link_libraries(stremio_ps4_tests PRIVATE PkgConfig::DEPS)
     target_compile_options(stremio_ps4_tests PRIVATE -Wall -Wno-unused-function)
     add_test(NAME unit COMMAND stremio_ps4_tests)

@@ -359,3 +359,11 @@ S3 degraded behaviour or edge case; S4 cosmetic.
 - **Reproduction:** Open YouTube without `youtube_oauth_client.json` already in the data folder and press Cross. The screen fell back to guest search and said a developer-configured client was required.
 - **Fix:** Cross now opens a two-step client ID/secret entry. `save_client()` writes `youtube_oauth_client.json` into the Prism data folder and the device flow starts immediately. The loader also accepts `installed`, `web` and flat JSON, trims whitespace, and can import the file from a USB root.
 - **Verification:** 293 unit checks, 0 failed; CTest 3/3; rendered the account and client-ID screens at 130%; PS4 package build and validation passed.
+
+### PRISM-125-18 — YouTube device login had no scannable handoff
+
+- **Severity:** S3 (usability: the user had to type a long URL on a phone).
+- **Subsystem:** `YouTubeAccountScreen`, `src/ui/qr_code.cpp`.
+- **Reproduction:** Start Google device login. The screen showed only the verification URL and short code.
+- **Fix:** Render a locally generated QR for `https://www.google.com/device?user_code=...`, cache it per device code, and keep the short code/expiry for manual entry. Vendored Nayuki `qrcodegen` (MIT).
+- **Verification:** 295 unit checks, 0 failed; QR decoded from generated output and from rendered 100%/130% screenshots with `zbarimg`.

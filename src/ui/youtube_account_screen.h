@@ -17,6 +17,7 @@ private:
     void ask_client_id();
     void ask_client_secret(std::string id);
     void start_link();
+    void build_qr();
     void check_code();
     void load(std::string cursor = "");
     void request_page(std::string cursor);
@@ -29,7 +30,9 @@ private:
     youtube_account::Code code_;
     youtube_account::Page page_;
     youtube_account::List list_ = youtube_account::List::Subscriptions;
-    std::string playlist_, status_, collection_title_;
+    std::string playlist_, status_, collection_title_, qr_text_;
+    std::vector<uint8_t> qr_modules_;
+    int qr_size_ = 0;
     tabs::TabBar bar_{tabs::Hub::YouTube};
     bool standalone_, rail_focus_ = false;
     std::shared_ptr<int> alive_ = std::make_shared<int>(0);

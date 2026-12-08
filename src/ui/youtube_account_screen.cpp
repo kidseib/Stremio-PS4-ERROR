@@ -1,11 +1,15 @@
 #include "youtube_account_screen.h"
 #include "../core/profile_controls.h"
 #include "../core/access_policy.h"
+#include "../net/urls.h"
 #include "../platform/platform.h"
 #include "keyboard_screen.h"
+#include "qr_code.h"
 #include "search_screen.h"
 #include "theme.h"
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 
 using namespace youtube_account;
 using theme::S;
@@ -18,6 +22,17 @@ YouTubeAccountScreen::YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool st
     if (!token_.access.empty()) load();
     else status_ = client_.configured() ? "Cross: link your Google account (read-only)." :
         "Set up a Google TV OAuth client once, then link your account.";
+#ifdef STREMIO_DEV
+    if (const char *fake = std::getenv("STREMIO_PS4_FAKE_YOUTUBE_CODE"); fake && *fake) {
+        code_.device = "dev";
+        code_.user = fake;
+        expires_ = platform::now() + 600;
+        interval_ = 600;
+        next_poll_ = platform::now() + 600;
+        build_qr();
+        status_ = "Waiting for approval on your phone.";
+    }
+#endif
 }
 bool YouTubeAccountScreen::permitted() const {
     const auto &rules = profile_controls::current();
@@ -29,6 +44,9 @@ bool YouTubeAccountScreen::account_permitted() const {
 void YouTubeAccountScreen::fail(const std::string &message) {
     busy_ = false;
     code_ = {};
+    qr_text_.clear();
+    qr_modules_.clear();
+    qr_size_ = 0;
     status_ = message;
 }
 void YouTubeAccountScreen::begin_setup() {
@@ -73,8 +91,17 @@ void YouTubeAccountScreen::start_link() {
         interval_ = code_.interval;
         expires_ = platform::now() + code_.expires;
         next_poll_ = platform::now() + interval_;
+        build_qr();
         status_ = "Waiting for approval on your phone.";
     });
+}
+void YouTubeAccountScreen::build_qr() {
+    const std::string text = "https://www.google.com/device?user_code=" + urls::encode_unreserved(code_.user);
+    if (text == qr_text_) return;
+    qr_text_ = text;
+    qr_modules_.clear();
+    qr_size_ = 0;
+    if (!qr_encode(text, qr_modules_, qr_size_)) qr_text_.clear();
 }
 void YouTubeAccountScreen::check_code() {
     if (busy_ || code_.device.empty() || !account_permitted()) return;
@@ -91,6 +118,7 @@ void YouTubeAccountScreen::check_code() {
             token_ = std::move(token);
             remember(profile_, token_);
             code_ = {};
+            qr_text_.clear(); qr_modules_.clear(); qr_size_ = 0;
             load();
         } else if (result == Poll::Pending || result == Poll::SlowDown || result == Poll::Retry) {
             if (result != Poll::Pending) interval_ = interval_ + 5;
@@ -186,6 +214,7 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
     }
     if (pressed & platform::BUTTON_TRIANGLE) {
         unlink(profile_); token_ = {}; page_ = {};
+        qr_text_.clear(); qr_modules_.clear(); qr_size_ = 0;
         list_ = List::Subscriptions; playlist_.clear(); collection_title_.clear();
         status_ = "Signed out locally; Google revocation requested."; return;
     }
@@ -225,9 +254,23 @@ void YouTubeAccountScreen::draw(Renderer &r) {
     if (!permitted()) {
         line("YouTube is unavailable for this profile.", 216);
     } else if (account_permitted() && !code_.device.empty()) {
-        line("On your phone or PC, open https://www.google.com/device", 216);
+        float qr_px = 0;
+        if (qr_size_ > 0) {
+            const int total = qr_size_ + 8; // four-module quiet zone each side
+            const float module = std::max(1.0f, std::floor(S(300) / total));
+            qr_px = module * total;
+            const float qx = x + room - qr_px, qy = S(180);
+            r.rect(qx, qy, qr_px, qr_px, rgb(0xFFFFFF));
+            for (int row = 0; row < qr_size_; ++row)
+                for (int col = 0; col < qr_size_; ++col)
+                    if (qr_modules_[(size_t)row * qr_size_ + col])
+                        r.rect(qx + module * (col + 4), qy + module * (row + 4), module, module, rgb(0x000000));
+            r.text(fonts_.small, fonts_.small.ellipsize("Scan with your phone", qr_px), qx, qy + qr_px + S(24), theme::BASE_CONTENT_MUTED);
+        }
+        const float text_room = qr_px > 0 ? room - qr_px - S(40) : room;
+        r.text(fonts_.small, fonts_.small.ellipsize("Scan the QR code or open https://www.google.com/device", text_room), x, S(216), theme::BASE_CONTENT_MUTED);
         r.text(fonts_.page_header, code_.user, x, S(340), theme::PRIMARY);
-        line("Expires in " + std::to_string(std::max(0, (int)(expires_ - platform::now()))) + " seconds", 408);
+        r.text(fonts_.small, "Expires in " + std::to_string(std::max(0, (int)(expires_ - platform::now()))) + " seconds", x, S(408), theme::BASE_CONTENT_MUTED);
     } else if (account_permitted() && !token_.access.empty()) {
         line("Signed in  |  L1 Subscriptions    R1 Playlists    Options My channel", 156);
         const char *title = list_ == List::Subscriptions ? "Subscriptions" :

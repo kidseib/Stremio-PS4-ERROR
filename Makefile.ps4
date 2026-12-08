@@ -37,10 +37,10 @@ SRCS        := src/main.cpp src/platform/platform_ps4.cpp src/render/renderer.cp
                src/ui/home_screen.cpp src/ui/discover_screen.cpp src/ui/login_screen.cpp src/ui/details_screen.cpp src/ui/player_screen.cpp \
                src/ui/about_screen.cpp \
 	src/ui/view_all_screen.cpp src/ui/screensaver.cpp src/ui/display_settings_screen.cpp src/ui/card.cpp src/ui/components.cpp src/ui/tab_bar.cpp src/ui/theme.cpp src/ui/prism.cpp src/ui/search_screen.cpp src/ui/library_screen.cpp src/ui/settings_screen.cpp src/ui/profile_screen.cpp \
-               src/ui/keyboard_screen.cpp src/ui/connected_services_screen.cpp src/ui/youtube_account_screen.cpp src/ui/plex_link_screen.cpp src/ui/jellyfin_quick_connect_screen.cpp src/ui/server_discovery_screen.cpp src/ui/provider_screen.cpp src/ui/profile_controls_screen.cpp \
+               src/ui/keyboard_screen.cpp src/ui/connected_services_screen.cpp src/ui/youtube_account_screen.cpp src/ui/qr_code.cpp src/ui/plex_link_screen.cpp src/ui/jellyfin_quick_connect_screen.cpp src/ui/server_discovery_screen.cpp src/ui/provider_screen.cpp src/ui/profile_controls_screen.cpp \
 	src/ui/provider_details_screen.cpp src/ui/provider_play.cpp src/ui/source_picker.cpp \
                src/video/video_avplayer.cpp src/video/video_ffmpeg.cpp src/video/video_player.cpp
-OBJS        := $(patsubst src/%.cpp,$(OUT)/obj/%.o,$(SRCS))
+OBJS        := $(patsubst src/%.cpp,$(OUT)/obj/%.o,$(SRCS)) $(OUT)/obj/qrcodegen.o
 
 # FFmpeg: built by tools/build_ffmpeg_ps4.sh into ffmpeg_ps4/install.
 FFMPEG_LIBS := -Lffmpeg_ps4/install/lib -lavformat -lavcodec -lswscale -lswresample -lavutil
@@ -61,7 +61,7 @@ AUTHINFO    := "000000000000000000000000001C004000FF0000000000800000000000000000
 
 CXXFLAGS    := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -DSTREMIO_PS4 \
                -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include -isystem $(TOOLCHAIN)/include/c++/v1 \
-               -Ithird_party/stb -Iffmpeg_ps4/install/include -Iharfbuzz_ps4/install/include/harfbuzz -DAPP_VERSION='"$(APP_VERSION)"' -Wall -Wno-unused-function
+               -Ithird_party/stb -Ithird_party/qrcodegen -Iffmpeg_ps4/install/include -Iharfbuzz_ps4/install/include/harfbuzz -DAPP_VERSION='"$(APP_VERSION)"' -Wall -Wno-unused-function
 LDFLAGS     := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr -L$(TOOLCHAIN)/lib $(LIBS) \
                $(TOOLCHAIN)/lib/crt1.o
 
@@ -72,6 +72,10 @@ STAGED      := eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/about/right
 all: $(OUT)/$(CONTENT_ID).pkg
 
 $(OUT)/obj/%.o: src/%.cpp $(wildcard src/*/*.h) Makefile.ps4 VERSION
+	@mkdir -p $(dir $@)
+	clang++ $(CXXFLAGS) -c -o $@ $<
+
+$(OUT)/obj/qrcodegen.o: third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp Makefile.ps4
 	@mkdir -p $(dir $@)
 	clang++ $(CXXFLAGS) -c -o $@ $<
 

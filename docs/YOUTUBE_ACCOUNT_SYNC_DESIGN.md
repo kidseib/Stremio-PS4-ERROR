@@ -19,7 +19,7 @@ https://developers.google.com/identity/protocols/oauth2/limited-input-device
 
 ## User experience
 
-Sidebar -> YouTube -> Cross. If no OAuth client is saved, Prism asks for the client ID and secret once and writes `youtube_oauth_client.json` to the data folder. With a saved client, Cross starts the device flow (Square opens guest search). On PS4 show the official
+Sidebar -> YouTube -> Cross. If no OAuth client is saved, Prism asks for the client ID and secret once and writes `youtube_oauth_client.json` to the data folder. With a saved client, Cross starts the device flow (Square opens guest search). The approval screen shows a locally generated QR code for the Google verification URL plus the short code and expiry, so a phone can scan instead of typing the URL. On PS4 show the official
 verification URL plus short code and expiry countdown; the user approves on a
 phone or PC. Poll Google's token endpoint only at the prescribed interval.
 Handle cancellation, pending authorization, slow-down, expiry, refusal,

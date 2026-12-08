@@ -60,6 +60,14 @@ Alpha 1.2.14 was published from `d2a7885` in [run 48021989228](https://github.co
 
 Alpha 1.2.13 was published from `e64ac5f` in [run 47988213057](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47988213057); both build jobs and the published-download verification passed. Independent download matched the published SHA256. Local QA: 289 tests under ASan/UBSan, mock HTTP integrations, rendered H.264/HEVC playback and seek/pause/resume, and Watch Later add/remove. Physical PS4 acceptance and real account/server sync remain pending.
 
+## YouTube QR login (8 December 2026)
+
+The device-authorization screen now renders a QR for the Google verification URL
+with the short code prefilled. The code and expiry remain visible for manual
+entry. The QR is generated locally (Nayuki qrcodegen, MIT) and cached per code;
+no QR image service is used. Rendered screenshots at 100% and 130% both decoded
+with `zbarimg`.
+
 ## YouTube account setup (8 December 2026)
 
 YouTube account linking no longer requires an FTP copy and restart. With no
