@@ -582,7 +582,7 @@ private:
 		const bool report = probe || failed_uploads_ == 1 || (failed_uploads_ > 0 && failed_uploads_ % 30 == 0);
 		if (report) {
 			platform::log("avplayer: RGBA upload %dx%d, texture %s, GL 0x%04X, upload %llu, failed %d", w, h,
-					ok ? "ready" : "FAILED", error, (unsigned long long)uploads_, failed_uploads_);
+					ok ? "ready" : "FAILED", error, (unsigned long long)uploads_.load(), failed_uploads_.load());
 			diagnostics::record(diagnostics::Event::VideoUpload, w, h, (int)error);
 		}
 		if (ok) {
