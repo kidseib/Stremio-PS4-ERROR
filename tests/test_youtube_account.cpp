@@ -71,15 +71,54 @@ TEST(youtube_account_reads_only_owned_subscriptions_and_keeps_tokens_out_of_urls
     fake::settle();
 }
 
+TEST(youtube_account_has_a_builtin_tv_client) {
+    const Client client = default_client();
+    CHECK(client.configured());
+    CHECK(client.tv);
+    CHECK_EQ(client.id, configured_client().id);
+}
+
+TEST(youtube_account_default_client_uses_youtube_tv_device_flow) {
+    fake::reset();
+    fake::handler = [](const http::Request &r) {
+        CHECK_EQ(r.url, std::string("https://www.youtube.com/o/oauth2/device/code"));
+        CHECK(r.body.find("client_id=861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com") != std::string::npos);
+        CHECK(r.body.find("gdata.youtube.com") != std::string::npos);
+        return fake::json(R"({"device_code":"tv-device","user_code":"TV-CODE","expires_in":600,"interval":5})");
+    };
+    start(default_client(), [](bool ok, Code c, std::string) {
+        CHECK(ok); CHECK_EQ(c.user, std::string("TV-CODE"));
+    });
+    fake::settle();
+    fake::handler = [](const http::Request &r) {
+        CHECK_EQ(r.url, std::string("https://www.youtube.com/o/oauth2/token"));
+        return fake::json(R"({"error":"authorization_pending"})");
+    };
+    poll(default_client(), {"tv-device", "TV-CODE", 600, 5}, [](Poll result, Token) {
+        CHECK(result == Poll::Pending);
+    });
+    fake::settle();
+    fake::handler = [](const http::Request &r) {
+        CHECK_EQ(r.url, std::string("https://www.youtube.com/o/oauth2/token"));
+        return fake::json(R"({"access_token":"tv-access","refresh_token":"tv-refresh","expires_in":3600,"scope":"http://gdata.youtube.com https://www.googleapis.com/auth/youtube"})");
+    };
+    poll(default_client(), {"tv-device", "TV-CODE", 600, 5}, [](Poll result, Token t) {
+        CHECK(result == Poll::Authorized);
+        CHECK_EQ(t.access, std::string("tv-access"));
+    });
+    fake::settle();
+}
+
 TEST(youtube_account_reads_downloaded_tv_client_configuration) {
     fake::reset();
     const std::string path = platform::data_dir() + "youtube_oauth_client.json";
-    CHECK(!configured_client().configured());
+    CHECK(configured_client().configured());
     platform::write_file(path, R"({"installed":{"client_id":"tv-client","client_secret":"tv-secret"}})");
     CHECK_EQ(configured_client().id, std::string("tv-client"));
     CHECK_EQ(configured_client().secret, std::string("tv-secret"));
     platform::write_file(path, R"({"client_id":"invalid id","client_secret":"test"})");
-    CHECK(!configured_client().configured());
+    CHECK(configured_client().configured());
+    CHECK_EQ(configured_client().id, default_client().id);
 }
 
 TEST(youtube_account_channel_uploads_uses_official_playlist_and_video_ids) {
@@ -126,4 +165,5 @@ TEST(youtube_account_accepts_web_json_and_saves_client_from_ui) {
     CHECK(!error.empty());
     CHECK_EQ(configured_client().id, std::string("saved-client"));
     platform::remove_file(path);
+    CHECK_EQ(configured_client().id, default_client().id);
 }

@@ -3,6 +3,7 @@
 #include "../core/access_policy.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
+#include "card.h"
 #include "keyboard_screen.h"
 #include "qr_code.h"
 #include "search_screen.h"
@@ -20,9 +21,17 @@ YouTubeAccountScreen::YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool st
     if (!account_permitted()) { status_ = "Guest search only for this profile."; return; }
     token_ = session(profile_);
     if (!token_.access.empty()) load();
-    else status_ = client_.configured() ? "Cross: link your Google account (read-only)." :
-        "Set up a Google TV OAuth client once, then link your account.";
+    else status_ = "Cross: sign in with Google and scan the QR code.";
 #ifdef STREMIO_DEV
+    if (std::getenv("STREMIO_PS4_FAKE_YOUTUBE_ACCOUNT")) {
+        token_.access = "dev";
+        token_.expires_at = platform::unix_time() + 3600;
+        list_ = List::PlaylistItems;
+        collection_title_ = "Prism QA playlist";
+        page_.items = {{"dQw4w9WgXcQ", "QA video one"}, {"aqz-KE-bpKQ", "QA video two"}};
+        busy_ = false;
+        status_ = "Read-only account data; no playback tokens are shared.";
+    }
     if (const char *fake = std::getenv("STREMIO_PS4_FAKE_YOUTUBE_CODE"); fake && *fake) {
         code_.device = "dev";
         code_.user = fake;
@@ -57,7 +66,7 @@ void YouTubeAccountScreen::begin_setup() {
 void YouTubeAccountScreen::ask_client_id() {
     std::weak_ptr<int> guard = alive_;
     nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "YouTube OAuth client",
-        "TV and Limited Input OAuth client ID from Google Cloud.", client_.id, false,
+        "Optional: a TV OAuth client ID to replace the built-in one.", std::string(), false,
         [this, guard](bool accepted, const std::string &text) {
             if (!accepted || guard.expired()) return;
             if (text.empty()) { fail("Enter the OAuth client ID."); return; }
@@ -207,6 +216,7 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
     if (busy_ || !code_.device.empty()) return;
     if (pressed & platform::BUTTON_SQUARE) { guest_search(); return; }
     if (token_.access.empty()) {
+        if (pressed & platform::BUTTON_OPTIONS) { ask_client_id(); return; }
         if (pressed & platform::BUTTON_ACCEPT) {
             if (account_permitted()) begin_setup(); else guest_search();
         }
@@ -232,7 +242,17 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
                 list_ = list_ == List::Playlists ? List::PlaylistItems : List::ChannelUploads;
                 load(); return;
             }
-            status_ = "Account video: " + selected.title + " (use public search to play available videos).";
+            Card card;
+            card.title = selected.title;
+            card.type = "video";
+            card.meta_id = "youtube:" + selected.id;
+            CardSource source;
+            source.provider_id = "youtube";
+            source.item_id = selected.id;
+            source.label = "YouTube";
+            source.type = "video";
+            card.sources.push_back(std::move(source));
+            open_details(card, fonts_, nav_);
             return;
         }
         load();
@@ -294,11 +314,11 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         r.text(fonts_.small, "Square: search and play available public videos", x+S(24), S(287), theme::BASE_CONTENT_MUTED);
         r.rounded_rect(x, S(332), room, S(150), theme::radius_field(), theme::BASE_200);
         r.text(fonts_.section, "Link your Google account", x+S(24), S(380), theme::BASE_CONTENT);
-        r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? (client_.configured() ? "Cross: connect your account using a phone or PC" : "Cross: enter a Google TV OAuth client ID and secret") : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
-        r.text(fonts_.small, fonts_.small.ellipsize(client_.configured() ? "Subscriptions, channel uploads and playlists" : "Or copy youtube_oauth_client.json to the Prism data folder", room-S(48)), x+S(24), S(455), theme::BASE_CONTENT_MUTED);
+        r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? "Cross: show a QR code and sign in on your phone" : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
+        r.text(fonts_.small, fonts_.small.ellipsize("No Google Cloud setup needed; Options can use a custom client", room-S(48)), x+S(24), S(455), theme::BASE_CONTENT_MUTED);
     }
     if (permitted()) line_at(status_, status_y);
-    std::string footer = account_permitted() && token_.access.empty() ? "Cross Link account    " : "";
+    std::string footer = account_permitted() && token_.access.empty() ? "Cross Link account    Options Client    " : "";
     footer += standalone_ ? "Square Guest search    Circle Back" : "Square Guest search    Circle / Left Sidebar";
     line_at(footer, footer_y);
     if (!standalone_) bar_.draw(r, fonts_);

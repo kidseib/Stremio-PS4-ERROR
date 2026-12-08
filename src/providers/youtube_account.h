@@ -9,6 +9,9 @@
 namespace youtube_account {
 struct Client {
     std::string id, secret;
+    // The built-in YouTube TV client uses YouTube's own OAuth endpoints and a
+    // broader scope; a user-supplied client uses Google's device endpoint.
+    bool tv = false;
     bool configured() const { return !id.empty() && !secret.empty(); }
 };
 struct Code {
@@ -28,6 +31,7 @@ struct Page {
     std::vector<Entry> items;
     std::string next, previous;
 };
+Client default_client();
 Client configured_client();
 bool save_client(const Client &client, std::string &error);
 using CodeDone = std::function<void(bool, Code, std::string)>;

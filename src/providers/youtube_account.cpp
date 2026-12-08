@@ -8,7 +8,16 @@
 
 namespace youtube_account {
 namespace {
-const char *scope = "https://www.googleapis.com/auth/youtube.readonly";
+const char *readonly_scope = "https://www.googleapis.com/auth/youtube.readonly";
+const char *tv_scope = "http://gdata.youtube.com https://www.googleapis.com/auth/youtube";
+const char *google_device_url = "https://oauth2.googleapis.com/device/code";
+const char *google_token_url = "https://oauth2.googleapis.com/token";
+const char *tv_device_url = "https://www.youtube.com/o/oauth2/device/code";
+const char *tv_token_url = "https://www.youtube.com/o/oauth2/token";
+// Public YouTube TV client used by PlayTubePS4 (GPL-3.0). It is not a secret:
+// it ships in every copy of that app. A saved client or env override wins.
+const char *tv_client_id = "861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com";
+const char *tv_client_secret = "SboVhoG9s0rNafixCSGGKXAT";
 std::map<std::string, Token> sessions; // session-only; never serialize credentials
 
 bool safe(const std::string &value, size_t limit) {
@@ -34,30 +43,39 @@ http::Request post(const char *url, const std::string &body) {
     request.max_body = 64 * 1024;
     return request;
 }
-void token_request(const std::string &body, const std::string &old_refresh, TokenDone done) {
-    http::send(post("https://oauth2.googleapis.com/token", body),
-        [old_refresh, done](http::Response &response) {
+void token_request(const Client &client, const std::string &body, const std::string &old_refresh, TokenDone done) {
+    http::send(post(client.tv ? tv_token_url : google_token_url, body),
+        [client, old_refresh, done](http::Response &response) {
             if (!response.error.empty() || response.status >= 500 || response.status == 429) {
                 done(Poll::Retry, {}); return;
             }
             const Json j = Json::parse(response.body);
-            if (!response.ok()) {
-                const auto error = j["error"].as_string();
+            const auto error = j["error"].as_string();
+            if (error != "authorization_pending" && error != "slow_down")
+                platform::log("youtube_account: token HTTP %d error=%s", response.status, error.c_str());
+            // YouTube's TV token endpoint reports authorization_pending with 200,
+            // unlike Google's device endpoint (400). Treat the JSON error as the
+            // result regardless of status.
+            if (!error.empty()) {
                 done(error == "authorization_pending" ? Poll::Pending :
                      error == "slow_down" ? Poll::SlowDown :
                      error == "expired_token" || error == "invalid_grant" ? Poll::Expired :
                      error == "access_denied" ? Poll::Denied : Poll::Failed, {});
                 return;
             }
+            if (!response.ok()) { done(Poll::Failed, {}); return; }
             Token t;
             t.access = j["access_token"].as_string();
             t.refresh = j["refresh_token"].as_string(old_refresh);
             const auto expiry = j["expires_in"].as_int();
             const auto granted_scope = j["scope"].as_string();
             const auto token_type = j["token_type"].as_string();
+            const bool scope_ok = granted_scope.empty() ||
+                (client.tv ? granted_scope.find("https://www.googleapis.com/auth/youtube") != std::string::npos &&
+                             granted_scope.find(".readonly") == std::string::npos
+                           : granted_scope == readonly_scope);
             if (!safe(t.access, 8192) || (!t.refresh.empty() && !safe(t.refresh, 8192)) ||
-                expiry <= 0 || expiry > 86400 ||
-                (!granted_scope.empty() && granted_scope != scope) ||
+                expiry <= 0 || expiry > 86400 || !scope_ok ||
                 (!token_type.empty() && token_type != "Bearer" && token_type != "bearer")) {
                 done(Poll::Failed, {}); return;
             }
@@ -72,7 +90,12 @@ Client parse_client(const std::string &text) {
     const Json &installed = j["installed"], &web = j["web"];
     const Json &keys = installed.is_object() ? installed : web.is_object() ? web : j;
     Client c{trim(keys["client_id"].as_string()), trim(keys["client_secret"].as_string())};
-    return safe(c.id, 1024) && safe(c.secret, 1024) ? c : Client{};
+    if (!safe(c.id, 1024) || !safe(c.secret, 1024)) return {};
+    c.tv = c.id == tv_client_id;
+    return c;
+}
+Client default_client() {
+    return Client{tv_client_id, tv_client_secret, true};
 }
 Client configured_client() {
     const std::string saved = platform::data_dir() + "youtube_oauth_client.json";
@@ -93,12 +116,14 @@ Client configured_client() {
     }
     const char *id = std::getenv("PRISM_YOUTUBE_CLIENT_ID");
     const char *secret = std::getenv("PRISM_YOUTUBE_CLIENT_SECRET");
-    if (!id || !secret) return {};
+    if (!id || !secret) return default_client();
     Client c{trim(id), trim(secret)};
-    return safe(c.id, 1024) && safe(c.secret, 1024) ? c : Client{};
+    if (!safe(c.id, 1024) || !safe(c.secret, 1024)) return default_client();
+    c.tv = c.id == tv_client_id;
+    return c;
 }
 bool save_client(const Client &client, std::string &error) {
-    const Client clean{trim(client.id), trim(client.secret)};
+    const Client clean{trim(client.id), trim(client.secret), client.tv};
     if (!safe(clean.id, 1024) || !safe(clean.secret, 1024)) {
         error = "Enter a valid client ID and client secret.";
         return false;
@@ -117,10 +142,15 @@ bool save_client(const Client &client, std::string &error) {
 }
 void start(const Client &client, CodeDone done) {
     if (!client.configured()) { done(false, {}, "Google OAuth client not configured."); return; }
-    http::send(post("https://oauth2.googleapis.com/device/code", field("client_id", client.id) + "&" + field("scope", scope)),
+    const std::string scope = client.tv ? tv_scope : readonly_scope;
+    http::send(post(client.tv ? tv_device_url : google_device_url, field("client_id", client.id) + "&" + field("scope", scope)),
         [done](http::Response &response) {
-            if (!response.ok()) { done(false, {}, "Google did not issue a device code."); return; }
+            if (!response.ok()) {
+                platform::log("youtube_account: device code HTTP %d", response.status);
+                done(false, {}, "Google did not issue a device code."); return;
+            }
             const Json j = Json::parse(response.body);
+            platform::log("youtube_account: device code issued");
             Code c;
             c.device = j["device_code"].as_string();
             c.user = j["user_code"].as_string();
@@ -137,13 +167,13 @@ void start(const Client &client, CodeDone done) {
 }
 void poll(const Client &client, const Code &code, TokenDone done) {
     if (!client.configured() || code.device.empty()) { done(Poll::Failed, {}); return; }
-    token_request(field("client_id", client.id) + "&" + field("client_secret", client.secret) +
+    token_request(client, field("client_id", client.id) + "&" + field("client_secret", client.secret) +
         "&" + field("device_code", code.device) + "&" + field("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
         "", std::move(done));
 }
 void refresh(const Client &client, const Token &token, TokenDone done) {
     if (!client.configured() || token.refresh.empty()) { done(Poll::Expired, {}); return; }
-    token_request(field("client_id", client.id) + "&" + field("client_secret", client.secret) +
+    token_request(client, field("client_id", client.id) + "&" + field("client_secret", client.secret) +
         "&" + field("refresh_token", token.refresh) + "&grant_type=refresh_token", token.refresh, std::move(done));
 }
 void list(const Token &token, List kind, const std::string &cursor, const std::string &playlist, PageDone done) {

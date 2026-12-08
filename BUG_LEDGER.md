@@ -367,3 +367,12 @@ S3 degraded behaviour or edge case; S4 cosmetic.
 - **Reproduction:** Start Google device login. The screen showed only the verification URL and short code.
 - **Fix:** Render a locally generated QR for `https://www.google.com/device?user_code=...`, cache it per device code, and keep the short code/expiry for manual entry. Vendored Nayuki `qrcodegen` (MIT).
 - **Verification:** 295 unit checks, 0 failed; QR decoded from generated output and from rendered 100%/130% screenshots with `zbarimg`.
+
+### PRISM-125-19 — YouTube still asked for an OAuth client before showing a QR
+
+- **Severity:** S2 (fresh installs could not reach QR sign-in; the user had to create a Google Cloud client first).
+- **Subsystem:** `youtube_account::configured_client`, `YouTubeAccountScreen`.
+- **Reproduction:** Install 1.2.16 with no `youtube_oauth_client.json`, open YouTube and press Cross. The app asked for a client ID and secret instead of showing a QR.
+- **Root cause:** `configured_client()` returned an empty client when no saved file or environment override existed, so `begin_setup()` always entered the client-entry path.
+- **Fix:** Added the public PlayTubePS4 YouTube TV client as the built-in default. It uses YouTube's device endpoints and the scope Google allows for that client. Cross now starts the device flow immediately. `Options → Client` remains available for a custom client. Also fixed the TV token endpoint reporting `authorization_pending` with HTTP 200, which previously surfaced as "Google sign-in failed."
+- **Verification:** Real Google device-code request issued; QR decoded from rendered 100% and 130% screenshots; 297 unit checks, 0 failed; CTest 3/3.

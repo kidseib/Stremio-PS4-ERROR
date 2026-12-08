@@ -56,7 +56,9 @@ useful layers are:
   selection, H.264 video plus AAC audio, muxed 360p fallback, HLS for live, and
   caption tracks.
 - `src/youtube/account.*`, `auth.*`: optional Google sign-in, history and
-  playlists.
+  playlists. Prism now reuses its public YouTube TV OAuth client as the
+  built-in sign-in identity, so QR device login works without a Google Cloud
+  project; a custom client can override it.
 - `src/player/engine.*`: libmpv with a PS4 software renderer. It opens a
   separate `audioUrl` beside the video URL and permits HLS playlists.
 
@@ -96,6 +98,8 @@ for local history or subscriptions.
    Quick Connect and UDP discovery, Emby discovery, and Plex's `plex.tv/link`
    code or token. Each path falls back to manual address and password entry;
    none is mandatory.
+8. YouTube account QR sign-in is built in. The public PlayTube TV client is the
+   default identity; a saved client or `Options → Client` overrides it.
 
 Each step keeps its own tests, capability gate and a fallback that still works
 when the service is removed.

@@ -1,36 +1,51 @@
 # YouTube account linking: follow-on implementation contract
 
-This is the supported account-sync design. The YouTube sidebar hub (also under Connected Services → YouTube) implements the official read-only device flow. It requires a Google TV/limited-input OAuth client, retains tokens only in memory, and never connects account credentials to the public playback resolver. Physical PS4 operation and a compliant account-playback design remain release gates.
-Keep authentication, account data and playback transport separate. Do not
-attach credentials to the current public-video resolver or forward OAuth
-tokens to a media CDN.
+This is the supported account-sync design. The YouTube sidebar hub (also under
+Connected Services → YouTube) implements Google's device authorization flow.
+It ships with a built-in YouTube TV client so signing in needs no Google Cloud
+project or client-ID entry. Tokens stay in memory. Account video entries open
+the shared Details page and play through the public resolver by video ID; the
+OAuth token is never forwarded to a media CDN.
 
-## Owner setup gate
+## Built-in client and override
 
-1. Create a Google Cloud project for Prism; enable YouTube Data API v3.
-2. Configure OAuth consent, privacy policy, test users, and as applicable
-   verification. Create OAuth credentials for TVs and limited-input devices.
-3. Download the TV OAuth client JSON. Either enter the client ID and secret directly in Prism (YouTube → Cross → setup), or rename the file to `youtube_oauth_client.json` and place it in `/data/prism_ps4/` or the root of a USB drive. Prism also accepts `installed`, `web` and flat client_id/client_secret JSON. Do not commit credentials or tokens to the public repository. An installed client is not a confidential server.
-4. Start with the least-privilege `youtube.readonly` scope. No Google password,
-   copied browser cookie, third-party client identity, or password entry on PS4.
+Prism uses the public YouTube TV OAuth client that PlayTubePS4 ships (GPL-3.0,
+`src/youtube/auth.cpp`). Google restricts that client to YouTube's own device
+endpoints and the `https://www.googleapis.com/auth/youtube` scope, so Prism
+requests that scope for the built-in client. Prism only calls read endpoints
+(subscriptions, playlists, playlist items, channel uploads) with the token.
+
+An owner can override the built-in client without rebuilding:
+
+1. Put `youtube_oauth_client.json` in `/data/prism_ps4/` or the root of a USB
+   drive (also `/Prism/` on USB). Prism accepts `installed`, `web` and flat
+   `client_id`/`client_secret` JSON.
+2. Or press **Options → Client** on the signed-out YouTube screen and enter a
+   TV OAuth client ID and secret. This writes the same file.
+3. Or set `PRISM_YOUTUBE_CLIENT_ID` and `PRISM_YOUTUBE_CLIENT_SECRET`.
+
+A custom client uses Google's `oauth2.googleapis.com` device endpoints and the
+least-privilege `youtube.readonly` scope. Do not commit credentials or tokens.
 
 Official reference:
 https://developers.google.com/identity/protocols/oauth2/limited-input-device
 
 ## User experience
 
-Sidebar -> YouTube -> Cross. If no OAuth client is saved, Prism asks for the client ID and secret once and writes `youtube_oauth_client.json` to the data folder. With a saved client, Cross starts the device flow (Square opens guest search). The approval screen shows a locally generated QR code for the Google verification URL plus the short code and expiry, so a phone can scan instead of typing the URL. On PS4 show the official
-verification URL plus short code and expiry countdown; the user approves on a
-phone or PC. Poll Google's token endpoint only at the prescribed interval.
-Handle cancellation, pending authorization, slow-down, expiry, refusal,
-network unavailability, sign-out and refresh explicitly. Show the actual
-channel selected by the user; don't infer a channel solely from email.
+Sidebar -> YouTube -> Cross. Cross immediately requests a device code and shows
+a locally generated QR for the Google verification URL, plus the short code and
+expiry. Scan with a phone, approve, and Prism polls at Google's prescribed
+interval. Square opens guest search; Options opens a custom-client override.
+Cancellation, pending, slow-down, expiry, refusal, network failure, sign-out and
+refresh are explicit states.
 
 After authorization, YouTube lists subscriptions, channel uploads and playlists
-belonging to that account, including supported private playlists. Playlist and channel videos are read-only metadata in this build; playback is not connected to account data. Keep the signed-out public
-browser as a distinct mode. Never implicitly write a user's playlists or
-subscriptions, and never claim an account is synced until authorized API
-requests succeed.
+belonging to that account, including supported private playlists. Opening a
+playlist video pushes the shared Details page; Play Best resolves the video ID
+through the public InnerTube provider without sending the OAuth token. Keep the
+signed-out public browser as a distinct mode. Never implicitly write a user's
+playlists or subscriptions, and never claim an account is synced until
+authorized API requests succeed.
 
 References:
 - https://developers.google.com/youtube/data/reference/rest/v3/subscriptions/list
