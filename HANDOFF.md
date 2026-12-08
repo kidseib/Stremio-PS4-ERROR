@@ -54,6 +54,19 @@ archival tags so historical package links remain reachable.
 
 Alpha 1.2.13 was published from `e64ac5f` in [run 47988213057](https://github.com/kidseib/Stremio-PS4-ERROR/actions/runs/47988213057); both build jobs and the published-download verification passed. Independent download matched the published SHA256. Local QA: 289 tests under ASan/UBSan, mock HTTP integrations, rendered H.264/HEVC playback and seek/pause/resume, and Watch Later add/remove. Physical PS4 acceptance and real account/server sync remain pending.
 
+## QA pass 8 December 2026 (1.9.12)
+
+Two layout defects found by rendered UI checks at the maximum 130% UI scale
+were fixed: the seven Details actions now fit the content width instead of
+pushing `Remove progress` off-screen, and the YouTube account page anchors its
+status and footer to the bottom while scrolling the visible list. Desktop
+playback was exercised end-to-end against a local HTTP-range fixture
+(1280x720 H.264/AAC, 60 s): open, seek, pause/resume, Stats for nerds pages,
+and the end-of-episode auto-advance all ran without a crash. Headless runs need
+`SDL_AUDIODRIVER=dummy`; without an audio device the player correctly reports a
+failed open. 292 unit checks and CTest 3/3 pass. No PS4 package was rebuilt and
+no physical-console verification is claimed.
+
 1.9.10 is the connection-onboarding release. Jellyfin discovers servers over
 UDP and prefers Quick Connect, a short code approved in the server's own
 settings; password entry remains a fallback. Emby uses its own discovery probe

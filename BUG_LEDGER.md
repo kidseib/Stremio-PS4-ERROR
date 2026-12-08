@@ -333,3 +333,21 @@ S3 degraded behaviour or edge case; S4 cosmetic.
 - **Fix:** `MaxStreamingBitrate` is 12 Mbps and `CodecProfiles` now requires `Height <= 1080` for H.264/HEVC. The server can therefore return a 1080p HLS transcode for a 4K-only copy instead of only a direct route. Direct 1080p copies still win through the existing score.
 - **Regression test:** `jellyfin_playback_profile_caps_ps4_to_1080p`.
 - **Verification:** 233 checks, 0 failed. Hardware confirmation pending.
+
+### PRISM-125-15 — Details actions ran off-screen at 130% UI scale
+
+- **Severity:** S2 (the last universal collection action was unreachable by pointer and its label was clipped).
+- **Subsystem:** `DetailsScreen::draw_actions`.
+- **Reproduction:** Set Settings → Appearance → UI scale to 130%, open any title, and look at the seven-button action row. `Remove progress` started beyond the right content edge.
+- **Root cause:** The row used fixed minimum widths and padding at the design scale; at 130% the total exceeded the 1920-wide content margin.
+- **Fix:** The row now measures its labels, tightens padding and gaps when needed, then scales the widths proportionally to the available content width. Labels ellipsize only if they still cannot fit.
+- **Verification:** Rendered Details at 100% and 130%; all seven actions (`Play Best`, `Sources`, `Watch later`, `Favorite`, `Library`, `Watched`, `Remove progress`) are on-screen at both scales. 292 unit checks and CTest 3/3 green.
+
+### PRISM-125-16 — YouTube account footer fell below the screen at 130%
+
+- **Severity:** S3 (status and controller hints were invisible; the signed-in list could overlap them).
+- **Subsystem:** `YouTubeAccountScreen::draw`.
+- **Reproduction:** Set UI scale to 130% and open the YouTube account page. The status line and `Square Guest search / Circle Back` hints were below 1080p, and a full signed-in list reached into their space.
+- **Root cause:** Fixed 1080p baselines were multiplied by the UI scale, so `S(767)` and `S(825)` landed past the logical screen height.
+- **Fix:** Status and footer baselines now anchor to the bottom edge (`1080 - S(170)` / `1080 - S(100)`), and the visible list row count is computed from the space above them. The selection scrolls the window.
+- **Verification:** Rendered signed-out and signed-in states at 100% and 130%; status, page hints and footer remain visible. 292 unit checks and CTest 3/3 green.
