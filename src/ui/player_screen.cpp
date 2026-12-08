@@ -1,6 +1,7 @@
 #include "player_screen.h"
 
 #include "../core/diagnostics.h"
+#include "../core/access_policy.h"
 
 #include "../core/charset.h"
 #include "../core/languages.h"
@@ -260,10 +261,7 @@ void PlayerScreen::exit() {
 	nav_.pop();
 }
 
-// At the end of an episode, continue with the next one on whichever provider
-// can play it. Stremio has its own episode list in the meta; a server episode
-// asks the server for the series' order and re-negotiates the best direct copy,
-// so autoplay is never tied to the source that happened to be playing.
+// Prefer the provider that just succeeded; only use universal resolution as a fallback.
 bool PlayerScreen::advance() {
 	if (args_.provider_id.empty()) {
 		if (!args_.has_meta || args_.type != "series" || args_.meta_id.empty()) return false;
@@ -275,9 +273,58 @@ bool PlayerScreen::advance() {
 		target.name = args_.title;
 		target.video_id = next->id;
 		target.play_best = true;
-		stop_session();
-		leaving_ = true;
-		nav_.replace_player_with_details(std::make_unique<DetailsScreen>(fonts_, nav_, target));
+		auto fallback = [this, target] {
+			stop_session();
+			leaving_ = true;
+			nav_.replace_player_with_details(std::make_unique<DetailsScreen>(fonts_, nav_, target));
+		};
+		const auto &policy = profile_controls::current();
+		if (!access_policy::stremio_allowed(policy) ||
+				!access_policy::rating_allowed(policy, access_policy::effective_certification(args_.meta_id, args_.meta.certification))) return false;
+		if (args_.stream.addon_name.empty()) { fallback(); return true; }
+		advancing_ = true;
+		advance_deadline_ = platform::now() + 12.0;
+		advance_timeout_ = fallback;
+		show_overlay();
+		toast_.show("Starting the next episode...");
+		std::weak_ptr<int> alive = alive_;
+		auto candidates = std::make_shared<std::vector<StreamItem>>();
+		const std::string next_id = next->id;
+		const std::string next_label = MetaItem::video_label(*next);
+		stremio().request_streams("series", next_id,
+			[alive, candidates](const std::string &, std::vector<StreamItem> &streams, const std::string &) {
+				if (alive.expired()) return;
+				for (auto &stream : streams) candidates->push_back(std::move(stream));
+			},
+			[this, alive, candidates, next_id, next_label, fallback] {
+				if (alive.expired() || leaving_) return;
+				advance_timeout_ = {};
+				const auto &policy = profile_controls::current();
+				if (!access_policy::stremio_allowed(policy) ||
+						!access_policy::rating_allowed(policy, access_policy::effective_certification(args_.meta_id, args_.meta.certification))) { exit(); return; }
+				const auto settings = smart::load_settings();
+				std::vector<smart::Assessment> assessments;
+				for (const auto &stream : *candidates) assessments.push_back(history_.assess(stream, hardware_));
+				const int pick = smart::best_candidate(assessments, settings.preferred_height);
+				if (pick < 0) { fallback(); return; }
+				Args next_args;
+				next_args.stream = (*candidates)[pick];
+				next_args.meta_id = args_.meta_id;
+				next_args.type = "series";
+				next_args.video_id = next_id;
+				next_args.title = args_.title;
+				next_args.subtitle = next_label;
+				next_args.has_meta = true;
+				next_args.meta = args_.meta;
+				for (size_t i = 0; i < candidates->size(); ++i)
+					if (i != static_cast<size_t>(pick) && smart::credible(assessments[i])) next_args.fallback.push_back((*candidates)[i]);
+				stop_session();
+				leaving_ = true;
+				player_.reset();
+				player_ = VideoPlayer::create(); // idle placeholder until navigation applies
+				nav_.pop();
+				nav_.push(std::make_unique<PlayerScreen>(fonts_, nav_, next_args));
+			}, args_.stream.addon_name);
 		return true;
 	}
 	if (args_.series_id.empty() || args_.season < 0 || args_.episode <= 0) return false;
@@ -293,6 +340,8 @@ bool PlayerScreen::advance() {
 			[this] {
 				leaving_ = true;
 				stop_session();
+				player_.reset();
+				player_ = VideoPlayer::create(); // release old audio/decoder before successor opens
 			},
 			[this](const std::string &error) {
 				advancing_ = false;
@@ -558,6 +607,17 @@ void PlayerScreen::update_menu(uint32_t pressed) {
 
 void PlayerScreen::update(double dt, uint32_t pressed) {
 	if (leaving_) return; // asynchronous continuation already queued navigation
+	if (advancing_) {
+		if (pressed & platform::BUTTON_BACK) { alive_.reset(); exit(); return; }
+		if (advance_timeout_ && platform::now() >= advance_deadline_) {
+			auto fallback = std::move(advance_timeout_);
+			alive_.reset();
+			fallback();
+			return;
+		}
+		toast_.update(dt);
+		return;
+	}
 	player_->update();
 	const VideoPlayer::State state = player_->state();
 	if (pressed & platform::BUTTON_SQUARE && !menu_open_) {

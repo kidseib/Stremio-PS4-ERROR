@@ -139,17 +139,29 @@ public:
 		if (port_ < 0) return false;
 		stop_ = false;
 		running_ = true;
-		threads::start(entry, this, 256 * 1024, "stremio_audio_out");
+		output_error_ = 0;
+		if (!threads::start(entry, this, 256 * 1024, "stremio_audio_out")) {
+			running_ = false;
+			sceAudioOutClose(port_);
+			port_ = -1;
+			platform::log("ffmpeg: audio output thread could not start");
+			return false;
+		}
 		return true;
 	}
 
 	void close() {
 		stop_ = true;
 		while (running_) usleep(1000);
-		if (port_ >= 0) sceAudioOutClose(port_);
+		if (port_ >= 0) {
+			const int rc = sceAudioOutClose(port_);
+			platform::log("ffmpeg: audio port closed (%d, result 0x%08X)", port_, rc);
+		}
 		port_ = -1;
 		clear();
 	}
+
+	int output_error() const { return output_error_.load(); }
 
 	void write(const int16_t *samples, int frames) {
 		threads::Lock lock(mutex_);
@@ -193,14 +205,22 @@ private:
 				usleep(4000);
 				continue;
 			}
-			sceAudioOutOutput(port_, grain.data());
-			threads::Lock lock(mutex_);
-			in_flight_ = 0;
+			const int rc = sceAudioOutOutput(port_, grain.data());
+			{
+				threads::Lock lock(mutex_);
+				in_flight_ = 0;
+			}
+			if (rc < 0) {
+				output_error_ = rc;
+				platform::log("ffmpeg: audio output failed 0x%08X", rc);
+				break;
+			}
 		}
 		running_ = false;
 	}
 
 	int port_ = -1;
+	std::atomic<int> output_error_{0};
 	threads::Mutex mutex_;
 	std::deque<int16_t> ring_;
 	int in_flight_ = 0;
@@ -307,6 +327,13 @@ public:
 
 	void update() override {
 		if (state_ == IDLE || state_ == FAILED || state_ == ENDED) return;
+#if defined(STREMIO_PS4)
+		if (audio_ok_ && audio_.output_error() < 0) {
+			error_ = "PS4 audio output failed. Try another source or reopen playback.";
+			state_ = FAILED;
+			return;
+		}
+#endif
 		if (failed_) {
 			threads::Lock lock(mutex_);
 			error_ = thread_error_;

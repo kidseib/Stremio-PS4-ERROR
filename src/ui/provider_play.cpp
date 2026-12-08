@@ -27,7 +27,7 @@ bool has_target(const std::weak_ptr<int> &guard) {
 void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, jellyfin::Item item,
                 std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
                 std::function<void()> opened, std::function<void(const std::string &error)> failed,
-                const std::string &series_meta_id, std::function<void()> exhausted);
+                const std::string &series_meta_id, std::function<void()> exhausted, bool replace_player = false);
 
 // A show card names the series, not an episode. Asking PlaybackInfo for the
 // series is what made a merged show open the wrong item or a black screen; the
@@ -65,7 +65,7 @@ void resolve_series(Fonts &fonts, Navigator &nav, const providers::Connection &c
 void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, jellyfin::Item item,
                 std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
                 std::function<void()> opened, std::function<void(const std::string &error)> failed,
-                const std::string &series_meta_id, std::function<void()> exhausted) {
+                const std::string &series_meta_id, std::function<void()> exhausted, bool replace_player) {
         // The request itself holds `lifetime` until it answers, so an entry point that
         // creates its own guard cannot expire it prematurely; `guard` (when given) is
         // the calling screen, and cancels the work if it was popped.
@@ -92,7 +92,7 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
         }
         const int preferred_height = smart::load_settings().preferred_height;
         jellyfin::fetch_playback(connection, item.id,
-                        [lifetime, guard, &fonts, &nav, connection, item, opened, failed, series_meta_id, exhausted, preferred_height](bool ok,
+                        [lifetime, guard, &fonts, &nav, connection, item, opened, failed, series_meta_id, exhausted, preferred_height, replace_player](bool ok,
                                         std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
                                 if (has_target(guard) && guard.expired()) return; // the screen that asked is gone
                                 if (!ok) {
@@ -181,8 +181,9 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 args.season = item.season;
                                 args.episode = item.episode;
                                 args.on_exhausted = exhausted;
+                                if (replace_player) opened(); // release old decoder before opening the next
                                 nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
-                                opened();
+                                if (!replace_player) opened();
                         }, preferred_height);
 }
 
@@ -301,29 +302,32 @@ void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connec
                                 jellyfin::Item copy = *next;
                                 if (copy.series_id.empty()) copy.series_id = series_id;
                                 if (copy.series_name.empty()) copy.series_name = series_name;
-                                if (!series_meta_id.empty()) {
-                                        // The card knows the show's shared id: reopen the
-                                        // universal screen so the next episode is ranked
-                                        // against every provider, not only this server.
+                                if (!copy.series_id.empty() && copy.series_id != series_id) {
+                                        failed("The server returned an episode from a different series.");
+                                        return;
+                                }
+                                // Prefer the current server. Only reopen universal resolution if
+                                // this exact next episode cannot be negotiated here.
+                                auto fallback = [&fonts, &nav, connection, copy, series_meta_id, series_name, alive, opened, failed](const std::string &why) {
+                                        if (alive.expired()) return;
+                                        if (series_meta_id.empty()) { failed(why); return; }
                                         DetailsScreen::Target target;
                                         target.meta_id = series_meta_id;
                                         target.type = "series";
                                         target.name = series_name;
-                                        target.video_id = series_meta_id + ":" + std::to_string(next->season) + ":" +
-                                                        std::to_string(next->episode);
+                                        target.video_id = series_meta_id + ":" + std::to_string(copy.season) + ":" + std::to_string(copy.episode);
                                         target.provider_id = connection.id;
-                                        target.item_id = next->id;
-                                        target.season = next->season;
-                                        target.episode = next->episode;
+                                        target.item_id = copy.id;
+                                        target.season = copy.season;
+                                        target.episode = copy.episode;
                                         target.play_best = true;
                                         opened();
                                         nav.replace_player_with_details(std::make_unique<DetailsScreen>(fonts, nav, target));
-                                        return;
-                                }
+                                };
                                 negotiate_item(fonts, nav, connection, copy, nullptr, alive, [&nav, opened] {
                                         opened();
                                         nav.pop();
-                                }, failed, std::string(), {});
+                                }, fallback, series_meta_id, {}, true);
                         });
 }
 

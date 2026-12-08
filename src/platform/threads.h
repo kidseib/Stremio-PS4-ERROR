@@ -50,6 +50,7 @@ inline bool start(void *(*entry)(void *), void *arg, size_t stack_size, const ch
 	OrbisPthread thread;
 	const int rc = scePthreadCreate(&thread, &attr, entry, arg, name);
 	scePthreadAttrDestroy(&attr);
+	if (rc == 0) scePthreadDetach(thread); // all callers use fire-and-forget workers
 	return rc == 0;
 }
 

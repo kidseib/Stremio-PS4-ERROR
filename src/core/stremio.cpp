@@ -1449,17 +1449,18 @@ void Stremio::request_meta(const std::string &type, const std::string &id, MetaC
 }
 
 void Stremio::request_streams(const std::string &type, const std::string &video_id, StreamsCallback on_addon,
-		std::function<void()> on_done) {
+		std::function<void()> on_done, const std::string &preferred_addon) {
 	if (!addons_loaded_ && logged_in() && !demo_) {
 		const int gen = gen_;
-		pending_addon_requests_.push_back([this, gen, type, video_id, on_addon, on_done] {
+		pending_addon_requests_.push_back([this, gen, type, video_id, on_addon, on_done, preferred_addon] {
 			if (gen != gen_) return;
-			request_streams(type, video_id, on_addon, on_done);
+			request_streams(type, video_id, on_addon, on_done, preferred_addon);
 		});
 		return;
 	}
 	std::vector<const Addon *> pending;
 	for (const Addon &addon : addons_) {
+		if (!preferred_addon.empty() && addon.name != preferred_addon) continue;
 		if (addon.is_resource_supported("stream", type, video_id) && !addon.resource_url("stream", type, video_id).empty()) {
 			pending.push_back(&addon);
 		}

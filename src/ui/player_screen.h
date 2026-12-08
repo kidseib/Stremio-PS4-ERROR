@@ -129,6 +129,8 @@ private:
 	size_t next_fallback_ = 0;
 	bool outcome_recorded_ = false;
 	bool advancing_ = false, leaving_ = false;
+	double advance_deadline_ = 0;
+	std::function<void()> advance_timeout_;
 	bool exhausted_ = false;
 	bool hardware_ = VideoPlayer::hardware_selected();
 	smart::History history_;

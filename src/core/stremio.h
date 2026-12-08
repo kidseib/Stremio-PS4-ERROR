@@ -177,7 +177,7 @@ public:
 	void request_subtitles(const std::string &type, const std::string &video_id, const StreamItem *stream,
 			SubtitlesCallback on_addon);
 	void request_streams(const std::string &type, const std::string &video_id, StreamsCallback on_addon,
-			std::function<void()> on_done);
+			std::function<void()> on_done, const std::string &preferred_addon = "");
 	const LibraryItem *library_item(const std::string &id) const;
 	// Marks an existing library entry watched/unwatched. Returns false when the
 	// title is not in the Stremio library, so the caller can say so truthfully.
