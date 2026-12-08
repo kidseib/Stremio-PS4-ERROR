@@ -94,7 +94,9 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                         std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
                                 if (has_target(guard) && guard.expired()) return; // the screen that asked is gone
                                 if (!ok) {
-                                        diagnostics::record_attempt(connection.label, (int)failure::classify(error),
+                                        diagnostics::record_attempt(connection.kind == providers::Kind::JELLYFIN ? diagnostics::SourceKind::JELLYFIN :
+                                                connection.kind == providers::Kind::EMBY ? diagnostics::SourceKind::EMBY :
+                                                connection.kind == providers::Kind::PLEX ? diagnostics::SourceKind::PLEX : diagnostics::SourceKind::OTHER, (int)failure::classify(error),
                                                         failure::http_status(error), 0);
                                         failed(error);
                                         return;

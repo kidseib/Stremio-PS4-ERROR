@@ -283,9 +283,9 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 					const failure::Stage stage = failure::classify(error);
 					failure::note(stage);
 					// One sanitized line per failed source: attribution, stage, HTTP
-					// status. The label is sanitized by diagnostics; nothing else is
+					// status. Only the category is exported; nothing else is
 					// copied from the message.
-					diagnostics::record_attempt(provider, (int)stage, failure::http_status(error), 0);
+					diagnostics::record_attempt(diagnostics::SourceKind::ADDON, (int)stage, failure::http_status(error), 0);
 					if (failure::advice(stage)[0]) provider_error_ += "  \xE2\x80\x94  " + std::string(failure::advice(stage));
 				}
 				const bool hardware = VideoPlayer::hardware_selected();

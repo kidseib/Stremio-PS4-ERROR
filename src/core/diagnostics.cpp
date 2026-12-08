@@ -31,23 +31,21 @@ const char *const names[] = { "board", "user-http", "addons-http", "profile-http
 } // namespace
 
 namespace {
-std::string sanitize_source(const std::string &label) {
-	std::string out;
-	for (unsigned char c : label) {
-		if (out.size() >= 24) break;
-		const bool safe = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-				c == ' ' || c == '.' || c == '-' || c == '_';
-		out += safe ? (char)c : '?';
-	}
-	if (out.empty()) out = "unknown";
-	return out;
+const char *source_name(SourceKind source) {
+    switch (source) {
+        case SourceKind::ADDON: return "addon";
+        case SourceKind::JELLYFIN: return "jellyfin";
+        case SourceKind::EMBY: return "emby";
+        case SourceKind::PLEX: return "plex";
+        default: return "other";
+    }
 }
 } // namespace
 
-void record_attempt(const std::string &source_label, int stage, int http_status, int transport_code) {
-	threads::Lock lock(mutex);
-	if (attempts.size() == MaxAttempts) attempts.pop_front();
-	attempts.push_back({ platform::unix_time(), sanitize_source(source_label), stage, http_status, transport_code });
+void record_attempt(SourceKind source, int stage, int http_status, int transport_code) {
+    threads::Lock lock(mutex);
+    if (attempts.size() == MaxAttempts) attempts.pop_front();
+    attempts.push_back({ platform::unix_time(), source_name(source), stage, http_status, transport_code });
 }
 
 void record(Event event, int first, int second, int third) {

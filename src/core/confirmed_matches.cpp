@@ -94,10 +94,7 @@ bool save() {
 	const std::string path = store_path();
 	// Write to a sibling first so a crash cannot truncate the store.
 	if (!platform::write_file(path + ".tmp", root.dump())) return false;
-	if (std::rename((path + ".tmp").c_str(), path.c_str()) != 0) {
-		platform::write_file(path, root.dump());
-	}
-	return true;
+	return platform::replace_file(path + ".tmp", path);
 }
 
 } // namespace
@@ -107,7 +104,7 @@ bool remember(const std::string &meta_id, const Match &match) {
 	load();
 	std::vector<Match> &list = store().by_meta[meta_id];
 	for (Match &existing : list) {
-		if (existing.connection_id == match.connection_id) {
+		if (existing.connection_id == match.connection_id && existing.profile_id == match.profile_id) {
 			existing = match;
 			return save();
 		}
@@ -116,30 +113,32 @@ bool remember(const std::string &meta_id, const Match &match) {
 	return save();
 }
 
-const Match *find(const std::string &meta_id, const std::string &connection_id) {
+const Match *find(const std::string &meta_id, const std::string &connection_id, const std::string &profile_id) {
 	load();
 	auto it = store().by_meta.find(meta_id);
 	if (it == store().by_meta.end()) return nullptr;
 	for (const Match &m : it->second) {
-		if (m.connection_id == connection_id) return &m;
+		if (m.connection_id == connection_id && m.profile_id == profile_id) return &m;
 	}
 	return nullptr;
 }
 
-std::vector<Match> all(const std::string &meta_id) {
+std::vector<Match> all(const std::string &meta_id, const std::string &profile_id) {
 	load();
 	auto it = store().by_meta.find(meta_id);
 	if (it == store().by_meta.end()) return {};
-	return it->second;
+	std::vector<Match> result;
+	for (const Match &m : it->second) if (m.profile_id == profile_id) result.push_back(m);
+	return result;
 }
 
-bool forget(const std::string &meta_id, const std::string &connection_id) {
+bool forget(const std::string &meta_id, const std::string &connection_id, const std::string &profile_id) {
 	load();
 	auto it = store().by_meta.find(meta_id);
 	if (it == store().by_meta.end()) return false;
 	auto &list = it->second;
 	for (size_t i = 0; i < list.size(); i++) {
-		if (list[i].connection_id == connection_id) {
+		if (list[i].connection_id == connection_id && list[i].profile_id == profile_id) {
 			list.erase(list.begin() + (long)i);
 			if (list.empty()) store().by_meta.erase(it);
 			return save();
