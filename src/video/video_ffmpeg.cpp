@@ -277,6 +277,7 @@ public:
 		abort_ = false;
 		eof_ = false;
 		has_audio_ = false;
+		audio_tail_clock_ = false;
 		duration_ = 0;
 		audio_end_ = start;
 		wall_pts_ = start;
@@ -325,6 +326,7 @@ public:
 			seek_target_ = target;
 			seek_requested_ = true;
 			eof_ = false;
+			audio_tail_clock_ = false;
 			if (audio_ok_) audio_.clear();
 			audio_end_ = target;
 		}
@@ -365,11 +367,11 @@ public:
 		bool have = false, ended = false;
 		{
 			threads::Lock lock(mutex_);
-			if (state_ == PLAYING && eof_ && has_audio_ && audio_.queued() <= 0.0) {
+			if (state_ == PLAYING && eof_ && has_audio_ && !audio_tail_clock_ && audio_.queued() <= 0.0) {
 				wall_pts_ = audio_end_.load();
 				wall_start_ = platform::now();
 				wall_running_ = true;
-				has_audio_ = false;
+				audio_tail_clock_ = true;
 			}
 			const double now = clock();
 			const bool show_first = show_next_ && !frames_.empty();
@@ -385,7 +387,7 @@ public:
 				show_next_ = false;
 				have = true;
 			}
-			const bool audio_drained = !has_audio_ || audio_.queued() < 0.03;
+			const bool audio_drained = !has_audio_ || audio_.queued() <= 0.0;
 			ended = state_ == PLAYING && eof_ && frames_.empty() && audio_drained;
 		}
 		if (have) upload(shown_);
@@ -481,7 +483,7 @@ private:
 	};
 
 	double clock() const {
-		if (has_audio_) return audio_end_ - const_cast<AudioOut &>(audio_).queued();
+		if (has_audio_ && !audio_tail_clock_) return audio_end_ - const_cast<AudioOut &>(audio_).queued();
 		return wall_running_ ? wall_pts_ + (platform::now() - wall_start_) : wall_pts_.load();
 	}
 
@@ -1185,6 +1187,7 @@ private:
 	std::atomic<double> wall_pts_{ 0 };
 	double wall_start_ = 0;
 	std::atomic<bool> wall_running_{ false };
+	std::atomic<bool> audio_tail_clock_{ false };
 	// Timing stats.
 	std::atomic<int64_t> upload_us_{ 0 };
 	std::atomic<int> uploads_{ 0 };
