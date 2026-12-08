@@ -48,3 +48,4 @@ __pycache__/
 youtube_oauth_client.json
 /build-dev/
 /build-asan/
+/build-qa/

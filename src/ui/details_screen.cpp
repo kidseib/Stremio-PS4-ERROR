@@ -1220,21 +1220,37 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 
 void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 	const float h = action_h();
-	const float gap = S(16);
 	const std::string labels[7] = { action_label(0), action_label(1), action_label(2), action_label(3),
 		action_label(4), action_label(5), action_label(6) };
-	const float widths[7] = {
-		std::max(S(230), fonts_.card_title.measure("Finding best\xE2\x80\xA6") + S(86)),
-		std::max(S(160), fonts_.card_title.measure("Sources") + S(50)),
-		std::max(S(180), fonts_.card_title.measure(labels[2]) + S(50)),
-		std::max(S(160), fonts_.card_title.measure(labels[3]) + S(50)),
-		std::max(S(150), fonts_.card_title.measure(labels[4]) + S(50)),
-		std::max(S(160), fonts_.card_title.measure(labels[5]) + S(50)),
-		std::max(S(210), fonts_.card_title.measure(labels[6]) + S(50)),
+	const float available = W - 2 * MARGIN;
+	float gap = S(16);
+	float widths[7] = {};
+	auto natural = [&](int i, float pad) {
+		const float text = fonts_.card_title.measure(i == 0 ? "Finding best\xE2\x80\xA6" : labels[i]);
+		return std::max(S(50), text + pad);
 	};
+	auto total_width = [&]() {
+		float total = 0;
+		for (int i = 0; i < action_count(); i++) total += widths[i];
+		return total + gap * std::max(0, action_count() - 1);
+	};
+	for (int i = 0; i < action_count(); i++) widths[i] = natural(i, i == 0 ? S(86) : S(50));
+	// At 130% UI scale the seven buttons no longer fit the content margin.
+	// Tighten the padding first, then shrink proportionally so the last action
+	// is never pushed off-screen.
+	if (total_width() > available) {
+		gap = S(6);
+		for (int i = 0; i < action_count(); i++) widths[i] = natural(i, i == 0 ? S(50) : S(16));
+	}
+	if (const float total = total_width(); total > available) {
+		const float scale = (available - gap * std::max(0, action_count() - 1)) / total;
+		for (int i = 0; i < action_count(); i++) widths[i] *= scale;
+	}
 	float bx = x;
 	for (int i = 0; i < action_count(); i++) {
 		const float bw = widths[i];
+		const float label_w = std::max(S(40), bw - (i == 0 ? S(70) : S(16)));
+		const std::string label = fonts_.card_title.ellipsize(labels[i], label_w);
 		const float f = action_focus_[i];
 		const float R = theme::radius_selector();
 		ui::begin_focus(r, bx, y, bw, h, R, f, 1.03f);
@@ -1245,10 +1261,10 @@ void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 			r.vertical_fade(bx + h / 2, y + 1, std::max(0.0f, bw - h), h * 0.5f, theme::HIGHLIGHT, 0.22f, 0.0f);
 			const float cy = y + h / 2;
 			r.triangle(bx + S(26), cy - S(9), bx + S(26), cy + S(9), bx + S(40), cy, theme::PRIMARY_CONTENT);
-			r.text(fonts_.card_title, action_label(0), bx + S(54), cy + fonts_.card_title.size() * 0.36f, theme::PRIMARY_CONTENT);
+			r.text(fonts_.card_title, label, bx + S(54), cy + fonts_.card_title.size() * 0.36f, theme::PRIMARY_CONTENT);
 		} else {
 			prism::glass(r, bx, y, bw, h, R, 0.55f + 0.20f * f, 0.22f * f, theme::SECONDARY, 0.22f + 0.20f * f);
-			r.text(fonts_.card_title, action_label(i), bx + (bw - fonts_.card_title.measure(action_label(i))) / 2,
+			r.text(fonts_.card_title, label, bx + (bw - fonts_.card_title.measure(label)) / 2,
 					y + h / 2 + fonts_.card_title.size() * 0.36f, theme::BASE_CONTENT);
 		}
 		ui::end_focus(r, bx, y, bw, h, R, f);
