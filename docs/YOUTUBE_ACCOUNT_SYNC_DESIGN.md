@@ -1,6 +1,6 @@
 # YouTube account linking: follow-on implementation contract
 
-This is the supported account-sync design, **not a completed sign-in feature**.
+This is the supported account-sync design, **not a completed sign-in feature**. The dev branch contains an experimental, read-only device-flow screen in the YouTube sidebar hub (also under Connected Services → YouTube); it requires an owner-configured OAuth client, retains tokens only in memory, and does not connect account data or credentials to the public playback resolver. Real authentication, PS4 operation, and a compliant playback design remain release gates.
 Keep authentication, account data and playback transport separate. Do not
 attach credentials to the current public-video resolver or forward OAuth
 tokens to a media CDN.
@@ -10,8 +10,7 @@ tokens to a media CDN.
 1. Create a Google Cloud project for Prism; enable YouTube Data API v3.
 2. Configure OAuth consent, privacy policy, test users, and as applicable
    verification. Create OAuth credentials for TVs and limited-input devices.
-3. Configure the Prism application with its own client ID and required
-   client secret at build/deployment time; do not commit credentials or tokens
+3. Download the TV OAuth client JSON, rename it to `youtube_oauth_client.json` and copy it to `/data/prism_ps4/youtube_oauth_client.json` on the PS4. Restart Prism. Both Google’s installed-client JSON and a flat client_id/client_secret JSON are accepted; do not commit credentials or tokens
    to the public repository. An installed client is not a confidential server.
 4. Start with the least-privilege `youtube.readonly` scope. No Google password,
    copied browser cookie, third-party client identity, or password entry on PS4.
@@ -21,16 +20,15 @@ https://developers.google.com/identity/protocols/oauth2/limited-input-device
 
 ## User experience
 
-Settings -> Accounts -> YouTube -> Link account. On PS4 show the official
+Sidebar -> YouTube -> Cross to link account (Square opens guest search). On PS4 show the official
 verification URL plus short code and expiry countdown; the user approves on a
 phone or PC. Poll Google's token endpoint only at the prescribed interval.
 Handle cancellation, pending authorization, slow-down, expiry, refusal,
 network unavailability, sign-out and refresh explicitly. Show the actual
 channel selected by the user; don't infer a channel solely from email.
 
-After authorization, Home -> YouTube can list subscriptions and playlists
-belonging to that account, including supported private playlists. A separate
-episode/video queue can use the playlist order. Keep the signed-out public
+After authorization, YouTube lists subscriptions, channel uploads and playlists
+belonging to that account, including supported private playlists. Playlist and channel videos are read-only metadata in this build; playback is not connected to account data. Keep the signed-out public
 browser as a distinct mode. Never implicitly write a user's playlists or
 subscriptions, and never claim an account is synced until authorized API
 requests succeed.
@@ -71,4 +69,4 @@ bypass playback restrictions.
 - API pagination/quotas, bounded caching, empty and error states, controller
   navigation, offline state, and account switch isolation.
 - Live owner test against the configured project, then physical PS4 tests.
-  A successful mock request is not evidence of working Google sign-in.
+  A successful mock request is not evidence of working Google sign-in. Tokens are session-only; sign-in is required again after restarting Prism.

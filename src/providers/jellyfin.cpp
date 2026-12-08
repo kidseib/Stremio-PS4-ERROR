@@ -1,4 +1,5 @@
 #include "jellyfin.h"
+#include "../video/playback_limits.h"
 #include "plex.h"
 
 #include "../net/urls.h"
@@ -78,12 +79,13 @@ bool has_av1_video(const Json &source) {
 }
 
 // The first real video stream: not an external file, not cover art.
-bool first_video_stream(const Json &source, std::string &codec, int &height) {
+bool first_video_stream(const Json &source, std::string &codec, int &height, int &width) {
         for (const Json &stream : source["MediaStreams"].elements()) {
                 if (stream["Type"].as_string() != "Video" || stream["IsExternal"].as_bool() ||
                                 stream["IsAttachedPic"].as_bool()) continue;
                 codec = folded(stream["Codec"].as_string());
                 height = (int)stream["Height"].as_int(0);
+                width = (int)stream["Width"].as_int(0);
                 return true;
         }
         return false;
@@ -299,7 +301,7 @@ bool parse_playback(const std::string &body, std::vector<MediaSource> &out) {
 		m.runtime_ticks = s["RunTimeTicks"].as_int(0);
 		m.supports_direct_play = s["SupportsDirectPlay"].as_bool(false);
 		m.supports_direct_stream = s["SupportsDirectStream"].as_bool(false);
-		first_video_stream(s, m.video_codec, m.height);
+		first_video_stream(s, m.video_codec, m.height, m.width);
 		first_audio_stream(s, m.audio_codec, m.audio_channels);
 		// DirectPlay is untouched bytes; DirectStream is the server remuxing the
 		// container/protocol (still ordinary HTTP bytes, still seekable). A
@@ -815,8 +817,8 @@ void fetch_item(const Connection &connection, const std::string &item_id, ItemDo
 			});
 }
 
-void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done) {
-	if (connection.kind == providers::Kind::PLEX) { plex::fetch_playback(connection, item_id, done); return; }
+void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done, int preferred_height) {
+	if (connection.kind == providers::Kind::PLEX) { plex::fetch_playback(connection, item_id, done, preferred_height); return; }
 	Json body = Json::object();
 	body.set("UserId", connection.user_id);
 	body.set("StartTimeTicks", 0);
@@ -827,7 +829,7 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	// for high-quality 1080p copies, but never advertises 4K as a preferred
 	// target. The server then offers a 1080p transcode instead of a 4K direct
 	// copy that software decode cannot sustain.
-	body.set("MaxStreamingBitrate", 12000000);
+	body.set("MaxStreamingBitrate", video::streaming_bitrate(preferred_height));
 	// Advertise the codecs built into the PS4 player that we accept for direct playback.
 	Json direct = Json::object();
 	direct.set("Type", "Video");
@@ -852,13 +854,17 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	Json height = Json::object();
 	height.set("Condition", "LessThanEqual");
 	height.set("Property", "Height");
-	height.set("Value", 1080);
+	height.set("Value", video::streaming_height(preferred_height));
 	height.set("IsRequired", false);
+	Json width = height;
+	width.set("Property", "Width");
+	width.set("Value", video::streaming_width(preferred_height));
 	Json codec_profile = Json::object();
 	codec_profile.set("Type", "Video");
-	codec_profile.set("Codec", "h264,hevc");
-	codec_profile.set("Conditions", Json::Array{height});
+	codec_profile.set("Codec", "h264,hevc,mpeg4,mpeg2video,vp8,vp9");
+	codec_profile.set("Conditions", Json::Array{height, width});
 	profile.set("Name", "Prism PS4");
+	profile.set("MaxStreamingBitrate", video::streaming_bitrate(preferred_height));
 	profile.set("DirectPlayProfiles", Json::Array{direct});
 	profile.set("TranscodingProfiles", Json::Array{transcode});
 	profile.set("CodecProfiles", Json::Array{codec_profile});
@@ -1017,46 +1023,66 @@ int direct_copy_score(const MediaSource &source) {
 
 } // namespace
 
-PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend) {
-        const MediaSource *best = nullptr;
-        int best_score = 0;
-        for (const MediaSource &s : sources) {
-                if (!s.has_direct_url()) continue;
-                const bool video_ok = hardware_backend ? s.video_playable_hardware() : s.video_playable();
-                const bool audio_ok = hardware_backend ? s.audio_playable_hardware() : s.audio_playable();
-                if (!video_ok || !audio_ok) continue;
-                const int score = direct_copy_score(s);
-                if (!best || score > best_score) {
-                        best = &s;
-                        best_score = score;
-                }
-        }
-        if (best) return { best, false };
-        if (hardware_backend) return {}; // sceAvPlayer has no HLS reader
-        for (const MediaSource &s : sources) {
-                if (!s.transcoding_url.empty()) return { &s, true };
-        }
-        return {};
+namespace {
+bool within_target(const MediaSource &source, int preferred_height) {
+    return source.height <= video::streaming_height(preferred_height) &&
+           source.width <= video::streaming_width(preferred_height) &&
+           source.bitrate <= video::streaming_bitrate(preferred_height);
+}
+bool direct_eligible(const MediaSource &s, bool hardware) {
+    return s.has_direct_url() && s.direct_dimensions_safe() &&
+           (hardware ? s.video_playable_hardware() && s.audio_playable_hardware()
+                     : s.video_playable() && s.audio_playable());
+}
+} // namespace
+
+PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend, int preferred_height) {
+    const MediaSource *best = nullptr, *oversized_hd = nullptr;
+    for (const MediaSource &source : sources) {
+        if (!direct_eligible(source, hardware_backend)) continue;
+        const MediaSource *&candidate = within_target(source, preferred_height) ? best : oversized_hd;
+        if (!candidate || direct_copy_score(source) > direct_copy_score(*candidate)) candidate = &source;
+    }
+    if (best) return {best, false};
+    if (!hardware_backend) {
+        // A server-provided transcode is preferred to any over-target direct
+        // stream. Prefer the best known HD copy's transcode if available.
+        if (oversized_hd && !oversized_hd->transcoding_url.empty()) return {oversized_hd, true};
+        for (const MediaSource &source : sources)
+            if (!source.transcoding_url.empty()) return {&source, true};
+    }
+    // A safe 1080p copy may exceed the 12 Mbps target on a fast connection.
+    // Explicit 480p/720p requests instead fail clearly when no bounded route exists.
+    if (oversized_hd && video::streaming_height(preferred_height) == 1080) return {oversized_hd, false};
+    return {};
 }
 
 std::vector<MediaSource> fallback_sources(const std::vector<MediaSource> &sources, bool hardware_backend,
-                const std::string &chosen_id) {
-	std::vector<MediaSource> direct, transcode;
-	for (const MediaSource &source : sources) {
-		if (!chosen_id.empty() && source.id == chosen_id) continue;
-		const bool video = hardware_backend ? source.video_playable_hardware() : source.video_playable();
-		const bool audio = hardware_backend ? source.audio_playable_hardware() : source.audio_playable();
-		if (video && audio && source.has_direct_url()) {
-			direct.push_back(source);
-		} else if (!hardware_backend && !source.transcoding_url.empty()) {
-			transcode.push_back(source);
-		}
-	}
-	std::stable_sort(direct.begin(), direct.end(), [](const MediaSource &a, const MediaSource &b) {
-		return direct_copy_score(a) > direct_copy_score(b);
-	});
-	direct.insert(direct.end(), transcode.begin(), transcode.end());
-	return direct;
+                const std::string &chosen_id, bool chosen_transcode, int preferred_height) {
+    std::vector<MediaSource> direct, transcode, oversized_hd;
+    for (const MediaSource &source : sources) {
+        const bool chosen = !chosen_id.empty() && source.id == chosen_id;
+        if (direct_eligible(source, hardware_backend) && (!chosen || chosen_transcode)) {
+            if (within_target(source, preferred_height)) direct.push_back(source);
+            else if (video::streaming_height(preferred_height) == 1080) oversized_hd.push_back(source);
+        }
+        if (!hardware_backend && !source.transcoding_url.empty() && (!chosen || !chosen_transcode)) {
+            MediaSource route = source;
+            route.direct_url.clear();
+            route.play_method = "Transcode";
+            transcode.push_back(std::move(route));
+        }
+    }
+    const auto by_score = [](const MediaSource &a, const MediaSource &b) { return direct_copy_score(a) > direct_copy_score(b); };
+    std::stable_sort(direct.begin(), direct.end(), by_score);
+    std::stable_sort(oversized_hd.begin(), oversized_hd.end(), by_score);
+    direct.insert(direct.end(), transcode.begin(), transcode.end());
+    direct.insert(direct.end(), oversized_hd.begin(), oversized_hd.end());
+    return direct;
+}
+
+bool MediaSource::direct_dimensions_safe() const {
+    return video::ps4_dimensions_supported(width, height);
 }
 
 bool audio_codec_playable(const std::string &codec) {
@@ -1100,44 +1126,41 @@ bool MediaSource::video_playable_hardware() const {
 
 namespace {
 bool regular(const Item &episode) { return episode.season > 0 && episode.episode > 0; }
+bool before(const Item &a, const Item &b) {
+        return a.season < b.season || (a.season == b.season && a.episode < b.episode);
+}
 } // namespace
 
 const Item *choose_episode(const std::vector<Item> &episodes, int season, int episode) {
         if (episodes.empty()) return nullptr;
         if (season >= 0 && episode > 0) {
-                // A merged card names an exact episode. Falling back to the first
-                // episode of whatever series this server returned is how Prism used
-                // to play a different show when the ids came from two servers.
+                // Exact merged episode identities must never silently fall back.
                 for (const Item &candidate : episodes) {
                         if (candidate.season == season && candidate.episode == episode) return &candidate;
                 }
                 return nullptr;
         }
+        const Item *first = nullptr, *unwatched = nullptr;
         for (const Item &candidate : episodes) {
-                if (regular(candidate) && !candidate.played) return &candidate;
+                if (!regular(candidate)) continue;
+                if (!first || before(candidate, *first)) first = &candidate;
+                if (!candidate.played && (!unwatched || before(candidate, *unwatched))) unwatched = &candidate;
         }
-        for (const Item &candidate : episodes) {
-                if (regular(candidate)) return &candidate;
-        }
-        return &episodes.front();
+        return unwatched ? unwatched : first ? first : &episodes.front();
 }
 
 const Item *episode_after(const std::vector<Item> &episodes, int season, int episode) {
-        if (episodes.empty()) return nullptr;
-        // Server order is the series' own order (the episode request sorts by
-        // parent and index), so the next regular episode is the next entry after
-        // the one being watched. A missing current episode yields the first.
-        bool seen = false;
+        // Provider responses may be unsorted or contain multiple copies of an
+        // episode. Require the current episode and choose the earliest strictly
+        // later regular episode, regardless of response order.
+        const Item *current = choose_episode(episodes, season, episode);
+        if (!current || season < 0 || episode <= 0) return nullptr;
+        const Item *next = nullptr;
         for (const Item &candidate : episodes) {
-                if (candidate.season == season && candidate.episode == episode) {
-                        seen = true;
-                        continue;
-                }
-                if (seen && regular(candidate)) return &candidate;
+                if (!regular(candidate) || !before(*current, candidate)) continue;
+                if (!next || before(candidate, *next)) next = &candidate;
         }
-        // The episode being watched is not in this list: never start at the first
-        // episode of an unrelated show.
-        return nullptr;
+        return next;
 }
 
 } // namespace jellyfin

@@ -5,6 +5,7 @@
 
 #include "../core/diagnostics.h"
 #include "../core/failure.h"
+#include "../core/stream_selection.h"
 #include "../providers/provider.h"
 #include "../providers/youtube.h"
 #include "details_screen.h"
@@ -26,7 +27,7 @@ bool has_target(const std::weak_ptr<int> &guard) {
 void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, jellyfin::Item item,
                 std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
                 std::function<void()> opened, std::function<void(const std::string &error)> failed,
-                const std::string &series_meta_id, std::function<void()> exhausted);
+                const std::string &series_meta_id, std::function<void()> exhausted, bool replace_player = false);
 
 // A show card names the series, not an episode. Asking PlaybackInfo for the
 // series is what made a merged show open the wrong item or a black screen; the
@@ -64,7 +65,7 @@ void resolve_series(Fonts &fonts, Navigator &nav, const providers::Connection &c
 void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &connection, jellyfin::Item item,
                 std::shared_ptr<int> lifetime, std::weak_ptr<int> guard,
                 std::function<void()> opened, std::function<void(const std::string &error)> failed,
-                const std::string &series_meta_id, std::function<void()> exhausted) {
+                const std::string &series_meta_id, std::function<void()> exhausted, bool replace_player) {
         // The request itself holds `lifetime` until it answers, so an entry point that
         // creates its own guard cannot expire it prematurely; `guard` (when given) is
         // the calling screen, and cancels the work if it was popped.
@@ -89,12 +90,15 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                 resolve_series(fonts, nav, connection, item, lifetime, guard, opened, failed, series_meta_id, exhausted);
                 return;
         }
+        const int preferred_height = smart::load_settings().preferred_height;
         jellyfin::fetch_playback(connection, item.id,
-                        [lifetime, guard, &fonts, &nav, connection, item, opened, failed, series_meta_id, exhausted](bool ok,
+                        [lifetime, guard, &fonts, &nav, connection, item, opened, failed, series_meta_id, exhausted, preferred_height, replace_player](bool ok,
                                         std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
                                 if (has_target(guard) && guard.expired()) return; // the screen that asked is gone
                                 if (!ok) {
-                                        diagnostics::record_attempt(connection.label, (int)failure::classify(error),
+                                        diagnostics::record_attempt(connection.kind == providers::Kind::JELLYFIN ? diagnostics::SourceKind::JELLYFIN :
+                                                connection.kind == providers::Kind::EMBY ? diagnostics::SourceKind::EMBY :
+                                                connection.kind == providers::Kind::PLEX ? diagnostics::SourceKind::PLEX : diagnostics::SourceKind::OTHER, (int)failure::classify(error),
                                                         failure::http_status(error), 0);
                                         failed(error);
                                         return;
@@ -106,20 +110,23 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                         return;
                                 }
                                 const bool hardware = VideoPlayer::hardware_selected();
-                                const jellyfin::PlaybackChoice choice = jellyfin::choose_source(sources, hardware);
+                                const jellyfin::PlaybackChoice choice = jellyfin::choose_source(sources, hardware, preferred_height);
                                 const jellyfin::MediaSource *best = choice.source;
                                 if (!best) {
                                         const jellyfin::MediaSource *audio_blocked = nullptr;
-                                        bool transcode_available = false, av1_only = false;
+                                        bool transcode_available = false, av1_only = false, oversized = false;
                                         for (const jellyfin::MediaSource &s : sources) {
                                                 if (!s.audio_playable()) {
                                                         if (!audio_blocked) audio_blocked = &s;
                                                 }
                                                 transcode_available = transcode_available || !s.transcoding_url.empty();
                                                 av1_only = av1_only || !s.video_playable();
+                                                oversized = oversized || !s.direct_dimensions_safe();
                                         }
                                         if (transcode_available && hardware) {
                                                 failed("This title needs server transcoding, but the hardware player cannot open HLS. Switch Settings \xE2\x86\x92 Playback to the FFmpeg player, or pick a directly playable version.");
+                                        } else if (oversized) {
+                                                failed("This server only offers an oversized video without a compatible route. Choose a 1080p or smaller copy, or enable server transcoding.");
                                         } else if (audio_blocked) {
                                                 failed("The only copy of this title carries " +
                                                                 std::string(audio_blocked->audio_codec.empty() ? "an audio track" : audio_blocked->audio_codec) +
@@ -129,10 +136,12 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                         } else if (transcode_available) {
                                                 failed("The server offered only a transcode route that could not be opened.");
                                         } else {
-                                                failed("This server offered no playable source.");
+                                                failed("No copy meets your playback quality target. Try a lower-bitrate version, enable server transcoding, or increase the preferred resolution to 1080p.");
                                         }
                                         return;
                                 }
+                                diagnostics::record(diagnostics::Event::NativeRoute, best->width, best->height,
+                                        choice.transcode ? 3 : best->play_method == "DirectStream" ? 2 : 1);
                                 PlayerScreen::Args args;
                                 args.stream.source = StreamItem::URL;
                                 args.stream.url = choice.transcode ? best->transcoding_url : best->direct_url;
@@ -149,7 +158,7 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 // A failed copy falls back to another compatible copy of
                                 // the same item, then to a server transcode. The copy id
                                 // and method travel with it so progress stays truthful.
-                                for (const jellyfin::MediaSource &f : jellyfin::fallback_sources(sources, hardware, best->id)) {
+                                for (const jellyfin::MediaSource &f : jellyfin::fallback_sources(sources, hardware, best->id, choice.transcode, preferred_height)) {
                                         const bool direct = (hardware ? f.video_playable_hardware() && f.audio_playable_hardware()
                                                                                                   : f.video_playable() && f.audio_playable()) &&
                                                         f.has_direct_url();
@@ -172,9 +181,10 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 args.season = item.season;
                                 args.episode = item.episode;
                                 args.on_exhausted = exhausted;
+                                if (replace_player) opened(); // release old decoder before opening the next
                                 nav.push(std::unique_ptr<Screen>(new PlayerScreen(fonts, nav, args)));
-                                opened();
-                        });
+                                if (!replace_player) opened();
+                        }, preferred_height);
 }
 
 } // namespace
@@ -217,10 +227,15 @@ void open(Fonts &fonts, Navigator &nav, const Card &card, const CardSource &sour
                                                 failed("YouTube did not offer a playable stream.");
                                                 return;
                                         }
+                                        if (!stream.hls.empty() && VideoPlayer::hardware_selected()) {
+                                                failed("This YouTube route requires the FFmpeg player (HLS).");
+                                                return;
+                                        }
                                         PlayerScreen::Args args;
                                         args.stream.source = StreamItem::URL;
                                         args.stream.url = stream.url;
                                         if (!stream.user_agent.empty()) args.stream.request_headers.push_back("User-Agent: " + stream.user_agent);
+                                        if (!stream.hls.empty()) args.stream.request_headers.push_back("Referer: https://www.youtube.com/");
                                         args.stream.name = stream.title.empty() ? card.title : stream.title;
                                         args.title = card.title;
                                         args.subtitle = "YouTube";
@@ -279,7 +294,14 @@ void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connec
                                         failed(error.empty() ? "The server did not list this show's episodes." : error);
                                         return;
                                 }
-                                const jellyfin::Item *next = jellyfin::episode_after(episodes, season, episode);
+                                std::vector<jellyfin::Item> owned;
+                                for (const auto &candidate : episodes)
+                                        if (candidate.series_id == series_id) owned.push_back(candidate);
+                                if (owned.empty() && !episodes.empty()) {
+                                        failed("The server did not return verifiable episodes for this series.");
+                                        return;
+                                }
+                                const jellyfin::Item *next = jellyfin::episode_after(owned, season, episode);
                                 if (!next) {
                                         failed("This was the last episode.");
                                         return;
@@ -287,29 +309,48 @@ void play_next(Fonts &fonts, Navigator &nav, const providers::Connection &connec
                                 jellyfin::Item copy = *next;
                                 if (copy.series_id.empty()) copy.series_id = series_id;
                                 if (copy.series_name.empty()) copy.series_name = series_name;
-                                if (!series_meta_id.empty()) {
-                                        // The card knows the show's shared id: reopen the
-                                        // universal screen so the next episode is ranked
-                                        // against every provider, not only this server.
+                                if (!copy.series_id.empty() && copy.series_id != series_id) {
+                                        failed("The server returned an episode from a different series.");
+                                        return;
+                                }
+                                // Prefer the current server. Only reopen universal resolution if
+                                // this exact next episode cannot be negotiated here.
+                                auto fallback = [&fonts, &nav, connection, copy, series_meta_id, series_name, alive, opened, failed](const std::string &why) {
+                                        if (alive.expired()) return;
+                                        if (series_meta_id.empty()) { failed(why); return; }
                                         DetailsScreen::Target target;
                                         target.meta_id = series_meta_id;
                                         target.type = "series";
                                         target.name = series_name;
-                                        target.video_id = series_meta_id + ":" + std::to_string(next->season) + ":" +
-                                                        std::to_string(next->episode);
+                                        target.video_id = series_meta_id + ":" + std::to_string(copy.season) + ":" + std::to_string(copy.episode);
                                         target.provider_id = connection.id;
-                                        target.item_id = next->id;
-                                        target.season = next->season;
-                                        target.episode = next->episode;
+                                        target.item_id = copy.id;
+                                        target.season = copy.season;
+                                        target.episode = copy.episode;
                                         target.play_best = true;
                                         opened();
                                         nav.replace_player_with_details(std::make_unique<DetailsScreen>(fonts, nav, target));
-                                        return;
+                                };
+                                std::function<void()> exhausted;
+                                if (!series_meta_id.empty()) {
+                                        exhausted = [&fonts, &nav, connection, copy, series_meta_id, series_name] {
+                                                DetailsScreen::Target target;
+                                                target.meta_id = series_meta_id;
+                                                target.type = "series";
+                                                target.name = series_name;
+                                                target.video_id = series_meta_id + ":" + std::to_string(copy.season) + ":" + std::to_string(copy.episode);
+                                                target.provider_id = connection.id;
+                                                target.item_id = copy.id;
+                                                target.season = copy.season;
+                                                target.episode = copy.episode;
+                                                target.play_best = true;
+                                                nav.push(std::make_unique<DetailsScreen>(fonts, nav, target));
+                                        };
                                 }
                                 negotiate_item(fonts, nav, connection, copy, nullptr, alive, [&nav, opened] {
                                         opened();
                                         nav.pop();
-                                }, failed, std::string(), {});
+                                }, fallback, series_meta_id, exhausted, true);
                         });
 }
 

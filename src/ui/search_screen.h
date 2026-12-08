@@ -49,7 +49,8 @@ private:
 
 	Fonts &fonts_;
 	Navigator &navigator_;
-	tabs::TabBar bar_{ tabs::SEARCH };
+	bool youtube_only_ = false;
+	tabs::TabBar bar_;
 	Area area_ = FIELD;
 	std::string query_;
 	float search_delay_ = -1; // seconds until the typed query is searched

@@ -197,3 +197,18 @@ TEST(library_allowlists_fail_closed_when_the_library_is_unknown) {
 	CHECK(access_policy::library_id_allowed(s, "srv", "lib-shows"));
 	CHECK(access_policy::library_id_allowed(s, "other", "lib-shows")); // a block on one server does not touch another
 }
+
+TEST(youtube_hub_respects_unrated_and_account_profile_permissions) {
+    profile_controls::Settings s;
+    CHECK(access_policy::youtube_visible(s));
+    CHECK(access_policy::youtube_account_allowed(s));
+    s.age_limit = true; s.allow_unrated = false;
+    CHECK(!access_policy::youtube_visible(s));
+    CHECK(!access_policy::youtube_account_allowed(s));
+    s.allow_unrated = true;
+    CHECK(access_policy::youtube_visible(s));
+    CHECK(!access_policy::youtube_account_allowed(s));
+    s.youtube_enabled = false;
+    CHECK(!access_policy::youtube_visible(s));
+    CHECK(!access_policy::youtube_account_allowed(s));
+}

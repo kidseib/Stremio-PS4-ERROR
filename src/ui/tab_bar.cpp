@@ -16,6 +16,7 @@
 #include "prism.h"
 #include "search_screen.h"
 #include "settings_screen.h"
+#include "youtube_account_screen.h"
 
 #include <algorithm>
 
@@ -25,7 +26,7 @@ namespace {
 
 const char *LABELS[COUNT] = { "Home", "Discover", "Search", "Library", "Settings" };
 const int ICON_HOME = 0, ICON_DISCOVER = 1, ICON_SEARCH = 2, ICON_LIBRARY = 3, ICON_SETTINGS = 4, ICON_SERVER = 5,
-		  ICON_ADD = 6, ICON_STREMIO = 7;
+		  ICON_ADD = 6, ICON_STREMIO = 7, ICON_YOUTUBE = 8;
 
 const float W = 1920, H = 1080;
 
@@ -86,7 +87,11 @@ void glyph(Renderer &r, float x, float cy, int which, const Color &c) {
 			r.rect(x, cy - S(1), s, S(3), c);
 			r.rect(x + s / 2 - S(1.5f), cy - s * 0.5f, S(3), s, c);
 			break;
-		case ICON_STREMIO: // a play mark in a rounded frame: Stremio's own hub
+		case ICON_YOUTUBE:
+            r.rounded_rect(x, cy - s * 0.40f, s, s * 0.80f, S(3), c);
+            r.triangle(x+s*0.38f, cy-s*0.24f, x+s*0.38f, cy+s*0.24f, x+s*0.73f, cy, theme::BASE_100);
+            break;
+        case ICON_STREMIO: // a play mark in a rounded frame: Stremio's own hub
 			r.rounded_rect(x, cy - s * 0.55f, s, s * 1.1f, S(4), c);
 			r.triangle(x + s * 0.34f, cy - s * 0.30f, x + s * 0.34f, cy + s * 0.30f, x + s * 0.72f, cy, theme::BASE_100);
 			break;
@@ -255,6 +260,11 @@ void open_stremio_hub(Fonts &fonts, Navigator &nav) {
 	nav.replace_root(std::unique_ptr<Screen>(new HomeScreen(fonts, nav, true)));
 }
 
+static void open_youtube_hub(Fonts &fonts, Navigator &nav) {
+    if (access_policy::youtube_visible(profile_controls::current()))
+        nav.replace_root(std::make_unique<YouTubeAccountScreen>(fonts, nav, false));
+}
+
 std::vector<TabBar::Item> TabBar::items() const {
 	std::vector<Item> out;
 	for (int i = 0; i < 4; i++) {
@@ -270,6 +280,8 @@ std::vector<TabBar::Item> TabBar::items() const {
 	// one more service in the rail, below the server shortcuts.
 	if (stremio().logged_in() && access_policy::stremio_visible(profile_controls::current()))
 		out.push_back({ ITEM_STREMIO, HOME, "stremio", "Stremio", ICON_STREMIO });
+	if (access_policy::youtube_visible(profile_controls::current()))
+		out.push_back({ ITEM_YOUTUBE, HOME, "youtube", "YouTube", ICON_YOUTUBE });
 	if (destination_open("settings")) out.push_back({ ITEM_SETTINGS, SETTINGS, "", "Settings", ICON_SETTINGS });
 	return out;
 }
@@ -282,6 +294,10 @@ int TabBar::default_index() const {
 		for (int i = 0; i < (int)list.size(); i++) {
 			if (list[i].kind == ITEM_SERVICE && list[i].id == provider_id_) return i;
 		}
+		return 0;
+	}
+	if (youtube_root_) {
+		for (int i = 0; i < (int)list.size(); i++) if (list[i].kind == ITEM_YOUTUBE) return i;
 		return 0;
 	}
 	if (stremio_root_) {
@@ -310,7 +326,7 @@ float TabBar::row_y(int index) const {
 	// Include the row itself: the first service is the row the break belongs
 	// to, not the one after it.
 	for (int i = 0; i <= index && i < (int)list.size(); i++) {
-		if (list[i].kind == ITEM_SERVICE || list[i].kind == ITEM_STREMIO) gap = true;
+		if (list[i].kind == ITEM_SERVICE || list[i].kind == ITEM_STREMIO || list[i].kind == ITEM_YOUTUBE) gap = true;
 	}
 	return items_top() + (index - offset_) * item_pitch() + (gap ? S(52) : 0);
 }
@@ -373,6 +389,7 @@ bool TabBar::handle_focused(uint32_t pressed, Fonts &fonts, Navigator &nav) {
 		const Item &item = list[index_];
 					switch (item.kind) {
 			case ITEM_TAB: open((Tab)item.tab, fonts, nav); break;
+			case ITEM_YOUTUBE: open_youtube_hub(fonts, nav); break;
 			case ITEM_STREMIO: open_stremio_hub(fonts, nav); break;
 			case ITEM_SERVICE: open_provider(item.id, fonts, nav); break;
 			case ITEM_ADD: nav.push(std::unique_ptr<Screen>(new ConnectedServicesScreen(fonts, nav))); break;
@@ -397,6 +414,7 @@ void TabBar::update(double dt, bool focused) {
 	// An empty rail (a service removed from another path) must not leave the
 	// focus past the end.
 	index_ = std::clamp(index_, 0, profile_index());
+	keep_visible();
 }
 
 void TabBar::draw(Renderer &r, Fonts &fonts) {
@@ -428,15 +446,16 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 	for (int i = offset_; i < (int)list.size() && i < offset_ + cap; i++) {
 		const Item &item = list[i];
 		const float y = row_y(i);
-		if (!divider_drawn && (item.kind == ITEM_SERVICE || item.kind == ITEM_STREMIO || item.kind == ITEM_ADD)) {
+		if (!divider_drawn && (item.kind == ITEM_SERVICE || item.kind == ITEM_STREMIO || item.kind == ITEM_YOUTUBE || item.kind == ITEM_ADD)) {
 			// A quiet break between Prism's own pages and the connected services.
 			if (!compact) r.text(fonts.small, "CONNECTED", S(24), y - S(30), theme::BASE_CONTENT_MUTED.with_alpha(0.72f));
 			r.rect(compact ? S(18) : S(24), y - S(18), w - (compact ? S(36) : S(58)), S(1), theme::HIGHLIGHT.with_alpha(0.07f));
 			divider_drawn = true;
 		}
 		bool active = false;
-		if (item.kind == ITEM_TAB) active = !provider_root_ && !stremio_root_ && item.tab == active_;
-		if (item.kind == ITEM_SETTINGS) active = !provider_root_ && !stremio_root_ && active_ == SETTINGS;
+		if (item.kind == ITEM_TAB) active = !provider_root_ && !stremio_root_ && !youtube_root_ && item.tab == active_;
+		if (item.kind == ITEM_SETTINGS) active = !provider_root_ && !stremio_root_ && !youtube_root_ && active_ == SETTINGS;
+		if (item.kind == ITEM_YOUTUBE) active = youtube_root_;
 		if (item.kind == ITEM_STREMIO) active = stremio_root_;
 		if (item.kind == ITEM_SERVICE) active = provider_root_ && item.id == provider_id_;
 		const bool focused = focused_ && index_ == i;

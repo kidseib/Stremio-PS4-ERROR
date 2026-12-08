@@ -13,6 +13,7 @@
 #include "nv12.h"
 #include "audio_timing.h"
 #include "playback_route.h"
+#include "playback_limits.h"
 
 #include "../core/diagnostics.h"
 #include "../core/languages.h"
@@ -138,17 +139,31 @@ public:
 		if (port_ < 0) return false;
 		stop_ = false;
 		running_ = true;
-		threads::start(entry, this, 256 * 1024, "stremio_audio_out");
+		output_error_ = 0;
+		draining_ = false;
+		paused_ = true;
+		if (!threads::start(entry, this, 256 * 1024, "stremio_audio_out")) {
+			running_ = false;
+			sceAudioOutClose(port_);
+			port_ = -1;
+			platform::log("ffmpeg: audio output thread could not start");
+			return false;
+		}
 		return true;
 	}
 
 	void close() {
 		stop_ = true;
 		while (running_) usleep(1000);
-		if (port_ >= 0) sceAudioOutClose(port_);
+		if (port_ >= 0) {
+			const int rc = sceAudioOutClose(port_);
+			platform::log("ffmpeg: audio port closed (%d, result 0x%08X)", port_, rc);
+		}
 		port_ = -1;
 		clear();
 	}
+
+	int output_error() const { return output_error_.load(); }
 
 	void write(const int16_t *samples, int frames) {
 		threads::Lock lock(mutex_);
@@ -161,9 +176,11 @@ public:
 	}
 
 	void set_paused(bool paused) { paused_ = paused; }
+	void drain_tail() { draining_ = true; }
 
 	void clear() {
 		threads::Lock lock(mutex_);
+		draining_ = false;
 		ring_.clear();
 	}
 
@@ -181,10 +198,12 @@ private:
 			bool have = false;
 			{
 				threads::Lock lock(mutex_);
-				if (!paused_ && ring_.size() >= grain.size()) {
-					std::copy(ring_.begin(), ring_.begin() + grain.size(), grain.begin());
-					ring_.erase(ring_.begin(), ring_.begin() + grain.size());
-					in_flight_ = GRAIN;
+				if (!paused_ && (ring_.size() >= grain.size() || (draining_ && !ring_.empty()))) {
+					const size_t count = std::min(ring_.size(), grain.size());
+					std::fill(grain.begin(), grain.end(), 0);
+					std::copy(ring_.begin(), ring_.begin() + count, grain.begin());
+					ring_.erase(ring_.begin(), ring_.begin() + count);
+					in_flight_ = static_cast<int>(count / CHANNELS);
 					have = true;
 				}
 			}
@@ -192,14 +211,23 @@ private:
 				usleep(4000);
 				continue;
 			}
-			sceAudioOutOutput(port_, grain.data());
-			threads::Lock lock(mutex_);
-			in_flight_ = 0;
+			const int rc = sceAudioOutOutput(port_, grain.data());
+			{
+				threads::Lock lock(mutex_);
+				in_flight_ = 0;
+			}
+			if (rc < 0) {
+				output_error_ = rc;
+				platform::log("ffmpeg: audio output failed 0x%08X", rc);
+				break;
+			}
 		}
 		running_ = false;
 	}
 
 	int port_ = -1;
+	std::atomic<int> output_error_{0};
+	std::atomic<bool> draining_{false};
 	threads::Mutex mutex_;
 	std::deque<int16_t> ring_;
 	int in_flight_ = 0;
@@ -227,6 +255,7 @@ public:
 	void write(const int16_t *samples, int frames) { SDL_QueueAudio(dev_, samples, (Uint32)(frames * CHANNELS * 2)); }
 	double queued() { return SDL_GetQueuedAudioSize(dev_) / (double)(RATE * CHANNELS * 2); }
 	void set_paused(bool paused) { SDL_PauseAudioDevice(dev_, paused ? 1 : 0); }
+	void drain_tail() {} // SDL accepts partial buffers
 	void clear() { SDL_ClearQueuedAudio(dev_); }
 
 private:
@@ -248,6 +277,7 @@ public:
 		abort_ = false;
 		eof_ = false;
 		has_audio_ = false;
+		audio_tail_clock_ = false;
 		duration_ = 0;
 		audio_end_ = start;
 		wall_pts_ = start;
@@ -296,6 +326,7 @@ public:
 			seek_target_ = target;
 			seek_requested_ = true;
 			eof_ = false;
+			audio_tail_clock_ = false;
 			if (audio_ok_) audio_.clear();
 			audio_end_ = target;
 		}
@@ -306,6 +337,13 @@ public:
 
 	void update() override {
 		if (state_ == IDLE || state_ == FAILED || state_ == ENDED) return;
+#if defined(STREMIO_PS4)
+		if (audio_ok_ && audio_.output_error() < 0) {
+			error_ = "PS4 audio output failed. Try another source or reopen playback.";
+			state_ = FAILED;
+			return;
+		}
+#endif
 		if (failed_) {
 			threads::Lock lock(mutex_);
 			error_ = thread_error_;
@@ -313,6 +351,11 @@ public:
 			return;
 		}
 		if (state_ == OPENING && opened_) {
+			if (!audio_ok_ && audio_sel_ >= 0) {
+				error_ = "Could not open the audio output.";
+				state_ = FAILED;
+				return;
+			}
 			state_ = want_playing_ ? PLAYING : PAUSED;
 			if (state_ == PLAYING) {
 				wall_running_ = true;
@@ -324,6 +367,12 @@ public:
 		bool have = false, ended = false;
 		{
 			threads::Lock lock(mutex_);
+			if (state_ == PLAYING && eof_ && has_audio_ && !audio_tail_clock_ && audio_.queued() <= 0.0) {
+				wall_pts_ = audio_end_.load();
+				wall_start_ = platform::now();
+				wall_running_ = true;
+				audio_tail_clock_ = true;
+			}
 			const double now = clock();
 			const bool show_first = show_next_ && !frames_.empty();
 			while (frames_.size() >= 2 && frames_[1].pts <= now) {
@@ -338,7 +387,7 @@ public:
 				show_next_ = false;
 				have = true;
 			}
-			const bool audio_drained = !has_audio_ || audio_.queued() < 0.03;
+			const bool audio_drained = !has_audio_ || audio_.queued() <= 0.0;
 			ended = state_ == PLAYING && eof_ && frames_.empty() && audio_drained;
 		}
 		if (have) upload(shown_);
@@ -434,7 +483,7 @@ private:
 	};
 
 	double clock() const {
-		if (has_audio_) return audio_end_ - const_cast<AudioOut &>(audio_).queued();
+		if (has_audio_ && !audio_tail_clock_) return audio_end_ - const_cast<AudioOut &>(audio_).queued();
 		return wall_running_ ? wall_pts_ + (platform::now() - wall_start_) : wall_pts_.load();
 	}
 
@@ -705,6 +754,14 @@ private:
 			}
 		};
 		auto on_video = [&]() {
+#if defined(STREMIO_PS4)
+            if (!video::ps4_dimensions_supported(frame->width, frame->height)) {
+                diagnostics::record(diagnostics::Event::VideoFormat, 0, frame->height, 0);
+                fail("Stream exceeds the PS4 1080p playback limit. Choose a smaller version or server transcode.");
+                abort_ = true;
+                return;
+            }
+#endif
 			const double pts = pts_of(vi);
 			if (pts >= 0 && pts < skip_until - 0.04) return;
 			int w = frame->width & ~1, h = frame->height & ~1;
@@ -902,7 +959,7 @@ private:
 			si = index;
 		};
 		auto drain = [&](AVCodecContext *ctx, bool video) {
-			while (avcodec_receive_frame(ctx, frame) >= 0) {
+			while (!abort_ && avcodec_receive_frame(ctx, frame) >= 0) {
 				video ? on_video() : on_audio();
 				av_frame_unref(frame);
 			}
@@ -961,7 +1018,14 @@ private:
 		}
 		video_track = vi >= 0;
 		if (video_track) video_codec_name = avcodec_get_name(fmt->streams[vi]->codecpar->codec_id);
-		if (vi >= 0 && !open_decoder(vi, vdec)) vi = -1;
+		#if defined(STREMIO_PS4)
+        if (vi >= 0 && !video::ps4_dimensions_supported(fmt->streams[vi]->codecpar->width,
+                                                       fmt->streams[vi]->codecpar->height)) {
+            fail("Stream exceeds the PS4 1080p playback limit. Choose a smaller version or server transcode.");
+            goto done;
+        }
+#endif
+        if (vi >= 0 && !open_decoder(vi, vdec)) vi = -1;
 		// Audio must never continue over a black picture. A video track whose
 		// decoder this build does not contain is a failed source, so Play Best
 		// can try another copy or a server transcode.
@@ -1052,6 +1116,7 @@ private:
 				if ((err == AVERROR_EOF || avio_feof(fmt->pb)) && reader_error.empty()) {
 					if (vdec) { avcodec_send_packet(vdec, nullptr); drain(vdec, true); avcodec_flush_buffers(vdec); }
 					if (adec) { avcodec_send_packet(adec, nullptr); drain(adec, false); avcodec_flush_buffers(adec); }
+					if (audio_ok_) audio_.drain_tail();
 					eof_ = true;
 					continue;
 				}
@@ -1122,6 +1187,7 @@ private:
 	std::atomic<double> wall_pts_{ 0 };
 	double wall_start_ = 0;
 	std::atomic<bool> wall_running_{ false };
+	std::atomic<bool> audio_tail_clock_{ false };
 	// Timing stats.
 	std::atomic<int64_t> upload_us_{ 0 };
 	std::atomic<int> uploads_{ 0 };

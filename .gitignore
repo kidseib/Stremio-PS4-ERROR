@@ -43,3 +43,6 @@ __pycache__/
 *.swp
 .vscode/
 .idea/
+
+# Google OAuth device client configuration (local testing only).
+youtube_oauth_client.json

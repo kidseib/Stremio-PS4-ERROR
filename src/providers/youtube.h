@@ -16,6 +16,13 @@ struct Video {
         std::string id, title, channel, duration, thumbnail, description;
 };
 
+// Only independently playable, already-offered muxed or HLS routes.
+struct Format {
+        std::string url, user_agent;
+        int height = 0; // unknown for an uninspected HLS manifest
+        bool hls = false;
+};
+
 struct Stream {
         std::string url;      // muxed H.264/AAC, or the HLS manifest
         std::string hls;
@@ -25,6 +32,7 @@ struct Stream {
         std::string title;
         int height = 0;
         bool live = false;
+        std::vector<Format> formats; // one playable option per known resolution, plus HLS
         bool needs_two_inputs() const { return !video_url.empty() && !audio_url.empty(); }
         bool playable() const { return !url.empty() || !hls.empty(); }
 };

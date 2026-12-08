@@ -86,6 +86,24 @@ bool aac_mp4(const std::string &mime) {
         return mime.rfind("audio/mp4", 0) == 0 && mime.find("mp4a") != std::string::npos;
 }
 
+// Prefer the highest known height within the cap, then the lowest above it.
+bool better_height(int height, int chosen, int max_height) {
+        if (height <= 0) return false;
+        if (chosen <= 0) return true;
+        const bool fits = height <= max_height, chosen_fits = chosen <= max_height;
+        if (fits != chosen_fits) return fits;
+        return fits ? height > chosen : height < chosen;
+}
+
+void remember_format(std::vector<Format> &formats, Format format) {
+        // Same height offered by several responses is one UI option. Retain
+        // the exact URL and headers from the response that offered it.
+        for (const Format &existing : formats) {
+                if (existing.hls == format.hls && existing.height == format.height) return;
+        }
+        formats.push_back(std::move(format));
+}
+
 const Json *best_height(const std::vector<const Json *> &formats, int max_height) {
         const Json *best = nullptr;
         for (const Json *format : formats) {
@@ -95,10 +113,7 @@ const Json *best_height(const std::vector<const Json *> &formats, int max_height
                         continue;
                 }
                 const int chosen = (int)(*best)["height"].as_int(0);
-                const bool fits = height > 0 && height <= max_height;
-                const bool chosen_fits = chosen > 0 && chosen <= max_height;
-                if (fits && (!chosen_fits || height > chosen)) best = format;
-                else if (!fits && !chosen_fits && height > 0 && (chosen == 0 || height < chosen)) best = format;
+                if (better_height(height, chosen, max_height)) best = format;
         }
         return best;
 }
@@ -178,6 +193,13 @@ bool parse_player(const std::string &body, Stream &out, std::string &error, int 
                         else if (aac_mp4(mime)) audio_only.push_back(&format);
                 }
         }
+        for (const Json *format : muxed) {
+                const int height = (int)(*format)["height"].as_int(0);
+                if (height > 0 && height <= 1080)
+                        remember_format(out.formats, {(*format)["url"].as_string(), out.user_agent, height, false});
+        }
+        const std::string manifest = root["streamingData"]["hlsManifestUrl"].as_string();
+        if (!manifest.empty()) remember_format(out.formats, {manifest, out.user_agent, 0, true});
         if (const Json *best = best_height(muxed, max_height)) {
                 out.url = (*best)["url"].as_string();
                 out.height = (int)(*best)["height"].as_int(0);
@@ -200,8 +222,13 @@ bool parse_player(const std::string &body, Stream &out, std::string &error, int 
                 }
         }
         if (out.url.empty()) {
-                out.hls = root["streamingData"]["hlsManifestUrl"].as_string();
+                out.hls = manifest;
                 out.url = out.hls;
+                if (!out.hls.empty()) {
+                        out.video_url.clear();
+                        out.audio_url.clear();
+                        out.height = 0; // manifest variant not inspected
+                }
         }
         if (!out.playable() && !out.needs_two_inputs()) {
                 error = "YouTube offered no muxed H.264/AAC or HLS stream for this video";
@@ -252,6 +279,7 @@ void resolve(const std::string &video_id, int max_height, StreamDone done) {
                 StreamDone done;
                 std::string visitor;
                 size_t profile = 0;
+                std::vector<Format> formats;
                 Stream muxed;
                 bool has_muxed = false;
                 Stream hls;
@@ -267,6 +295,13 @@ void resolve(const std::string &video_id, int max_height, StreamDone done) {
         auto finish = [state](bool ok, Stream stream, const std::string &error) {
                 if (state->finished) return;
                 state->finished = true;
+                if (ok) {
+                        stream.formats = state->formats;
+                        std::stable_sort(stream.formats.begin(), stream.formats.end(), [](const Format &a, const Format &b) {
+                                if (a.hls != b.hls) return !a.hls;
+                                return a.height > b.height;
+                        });
+                }
                 state->done(ok, stream, error);
         };
 
@@ -337,6 +372,10 @@ void resolve(const std::string &video_id, int max_height, StreamDone done) {
                                 return;
                         }
                         stream.user_agent = profile.user_agent;
+                        for (Format &format : stream.formats) {
+                                format.user_agent = profile.user_agent;
+                                remember_format(state->formats, format);
+                        }
                         if (!stream.hls.empty()) {
                                 if (!state->has_hls) {
                                         state->hls = stream;
@@ -346,7 +385,7 @@ void resolve(const std::string &video_id, int max_height, StreamDone done) {
                                 return;
                         }
                         if (!stream.url.empty()) {
-                                if (!state->has_muxed) {
+                                if (!state->has_muxed || better_height(stream.height, state->muxed.height, state->max_height)) {
                                         state->muxed = stream;
                                         state->has_muxed = true;
                                 }

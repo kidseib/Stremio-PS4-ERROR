@@ -90,7 +90,7 @@ struct MediaSource {
 	// What the copy actually contains, from MediaStreams. Empty means the server
 	// did not say, which is never treated as proof either way.
 	std::string video_codec, audio_codec;
-	int height = 0, audio_channels = 0;
+	int height = 0, width = 0, audio_channels = 0;
 	int64_t bitrate = 0; // bits per second, when the server reports it
 	int64_t runtime_ticks = 0;
 	bool supports_direct_play = false;
@@ -104,6 +104,7 @@ struct MediaSource {
 	// media on servers that do not report streams.
 	bool audio_playable() const;
 	bool video_playable() const;
+	bool direct_dimensions_safe() const;
 	// The AvPlayer backend only opens MP4/H.264 with an audio format it can
 	// output. The default FFmpeg backend decodes the wider list in software.
 	bool audio_playable_hardware() const;
@@ -117,13 +118,13 @@ struct PlaybackChoice {
 	const MediaSource *source = nullptr;
 	bool transcode = false;
 };
-PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend);
+PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardware_backend, int preferred_height = 1080);
 
-// Other copies that can actually play, in fallback order: remaining direct
-// routes first, then transcode routes when the FFmpeg backend can open HLS.
-// `chosen_id` is left out so a failed source is not retried immediately.
+// Other copies that can actually play: bounded direct routes, then HLS
+// transcodes, then remaining dimension-safe direct routes. Never raw UHD.
+// Exclude only the failed route, not a distinct transcode of the same copy.
 std::vector<MediaSource> fallback_sources(const std::vector<MediaSource> &sources, bool hardware_backend,
-                const std::string &chosen_id);
+                const std::string &chosen_id, bool chosen_transcode = false, int preferred_height = 1080);
 
 // The audio codecs the FFmpeg software decoder handles on the console. Pure and
 // exposed so the play path and the tests use one list.
@@ -237,7 +238,7 @@ void fetch_latest_page(const Connection &connection, const std::string &library_
 void fetch_resume(const Connection &connection, int limit, ItemsDone done);
 void fetch_episodes(const Connection &connection, const std::string &series_id, ItemsDone done);
 void fetch_item(const Connection &connection, const std::string &item_id, ItemDone done);
-void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done);
+void fetch_playback(const Connection &connection, const std::string &item_id, PlaybackDone done, int preferred_height = 1080);
 void search(const Connection &connection, const std::string &term, int limit, ItemsDone done);
 void search_page(const Connection &connection, const std::string &term, int start, int limit, ItemsDone done);
 // Matches a Stremio library entry (IMDb id) against this server. Empty answer

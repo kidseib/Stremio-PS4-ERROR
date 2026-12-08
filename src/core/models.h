@@ -140,6 +140,7 @@ struct StreamItem {
 	enum Source { URL, YOUTUBE, TORRENT, EXTERNAL, OTHER };
 	Source source = OTHER;
 	std::string url, name, description, addon_name;
+	std::string addon_transport; // in-memory identity; never log or persist configured transport URLs
 	// Torrents: the info-hash (lower-case hex), the file (-1 = the engine
 	// picks the largest video) and the add-on's trackers ("sources").
 	std::string info_hash;

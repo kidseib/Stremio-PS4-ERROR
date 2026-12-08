@@ -104,6 +104,7 @@ TEST(resolver_does_not_send_an_episode_meta_id_as_an_imdb_id) {
 }
 
 #include "../src/core/confirmed_matches.h"
+#include "../src/core/profile_controls.h"
 #include "../src/providers/connection_store.h"
 #include "fakes.h"
 #include <cstdio>
@@ -128,6 +129,7 @@ TEST(resolver_autoplay_reuses_confirmed_series_not_previous_episode) {
 	saved.connection_id = connection.id;
 	saved.item_id = "e3";
 	saved.type = "episode";
+	saved.profile_id = profile_controls::current().profile_id;
 	saved.season = 2;
 	saved.episode = 3;
 	CHECK(confirmed_matches::remember("tt1234567", saved));
@@ -136,7 +138,7 @@ TEST(resolver_autoplay_reuses_confirmed_series_not_previous_episode) {
 		if (r.url.find("/Items/e3?") != std::string::npos)
 			return fake::json(R"({"Id":"e3","Name":"Previous","Type":"Episode","SeriesId":"series","ParentIndexNumber":2,"IndexNumber":3})");
 		if (r.url.find("/Shows/series/Episodes?") != std::string::npos)
-			return fake::json(R"({"Items":[{"Id":"e3","Type":"Episode","SeriesId":"series","ParentIndexNumber":2,"IndexNumber":3},{"Id":"e4","Type":"Episode","SeriesId":"series","ParentIndexNumber":2,"IndexNumber":4}]})");
+			return fake::json(R"({"Items":[{"Id":"e3","Type":"Episode","SeriesId":"series","ParentIndexNumber":2,"IndexNumber":3},{"Id":"wrong-e4","Type":"Episode","SeriesId":"other-series","ParentIndexNumber":2,"IndexNumber":4},{"Id":"e4","Type":"Episode","SeriesId":"series","ParentIndexNumber":2,"IndexNumber":4}]})");
 		return fake::json("unexpected request", 404);
 	};
 	auto alive = std::make_shared<int>(1);

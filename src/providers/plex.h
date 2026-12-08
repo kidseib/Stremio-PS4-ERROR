@@ -53,7 +53,7 @@ void fetch_latest_page(const Connection &connection, const std::string &library_
 void fetch_resume(const Connection &connection, int limit, jellyfin::ItemsDone done);
 void fetch_episodes(const Connection &connection, const std::string &series_id, jellyfin::ItemsDone done);
 void fetch_item(const Connection &connection, const std::string &item_id, jellyfin::ItemDone done);
-void fetch_playback(const Connection &connection, const std::string &item_id, jellyfin::PlaybackDone done);
+void fetch_playback(const Connection &connection, const std::string &item_id, jellyfin::PlaybackDone done, int preferred_height = 1080);
 void search(const Connection &connection, const std::string &term, int limit, jellyfin::ItemsDone done);
 void search_page(const Connection &connection, const std::string &term, int start, int limit,
                 jellyfin::ItemsDone done);

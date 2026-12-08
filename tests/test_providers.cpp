@@ -868,7 +868,7 @@ TEST(plex_playback_prefers_direct_and_keeps_an_hls_route) {
         fake::handler = [](const http::Request &) {
                 return fake::json(R"({"MediaContainer":{"Metadata":[{"ratingKey":"10","Media":[)"
                                   R"({"id":1,"title":"1080p","videoCodec":"h264","audioCodec":"aac","height":1080,)"
-                                  R"("bitrate":8000000,"duration":9000000,"Part":[{"id":5,)"
+                                  R"("bitrate":8000,"duration":9000000,"Part":[{"id":5,)"
                                   R"("key":"/library/parts/5/file.mp4","container":"mp4"}]}]}]}})");
         };
         providers::Connection plex = jellyfin_connection();
@@ -885,6 +885,8 @@ TEST(plex_playback_prefers_direct_and_keeps_an_hls_route) {
                 CHECK_EQ(sources[0].direct_url, std::string("http://plex.local:32400/library/parts/5/file.mp4"));
                 CHECK(!sources[0].transcoding_url.empty());
                 CHECK_EQ(sources[0].video_codec, std::string("h264"));
+                CHECK_EQ(sources[0].bitrate, int64_t(8000000));
+                CHECK(sources[0].transcoding_url.find("videoResolution=1920x1080") != std::string::npos);
         }
 }
 
@@ -1039,11 +1041,31 @@ TEST(jellyfin_episode_order_helpers) {
         CHECK(chosen && chosen->id == "e2");
         const jellyfin::Item *next = jellyfin::episode_after(episodes, 1, 2);
         CHECK(next && next->id == "e3");
-        // Crossing a season boundary follows the server's own order.
+        // Crossing a season boundary follows season/episode order.
         next = jellyfin::episode_after(episodes, 1, 3);
         CHECK(next && next->id == "e4");
         CHECK(jellyfin::episode_after(episodes, 2, 1) == nullptr); // end of the show
         CHECK(jellyfin::episode_after({}, 1, 1) == nullptr);
+}
+
+TEST(jellyfin_autoplay_ignores_server_order_and_duplicate_episode_numbers) {
+        std::vector<jellyfin::Item> episodes(7);
+        const int seasons[] = {2, 1, 1, 0, 1, 1, 1};
+        const int numbers[] = {1, 3, 2, 1, 2, 1, 4};
+        for (size_t i = 0; i < episodes.size(); ++i) {
+                episodes[i].season = seasons[i];
+                episodes[i].episode = numbers[i];
+                episodes[i].id = std::to_string(i);
+        }
+        episodes[5].played = true;
+        const auto *first = jellyfin::choose_episode(episodes, -1, -1);
+        CHECK(first && first->season == 1 && first->episode == 2);
+        const auto *next = jellyfin::episode_after(episodes, 1, 2);
+        CHECK(next && next->season == 1 && next->episode == 3);
+        next = jellyfin::episode_after(episodes, 1, 4);
+        CHECK(next && next->season == 2 && next->episode == 1);
+        CHECK(jellyfin::episode_after(episodes, 1, 9) == nullptr);
+        CHECK(jellyfin::episode_after(episodes, 2, 1) == nullptr);
 }
 
 TEST(jellyfin_choose_source_prefers_direct_and_falls_back_to_hls) {
@@ -1201,8 +1223,7 @@ TEST(jellyfin_choose_source_prefers_a_reliable_1080p_copy_over_4k) {
 
         // The same rule applies to fallbacks after the first copy fails.
         auto rest = jellyfin::fallback_sources(sources, false, "hd");
-        CHECK_EQ(rest.size(), size_t(1));
-        if (!rest.empty()) CHECK_EQ(rest[0].id, std::string("uhd"));
+        CHECK(rest.empty()); // never fall back to the raw 4K version
 
         // DirectPlay still wins when the copies are otherwise comparable.
         MediaSource play = hd;
@@ -1387,4 +1408,98 @@ TEST(server_discovery_parses_addresses_and_ignores_bad_answers) {
         CHECK(!server.name.empty());
         CHECK(!providers::parse_discovery_response("not json", server));
         CHECK(!providers::parse_discovery_response(R"({"Address":"ftp://host"})", server));
+}
+
+TEST(jellyfin_remote_quality_preference_sets_bandwidth_and_height) {
+        fake::reset();
+        std::string sent;
+        fake::handler = [&](const http::Request &r) {
+                sent = r.body;
+                return fake::json(R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":true}]})");
+        };
+        jellyfin::fetch_playback(jellyfin_connection(), "i1",
+                [](bool, std::vector<jellyfin::MediaSource> &, const std::string &) {}, 720);
+        fake::settle();
+        const Json body = Json::parse(sent);
+        CHECK_EQ(body["MaxStreamingBitrate"].as_int(), int64_t(5000000));
+        CHECK_EQ(body["DeviceProfile"]["MaxStreamingBitrate"].as_int(), int64_t(5000000));
+        CHECK_EQ(body["DeviceProfile"]["CodecProfiles"][0]["Conditions"][0]["Value"].as_int(), int64_t(720));
+}
+
+TEST(jellyfin_low_bandwidth_chooses_transcode_and_keeps_same_copy_fallback) {
+        jellyfin::MediaSource source;
+        source.id = "same";
+        source.direct_url = "https://server/video.mp4";
+        source.transcoding_url = "https://server/master.m3u8";
+        source.play_method = "DirectPlay";
+        source.video_codec = "h264";
+        source.audio_codec = "aac";
+        source.container = "mp4";
+        source.height = 1080;
+        source.bitrate = 9000000;
+        const std::vector<jellyfin::MediaSource> sources{source};
+        auto choice = jellyfin::choose_source(sources, false, 720);
+        CHECK(choice.source && choice.transcode);
+        choice = jellyfin::choose_source(sources, false, 1080);
+        CHECK(choice.source && !choice.transcode);
+        auto fallback = jellyfin::fallback_sources(sources, false, source.id, false);
+        CHECK_EQ(fallback.size(), size_t(1));
+        if (!fallback.empty()) {
+                CHECK(fallback[0].direct_url.empty());
+                CHECK_EQ(fallback[0].transcoding_url, source.transcoding_url);
+                CHECK_EQ(fallback[0].play_method, std::string("Transcode"));
+        }
+        CHECK(jellyfin::fallback_sources(sources, true, source.id, false).empty());
+}
+
+
+TEST(jellyfin_uhd_only_requires_transcode_even_with_gigabit_bitrate) {
+    using jellyfin::MediaSource;
+    MediaSource raw;
+    raw.id = "uhd";
+    raw.width = 3840; raw.height = 1000; // very wide cropped 4K
+    raw.bitrate = 2000000;
+    raw.video_codec = "h264"; raw.audio_codec = "aac"; raw.container = "mp4";
+    raw.direct_url = "https://server/uhd.mp4";
+    raw.play_method = "DirectPlay";
+    std::vector<MediaSource> sources{raw};
+    for (bool hardware : {false, true}) {
+        CHECK(!jellyfin::choose_source(sources, hardware).source);
+        CHECK(jellyfin::fallback_sources(sources, hardware, "other").empty());
+    }
+    sources[0].transcoding_url = "https://server/master.m3u8";
+    auto choice = jellyfin::choose_source(sources, false);
+    CHECK(choice.source && choice.transcode);
+    CHECK(!jellyfin::choose_source(sources, true).source);
+    CHECK(jellyfin::fallback_sources(sources, false, "uhd", true).empty());
+    auto fallback = jellyfin::fallback_sources(sources, false, "other");
+    CHECK(fallback.size() == 1 && fallback[0].direct_url.empty());
+}
+
+TEST(jellyfin_720p_does_not_fall_back_to_1080p_without_permission) {
+    jellyfin::MediaSource source;
+    source.id = "hd"; source.width = 1920; source.height = 1080;
+    source.video_codec = "h264"; source.audio_codec = "aac";
+    source.direct_url = "https://server/hd.mp4";
+    source.bitrate = 8000000;
+    std::vector<jellyfin::MediaSource> sources{source};
+    CHECK(!jellyfin::choose_source(sources, false, 720).source);
+    CHECK(jellyfin::fallback_sources(sources, false, "other", false, 720).empty());
+    CHECK(jellyfin::choose_source(sources, false, 1080).source);
+}
+
+TEST(jellyfin_parses_width_and_requests_bounded_width) {
+    std::vector<jellyfin::MediaSource> sources;
+    CHECK(jellyfin::parse_playback(R"({"MediaSources":[{"Id":"s","SupportsDirectPlay":true,"DirectStreamUrl":"/v","MediaStreams":[{"Type":"Video","Codec":"h264","Width":3840,"Height":1000}]}]})", sources));
+    CHECK(sources.size() == 1 && sources[0].width == 3840 && !sources[0].direct_dimensions_safe());
+    fake::reset();
+    fake::handler = [](const http::Request &r) {
+        const Json body = Json::parse(r.body);
+        const Json &condition = body["DeviceProfile"]["CodecProfiles"][0]["Conditions"][1];
+        CHECK_EQ(condition["Property"].as_string(), std::string("Width"));
+        CHECK_EQ(condition["Value"].as_int(), int64_t(1280));
+        return fake::json(R"({"MediaSources":[{"Id":"s","SupportsDirectPlay":true}]})");
+    };
+    jellyfin::fetch_playback(jellyfin_connection(), "s", [](bool, std::vector<jellyfin::MediaSource>&, const std::string&) {}, 720);
+    fake::settle();
 }

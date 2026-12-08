@@ -34,14 +34,14 @@ struct Match {
 	std::string profile_id;
 };
 
-// Records (or replaces) the match for one meta id on one connection.
+// Records (or replaces) the match for one meta id, connection and profile.
 bool remember(const std::string &meta_id, const Match &match);
-// The remembered match for that title on that connection, or nullptr.
-const Match *find(const std::string &meta_id, const std::string &connection_id);
-// Every remembered match for one title (bounded by what was confirmed).
-std::vector<Match> all(const std::string &meta_id);
-// Forgets one title on one connection; the rest of the store is untouched.
-bool forget(const std::string &meta_id, const std::string &connection_id);
+// The remembered match for that title, connection and profile, or nullptr.
+const Match *find(const std::string &meta_id, const std::string &connection_id, const std::string &profile_id);
+// Every remembered match for one title and profile.
+std::vector<Match> all(const std::string &meta_id, const std::string &profile_id);
+// Forgets one title on one connection and profile; the rest of the store is untouched.
+bool forget(const std::string &meta_id, const std::string &connection_id, const std::string &profile_id);
 // Number of titles with at least one confirmed match.
 size_t size();
 

@@ -221,24 +221,34 @@ void DetailsScreen::resolve_youtube() {
 			streams_status_ = error;
 			return;
 		}
-		StreamItem stream;
-		stream.source = StreamItem::URL;
-		stream.url = !resolved.url.empty() ? resolved.url : resolved.hls;
-		stream.name = "YouTube" + (resolved.height > 0 ? "  " + std::to_string(resolved.height) + "p" : "");
-		stream.description = resolved.title.empty() ? target_.name : resolved.title;
-		stream.addon_name = "YouTube";
-		if (!resolved.user_agent.empty()) stream.request_headers.push_back("User-Agent: " + resolved.user_agent);
-		if (!resolved.hls.empty() && resolved.url == resolved.hls) {
-			stream.description += "  H.264 / AAC / HLS";
-			stream.request_headers.push_back("Referer: https://www.youtube.com/");
-		} else {
-			stream.description += "  H.264 / AAC / MP4";
-		}
-		streams_.push_back(std::move(stream));
-		assessments_.push_back(history_.assess(streams_.back(), VideoPlayer::hardware_selected()));
+                // Each independently playable response is a genuine Sources
+                // choice. Never label an uninspected manifest as 720p/1080p.
+                auto add = [this, &resolved](const youtube::Format &format) {
+                        if (format.url.empty() || (format.hls && VideoPlayer::hardware_selected())) return;
+                        StreamItem stream;
+                        stream.source = StreamItem::URL;
+                        stream.url = format.url;
+                        stream.name = format.hls ? "YouTube HLS (quality varies)" :
+                                "YouTube" + (format.height > 0 ? "  " + std::to_string(format.height) + "p" : "");
+                        stream.description = resolved.title.empty() ? target_.name : resolved.title;
+                        stream.addon_name = "YouTube";
+                        if (!format.user_agent.empty()) stream.request_headers.push_back("User-Agent: " + format.user_agent);
+                        if (format.hls) {
+                                stream.description += "  HLS / quality determined by player";
+                                stream.request_headers.push_back("Referer: https://www.youtube.com/");
+                        } else {
+                                stream.description += "  H.264 / AAC / MP4";
+                        }
+                        streams_.push_back(std::move(stream));
+                        assessments_.push_back(history_.assess(streams_.back(), VideoPlayer::hardware_selected()));
+                };
+                for (const youtube::Format &format : resolved.formats) add(format);
+                if (streams_.empty() && resolved.playable())
+                        add({resolved.url, resolved.user_agent, resolved.height, !resolved.hls.empty()});
+
 		addons_.push_back("YouTube");
 		refilter();
-		if (streams_.empty()) streams_status_ = "YouTube returned no playable stream.";
+		if (streams_.empty()) streams_status_ = "No compatible YouTube route for this playback backend. Try the FFmpeg player.";
 		else streams_status_.clear();
 	});
 }
@@ -283,9 +293,9 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 					const failure::Stage stage = failure::classify(error);
 					failure::note(stage);
 					// One sanitized line per failed source: attribution, stage, HTTP
-					// status. The label is sanitized by diagnostics; nothing else is
+					// status. Only the category is exported; nothing else is
 					// copied from the message.
-					diagnostics::record_attempt(provider, (int)stage, failure::http_status(error), 0);
+					diagnostics::record_attempt(diagnostics::SourceKind::ADDON, (int)stage, failure::http_status(error), 0);
 					if (failure::advice(stage)[0]) provider_error_ += "  \xE2\x80\x94  " + std::string(failure::advice(stage));
 				}
 				const bool hardware = VideoPlayer::hardware_selected();
