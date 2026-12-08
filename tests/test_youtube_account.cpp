@@ -106,3 +106,24 @@ TEST(youtube_account_channel_uploads_uses_official_playlist_and_video_ids) {
     fake::settle();
     CHECK_EQ(calls, 2);
 }
+
+TEST(youtube_account_accepts_web_json_and_saves_client_from_ui) {
+    fake::reset();
+    const std::string path = platform::data_dir() + "youtube_oauth_client.json";
+    platform::remove_file(path);
+    platform::write_file(path, R"({"web":{"client_id":"web-client","client_secret":"web-secret"}})");
+    CHECK_EQ(configured_client().id, std::string("web-client"));
+    CHECK_EQ(configured_client().secret, std::string("web-secret"));
+
+    const Client client{"saved-client", "saved-secret"};
+    std::string error = "old";
+    CHECK(save_client(client, error));
+    CHECK(error.empty());
+    CHECK_EQ(configured_client().id, std::string("saved-client"));
+    CHECK_EQ(configured_client().secret, std::string("saved-secret"));
+
+    CHECK(!save_client({"bad id", "saved-secret"}, error));
+    CHECK(!error.empty());
+    CHECK_EQ(configured_client().id, std::string("saved-client"));
+    platform::remove_file(path);
+}

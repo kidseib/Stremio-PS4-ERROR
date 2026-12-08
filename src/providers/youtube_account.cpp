@@ -3,6 +3,7 @@
 #include "../net/http.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
+#include <cstdlib>
 #include <map>
 
 namespace youtube_account {
@@ -14,6 +15,12 @@ bool safe(const std::string &value, size_t limit) {
     if (value.empty() || value.size() > limit) return false;
     for (unsigned char c : value) if (c <= 32 || c >= 127) return false;
     return true;
+}
+std::string trim(const std::string &value) {
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = value.find_last_not_of(" \t\r\n");
+    return value.substr(first, last - first + 1);
 }
 std::string field(const char *key, const std::string &value) {
     return std::string(key) + "=" + urls::encode_unreserved(value);
@@ -60,14 +67,53 @@ void token_request(const std::string &body, const std::string &old_refresh, Toke
 }
 } // namespace
 
-Client configured_client() {
-    std::string text;
-    if (!platform::read_file(platform::data_dir() + "youtube_oauth_client.json", text) || text.size() > 16384) return {};
+Client parse_client(const std::string &text) {
     const Json j = Json::parse(text);
-    const Json &keys = j["installed"].is_object() ? j["installed"] : j;
-    Client c{keys["client_id"].as_string(), keys["client_secret"].as_string()};
-    if (!safe(c.id, 1024) || !safe(c.secret, 1024)) return {};
-    return c;
+    const Json &installed = j["installed"], &web = j["web"];
+    const Json &keys = installed.is_object() ? installed : web.is_object() ? web : j;
+    Client c{trim(keys["client_id"].as_string()), trim(keys["client_secret"].as_string())};
+    return safe(c.id, 1024) && safe(c.secret, 1024) ? c : Client{};
+}
+Client configured_client() {
+    const std::string saved = platform::data_dir() + "youtube_oauth_client.json";
+    std::vector<std::string> candidates = { saved };
+    // The console has no file picker. Accept the same file from a USB drive so
+    // the owner can move it across without an FTP client.
+    for (const char *root : { "/mnt/usb0", "/mnt/usb1", "/mnt/ext0", "/mnt/ext1" }) {
+        candidates.push_back(std::string(root) + "/youtube_oauth_client.json");
+        candidates.push_back(std::string(root) + "/Prism/youtube_oauth_client.json");
+    }
+    std::string text;
+    for (const std::string &path : candidates) {
+        if (!platform::read_file(path, text) || text.size() > 16384) continue;
+        Client client = parse_client(text);
+        if (!client.configured()) continue;
+        if (path != saved) platform::write_file(saved, text);
+        return client;
+    }
+    const char *id = std::getenv("PRISM_YOUTUBE_CLIENT_ID");
+    const char *secret = std::getenv("PRISM_YOUTUBE_CLIENT_SECRET");
+    if (!id || !secret) return {};
+    Client c{trim(id), trim(secret)};
+    return safe(c.id, 1024) && safe(c.secret, 1024) ? c : Client{};
+}
+bool save_client(const Client &client, std::string &error) {
+    const Client clean{trim(client.id), trim(client.secret)};
+    if (!safe(clean.id, 1024) || !safe(clean.secret, 1024)) {
+        error = "Enter a valid client ID and client secret.";
+        return false;
+    }
+    Json installed = Json::object();
+    installed.set("client_id", clean.id);
+    installed.set("client_secret", clean.secret);
+    Json root = Json::object();
+    root.set("installed", installed);
+    if (!platform::write_file(platform::data_dir() + "youtube_oauth_client.json", root.dump() + "\n")) {
+        error = "Could not save the OAuth client in the Prism data folder.";
+        return false;
+    }
+    error.clear();
+    return true;
 }
 void start(const Client &client, CodeDone done) {
     if (!client.configured()) { done(false, {}, "Google OAuth client not configured."); return; }

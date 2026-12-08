@@ -2,6 +2,7 @@
 #include "../core/profile_controls.h"
 #include "../core/access_policy.h"
 #include "../platform/platform.h"
+#include "keyboard_screen.h"
 #include "search_screen.h"
 #include "theme.h"
 #include <algorithm>
@@ -16,7 +17,7 @@ YouTubeAccountScreen::YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool st
     token_ = session(profile_);
     if (!token_.access.empty()) load();
     else status_ = client_.configured() ? "Cross: link your Google account (read-only)." :
-        "Google account linking needs a Prism OAuth client configured by its developer.";
+        "Set up a Google TV OAuth client once, then link your account.";
 }
 bool YouTubeAccountScreen::permitted() const {
     const auto &rules = profile_controls::current();
@@ -29,6 +30,35 @@ void YouTubeAccountScreen::fail(const std::string &message) {
     busy_ = false;
     code_ = {};
     status_ = message;
+}
+void YouTubeAccountScreen::begin_setup() {
+    if (!account_permitted()) return;
+    if (client_.configured()) { start_link(); return; }
+    ask_client_id();
+}
+void YouTubeAccountScreen::ask_client_id() {
+    std::weak_ptr<int> guard = alive_;
+    nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "YouTube OAuth client",
+        "TV and Limited Input OAuth client ID from Google Cloud.", client_.id, false,
+        [this, guard](bool accepted, const std::string &text) {
+            if (!accepted || guard.expired()) return;
+            if (text.empty()) { fail("Enter the OAuth client ID."); return; }
+            ask_client_secret(text);
+        }));
+}
+void YouTubeAccountScreen::ask_client_secret(std::string id) {
+    std::weak_ptr<int> guard = alive_;
+    nav_.push(std::make_unique<TextEntryScreen>(fonts_, nav_, "YouTube OAuth secret",
+        "Paste the client secret for this OAuth client.", std::string(), true,
+        [this, guard, id = std::move(id)](bool accepted, const std::string &text) {
+            if (!accepted || guard.expired()) return;
+            Client client{id, text};
+            std::string error;
+            if (!save_client(client, error)) { fail(error); return; }
+            client_ = std::move(client);
+            status_ = "OAuth client saved. Requesting Google's device code...";
+            start_link();
+        }));
 }
 void YouTubeAccountScreen::start_link() {
     if (!account_permitted() || !client_.configured() || busy_) return;
@@ -150,7 +180,7 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
     if (pressed & platform::BUTTON_SQUARE) { guest_search(); return; }
     if (token_.access.empty()) {
         if (pressed & platform::BUTTON_ACCEPT) {
-            if (account_permitted() && client_.configured()) start_link(); else guest_search();
+            if (account_permitted()) begin_setup(); else guest_search();
         }
         return;
     }
@@ -221,10 +251,12 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         r.text(fonts_.small, "Square: search and play available public videos", x+S(24), S(287), theme::BASE_CONTENT_MUTED);
         r.rounded_rect(x, S(332), room, S(150), theme::radius_field(), theme::BASE_200);
         r.text(fonts_.section, "Link your Google account", x+S(24), S(380), theme::BASE_CONTENT);
-        r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? (client_.configured() ? "Cross: connect your account using a phone or PC" : "Account linking needs a configured Prism OAuth client.") : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
-        r.text(fonts_.small, "Subscriptions, channel uploads and playlists", x+S(24), S(455), theme::BASE_CONTENT_MUTED);
+        r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? (client_.configured() ? "Cross: connect your account using a phone or PC" : "Cross: enter a Google TV OAuth client ID and secret") : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
+        r.text(fonts_.small, fonts_.small.ellipsize(client_.configured() ? "Subscriptions, channel uploads and playlists" : "Or copy youtube_oauth_client.json to the Prism data folder", room-S(48)), x+S(24), S(455), theme::BASE_CONTENT_MUTED);
     }
     if (permitted()) line_at(status_, status_y);
-    line_at(standalone_ ? "Square Guest search    Circle Back" : "Square Guest search    Circle / Left Sidebar", footer_y);
+    std::string footer = account_permitted() && token_.access.empty() ? "Cross Link account    " : "";
+    footer += standalone_ ? "Square Guest search    Circle Back" : "Square Guest search    Circle / Left Sidebar";
+    line_at(footer, footer_y);
     if (!standalone_) bar_.draw(r, fonts_);
 }

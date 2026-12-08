@@ -13,6 +13,9 @@ private:
     bool account_permitted() const;
     void switch_list(youtube_account::List next);
     void guest_search();
+    void begin_setup();
+    void ask_client_id();
+    void ask_client_secret(std::string id);
     void start_link();
     void check_code();
     void load(std::string cursor = "");
@@ -21,7 +24,7 @@ private:
     Fonts &fonts_;
     Navigator &nav_;
     const std::string profile_;
-    const youtube_account::Client client_;
+    youtube_account::Client client_;
     youtube_account::Token token_;
     youtube_account::Code code_;
     youtube_account::Page page_;

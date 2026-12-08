@@ -1,6 +1,6 @@
 # YouTube account linking: follow-on implementation contract
 
-This is the supported account-sync design, **not a completed sign-in feature**. The dev branch contains an experimental, read-only device-flow screen in the YouTube sidebar hub (also under Connected Services → YouTube); it requires an owner-configured OAuth client, retains tokens only in memory, and does not connect account data or credentials to the public playback resolver. Real authentication, PS4 operation, and a compliant playback design remain release gates.
+This is the supported account-sync design. The YouTube sidebar hub (also under Connected Services → YouTube) implements the official read-only device flow. It requires a Google TV/limited-input OAuth client, retains tokens only in memory, and never connects account credentials to the public playback resolver. Physical PS4 operation and a compliant account-playback design remain release gates.
 Keep authentication, account data and playback transport separate. Do not
 attach credentials to the current public-video resolver or forward OAuth
 tokens to a media CDN.
@@ -10,8 +10,7 @@ tokens to a media CDN.
 1. Create a Google Cloud project for Prism; enable YouTube Data API v3.
 2. Configure OAuth consent, privacy policy, test users, and as applicable
    verification. Create OAuth credentials for TVs and limited-input devices.
-3. Download the TV OAuth client JSON, rename it to `youtube_oauth_client.json` and copy it to `/data/prism_ps4/youtube_oauth_client.json` on the PS4. Restart Prism. Both Google’s installed-client JSON and a flat client_id/client_secret JSON are accepted; do not commit credentials or tokens
-   to the public repository. An installed client is not a confidential server.
+3. Download the TV OAuth client JSON. Either enter the client ID and secret directly in Prism (YouTube → Cross → setup), or rename the file to `youtube_oauth_client.json` and place it in `/data/prism_ps4/` or the root of a USB drive. Prism also accepts `installed`, `web` and flat client_id/client_secret JSON. Do not commit credentials or tokens to the public repository. An installed client is not a confidential server.
 4. Start with the least-privilege `youtube.readonly` scope. No Google password,
    copied browser cookie, third-party client identity, or password entry on PS4.
 
@@ -20,7 +19,7 @@ https://developers.google.com/identity/protocols/oauth2/limited-input-device
 
 ## User experience
 
-Sidebar -> YouTube -> Cross to link account (Square opens guest search). On PS4 show the official
+Sidebar -> YouTube -> Cross. If no OAuth client is saved, Prism asks for the client ID and secret once and writes `youtube_oauth_client.json` to the data folder. With a saved client, Cross starts the device flow (Square opens guest search). On PS4 show the official
 verification URL plus short code and expiry countdown; the user approves on a
 phone or PC. Poll Google's token endpoint only at the prescribed interval.
 Handle cancellation, pending authorization, slow-down, expiry, refusal,

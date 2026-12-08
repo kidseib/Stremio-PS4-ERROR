@@ -29,6 +29,7 @@ struct Page {
     std::string next, previous;
 };
 Client configured_client();
+bool save_client(const Client &client, std::string &error);
 using CodeDone = std::function<void(bool, Code, std::string)>;
 using TokenDone = std::function<void(Poll, Token)>;
 using PageDone = std::function<void(bool, Page, std::string)>;
