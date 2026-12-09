@@ -186,7 +186,7 @@ struct Parser {
 			const char *start = s.c_str() + i;
 			char *end = nullptr;
 			const double d = strtod(start, &end);
-			if (end == start) {
+			if (end == start || !std::isfinite(d)) {
 				ok = fail("bad number");
 			}
 			i += end - start;
