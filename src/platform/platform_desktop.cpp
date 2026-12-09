@@ -443,6 +443,10 @@ bool read_file(const std::string &path, std::string &out) {
 	std::ifstream f(path, std::ios::binary);
 	if (!f) return false;
 	out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+	if (f.bad()) {
+		out.clear();
+		return false;
+	}
 	return true;
 }
 

@@ -87,6 +87,10 @@ bool init_gpu() {
 	if (piglet < 0) {
 		return false;
 	}
+	if (shaders < 0) {
+		platform::log("precompiled shaders module failed");
+		return false;
+	}
 	for (PrecompiledShader *e = scePrecompiledShaderEntries; e && e->ident; ++e) {
 		g_shaders[e->ident] = e;
 	}
@@ -370,8 +374,10 @@ bool read_file(const std::string &path, std::string &out) {
 	while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
 		out.append(buf, n);
 	}
+	const bool ok = !ferror(f);
 	fclose(f);
-	return true;
+	if (!ok) out.clear();
+	return ok;
 }
 
 bool write_file(const std::string &path, const std::string &data) {

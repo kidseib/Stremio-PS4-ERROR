@@ -195,6 +195,10 @@ bool Font::load(const std::string &path, int pixel_size) {
 		pixels_[i] = pixels_[i + 1] = pixels_[i + 2] = 255;
 	}
 	atlas_ = make_texture(ATLAS, ATLAS, pixels_.data());
+	if (!atlas_.valid()) {
+		platform::log("font atlas texture failed");
+		return false;
+	}
 	return true;
 }
 
@@ -317,7 +321,7 @@ const Font::Glyph &Font::glyph_key(uint32_t key) {
 }
 
 void Font::upload_pending(Renderer &r) {
-	if (!dirty_) {
+	if (!dirty_ || !atlas_.valid()) {
 		return;
 	}
 	// Quads queued with the old atlas contents are drawn first.
