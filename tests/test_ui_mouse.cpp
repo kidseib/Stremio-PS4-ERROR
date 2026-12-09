@@ -2,6 +2,7 @@
 // without a window. The registry is what the main loop queries before it calls
 // a screen's hover/click handlers; text helpers are the exact code the
 // Windows search field and text-entry screen use.
+#include "../src/ui/components.h"
 #include "../src/ui/mouse_targets.h"
 #include "../src/ui/screen.h"
 #include "../src/ui/text_input.h"
@@ -48,6 +49,47 @@ TEST(mouse_hit_test_is_topmost_and_drives_hover_focus) {
 	// A new frame starts empty; stale targets must not win a click.
 	targets.begin();
 	CHECK_EQ(targets.hit(60, 25), -1);
+}
+
+TEST(mouse_back_edge_covers_only_the_empty_strip) {
+	ui::MouseTargets targets;
+	targets.begin();
+	targets.add(ui::MOUSE_BACK, 0, 0, 110, 1080);
+	targets.add(7, 110, 300, 400, 60); // first content column starts at the edge
+	CHECK_EQ(targets.hit(50, 500), ui::MOUSE_BACK);
+	CHECK_EQ(targets.hit(5, 20), ui::MOUSE_BACK);
+	CHECK_EQ(targets.hit(120, 320), 7); // content still wins at its own edge
+}
+
+TEST(text_insert_replaces_selection_and_backspace_deletes_it) {
+	std::string text = "hello";
+	size_t caret = 5, anchor = 2; // select "llo"
+	ui::text_insert(text, caret, anchor, "p");
+	CHECK_EQ(text, std::string("hep"));
+	CHECK_EQ(caret, (size_t)3);
+	CHECK_EQ(anchor, (size_t)3);
+
+	// A selection that points backwards works the same way.
+	text = "hello";
+	caret = 2;
+	anchor = 5;
+	ui::text_insert(text, caret, anchor, "XY");
+	CHECK_EQ(text, std::string("heXY"));
+	CHECK_EQ(caret, (size_t)4);
+
+	text = "hello";
+	caret = 5;
+	anchor = 2;
+	ui::text_backspace_at(text, caret, anchor);
+	CHECK_EQ(text, std::string("he"));
+	CHECK_EQ(caret, (size_t)2);
+	CHECK_EQ(anchor, (size_t)2);
+
+	// Backspace without a selection deletes one whole UTF-8 character.
+	text = "caf\xC3\xA9";
+	caret = anchor = text.size();
+	ui::text_backspace_at(text, caret, anchor);
+	CHECK_EQ(text, std::string("caf"));
 }
 
 TEST(mouse_typing_appends_and_deletes_whole_utf8_characters) {

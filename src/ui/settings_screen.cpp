@@ -120,6 +120,9 @@ public:
 		line(r, "Active profile  " + s.profile_label(), 143);
 		if (mode_ == Profiles || mode_ == Pin) {
 			draw_profiles(r);
+#if !defined(STREMIO_PS4)
+			ui::mouse_back_edge(margin_x());
+#endif
 			return;
 		}
 		size_t visible = 0, hidden = 0, unmatched = 0, failed = 0;
@@ -155,6 +158,9 @@ public:
 			ui::hints(r, fonts_.small, { { ui::Prompt::UpDown, "Browse" }, { ui::Prompt::Accept, "Select" },
 				{ ui::Prompt::Back, "Back" } }, margin_x(), S(787));
 		}
+#if !defined(STREMIO_PS4)
+		ui::mouse_back_edge(margin_x());
+#endif
 	}
 
 private:
@@ -298,6 +304,9 @@ public:
 		}
 		ui::hints(r, fonts_.small, { { ui::Prompt::Accept, "Select" }, { ui::Prompt::Back, "Back" } },
 				margin_x(), S(750));
+#if !defined(STREMIO_PS4)
+		ui::mouse_back_edge(margin_x());
+#endif
 	}
 private:
 	void row(Renderer &r, const char *label, const std::string &value, int i) {
@@ -370,6 +379,9 @@ public:
 		if (save_error_) r.text(fonts_.small, "Could not save this profile's Home rows", margin_x(), S(640), theme::ERROR);
 		ui::hints(r, fonts_.small, { { ui::Prompt::UpDown, "Row" }, { ui::Prompt::Accept, "Show / hide" },
 				{ ui::Prompt::Back, "Back" } }, margin_x(), S(750));
+#if !defined(STREMIO_PS4)
+		ui::mouse_back_edge(margin_x());
+#endif
 	}
 
 private:
@@ -439,7 +451,7 @@ public:
 				margin_x(), S(150), theme::BASE_CONTENT_MUTED);
 		const char *labels[] = { "Off", "Xbox", "PlayStation" };
 		const char *notes[] = { "Keyboard words: Enter, Esc, Backspace",
-			"A, B, X, Y and the Xbox buttons", "\xC3\x97 \xE2\x97\x8B \xE2\x96\xB3 \xE2\x96\xA1 in controller colours" };
+			"A, B, X, Y and the Xbox buttons", "in controller colours" };
 		const float list_top = S(220); // below the title and its one help line
 		for (int i = 0; i < 3; i++) {
 			const float y = list_top + i * (item_h() + item_gap());
@@ -447,7 +459,20 @@ public:
 			ui::begin_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i], 1.0f);
 			r.rounded_rect(margin_x(), y, item_w(), item_h(), theme::radius_field(), bg);
 			r.text(fonts_.card_title, labels[i], margin_x() + S(28), y + S(38), theme::BASE_CONTENT);
-			r.text(fonts_.small, notes[i], margin_x() + S(28), y + S(66), theme::BASE_CONTENT_MUTED);
+			if (i == 2) {
+				// The line names the colours, so draw its shapes in those colours
+				// instead of leaving the glyphs grey.
+				const char *glyphs[] = { "\xC3\x97", "\xE2\x97\x8B", "\xE2\x96\xB3", "\xE2\x96\xA1" };
+				const Color colours[] = { rgb(0x74B4FF), rgb(0xFF8494), rgb(0x74E6A2), rgb(0xFF9ADB) };
+				float gx = margin_x() + S(28);
+				for (int g = 0; g < 4; g++) {
+					r.text(fonts_.small, glyphs[g], gx, y + S(66), colours[g]);
+					gx += fonts_.small.measure(glyphs[g]) + S(8);
+				}
+				r.text(fonts_.small, notes[i], gx + S(6), y + S(66), theme::BASE_CONTENT_MUTED);
+			} else {
+				r.text(fonts_.small, notes[i], margin_x() + S(28), y + S(66), theme::BASE_CONTENT_MUTED);
+			}
 			if ((int)theme::prompt_style() == i)
 				ui::status(r, margin_x() + item_w() - S(34), y + item_h() / 2, theme::ACCENT);
 			ui::end_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i]);
@@ -459,6 +484,9 @@ public:
 			r.text(fonts_.small, status_, margin_x(), S(640), status_error_ ? theme::ERROR : theme::ACCENT);
 		ui::hints(r, fonts_.small, { { ui::Prompt::Accept, "Choose" }, { ui::Prompt::Back, "Back" } },
 				margin_x(), 1080 - S(46));
+#if !defined(STREMIO_PS4)
+		ui::mouse_back_edge(margin_x());
+#endif
 	}
 
 private:
@@ -504,10 +532,12 @@ bool SettingsScreen::mouse_click(int target) {
 }
 
 void SettingsScreen::mouse_wheel(float delta) {
-	if (delta == 0 || items_.empty()) return;
-	if (on_bar_) return;
-	index_ = std::clamp(index_ + (delta > 0 ? -1 : 1), 0, (int)items_.size() - 1);
-	sign_out_armed_ = 0;
+	if (delta == 0 || items_.empty() || on_bar_) return;
+	const float pitch = item_h() + item_gap();
+	const float view = std::max(1.0f, 1080 - S(70) - items_top());
+	const float content_h = (float)items_.size() * pitch - item_gap();
+	const float max_scroll = std::max(0.0f, content_h - view);
+	scroll_ = std::clamp(scroll_ - delta * S(90), 0.0f, max_scroll);
 }
 #endif
 
@@ -658,6 +688,20 @@ void SettingsScreen::update(double dt, uint32_t pressed) {
 	}
 	if (sign_out_armed_ > 0) sign_out_armed_ -= (float)dt;
 	refresh_items();
+	// Keep the window around the focused row after a pad move, but let the
+	// wheel leave the ring where it is while the pixels move under the pointer.
+	{
+		const float pitch = item_h() + item_gap();
+		const float view = std::max(1.0f, 1080 - S(70) - items_top());
+		const float content_h = items_.empty() ? 0.0f : (float)items_.size() * pitch - item_gap();
+		const float max_scroll = std::max(0.0f, content_h - view);
+		if (!on_bar_ && index_ >= 0 && index_ < (int)items_.size()) {
+			const float top = index_ * pitch;
+			if (top < scroll_) scroll_ = top;
+			if (top + item_h() > scroll_ + view) scroll_ = top + item_h() - view;
+		}
+		scroll_ = std::clamp(scroll_, 0.0f, max_scroll);
+	}
 	for (int i = 0; i < (int)items_.size(); i++) {
 		items_[i].focus = ui::approach(items_[i].focus, (!on_bar_ && i == index_) ? 1.0f : 0.0f, dt);
 	}
@@ -665,22 +709,14 @@ void SettingsScreen::update(double dt, uint32_t pressed) {
 }
 
 void SettingsScreen::draw(Renderer &r) {
-	r.text(fonts_.page_header, "Settings", margin_x(), S(72), theme::BASE_CONTENT);
 	const float R = theme::radius_field();
-	// At a larger UI scale seven rows no longer fit above the footer; show the
-	// window around the focused row instead of drawing over the hints.
 	const float pitch = item_h() + item_gap();
-	const int visible = std::max(1, (int)((1080 - S(70) - items_top()) / pitch));
 	const int total = (int)items_.size();
-	// Keep the focused row visible without ever inverting the clamp bounds:
-	// std::clamp(low > high) is undefined and libc++ on the console may keep a
-	// stale offset that hides the first rows.
-	const int max_first = std::max(0, total - visible);
-	const int wanted = index_ >= visible ? index_ - visible + 1 : 0;
-	const int first = std::clamp(wanted, 0, max_first);
-	for (int i = first; i < total && i < first + visible; i++) {
+	const float bottom = 1080 - S(70);
+	for (int i = 0; i < total; i++) {
 		const Item &item = items_[i];
-		const float y = items_top() + (i - first) * pitch;
+		const float y = items_top() + i * pitch - scroll_;
+		if (y + item_h() <= items_top() || y >= bottom) continue;
 		const Color tone = item.danger ? theme::ERROR : theme::PRIMARY;
 		ui::begin_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus, 1.03f, tone);
 		r.rounded_rect(margin_x(), y, item_w(), item_h(), R, item.danger ? mix(theme::BASE_200, theme::ERROR, 0.2f) : theme::BASE_200);
@@ -695,10 +731,16 @@ void SettingsScreen::draw(Renderer &r) {
 		r.text(fonts_.body, value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
 #if !defined(STREMIO_PS4)
-		ui::mouse_target(i, margin_x(), y, item_w(), item_h());
+		if (y >= items_top() && y + item_h() <= bottom)
+			ui::mouse_target(i, margin_x(), y, item_w(), item_h());
 #endif
 	}
+	// The rows can start above the header while the wheel moves them; cover
+	// that overflow, then put the title and version back on top.
+	r.rect(0, 0, 1920, items_top(), theme::BASE_100);
+	r.text(fonts_.page_header, "Settings", margin_x(), S(72), theme::BASE_CONTENT);
 	const float hints_y = 1080 - S(46);
+	r.rect(0, bottom, 1920, 1080 - bottom, theme::BASE_100);
 	std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Open" }, { ui::Prompt::Back, "Rail" } };
 	if (items_[index_].action == THEME)
 		hints = { { ui::Prompt::LeftRight, "Theme" }, { ui::Prompt::Accept, "Restore Stock" },

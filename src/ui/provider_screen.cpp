@@ -246,6 +246,9 @@ public:
 		ui::hints(r, fonts_.small, hints, margin_x(standalone_), 1080 - S(46));
 		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 		if (!standalone_) bar_.draw(r, fonts_);
+#if !defined(STREMIO_PS4)
+		else ui::mouse_back_edge(margin_x(standalone_));
+#endif
 	}
 
 	void on_show() override {

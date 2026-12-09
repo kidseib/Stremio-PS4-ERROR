@@ -390,4 +390,7 @@ void ProfileScreen::draw(Renderer &r) {
 		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, H - S(96));
 	}
 	r.pop();
+#if !defined(STREMIO_PS4)
+	if (!startup_) ui::mouse_back_edge(tabs::rail_width()); // the rail strip is not drawn here
+#endif
 }

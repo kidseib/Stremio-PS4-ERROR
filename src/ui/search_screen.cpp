@@ -71,12 +71,40 @@ Card card_for(const providers::Connection &connection, const jellyfin::Item &ite
 SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
 	// Come back to the last search (e.g. after opening a result).
 	query_ = stremio().search_query();
+	caret_ = anchor_ = query_.size();
 	refresh_filters();
 	rebuild_rows();
 }
 
+float SearchScreen::text_advance(size_t bytes) {
+	if (bytes > query_.size()) bytes = query_.size();
+	while (bytes > 0 && bytes < query_.size() && (((unsigned char)query_[bytes]) & 0xC0) == 0x80) bytes--;
+	return fonts_.card_title.measure(query_.substr(0, bytes));
+}
+
+size_t SearchScreen::caret_at(float x) {
+	const float qx = margin_x() + S(20);
+	if (query_.empty()) return 0;
+	size_t first = 0;
+	while (first < query_.size()) {
+		const size_t next = ui::text_next(query_, first);
+		if (text_advance(next) > text_shift_) break;
+		first = next;
+	}
+	if (x <= qx) return first;
+	size_t pos = first;
+	while (pos < query_.size()) {
+		const size_t next = ui::text_next(query_, pos);
+		const float mid = qx + (text_advance(pos) + text_advance(next)) * 0.5f - text_shift_;
+		if (x < mid) return pos;
+		pos = next;
+	}
+	return query_.size();
+}
+
 #if !defined(STREMIO_PS4)
 void SearchScreen::mouse_hover(int target) {
+	if (dragging_text_) return; // keep selecting while the pointer leaves the field
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		area_ = BAR;
 		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
@@ -122,16 +150,33 @@ bool SearchScreen::mouse_click(int target) {
 	return false;
 }
 
+void SearchScreen::mouse_down(int target, float x, float y) {
+	(void)y;
+	if (target != MOUSE_FIELD) return;
+	area_ = FIELD;
+	dragging_text_ = true;
+	caret_ = caret_at(x);
+	anchor_ = caret_;
+	cursor_time_ = 0;
+}
+
+void SearchScreen::mouse_drag(int target, float x, float y) {
+	(void)target;
+	(void)y;
+	if (!dragging_text_) return;
+	caret_ = caret_at(x);
+	cursor_time_ = 0;
+}
+
+void SearchScreen::mouse_up(int, float, float) { dragging_text_ = false; }
+
 void SearchScreen::mouse_wheel(float delta) {
 	if (rows_.empty() || delta == 0) return;
-	if (area_ != RESULTS) {
-		area_ = RESULTS;
-		const int first = next_row_with_cards(rows_, -1, 1);
-		if (first < 0) return;
-		row_ = first;
-	}
-	const int next = next_row_with_cards(rows_, row_, delta > 0 ? -1 : 1);
-	if (next >= 0) row_ = next;
+	float total = 0;
+	for (const CardRow &row : rows_) total += row_height(row, layout());
+	const float view = std::max(1.0f, tabs::content_bottom() - results_top());
+	const float max_extra = std::max(0.0f, total - view - content_scroll_);
+	wheel_scroll_ = std::clamp(wheel_scroll_ - delta * S(90), 0.0f, max_extra);
 }
 #endif
 
@@ -181,6 +226,8 @@ void SearchScreen::open_editor() {
 			[this, alive](bool accepted, const std::string &text) {
 				if (!accepted || alive.expired()) return; // Cancel keeps the previous query
 				query_ = text;
+				caret_ = anchor_ = query_.size();
+				text_shift_ = 0;
 				search_delay_ = 0.01f; // search as soon as the keyboard closes
 			}, true));
 }
@@ -503,6 +550,7 @@ void SearchScreen::rebuild_rows() {
 }
 
 void SearchScreen::move_results(int dx, int dy) {
+	wheel_scroll_ = 0; // a pad or key move puts the focus ring back in charge
 	if (rows_.empty()) {
 		area_ = FIELD;
 		return;
@@ -533,11 +581,11 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		std::string typed;
 		bool changed = false;
 		while (platform::take_text_input(typed)) {
-			ui::text_append(query_, typed);
+			ui::text_insert(query_, caret_, anchor_, typed);
 			changed = true;
 		}
 		while (platform::take_text_backspace()) {
-			ui::text_backspace(query_);
+			ui::text_backspace_at(query_, caret_, anchor_);
 			changed = true;
 		}
 		if (changed) {
@@ -648,9 +696,14 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 	toast_.update((float)dt);
 
 	for (int r = 0; r < (int)rows_.size(); r++) update_row(rows_[r], area_ == RESULTS && r == row_, layout(), view_w(), dt);
-	float top = 0;
-	for (int i = 0; i < row_ && i < (int)rows_.size(); i++) top += row_height(rows_[i], layout());
-	content_scroll_ = ui::follow(content_scroll_, top, layout().height, tabs::content_bottom() - results_top(), dt);
+	float top = 0, total = 0;
+	for (int i = 0; i < (int)rows_.size(); i++) {
+		if (i < row_) top += row_height(rows_[i], layout());
+		total += row_height(rows_[i], layout());
+	}
+	const float view = tabs::content_bottom() - results_top();
+	content_scroll_ = ui::follow(content_scroll_, top, layout().height, view, dt);
+	wheel_scroll_ = std::clamp(wheel_scroll_, 0.0f, std::max(0.0f, total - view - content_scroll_));
 	bar_.update(dt, area_ == BAR);
 }
 
@@ -689,7 +742,7 @@ void SearchScreen::draw(Renderer &r) {
 	const bool searching = search_delay_ > 0 || (filter_ <= 1 && query_ != stremio().search_query()) ||
 			(service_loading_ > 0);
 	if (rows_.empty()) draw_empty(r, searching);
-	float y = results_top() - content_scroll_;
+	float y = results_top() - content_scroll_ - wheel_scroll_;
 	for (int ri = 0; ri < (int)rows_.size(); ri++) {
 		const CardRow &row = rows_[ri];
 		const float h = row_height(row, layout());
@@ -724,15 +777,46 @@ void SearchScreen::draw(Renderer &r) {
 	const float qx = margin_x() + S(20), qy = content_top() + query_h() / 2 + S(10);
 	if (query_.empty()) {
 #if defined(_WIN32)
+		text_shift_ = 0;
 		r.text(fonts_.card_title, "Type to search", qx, qy, theme::BASE_CONTENT_MUTED);
 #else
 		r.text(fonts_.card_title, "Press " + ui::prompt_name(ui::Prompt::Accept) + " to type", qx, qy,
 				theme::BASE_CONTENT_MUTED);
 #endif
 	} else {
-		const std::string shown = fonts_.card_title.ellipsize(query_, view_w() - S(48));
-		r.text(fonts_.card_title, shown, qx, qy, theme::BASE_CONTENT);
+#if defined(_WIN32)
+		// Keep the caret inside the field. A long query scrolls horizontally;
+		// the same shift maps a click back to a byte.
+		const float text_w = view_w() - S(48);
+		text_shift_ = 0;
+		const float caret_px = text_advance(caret_);
+		if (caret_px > text_w) text_shift_ = caret_px - text_w;
+		size_t first = 0;
+		while (first < query_.size()) {
+			const size_t next = ui::text_next(query_, first);
+			if (text_advance(next) > text_shift_) break;
+			first = next;
+		}
+		const size_t start = std::min(caret_, anchor_);
+		const size_t end = std::max(caret_, anchor_);
+		if (end > start) {
+			const float sx = std::max(qx, qx + text_advance(start) - text_shift_);
+			const float ex = std::min(qx + text_w, qx + text_advance(end) - text_shift_);
+			if (ex > sx)
+				r.rect(sx, content_top() + S(16), ex - sx, query_h() - S(32), theme::PRIMARY.with_alpha(0.30f));
+		}
+		const std::string visible = fonts_.card_title.ellipsize(query_.substr(first), text_w + S(8));
+		r.text(fonts_.card_title, visible, qx + text_advance(first) - text_shift_, qy, theme::BASE_CONTENT);
+#else
+		r.text(fonts_.card_title, query_, qx, qy, theme::BASE_CONTENT);
+#endif
 	}
+#if defined(_WIN32)
+	if (area_ == FIELD && (dragging_text_ || std::fmod(cursor_time_, 1.0f) < 0.55f)) {
+		const float cx = std::clamp(qx + text_advance(caret_) - text_shift_, qx, qx + view_w() - S(48));
+		r.rect(cx, content_top() + S(17), S(2), query_h() - S(34), theme::PRIMARY);
+	}
+#endif
 
 	// Source chips. The selected one is clear; the rest are quiet.
 	std::vector<std::string> labels{ "All sources" };

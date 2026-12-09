@@ -34,6 +34,9 @@ public:
 #if !defined(STREMIO_PS4)
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
+	void mouse_down(int target, float x, float y) override;
+	void mouse_drag(int target, float x, float y) override;
+	void mouse_up(int target, float x, float y) override;
 	void mouse_wheel(float delta) override;
 #endif
 
@@ -55,6 +58,8 @@ private:
 	bool stremio_offered() const; // Stremio is not hidden or blocked for this profile
 	int service_base() const { return stremio_offered() ? 2 : 1; }
 	CardRow row_for_service(const Service &service) const;
+	size_t caret_at(float x);
+	float text_advance(size_t bytes);
 
 	Fonts &fonts_;
 	Navigator &navigator_;
@@ -78,6 +83,11 @@ private:
 	std::string searched_query_;     // the query the current answers belong to
 	int row_ = 0;
 	float content_scroll_ = 0;
+	float wheel_scroll_ = 0; // pixel scroll under the pointer; pad movement clears it
+	float text_shift_ = 0;   // horizontal scroll that keeps the caret inside the field
+	size_t caret_ = 0;       // byte offset in query_
+	size_t anchor_ = 0;      // selection anchor; equal to caret_ when collapsed
+	bool dragging_text_ = false;
 	int seen_search_rev_ = -1;
 	float cursor_time_ = 0;
 	ui::Toast toast_;

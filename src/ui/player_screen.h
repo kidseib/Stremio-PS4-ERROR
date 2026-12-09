@@ -45,6 +45,9 @@ public:
 #if !defined(STREMIO_PS4)
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
+	void mouse_down(int target, float x, float y) override;
+	void mouse_drag(int target, float x, float y) override;
+	void mouse_up(int target, float x, float y) override;
 	void mouse_wheel(float delta) override;
 #endif
 	// True while playback is paused, not buffering or ending. The screensaver
@@ -68,6 +71,7 @@ private:
 	struct Column {
 		int selected = 0;
 		float scroll = 0;
+		float wheel = 0; // pixel scroll under the pointer; pad movement clears it
 	};
 
 	void open_source(double resume);
@@ -88,6 +92,7 @@ private:
 	void update_menu(uint32_t pressed);
 	void draw_subtitles(Renderer &r, float vx, float vy, float vw, float vh);
 	void draw_menu(Renderer &r);
+	double time_at_x(float x) const;
 
 	Fonts &fonts_;
 	Navigator &nav_;
@@ -144,6 +149,9 @@ private:
 
 	// The Audio & subtitles panel.
 	bool menu_open_ = false;
+	bool scrubbing_ = false;   // mouse held on the progress bar
+	double scrub_time_ = 0;    // time under the pointer while scrubbing
+	float scrub_x_ = 0;
 	float menu_ = 0; // panel opacity
 	int menu_column_ = 0; // 0 subtitles, 1 audio
 	int hover_tab_ = -1;  // language tab under the pointer (mouse builds)

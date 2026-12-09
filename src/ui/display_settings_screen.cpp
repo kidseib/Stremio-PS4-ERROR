@@ -2,10 +2,12 @@
 
 #include "../platform/platform.h"
 #include "components.h"
+#include "tab_bar.h"
 #include "screensaver.h"
 #include "theme.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 using theme::S;
@@ -104,11 +106,14 @@ void DisplaySettingsScreen::update(double dt, uint32_t pressed) {
 
 void DisplaySettingsScreen::draw(Renderer &r) {
 	r.rect(0, 0, 1920, 1080, theme::BASE_100);
-	r.text(fonts_.page_header, "Display & Screensaver", S(96), S(112), theme::BASE_CONTENT);
-	r.text(fonts_.body, "Prism's screensaver never interrupts playback, stays silent, and uses only cached posters.",
-			S(96), S(158), theme::BASE_CONTENT_MUTED);
-
+#if defined(STREMIO_PS4)
 	const float x = S(96), w = S(900);
+#else
+	const float x = std::max(S(96), tabs::rail_width() + S(20)), w = S(900);
+#endif
+	r.text(fonts_.page_header, "Display & Screensaver", x, S(112), theme::BASE_CONTENT);
+	r.text(fonts_.body, "Prism's screensaver never interrupts playback, stays silent, and uses only cached posters.",
+			x, S(158), theme::BASE_CONTENT_MUTED);
 	for (int i = 0; i < (int)ROWS; i++) {
 		const float y = list_top() + i * (row_h() + row_gap());
 		const float f = focus_[i];
@@ -126,9 +131,12 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 	}
 
 	if (!status_.empty()) {
-		r.text(fonts_.small, fonts_.small.ellipsize(status_, S(760)), S(96), S(880), theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.small, fonts_.small.ellipsize(status_, S(760)), x, S(880), theme::BASE_CONTENT_MUTED);
 	}
 	ui::hints(r, fonts_.small,
 			{ { ui::Prompt::Accept, "Change" }, { ui::Prompt::Triangle, "Preview" },
-				{ ui::Prompt::Back, "Back" } }, S(96), S(1036));
+				{ ui::Prompt::Back, "Back" } }, x, S(1036));
+#if !defined(STREMIO_PS4)
+	ui::mouse_back_edge(x);
+#endif
 }

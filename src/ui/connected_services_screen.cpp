@@ -413,4 +413,7 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 		{ ui::Prompt::Square, "Show in rail" }, { ui::Prompt::Options, "Test / sign out" },
 		{ ui::Prompt::Triangle, "Remove server" }, { ui::Prompt::Back, "Back" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
+#if !defined(STREMIO_PS4)
+	ui::mouse_back_edge(margin_x());
+#endif
 }

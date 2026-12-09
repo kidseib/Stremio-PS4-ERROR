@@ -303,4 +303,7 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 	ui::hints(r, fonts_.small, hints, x, H - S(46));
 
 	if (!standalone_) bar_.draw(r, fonts_);
+#if !defined(STREMIO_PS4)
+	else ui::mouse_back_edge(x);
+#endif
 }

@@ -96,14 +96,21 @@ bool LibraryScreen::mouse_click(int target) {
 
 void LibraryScreen::mouse_wheel(float delta) {
 	if (delta == 0) return;
-	if (zone_ == GRID) move(0, delta > 0 ? -1 : 1);
-	else if (zone_ == FILTERS) move(delta > 0 ? -1 : 1, 0);
+	if (zone_ == GRID) {
+		const int rows = ((int)cards_.size() + columns() - 1) / columns();
+		const float content_h = rows > 0 ? rows * pitch() - (pitch() - cell_h()) : 0;
+		const float max_scroll = std::max(0.0f, content_h - view_h());
+		wheel_scroll_ = std::clamp(wheel_scroll_ - delta * S(90), 0.0f, max_scroll);
+	} else if (zone_ == FILTERS) {
+		move(delta > 0 ? -1 : 1, 0);
+	}
 }
 #endif
 
 // --- data -> chips and cards -------------------------------------------------------
 
 void LibraryScreen::rebuild(bool keep_selection) {
+	wheel_scroll_ = 0;
 	Stremio &s = stremio();
 	policy_signature_ = access_policy::fingerprint(profile_controls::current());
 	seen_collections_rev_ = collections::revision();
@@ -435,6 +442,7 @@ void LibraryScreen::activate_chip() {
 // --- input --------------------------------------------------------------------------
 
 void LibraryScreen::move(int dx, int dy) {
+	wheel_scroll_ = 0; // pad movement puts the focus ring back in charge
 	const int count = (int)cards_.size();
 	switch (zone_) {
 		case FILTERS:
@@ -514,7 +522,12 @@ void LibraryScreen::update(double dt, uint32_t pressed) {
 	for (int i = 0; i < (int)cards_.size(); i++) {
 		cards_[i].focus = ui::approach(cards_[i].focus, (zone_ == GRID && i == selected_) ? 1.0f : 0.0f, dt);
 	}
-	if (zone_ == GRID) scroll_ = ui::follow(scroll_, (selected_ / columns()) * pitch(), cell_h(), view_h(), dt);
+	if (zone_ == GRID) {
+		scroll_ = ui::follow(scroll_, (selected_ / columns()) * pitch(), cell_h(), view_h(), dt);
+		const int rows = ((int)cards_.size() + columns() - 1) / columns();
+		const float content_h = rows > 0 ? rows * pitch() - (pitch() - cell_h()) : 0;
+		wheel_scroll_ = std::clamp(wheel_scroll_, 0.0f, std::max(0.0f, content_h - view_h() - scroll_));
+	}
 	bar_.update(dt, zone_ == BAR);
 }
 
@@ -530,7 +543,7 @@ void LibraryScreen::draw(Renderer &r) {
 		for (int i = 0; i < (int)cards_.size(); i++) {
 			if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
 			const float x = margin_x() + (i % columns()) * (card_w() + gap());
-			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
+			const float y = grid_top() + (i / columns()) * pitch() - scroll_ - wheel_scroll_;
 			if (y > tabs::content_bottom() || y + cell_h() < 0) continue; // off screen: don't load its art
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
 #if !defined(STREMIO_PS4)

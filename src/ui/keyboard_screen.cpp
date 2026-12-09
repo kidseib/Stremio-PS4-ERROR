@@ -421,4 +421,7 @@ void TextEntryScreen::draw(Renderer &r) {
 	hints.push_back({ ui::Prompt::Shoulders, "Move" });
 	hints.push_back({ ui::Prompt::Options, "Done" });
 	ui::hints(r, fonts_.small, hints, margin_x(), hints_y());
+#if !defined(STREMIO_PS4)
+	ui::mouse_back_edge(margin_x());
+#endif
 }

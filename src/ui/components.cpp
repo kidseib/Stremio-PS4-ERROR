@@ -195,6 +195,21 @@ void mouse_target(int id, float x, float y, float w, float h) { g_mouse_targets.
 
 int mouse_hit(float x, float y) { return g_mouse_targets.hit(x, y); }
 
+void mouse_back_edge(float width) { g_mouse_targets.add(MOUSE_BACK, 0, 0, width, 1080); }
+
+void mouse_draw_back_pointer(Renderer &r, float x, float y) {
+	const float s = theme::S(24);
+	auto arrow = [&](float ox, float oy, float scale, const Color &c) {
+		r.triangle(x + ox, y + oy + 0.42f * s * scale, x + ox + 0.38f * s * scale,
+				y + oy + 0.08f * s * scale, x + ox + 0.38f * s * scale,
+				y + oy + 0.76f * s * scale, c);
+		r.rect(x + ox + 0.34f * s * scale, y + oy + 0.31f * s * scale, 0.54f * s * scale,
+				0.22f * s * scale, c);
+	};
+	arrow(-S(1.5f), -S(1.5f), 1.10f, rgb(0x08101C).with_alpha(0.75f));
+	arrow(0, 0, 1.0f, rgb(0xFFFFFF));
+}
+
 void mouse_draw_pointer(Renderer &r, float x, float y) {
 	const float s = theme::S(24);
 	// A native arrow, drawn as a triangle fan: tip at the hot spot, a notch at

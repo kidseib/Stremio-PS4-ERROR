@@ -55,6 +55,23 @@ public:
 		(void)target;
 		return false;
 	}
+	// Press, drag and release. Screens that own a draggable control (the
+	// player progress bar, the search field) keep that state themselves.
+	virtual void mouse_down(int target, float x, float y) {
+		(void)target;
+		(void)x;
+		(void)y;
+	}
+	virtual void mouse_drag(int target, float x, float y) {
+		(void)target;
+		(void)x;
+		(void)y;
+	}
+	virtual void mouse_up(int target, float x, float y) {
+		(void)target;
+		(void)x;
+		(void)y;
+	}
 	virtual void mouse_wheel(float delta) { (void)delta; }
 #endif
 };

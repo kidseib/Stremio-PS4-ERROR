@@ -96,4 +96,7 @@ void AboutScreen::draw(Renderer &r) {
 	}
 
 	toast_.draw(r, fonts_.body, W / 2, H - S(120));
+#if !defined(STREMIO_PS4)
+	ui::mouse_back_edge(margin_x());
+#endif
 }

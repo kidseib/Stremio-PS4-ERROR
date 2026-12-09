@@ -36,6 +36,7 @@ private:
 	tabs::TabBar bar_{ tabs::SETTINGS };
 	std::vector<Item> items_;
 	int index_ = 0;
+	float scroll_ = 0; // pixel scroll under the pointer; pad movement keeps the focus row visible
 	bool on_bar_ = false;
 	float sign_out_armed_ = 0; // seconds left to confirm sign-out
 	bool avplayer_ = false;

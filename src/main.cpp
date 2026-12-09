@@ -310,12 +310,25 @@ int main(int argc, char **argv) {
 		}
 #if defined(_WIN32)
 		bool injected_select = false;
+		bool pointer_back = false;
 		if (!mouse_wake && !saver_active) {
 			const int hit = m.inside ? ui::mouse_hit(m.x, m.y) : -1;
-			if (hit >= 0 && (m.moved || hit != last_mouse_hit)) top.mouse_hover(hit);
-			else if (hit < 0 && last_mouse_hit >= 0) top.mouse_hover(-1); // clear hover-only state
+			const bool back = hit == ui::MOUSE_BACK;
+			pointer_back = back;
+			if (back) {
+				if (last_mouse_hit >= 0 && last_mouse_hit != ui::MOUSE_BACK) top.mouse_hover(-1);
+				if (m.left_clicked) pressed |= platform::BUTTON_BACK;
+			} else {
+				if (hit >= 0 && (m.moved || hit != last_mouse_hit)) top.mouse_hover(hit);
+				else if (hit < 0 && last_mouse_hit >= 0) top.mouse_hover(-1); // clear hover-only state
+				if (m.left_clicked && hit >= 0) {
+					top.mouse_down(hit, m.x, m.y);
+					injected_select = top.mouse_click(hit);
+				}
+			}
 			last_mouse_hit = hit;
-			if (m.left_clicked && hit >= 0) injected_select = top.mouse_click(hit);
+			if (m.left_held && m.moved) top.mouse_drag(hit, m.x, m.y);
+			if (m.left_up) top.mouse_up(hit, m.x, m.y);
 			if (m.wheel != 0) top.mouse_wheel(m.wheel);
 		}
 		if (injected_select) pressed |= platform::BUTTON_ACCEPT;
@@ -339,8 +352,10 @@ int main(int argc, char **argv) {
 			splash_left -= dt;
 		}
 #if defined(_WIN32)
-		if (m.visible && m.inside && !saver_active && splash_left <= 0)
-			ui::mouse_draw_pointer(renderer, m.x, m.y);
+		if (m.visible && m.inside && !saver_active && splash_left <= 0) {
+			if (pointer_back) ui::mouse_draw_back_pointer(renderer, m.x, m.y);
+			else ui::mouse_draw_pointer(renderer, m.x, m.y);
+		}
 #endif
 		renderer.end_frame();
 		platform::present();

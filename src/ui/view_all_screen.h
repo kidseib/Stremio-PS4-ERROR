@@ -64,6 +64,7 @@ private:
 
 	int selected_ = 0;
 	float scroll_ = 0;
+	float wheel_scroll_ = 0; // pixel scroll under the pointer; pad movement clears it
 	int inflight_ = 0;
 	int start_cursor_ = 0;
 	bool demand_ = false;

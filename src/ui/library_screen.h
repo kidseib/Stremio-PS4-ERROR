@@ -53,6 +53,7 @@ private:
 	bool user_moved_ = false;
 	int chip_ = 0, selected_ = 0;
 	float scroll_ = 0;
+	float wheel_scroll_ = 0; // pixel scroll under the pointer; pad movement clears it
 	std::string status_; // instead of the grid: loading, error, empty
 	bool status_is_error_ = false;
 	int seen_library_rev_ = -1, seen_notifications_rev_ = -1;

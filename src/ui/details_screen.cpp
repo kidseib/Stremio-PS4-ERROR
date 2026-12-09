@@ -21,6 +21,7 @@
 #include "../platform/platform.h"
 #include "player_screen.h"
 #include "prism.h"
+#include "tab_bar.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -31,7 +32,13 @@ namespace {
 using theme::S;
 
 const float W = 1920, H = 1080;
-const float MARGIN = 110;
+float margin_x() {
+#if defined(STREMIO_PS4)
+	return 110; // no mouse rail on the console; keep the original composition
+#else
+	return tabs::content_left();
+#endif
+}
 float row_h() { return S(92); }
 float row_gap() { return S(10); }
 float actions_top() { return S(334); }
@@ -225,7 +232,11 @@ void DetailsScreen::mouse_wheel(float delta) {
 	} else {
 		ListState &list = column_ == 0 ? episodes_list_ : streams_list_;
 		const int count = column_ == 0 ? (int)meta_.videos.size() : source_row_count();
-		if (count > 0) list.selected = std::clamp(list.selected + step, 0, count - 1);
+		if (count <= 0) return;
+		const float view = column_ == 1 && has_filter() ? list_h() - filter_space() : list_h();
+		const float content_h = count * (row_h() + row_gap()) - row_gap();
+		const float max_extra = std::max(0.0f, content_h - view - list.scroll);
+		list.wheel = std::clamp(list.wheel - delta * S(90), 0.0f, max_extra);
 	}
 }
 #endif
@@ -769,6 +780,7 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 			}
 		}
 		const int count = column_ == 0 ? (int)meta_.videos.size() : source_row_count();
+		if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) list.wheel = 0;
 		if (pressed & platform::BUTTON_UP) {
 			if (column_ == 1 && list.selected == 0 && has_filter()) filter_focused_ = true;
 			else if (list.selected == 0) actions_focused_ = true;
@@ -805,6 +817,9 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		}
 		const float view = c == 1 && has_filter() ? list_h() - filter_space() : list_h();
 		l.scroll = ui::follow(l.scroll, l.selected * (row_h() + row_gap()), row_h(), view, dt);
+		const int count = c == 0 ? (int)meta_.videos.size() : source_row_count();
+		const float content_h = count > 0 ? count * (row_h() + row_gap()) - row_gap() : 0;
+		l.wheel = std::clamp(l.wheel, 0.0f, std::max(0.0f, content_h - view - l.scroll));
 	}
 	for (int i = 0; i < action_count(); i++) {
 		action_focus_[i] = ui::approach(action_focus_[i], actions_focused_ && i == action_ ? 1.0f : 0.0f, dt);
@@ -817,8 +832,8 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		const std::vector<float> w = filter_widths();
 		float start = 0;
 		for (int i = 0; i < filter_; i++) start += w[i];
-		const float sx = has_episodes ? MARGIN + S(520) + S(48) : MARGIN;
-		const float view = W - MARGIN - sx - caps_w() - 2 * box_pad();
+		const float sx = has_episodes ? margin_x() + S(520) + S(48) : margin_x();
+		const float view = W - margin_x() - sx - caps_w() - 2 * box_pad();
 		filter_scroll_ = ui::follow(filter_scroll_, start, w[filter_], view, dt);
 	}
 	toast_.update(dt);
@@ -828,7 +843,7 @@ void DetailsScreen::draw_list(Renderer &r, ListState &list, const std::vector<Li
 		float y, float w, float h, int mouse_base) {
 	const float R = theme::radius_field(), pad = S(22);
 	for (size_t i = 0; i < rows.size(); i++) {
-		const float ry = y + i * (row_h() + row_gap()) - list.scroll;
+		const float ry = y + i * (row_h() + row_gap()) - list.scroll - list.wheel;
 		if (ry < y - S(6) || ry + row_h() > y + h + S(6)) continue; // only whole rows (the hint line is below)
 		const ListRow &row = rows[i];
 		const float f = i < list.focus.size() ? list.focus[i] : 0.0f;
@@ -956,56 +971,56 @@ void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 
 void DetailsScreen::draw(Renderer &r) {
 	// The title's own artwork, edge to edge, under the cinematic scrims.
-	prism::backdrop(r, target_.images, MARGIN, 1.0f);
+	prism::backdrop(r, target_.images, margin_x(), 1.0f);
 	r.rect(0, 0, W, H, theme::BASE_100.with_alpha(0.16f));
 
 	// Rating badge above the title, as on the Home hero.
 	if (has_meta_ && meta_.imdb_rating > 0) {
 		char rating[32];
 		snprintf(rating, sizeof rating, "IMDb %.1f", meta_.imdb_rating);
-		ui::badge(r, fonts_.small, rating, MARGIN, S(62), theme::ACCENT, theme::ACCENT_CONTENT);
+		ui::badge(r, fonts_.small, rating, margin_x(), S(62), theme::ACCENT, theme::ACCENT_CONTENT);
 	}
-	r.text(fonts_.page_header, fonts_.page_header.ellipsize(target_.name, W - 2 * MARGIN), MARGIN, S(148), theme::BASE_CONTENT);
+	r.text(fonts_.page_header, fonts_.page_header.ellipsize(target_.name, W - 2 * margin_x()), margin_x(), S(148), theme::BASE_CONTENT);
 	std::string info = target_.type.empty() ? "" : type_label(target_.type);
 	const std::string detail = has_meta_ ? meta_.info_line() : std::string();
 	const std::string line = detail.empty() ? target_.release_info : detail;
 	if (!line.empty()) info += "  \xC2\xB7  " + line;
-	const float info_w = r.text(fonts_.body, fonts_.body.ellipsize(info, S(1100)), MARGIN, S(192), theme::BASE_CONTENT_MUTED);
+	const float info_w = r.text(fonts_.body, fonts_.body.ellipsize(info, S(1100)), margin_x(), S(192), theme::BASE_CONTENT_MUTED);
 	if (stremio().in_library(target_.meta_id)) {
-		const float bx = MARGIN + info_w + (info.empty() ? 0 : S(20));
+		const float bx = margin_x() + info_w + (info.empty() ? 0 : S(20));
 		const float by = S(192) - fonts_.body.size() * 0.36f - ui::badge_height(fonts_.small) / 2;
 		ui::badge(r, fonts_.small, "In library", bx, by, theme::ACCENT, theme::ACCENT_CONTENT);
 	}
 	if (!meta_error_.empty() && !has_meta_) {
-		r.text(fonts_.body, "Couldn't load details: " + meta_error_, MARGIN, S(236), theme::ERROR);
+		r.text(fonts_.body, "Couldn't load details: " + meta_error_, margin_x(), S(236), theme::ERROR);
 	}
 	float sy = S(232);
 	for (const std::string &line : fonts_.body.wrap(description_, S(980), 3)) {
-		r.text(fonts_.body, line, MARGIN, sy, theme::fade(theme::BASE_CONTENT, 0.94f));
+		r.text(fonts_.body, line, margin_x(), sy, theme::fade(theme::BASE_CONTENT, 0.94f));
 		sy += S(31);
 	}
 
-	draw_actions(r, MARGIN, actions_top());
+	draw_actions(r, margin_x(), actions_top());
 
 	const bool has_episodes = has_meta_ && meta_.videos.size() > 1;
-	float streams_x = MARGIN;
+	float streams_x = margin_x();
 	if (has_episodes) {
 		const float ew = S(520);
-		r.text(fonts_.section, "Episodes", MARGIN, lists_top(), theme::BASE_CONTENT);
+		r.text(fonts_.section, "Episodes", margin_x(), lists_top(), theme::BASE_CONTENT);
 		std::vector<ListRow> rows;
 		int active = -1;
 		for (size_t i = 0; i < meta_.videos.size(); i++) {
 			rows.push_back({ clean(MetaItem::video_label(meta_.videos[i])) });
 			if (meta_.videos[i].id == video_id_) active = (int)i;
 		}
-					draw_list(r, episodes_list_, rows, active, MARGIN, list_y(), ew, list_h(),
+					draw_list(r, episodes_list_, rows, active, margin_x(), list_y(), ew, list_h(),
 #if !defined(STREMIO_PS4)
 					DETAILS_MOUSE_EPISODE_BASE
 #else
 					-1
 #endif
 			);
-		streams_x = MARGIN + ew + S(48);
+		streams_x = margin_x() + ew + S(48);
 	}
 
 	// Sources: a count, and whether filtering is hiding anything.
@@ -1013,7 +1028,7 @@ void DetailsScreen::draw(Renderer &r) {
 	for (const auto &a : assessments_) hidden += a.rating == smart::Rating::Unsupported;
 	const std::string sources_title = "Sources  \xC2\xB7  " + std::to_string(source_row_count()) +
 			(hidden > 0 && !show_unsupported_ ? " shown, " + std::to_string(hidden) + " unsupported hidden" : " sources");
-	const float sw = W - MARGIN - streams_x;
+	const float sw = W - margin_x() - streams_x;
 	r.text(fonts_.section, fonts_.section.ellipsize(sources_title, sw), streams_x, lists_top(), theme::BASE_CONTENT);
 	const std::string ranked = "Ranked for this PS4";
 	r.text(fonts_.small, ranked, streams_x + sw - fonts_.small.measure(ranked), lists_top(),
@@ -1118,6 +1133,9 @@ void DetailsScreen::draw(Renderer &r) {
 				{ ui::Prompt::Square, show_unsupported_ ? "Hide unsupported" : "Show all" },
 				{ ui::Prompt::Triangle, saved ? "Remove from library" : "Add to library" },
 				{ ui::Prompt::Back, "Back" } },
-			MARGIN, H - S(36));
+			margin_x(), H - S(36));
 	toast_.draw(r, fonts_.body, W / 2, H - S(120));
+#if !defined(STREMIO_PS4)
+	ui::mouse_back_edge(margin_x());
+#endif
 }

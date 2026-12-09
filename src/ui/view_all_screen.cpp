@@ -13,6 +13,7 @@
 #include "provider_details_screen.h"
 #include "provider_play.h"
 #include "source_picker.h"
+#include "tab_bar.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -25,7 +26,13 @@ using theme::S;
 
 const float W = 1920;
 const int PAGE = 24; // titles per request; the cursor advances by what arrived
-float margin_x() { return S(96); }
+float margin_x() {
+#if defined(STREMIO_PS4)
+	return S(96);
+#else
+	return std::max(S(96), tabs::rail_width() + S(20));
+#endif
+}
 float view_w() { return W - margin_x() * 2; }
 float title_baseline() { return S(74); }
 float grid_top() { return S(142); }
@@ -167,7 +174,11 @@ bool ViewAllScreen::mouse_click(int target) {
 }
 
 void ViewAllScreen::mouse_wheel(float delta) {
-	if (delta != 0) move(0, delta > 0 ? -1 : 1);
+	if (delta == 0 || cards_.empty()) return;
+	const int rows = ((int)cards_.size() + columns() - 1) / columns();
+	const float content_h = rows * pitch() - (pitch() - cell_h());
+	const float max_extra = std::max(0.0f, content_h - view_h() - scroll_);
+	wheel_scroll_ = std::clamp(wheel_scroll_ - delta * S(90), 0.0f, max_extra);
 }
 #endif
 
@@ -472,6 +483,7 @@ void ViewAllScreen::rebuild_cards(bool keep_selection) {
 }
 
 void ViewAllScreen::move(int dx, int dy) {
+	wheel_scroll_ = 0;
 	const int count = (int)cards_.size();
 	if (count == 0) return;
 	const int cols = columns();
@@ -543,7 +555,12 @@ void ViewAllScreen::update(double dt, uint32_t pressed) {
 		focus_[i] = ui::approach(focus_[i], i == selected_ ? 1.0f : 0.0f, dt);
 	}
 	const int cols = columns();
-	if (!cards_.empty()) scroll_ = ui::follow(scroll_, (selected_ / cols) * pitch(), cell_h(), view_h(), dt);
+	if (!cards_.empty()) {
+		scroll_ = ui::follow(scroll_, (selected_ / cols) * pitch(), cell_h(), view_h(), dt);
+		const int rows = ((int)cards_.size() + cols - 1) / cols;
+		const float content_h = rows * pitch() - (pitch() - cell_h());
+		wheel_scroll_ = std::clamp(wheel_scroll_, 0.0f, std::max(0.0f, content_h - view_h() - scroll_));
+	}
 }
 
 void ViewAllScreen::draw(Renderer &r) {
@@ -553,7 +570,7 @@ void ViewAllScreen::draw(Renderer &r) {
 		for (int i = 0; i < (int)cards_.size(); i++) {
 			if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
 			const float x = margin_x() + (i % columns()) * (card_w() + gap());
-			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
+			const float y = grid_top() + (i / columns()) * pitch() - scroll_ - wheel_scroll_;
 			if (y > bottom() || y + cell_h() < grid_top() - S(10)) continue;
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
 #if !defined(STREMIO_PS4)
@@ -574,4 +591,7 @@ void ViewAllScreen::draw(Renderer &r) {
 	ui::hints(r, fonts_.small,
 			{ { ui::Prompt::Accept, "Play sources" }, { ui::Prompt::Back, "Back" } },
 			margin_x(), 1034);
+#if !defined(STREMIO_PS4)
+	ui::mouse_back_edge(margin_x());
+#endif
 }

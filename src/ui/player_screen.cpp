@@ -11,6 +11,7 @@
 #include "../net/images.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
+#include "tab_bar.h"
 #include "theme.h"
 
 #include <algorithm>
@@ -22,6 +23,16 @@ namespace {
 using theme::S;
 
 const float W = 1920, H = 1080;
+const int MOUSE_PICTURE = 1;
+const int MOUSE_PROGRESS = 2;
+float progress_x() {
+#if defined(STREMIO_PS4)
+	return 120;
+#else
+	return std::max(120.0f, tabs::rail_width() + S(20));
+#endif
+}
+float progress_w() { return W - 120 - progress_x(); }
 const double SEEK_STEP = 10.0;
 const double SEEK_APPLY_DELAY = 0.6; // wait for more presses before seeking
 const double OVERLAY_HIDE = 4.0;
@@ -159,6 +170,7 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 
 #if !defined(STREMIO_PS4)
 void PlayerScreen::mouse_hover(int target) {
+	if (target >= 0) show_overlay(); // moving the pointer wakes the controls, as on desktop players
 	hover_tab_ = -1;
 	if (target >= 2000) {
 		const int i = target - 2000;
@@ -182,7 +194,8 @@ void PlayerScreen::mouse_hover(int target) {
 }
 
 bool PlayerScreen::mouse_click(int target) {
-	if (target == 1) return !menu_open_; // Select: play / pause (not while the panel is open)
+	if (target == MOUSE_PROGRESS) return false; // the press starts a scrub, not play/pause
+	if (target == MOUSE_PICTURE) return !menu_open_; // Select: play / pause (not while the panel is open)
 	if (target >= 1000) {
 		mouse_hover(target);
 		return true; // Select: choose this track
@@ -200,15 +213,60 @@ bool PlayerScreen::mouse_click(int target) {
 	return false;
 }
 
+double PlayerScreen::time_at_x(float x) const {
+	const double duration = player_ ? player_->duration() : 0.0;
+	if (duration <= 0) return 0;
+	const double ratio = std::clamp((double)(x - progress_x()) / progress_w(), 0.0, 1.0);
+	return ratio * duration;
+}
+
+void PlayerScreen::mouse_down(int target, float x, float y) {
+	(void)y;
+	if (target != MOUSE_PROGRESS || !player_ || player_->duration() <= 0) return;
+	scrubbing_ = true;
+	scrub_x_ = x;
+	scrub_time_ = time_at_x(x);
+	show_overlay();
+}
+
+void PlayerScreen::mouse_drag(int target, float x, float y) {
+	(void)target;
+	(void)y;
+	if (!scrubbing_) return;
+	scrub_x_ = x;
+	scrub_time_ = time_at_x(x);
+}
+
+void PlayerScreen::mouse_up(int, float, float) {
+	if (!scrubbing_) return;
+	scrubbing_ = false;
+	pending_seek_ = -1;
+	if (!player_ || player_->duration() <= 0) return;
+	player_->seek(scrub_time_);
+	if (args_.provider_id.empty()) {
+		stremio().player_seeked((int64_t)(scrub_time_ * 1000), (int64_t)(player_->duration() * 1000));
+	} else {
+		report_time((int64_t)(scrub_time_ * 1000), (int64_t)(player_->duration() * 1000),
+				player_->state() == VideoPlayer::PAUSED);
+	}
+	show_overlay();
+}
+
 void PlayerScreen::mouse_wheel(float delta) {
 	if (!menu_open_ || delta == 0) return;
 	const int count = menu_column_ == 0 ? (int)sub_rows_.size() : (int)audio_tracks_.size();
 	if (count <= 0) return;
-	columns_[menu_column_].selected = std::clamp(columns_[menu_column_].selected + (delta > 0 ? -1 : 1), 0, count - 1);
+	Column &col = columns_[menu_column_];
+	const float top = menu_column_ == 0 ? sub_list_top() : list_top();
+	const float view = list_bottom() - top;
+	const float content_h = count * (row_h() + row_gap()) - row_gap();
+	const float max_extra = std::max(0.0f, content_h - view - col.scroll);
+	col.wheel = std::clamp(col.wheel - delta * S(90), 0.0f, max_extra);
 }
 #endif
 
 void PlayerScreen::open_source(double resume) {
+	scrubbing_ = false;
 	state_since_ = platform::now();
 	last_state_ = VideoPlayer::IDLE;
 	outcome_recorded_ = false;
@@ -520,6 +578,7 @@ void PlayerScreen::update_menu(uint32_t pressed) {
 	}
 	const int count[2] = { (int)sub_rows_.size(), (int)audio_tracks_.size() };
 	Column &col = columns_[menu_column_];
+	if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) col.wheel = 0;
 	if (pressed & platform::BUTTON_UP) col.selected = std::max(0, col.selected - 1);
 	if (pressed & platform::BUTTON_DOWN) col.selected = std::min(count[menu_column_] - 1, col.selected + 1);
 	if ((pressed & platform::BUTTON_LEFT) && menu_column_ == 1) menu_column_ = 0;
@@ -695,14 +754,18 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 	}
 
 	// Overlay: visible while not playing or recently used; fades out otherwise.
-	const bool keep = state != VideoPlayer::PLAYING || pending_seek_ >= 0 || menu_open_;
+	const bool keep = state != VideoPlayer::PLAYING || pending_seek_ >= 0 || menu_open_ || scrubbing_;
 	if (!keep) overlay_timer_ -= dt;
 	const float target = (keep || overlay_timer_ > 0) ? 1.0f : 0.0f;
 	overlay_ += (target - overlay_) * std::min(1.0f, (float)dt * 8.0f);
 	menu_ += ((menu_open_ ? 1.0f : 0.0f) - menu_) * std::min(1.0f, (float)dt * 10.0f);
 	for (int i = 0; i < 2; i++) {
 		const float top = i == 0 ? sub_list_top() : list_top();
-		columns_[i].scroll = ui::follow(columns_[i].scroll, columns_[i].selected * (row_h() + row_gap()), row_h(), list_bottom() - top, dt);
+		const int count = i == 0 ? (int)sub_rows_.size() : (int)audio_tracks_.size();
+		const float view = list_bottom() - top;
+		columns_[i].scroll = ui::follow(columns_[i].scroll, columns_[i].selected * (row_h() + row_gap()), row_h(), view, dt);
+		const float content_h = count > 0 ? count * (row_h() + row_gap()) - row_gap() : 0;
+		columns_[i].wheel = std::clamp(columns_[i].wheel, 0.0f, std::max(0.0f, content_h - view - columns_[i].scroll));
 	}
 	toast_.update(dt);
 }
@@ -748,7 +811,7 @@ void PlayerScreen::draw_menu(Renderer &r) {
 		const Column &col = columns_[index];
 		const float R = theme::radius_field();
 		for (int i = 0; i < (int)rows.size(); i++) {
-			const float y = top + i * (row_h() + row_gap()) - col.scroll;
+			const float y = top + i * (row_h() + row_gap()) - col.scroll - col.wheel;
 			if (y + row_h() < top - S(4) || y > list_bottom()) continue;
 			const float sel = (focused && i == col.selected) ? 1.0f : 0.0f;
 			ui::begin_focus(r, x, y, w, row_h(), R, sel, 1.0f);
@@ -839,7 +902,7 @@ void PlayerScreen::draw(Renderer &r) {
 #if !defined(STREMIO_PS4)
 	// With the panel closed, a click anywhere on the picture is Select:
 	// play/pause and show the overlay. The menu's own rows sit on top.
-	if (menu_ < 0.5f) ui::mouse_target(1, 0, 0, W, H);
+	if (menu_ < 0.5f) ui::mouse_target(MOUSE_PICTURE, 0, 0, W, H);
 #endif
 
 	if (show_stats_) {
@@ -894,14 +957,24 @@ void PlayerScreen::draw(Renderer &r) {
 	if (overlay_ > 0.01f && state != VideoPlayer::FAILED && recovery_error_.empty() && menu_ < 0.99f) {
 		r.push(W / 2, H / 2, 1.0f, overlay_ * (1.0f - menu_));
 		r.vertical_fade(0, H - S(330), W, S(330), rgb(0x000000), 0.0f, 0.85f);
-		const float x = 120, right = W - 120;
+		const float x = progress_x(), right = W - 120;
 		const float y = H - S(150);
 		r.text(fonts_.page_header, fonts_.page_header.ellipsize(args_.title, right - x), x, y, theme::BASE_CONTENT);
 		if (!args_.subtitle.empty()) r.text(fonts_.body, args_.subtitle, x, y + S(36), theme::BASE_CONTENT_MUTED);
 		const double duration = player_->duration();
-		const double position = pending_seek_ >= 0 ? pending_seek_ : player_->position();
+		const double position = scrubbing_ ? scrub_time_ : pending_seek_ >= 0 ? pending_seek_ : player_->position();
 		const float bar_y = H - S(72);
 		ui::progress(r, x, bar_y, right - x, S(8), duration > 0 ? (float)(position / duration) : 0.0f);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(MOUSE_PROGRESS, x, bar_y - S(18), right - x, S(44));
+#endif
+		if (scrubbing_) {
+			const std::string at = format_time(scrub_time_);
+			const float bw = fonts_.small.measure(at) + S(24);
+			const float bx = std::clamp(scrub_x_ - bw / 2, x, right - bw);
+			r.rounded_rect(bx, bar_y - S(54), bw, S(34), S(8), theme::BASE_200);
+			r.text(fonts_.small, at, bx + S(12), bar_y - S(31), theme::BASE_CONTENT);
+		}
 		const float ty = bar_y + S(42);
 		r.text(fonts_.body, format_time(position), x, ty, theme::BASE_CONTENT);
 		const std::string total = format_time(duration);
@@ -916,4 +989,7 @@ void PlayerScreen::draw(Renderer &r) {
 	if (menu_ > 0.01f) draw_menu(r);
 
 	toast_.draw(r, fonts_.body, W / 2, S(40));
+#if !defined(STREMIO_PS4)
+	ui::mouse_back_edge(progress_x());
+#endif
 }

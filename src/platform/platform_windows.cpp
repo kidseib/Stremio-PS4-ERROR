@@ -405,8 +405,10 @@ bool init(int width, int height) {
 }
 
 bool poll(uint32_t &held) {
+	const bool was_held = g_mouse.left_held;
 	g_mouse.moved = false;
 	g_mouse.left_clicked = false;
+	g_mouse.left_up = false;
 	g_mouse.wheel = 0;
 	SDL_Event e;
 	while (SDL_PollEvent(&e)) {
@@ -422,7 +424,14 @@ bool poll(uint32_t &held) {
 			update_mouse_position(e.button.x, e.button.y);
 			if (e.button.button == SDL_BUTTON_LEFT) {
 				g_mouse.left_clicked = true;
+				g_mouse.left_held = true;
 				g_mouse.visible = g_mouse.inside;
+			}
+		} else if (e.type == SDL_MOUSEBUTTONUP) {
+			update_mouse_position(e.button.x, e.button.y);
+			if (e.button.button == SDL_BUTTON_LEFT) {
+				g_mouse.left_held = false;
+				g_mouse.left_up = true;
 			}
 		} else if (e.type == SDL_MOUSEWHEEL) {
 			g_mouse.wheel += (float)e.wheel.y;
@@ -485,6 +494,10 @@ bool poll(uint32_t &held) {
 		if (b(SDL_CONTROLLER_BUTTON_Y)) held |= BUTTON_TRIANGLE;
 		if (b(SDL_CONTROLLER_BUTTON_X)) held |= BUTTON_SQUARE;
 	}
+	int mx = 0, my = 0;
+	const Uint32 buttons = SDL_GetMouseState(&mx, &my);
+	g_mouse.left_held = (buttons & SDL_BUTTON_LMASK) != 0;
+	if (was_held && !g_mouse.left_held) g_mouse.left_up = true; // release outside the window
 	// A controller or keyboard press means the app is pad-driven: no cursor.
 	if (held != 0) g_mouse.visible = false;
 	return !g_quit;

@@ -39,8 +39,10 @@ struct Mouse {
 	float x = 0, y = 0;       // logical canvas position
 	bool inside = false;      // over the drawable area
 	bool moved = false;
-	bool left_clicked = false;
-	float wheel = 0;          // positive is up / previous
+	bool left_clicked = false; // pressed this frame
+	bool left_held = false;
+	bool left_up = false;      // released this frame
+	float wheel = 0;           // positive is up / previous
 	bool visible = false;     // draw the arrow
 };
 

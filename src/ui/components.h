@@ -59,6 +59,11 @@ void mouse_begin_frame();
 void mouse_target(int id, float x, float y, float w, float h);
 int mouse_hit(float x, float y);
 void mouse_draw_pointer(Renderer &r, float x, float y);
+// A left arrow shown over the rail strip on a pushed page, where a click
+// goes Back. The target id is reserved below the rail's own ids.
+constexpr int MOUSE_BACK = 899999;
+void mouse_back_edge(float width);
+void mouse_draw_back_pointer(Renderer &r, float x, float y);
 #endif
 
 // A button prompt, named by its meaning rather than its glyph, so one

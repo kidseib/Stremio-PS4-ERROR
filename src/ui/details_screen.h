@@ -34,6 +34,7 @@ private:
 	struct ListState {
 		int selected = 0;
 		float scroll = 0;
+		float wheel = 0; // pixel scroll under the pointer; pad movement clears it
 		std::vector<float> focus; // animated per row
 	};
 	void on_meta(const MetaItem &meta);
