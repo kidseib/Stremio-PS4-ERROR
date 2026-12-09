@@ -31,8 +31,8 @@ PLATFORM_ONLY = {
     "src/video/video_player_windows.cpp",
 }
 
-# Shared sources the first Windows target leaves out on purpose: networking,
-# range streaming, the torrent engine and FFmpeg are not ported yet.
+# Shared sources the Windows target leaves out on purpose: range streaming,
+# the torrent engine and FFmpeg are not ported yet.
 WINDOWS_OMIT = {
     "src/net/byte_source.cpp",
     "src/net/range_reader.cpp",

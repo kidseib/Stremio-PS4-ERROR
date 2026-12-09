@@ -3,13 +3,13 @@
 This builds the same Prism app with a Windows front end. The PS4 package is
 not made on Windows; see [BUILDING.md](BUILDING.md) for that.
 
-This is the first Windows build. It has the window, the UI, fonts, keyboard and
-controller input, fullscreen and the data folder. Networking, playback and
-torrents are not ported yet. Their seams return "not ready" (see below).
+This build has the window, the UI, fonts, keyboard and controller input,
+fullscreen, the data folder and a WinHTTP network stack. Playback and torrents
+are not ported yet; their seams return "not ready" (see below).
 
-This build has been compiled and linked for Windows, but it has not yet been
-run on a Windows machine. The list below describes what is wired, not a test
-report.
+The window and UI have been run on a Windows 10/11 machine. The network code
+has been cross-built but not yet run on Windows; the lists below describe what
+is wired, not a test report.
 
 ## Tools to install
 
@@ -47,7 +47,15 @@ What each part is for:
 - **libiconv** converts old subtitle and metadata encodings; the app already
   uses it on Linux.
 
-No FFmpeg or curl is needed for this first build.
+No FFmpeg or curl is needed. WinHTTP is part of Windows.
+
+The local HTTP self-test needs Python 3 (the `python3` in the UCRT64 terminal):
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-python
+```
+
+If CMake does not find Python 3, it skips the test and still builds the app.
 
 ## Build
 
@@ -64,9 +72,32 @@ The executable is:
 build-win/prism.exe
 ```
 
+The self-test executable is `build-win/prism_http_test.exe`.
+
 Assets and the window icon are copied next to it automatically. CMake also
 copies `libEGL.dll`, `libGLESv2.dll`, `SDL2.dll` and `SDL3.dll` when it can
 find them. It does not copy FreeType, HarfBuzz, iconv or their dependencies.
+
+## Test
+
+```sh
+ctest --test-dir build-win --output-on-failure
+```
+
+This is a headless self-test: it starts local Python servers, then checks
+HTTP GET/POST, custom headers, same-origin and cross-origin redirects,
+response limits, byte ranges, a refused connection and a bad certificate. It
+needs no account and no internet. The bad-certificate case uses
+`tests/fixtures/http_test_cert.pem`, a self-signed local certificate.
+
+For a successful trusted HTTPS handshake, add one fixed public URL (needs
+internet):
+
+```sh
+PRISM_HTTP_TEST_PUBLIC=1 ctest --test-dir build-win --output-on-failure
+```
+
+That extra check fetches `https://example.com/` and expects a 200 response.
 
 ## Run
 
@@ -112,22 +143,27 @@ A game controller works when Windows detects it.
 - PNG and JPEG artwork decoding with stb.
 - Fonts load through the Windows UTF-8 path layer, so a user name with
   non-ASCII characters does not break font loading.
+- HTTP and HTTPS GET and POST through WinHTTP, with custom headers,
+  redirects, timeouts and byte ranges.
+- HTTPS uses Schannel and the Windows certificate store. The system proxy
+  settings, including PAC/WPAD, are used automatically.
+- Sign-in, catalogs, add-ons, Stremio profiles and Jellyfin use that stack.
 
 ## What returns "not ready"
 
-- **Networking:** `src/net/http_windows.cpp` fails every request with
-  "Networking is not ready on Windows yet." Sign-in, catalogs, add-ons and
-  Jellyfin cannot work yet.
 - **Playback:** `src/video/video_player_windows.cpp` reports "Video playback is
-  not ready on Windows yet."
-- **Torrents:** the torrent engine is not in the Windows target.
+  not ready on Windows yet." It needs a Windows video decoder, either FFmpeg
+  or Media Foundation, plus the shared range reader and byte source in the
+  Windows target. `http::open_range` is ready for that reader.
+- **Torrents:** the torrent engine is not in the Windows target. It needs a
+  Winsock port of `src/torrent` (sockets, DNS and the stream's read/write
+  path).
 - **WebP artwork:** not decoded without FFmpeg; PNG and JPEG still load.
 - **PS4-only features:** AvPlayer, the PS4 package, `/data`, suspend/close and
   the DualShock-specific code are not present.
 
-These are honest failures, not hidden fallbacks. The next steps are a curl
-backend with Schannel, the FFmpeg player, and a Winsock port of the torrent
-engine.
+These are honest failures, not hidden fallbacks. The next steps are the video
+backend and a Winsock port of the torrent engine.
 
 ## Notes
 
@@ -137,3 +173,9 @@ engine.
 - The Windows build is not part of the PS4 build and does not change the
   console package.
 - The CMake target is named `prism_win`; the output file is `prism.exe`.
+- The test target is named `prism_win_http_test`; the output file is
+  `prism_http_test.exe`.
+- WinHTTP validates certificates against the Windows store. No certificate
+  setting is changed and no check is skipped.
+- A proxy that is set to intercept `127.0.0.1` can make the local self-test
+  fail. The app still uses the same Windows proxy setting.

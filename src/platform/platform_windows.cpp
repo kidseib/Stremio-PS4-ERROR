@@ -1,8 +1,8 @@
 // Windows platform: SDL2 window and controller input, ANGLE EGL for OpenGL
 // ES 2, UTF-8/wide-safe files under %LOCALAPPDATA%\Prism.
 //
-// Networking and playback are not ported yet: their seams return "not ready"
-// (src/net/http_windows.cpp and src/video/video_player_windows.cpp). ANGLE is
+// Networking is WinHTTP (src/net/http_windows.cpp). Playback is not ported yet
+// and returns "not ready" (src/video/video_player_windows.cpp). ANGLE is
 // required; without libEGL.dll and libGLESv2.dll, init() fails with a clear
 // log line instead of opening a broken window.
 

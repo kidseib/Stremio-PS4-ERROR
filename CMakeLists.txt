@@ -21,8 +21,9 @@ endif()
 
 if(WIN32)
     # Windows x64 front end. MSYS2 UCRT64 provides SDL2, ANGLE, FreeType,
-    # HarfBuzz and libiconv; see BUILD-WINDOWS.md. Networking and playback use
-    # explicit "not ready" seams for now, so no curl or FFmpeg is required.
+    # HarfBuzz and libiconv; see BUILD-WINDOWS.md. Networking uses WinHTTP, a
+    # Windows system library. Playback still uses a "not ready" seam, so no
+    # curl or FFmpeg is required.
     if(DEFINED ENV{MINGW_PREFIX})
         list(APPEND CMAKE_PREFIX_PATH "$ENV{MINGW_PREFIX}")
         list(APPEND CMAKE_INCLUDE_PATH "$ENV{MINGW_PREFIX}/include")
@@ -63,6 +64,7 @@ if(WIN32)
         src/providers/jellyfin.cpp
         src/net/http.cpp
         src/net/http_windows.cpp
+        src/net/http_win_core.cpp
         src/net/images.cpp
         src/net/urls.cpp
         src/torrent/bencode.cpp
@@ -99,8 +101,9 @@ if(WIN32)
     set_target_properties(prism_win PROPERTIES OUTPUT_NAME prism)
     target_include_directories(prism_win PRIVATE third_party/stb)
     # user32/gdi32: PRISM_GL_DEBUG window capture (PrintWindow, GetDIBits).
+    # winhttp: the system HTTP stack with Schannel TLS and the Windows proxy.
     target_link_libraries(prism_win PRIVATE PkgConfig::SDL2 PkgConfig::FREETYPE PkgConfig::HARFBUZZ
-        PkgConfig::ICONV PkgConfig::ANGLE user32 gdi32)
+        PkgConfig::ICONV PkgConfig::ANGLE user32 gdi32 winhttp)
     target_compile_options(prism_win PRIVATE -Wall -Wno-unused-function)
     target_compile_definitions(prism_win PRIVATE APP_VERSION="${APP_VERSION}" STREMIO_NO_FFMPEG)
     if(STREMIO_DEV)
@@ -125,6 +128,28 @@ if(WIN32)
     prism_copy_dll(libGLESv2.dll)
     prism_copy_dll(SDL2.dll)
     prism_copy_dll(SDL3.dll)
+
+    # Headless HTTP self-test: a local Python server drives the real WinHTTP
+    # backend (GET, POST, headers, redirects, ranges, failures). The fixed
+    # self-signed certificate in tests/fixtures exercises the certificate
+    # check; no account or internet access is needed.
+    add_executable(prism_win_http_test
+        tests/http_win_local.cpp
+        src/net/http_windows.cpp
+        src/net/http_win_core.cpp
+        src/net/urls.cpp
+    )
+    set_target_properties(prism_win_http_test PROPERTIES OUTPUT_NAME prism_http_test)
+    target_link_libraries(prism_win_http_test PRIVATE winhttp)
+    target_compile_options(prism_win_http_test PRIVATE -Wall -Wno-unused-function)
+    target_compile_definitions(prism_win_http_test PRIVATE APP_VERSION="${APP_VERSION}")
+    enable_testing()
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME http_win_local COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/http_win_fixture.py $<TARGET_FILE:prism_win_http_test>)
+        set_tests_properties(http_win_local PROPERTIES TIMEOUT 90)
+    endif()
 else()
 
 find_package(PkgConfig REQUIRED)
@@ -257,6 +282,7 @@ if(STREMIO_TESTS)
         tests/test_profile_controls.cpp
         tests/test_access_policy.cpp
         tests/test_failure.cpp
+        tests/test_http_win.cpp
         tests/test_sha256.cpp
         tests/test_unified.cpp
         tests/test_stremio.cpp
@@ -265,6 +291,7 @@ if(STREMIO_TESTS)
         tests/test_torrent.cpp
         tests/test_urls.cpp
         src/net/urls.cpp
+        src/net/http_win_core.cpp
         src/net/range_reader.cpp
         src/torrent/bencode.cpp
         src/torrent/magnet.cpp
@@ -323,6 +350,22 @@ target_compile_definitions(jellyfin_live PRIVATE APP_VERSION="${APP_VERSION}")
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/http_transport_fixture.py
             $<TARGET_FILE:stremio_http_transport_fixture>)
         set_tests_properties(http_transport PROPERTIES TIMEOUT 20)
+
+        # The Windows HTTP policy over a local server. On Linux this uses a
+        # small test socket transport; on Windows the same test source and
+        # fixture run against WinHTTP (see the WIN32 block). This makes the
+        # Windows redirect/header/range rules testable in a headless sandbox.
+        add_executable(http_win_local
+            tests/http_win_local.cpp
+            tests/http_win_socket.cpp
+            src/net/http_win_core.cpp
+            src/net/urls.cpp
+        )
+        target_compile_options(http_win_local PRIVATE -Wall -Wno-unused-function)
+        target_compile_definitions(http_win_local PRIVATE APP_VERSION="${APP_VERSION}")
+        add_test(NAME http_win_local COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/http_win_fixture.py $<TARGET_FILE:http_win_local>)
+        set_tests_properties(http_win_local PROPERTIES TIMEOUT 30)
     endif()
 endif()
 
