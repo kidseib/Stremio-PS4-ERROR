@@ -12,6 +12,11 @@ public:
 	SettingsScreen(Fonts &fonts, Navigator &nav);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
+#endif
 
 private:
 	enum Action { PROFILE, REMEMBER_PROFILE, SIGN_OUT, CATALOG_SETTINGS, PLAYBACK_SETTINGS, CONNECTED_SERVICES, HOME_ROWS, THEME, PROMPT_ICONS, UI_SCALE, RAIL_MODE, PROFILE_CONTROLS, DISPLAY, VIDEO_PLAYER, ABOUT };

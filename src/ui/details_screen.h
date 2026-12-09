@@ -24,6 +24,11 @@ public:
 	DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
+#endif
 
 private:
 	struct ListState {
@@ -74,7 +79,7 @@ private:
 		Color tag_bg, tag_fg;
 	};
 	void draw_list(Renderer &r, ListState &list, const std::vector<ListRow> &rows, int active, float x, float y, float w,
-			float h);
+			float h, int mouse_base = -1);
 	// 1.9.0 source filters: resolution is the primary row (All, 4K, 1080p,
 	// 720p, 480p, Other), always present. The add-on/provider filter is
 	// secondary: L1/R1 cycles it, and the current choice is named beside the
@@ -109,6 +114,7 @@ private:
 	int addon_filter_ = 0;     // 0 = all add-ons, else addons_[addon_filter_ - 1]
 	std::vector<int> visible_; // indices into streams_ that pass both filters
 	bool filter_focused_ = false;
+	int hover_filter_ = -1; // mouse hover ring, separate from the applied filter
 	std::vector<float> filter_focus_;
 	float filter_scroll_ = 0;
 	bool streams_loading_ = false, streams_done_ = false;

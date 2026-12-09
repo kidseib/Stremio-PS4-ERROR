@@ -36,6 +36,11 @@ float view_w() { return tabs::content_right() - margin_x(); }
 CardRowLayout layout() { return { S(330), S(186), S(22), S(56), S(290), S(100) }; }
 const float SEARCH_DELAY = 0.6f;
 const int SERVICE_RESULTS = 60;
+#if !defined(STREMIO_PS4)
+const int MOUSE_FIELD = 1;
+const int MOUSE_CHIP_BASE = 10;   // + filter index
+const int MOUSE_CARD_BASE = 10000; // + row * 1000 + card
+#endif
 
 Card card_for(const providers::Connection &connection, const jellyfin::Item &item) {
 	Card card;
@@ -69,6 +74,66 @@ SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), naviga
 	refresh_filters();
 	rebuild_rows();
 }
+
+#if !defined(STREMIO_PS4)
+void SearchScreen::mouse_hover(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		area_ = BAR;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		return;
+	}
+	if (target == MOUSE_FIELD) {
+		area_ = FIELD;
+		return;
+	}
+	if (target >= MOUSE_CARD_BASE) {
+		const int r = (target - MOUSE_CARD_BASE) / 1000;
+		const int card = (target - MOUSE_CARD_BASE) % 1000;
+		if (r >= 0 && r < (int)rows_.size() && card >= 0 && card < (int)rows_[r].cards.size()) {
+			area_ = RESULTS;
+			row_ = r;
+			rows_[r].selected = card;
+		}
+	}
+}
+
+bool SearchScreen::mouse_click(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		area_ = BAR;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		return true; // Select opens the rail row
+	}
+	if (target == MOUSE_FIELD) {
+		area_ = FIELD; // focus for typing; do not open the on-screen keyboard
+		return false;
+	}
+	if (target >= MOUSE_CHIP_BASE && target < MOUSE_CARD_BASE) {
+		filter_ = target - MOUSE_CHIP_BASE;
+		if (filter_ < 0) filter_ = 0;
+		run_search();
+		search_delay_ = -1;
+		area_ = FIELD;
+		return false;
+	}
+	if (target >= MOUSE_CARD_BASE) {
+		mouse_hover(target);
+		return area_ == RESULTS; // Select opens the card
+	}
+	return false;
+}
+
+void SearchScreen::mouse_wheel(float delta) {
+	if (rows_.empty() || delta == 0) return;
+	if (area_ != RESULTS) {
+		area_ = RESULTS;
+		const int first = next_row_with_cards(rows_, -1, 1);
+		if (first < 0) return;
+		row_ = first;
+	}
+	const int next = next_row_with_cards(rows_, row_, delta > 0 ? -1 : 1);
+	if (next >= 0) row_ = next;
+}
+#endif
 
 void SearchScreen::refresh_filters() {
 	const profile_controls::Settings &rules = profile_controls::current();
@@ -462,6 +527,25 @@ void SearchScreen::move_results(int dx, int dy) {
 }
 
 void SearchScreen::update(double dt, uint32_t pressed) {
+#if defined(_WIN32)
+	// Real typing: the field owns the physical keyboard while it has focus.
+	if (area_ == FIELD) {
+		std::string typed;
+		bool changed = false;
+		while (platform::take_text_input(typed)) {
+			ui::text_append(query_, typed);
+			changed = true;
+		}
+		while (platform::take_text_backspace()) {
+			ui::text_backspace(query_);
+			changed = true;
+		}
+		if (changed) {
+			search_delay_ = SEARCH_DELAY;
+			cursor_time_ = 0;
+		}
+	}
+#endif
 	const std::string filters_before = filter_signature_;
 	refresh_filters();
 	if (filter_signature_ != filters_before) rebuild_rows();
@@ -487,10 +571,23 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		}
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
 	} else if (area_ == FIELD) {
+#if defined(_WIN32)
+		// A pad Cross still opens the on-screen keyboard for TV use. The
+		// physical Enter key arrives as Options in text mode and submits.
+		if (pressed & platform::BUTTON_ACCEPT) {
+			open_editor();
+			return;
+		}
+		if (pressed & platform::BUTTON_OPTIONS) {
+			if (!query_.empty()) run_search();
+			return;
+		}
+#else
 		if (pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_OPTIONS)) {
 			open_editor();
 			return;
 		}
+#endif
 		if (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT)) {
 			cycle_filter((pressed & platform::BUTTON_LEFT) ? -1 : 1);
 			return;
@@ -593,9 +690,20 @@ void SearchScreen::draw(Renderer &r) {
 			(service_loading_ > 0);
 	if (rows_.empty()) draw_empty(r, searching);
 	float y = results_top() - content_scroll_;
-	for (const CardRow &row : rows_) {
+	for (int ri = 0; ri < (int)rows_.size(); ri++) {
+		const CardRow &row = rows_[ri];
 		const float h = row_height(row, layout());
-		if (y < tabs::content_bottom() && y + h > results_top()) draw_row(r, fonts_, row, layout(), margin_x(), y, view_w());
+		if (y < tabs::content_bottom() && y + h > results_top()) {
+			draw_row(r, fonts_, row, layout(), margin_x(), y, view_w());
+#if !defined(STREMIO_PS4)
+			const float cards_y = y + layout().cards_offset;
+			for (int i = 0; i < (int)row.cards.size(); i++) {
+				const float cx = margin_x() + i * (layout().card_w + layout().gap) - row.scroll;
+				if (cx > W + S(40) || cx + layout().card_w < margin_x() - S(40)) continue;
+				ui::mouse_target(MOUSE_CARD_BASE + ri * 1000 + i, cx, cards_y, layout().card_w, layout().card_h);
+			}
+#endif
+		}
 		y += h;
 	}
 
@@ -610,10 +718,17 @@ void SearchScreen::draw(Renderer &r) {
 	ui::begin_focus(r, margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
 	r.rounded_rect(margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), theme::BASE_200);
 	r.pop();
+#if !defined(STREMIO_PS4)
+	ui::mouse_target(MOUSE_FIELD, margin_x(), content_top(), view_w(), query_h());
+#endif
 	const float qx = margin_x() + S(20), qy = content_top() + query_h() / 2 + S(10);
 	if (query_.empty()) {
+#if defined(_WIN32)
+		r.text(fonts_.card_title, "Type to search", qx, qy, theme::BASE_CONTENT_MUTED);
+#else
 		r.text(fonts_.card_title, "Press " + ui::prompt_name(ui::Prompt::Accept) + " to type", qx, qy,
 				theme::BASE_CONTENT_MUTED);
+#endif
 	} else {
 		const std::string shown = fonts_.card_title.ellipsize(query_, view_w() - S(48));
 		r.text(fonts_.card_title, shown, qx, qy, theme::BASE_CONTENT);
@@ -632,6 +747,9 @@ void SearchScreen::draw(Renderer &r) {
 		r.rounded_rect(cx, cy, cw, filter_h(), filter_h() / 2,
 				on ? theme::PRIMARY.with_alpha(0.22f) : theme::BASE_200.with_alpha(0.75f));
 		r.text(fonts_.small, labels[i], cx + S(15), cy + S(26), on ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(MOUSE_CHIP_BASE + i, cx, cy, cw, filter_h());
+#endif
 		cx += cw + S(10);
 	}
 

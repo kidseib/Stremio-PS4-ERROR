@@ -157,6 +157,57 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 	rebuild_subtitle_options();
 }
 
+#if !defined(STREMIO_PS4)
+void PlayerScreen::mouse_hover(int target) {
+	hover_tab_ = -1;
+	if (target >= 2000) {
+		const int i = target - 2000;
+		if (i >= 0 && i < (int)audio_tracks_.size()) {
+			menu_column_ = 1;
+			columns_[1].selected = i;
+		}
+	} else if (target >= 1000) {
+		const int i = target - 1000;
+		if (i >= 0 && i < (int)sub_rows_.size()) {
+			menu_column_ = 0;
+			columns_[0].selected = i;
+		}
+	} else if (target >= 100) {
+		const int i = target - 100;
+		if (i >= 0 && i < (int)sub_tabs_.size()) {
+			hover_tab_ = i;
+			menu_column_ = 0;
+		}
+	}
+}
+
+bool PlayerScreen::mouse_click(int target) {
+	if (target == 1) return !menu_open_; // Select: play / pause (not while the panel is open)
+	if (target >= 1000) {
+		mouse_hover(target);
+		return true; // Select: choose this track
+	}
+	if (target >= 100) {
+		const int i = target - 100;
+		if (i >= 0 && i < (int)sub_tabs_.size()) {
+			show_language_tab(i);
+			hover_tab_ = i;
+			menu_column_ = 0;
+			columns_[0].selected = 0;
+		}
+		return false; // language tabs switch directly, not through Select
+	}
+	return false;
+}
+
+void PlayerScreen::mouse_wheel(float delta) {
+	if (!menu_open_ || delta == 0) return;
+	const int count = menu_column_ == 0 ? (int)sub_rows_.size() : (int)audio_tracks_.size();
+	if (count <= 0) return;
+	columns_[menu_column_].selected = std::clamp(columns_[menu_column_].selected + (delta > 0 ? -1 : 1), 0, count - 1);
+}
+#endif
+
 void PlayerScreen::open_source(double resume) {
 	state_since_ = platform::now();
 	last_state_ = VideoPlayer::IDLE;
@@ -711,6 +762,9 @@ void PlayerScreen::draw_menu(Renderer &r) {
 				r.text(fonts_.small, fonts_.small.ellipsize(rows[i].second, tw), tx, y + S(56), theme::BASE_CONTENT_MUTED);
 			}
 			r.pop();
+#if !defined(STREMIO_PS4)
+			ui::mouse_target((index == 0 ? 1000 : 2000) + i, x, y, w, row_h());
+#endif
 		}
 		if (rows.empty()) r.text(fonts_.body, "None in this video", x, top + S(30), theme::BASE_CONTENT_MUTED);
 	};
@@ -752,7 +806,11 @@ void PlayerScreen::draw_menu(Renderer &r) {
 		float x = col_sub_x() + lang_box_pad();
 		for (int i = sub_tabs_first_; i <= last; i++) {
 			const LanguageTab &t = sub_tabs_[i];
-			ui::chip(r, fonts_.small, t.label, x, list_top() + lang_box_pad(), t.w + extra, lang_tab_h(), i == sub_tab_, 0.0f, theme::BASE_200);
+			ui::chip(r, fonts_.small, t.label, x, list_top() + lang_box_pad(), t.w + extra, lang_tab_h(), i == sub_tab_,
+					i == hover_tab_ ? 1.0f : 0.0f, theme::BASE_200);
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(100 + i, x, list_top() + lang_box_pad(), t.w + extra, lang_tab_h());
+#endif
 			x += t.w + extra + lang_tab_gap();
 		}
 	}
@@ -778,6 +836,11 @@ void PlayerScreen::draw(Renderer &r) {
 		picture_rect(aspect_, frame, vx, vy, vw, vh);
 		r.image_stretch(frame, vx, vy, vw, vh);
 	}
+#if !defined(STREMIO_PS4)
+	// With the panel closed, a click anywhere on the picture is Select:
+	// play/pause and show the overlay. The menu's own rows sit on top.
+	if (menu_ < 0.5f) ui::mouse_target(1, 0, 0, W, H);
+#endif
 
 	if (show_stats_) {
 		r.rect(S(24), S(24), fonts_.small.measure(stats_text_) + S(32), S(56), rgb(0x000000));

@@ -77,6 +77,18 @@ TextEntryScreen::TextEntryScreen(Fonts &fonts, Navigator &nav, std::string title
 	caret_ = text_.size(); // typing continues after any text the caller supplied
 }
 
+#if !defined(STREMIO_PS4)
+void TextEntryScreen::mouse_hover(int target) {
+	if (target >= 0 && target < (int)keys_.size()) key_ = target;
+}
+
+bool TextEntryScreen::mouse_click(int target) {
+	if (target < 0 || target >= (int)keys_.size()) return false;
+	key_ = target;
+	return true; // Select presses this key
+}
+#endif
+
 // Builds the grid for the current mode and shift state. The focused key is
 // kept by row/column when the layout allows it, so toggling shift or revealing
 // a password does not move the selection.
@@ -268,6 +280,11 @@ void TextEntryScreen::update(double dt, uint32_t pressed) {
 	// The main loop enabled text mode from wants_text_input() before this.
 	std::string typed;
 	while (platform::take_text_input(typed)) insert_text(typed);
+#if defined(_WIN32)
+	// Physical Backspace comes through its own queue, so it edits here instead
+	// of also becoming the Circle/Back action.
+	while (platform::take_text_backspace()) backspace();
+#endif
 
 	// Circle is backspace, always. An empty field does nothing; leaving is the
 	// explicit Cancel key, so Back can never discard typed text by accident.
@@ -393,6 +410,9 @@ void TextEntryScreen::draw(Renderer &r) {
 		const float base = ky + key_h() / 2 + (k.label.size() == 1 ? S(9) : S(7));
 		r.text(font, label, kx + (kw - lw) / 2, base, active ? theme::PRIMARY : theme::BASE_CONTENT);
 		ui::end_focus(r, kx, ky, kw, key_h(), theme::radius_field(), k.focus);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target((int)(&k - keys_.data()), kx, ky, kw, key_h());
+#endif
 	}
 
 	std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Type" },

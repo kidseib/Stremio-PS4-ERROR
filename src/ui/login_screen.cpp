@@ -28,6 +28,24 @@ bool LoginScreen::can_continue() const {
 	return false;
 }
 
+#if !defined(STREMIO_PS4)
+void LoginScreen::mouse_hover(int target) {
+	if (target == 1 || (target == 2 && can_continue())) choice_ = target;
+}
+
+bool LoginScreen::mouse_click(int target) {
+	if (target != 1 && !(target == 2 && can_continue())) return false;
+	choice_ = target;
+	return true; // Select: connect a server, or continue to Home
+}
+
+void LoginScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	const int last = can_continue() ? 2 : 1;
+	choice_ = (choice_ + (delta > 0 ? last : 1)) % (last + 1);
+}
+#endif
+
 void LoginScreen::update(double, uint32_t pressed) {
 	const int last = can_continue() ? 2 : 1;
 	if (choice_ > last) choice_ = 0;
@@ -91,6 +109,9 @@ void LoginScreen::draw(Renderer &r) {
 		r.text(fonts_.card_title, title, x + S(28), by + bh / 2 + S(9), theme::BASE_CONTENT);
 		r.text(fonts_.small, subtitle, x + S(28), by + bh / 2 - S(20), theme::BASE_CONTENT_MUTED);
 		if (choice_ == choice) ui::end_focus(r, x, by, bw, bh, theme::radius_field(), 1.0f);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(choice, x, by, bw, bh);
+#endif
 		by += bh + gap;
 	};
 	button(1, "Connect a media server", "Jellyfin, without a Stremio account");

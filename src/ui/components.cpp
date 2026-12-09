@@ -1,5 +1,9 @@
 #include "components.h"
 
+#if !defined(STREMIO_PS4)
+#include "mouse_targets.h"
+#endif
+
 #include <algorithm>
 #include <cmath>
 
@@ -17,6 +21,12 @@ float centred_baseline(Font &font, float cy) {
 
 float cap_height(Font &font) {
 	return font.size() * 1.5f;
+}
+
+// PlayStation face glyphs need a larger circle than the Xbox letters: the
+// shapes (not letterforms) carry the meaning at 1280x720, so give them room.
+float face_cap_height(Font &font) {
+	return theme::prompt_style() == theme::PromptStyle::PlayStation ? font.size() * 1.9f : cap_height(font);
 }
 
 float cap_width(Font &font, const std::string &key) {
@@ -174,6 +184,34 @@ void status(Renderer &r, float cx, float cy, const Color &c) {
 	r.rounded_rect(cx - d / 2, cy - d / 2, d, d, d / 2, c);
 }
 
+#if !defined(STREMIO_PS4)
+namespace {
+MouseTargets g_mouse_targets;
+}
+
+void mouse_begin_frame() { g_mouse_targets.begin(); }
+
+void mouse_target(int id, float x, float y, float w, float h) { g_mouse_targets.add(id, x, y, w, h); }
+
+int mouse_hit(float x, float y) { return g_mouse_targets.hit(x, y); }
+
+void mouse_draw_pointer(Renderer &r, float x, float y) {
+	const float s = theme::S(24);
+	// A native arrow, drawn as a triangle fan: tip at the hot spot, a notch at
+	// the tail. A dark offset copy gives it an outline on bright artwork.
+	auto arrow = [&](float ox, float oy, float scale, const Color &c) {
+		const float px[7] = { 0.00f, 0.00f, 0.20f, 0.38f, 0.52f, 0.34f, 0.56f };
+		const float py[7] = { 0.00f, 0.78f, 0.63f, 0.98f, 0.92f, 0.55f, 0.55f };
+		for (int i = 1; i + 1 < 7; i++)
+			r.triangle(x + ox + px[0] * s * scale, y + oy + py[0] * s * scale, x + ox + px[i] * s * scale,
+					y + oy + py[i] * s * scale, x + ox + px[i + 1] * s * scale,
+					y + oy + py[i + 1] * s * scale, c);
+	};
+	arrow(-S(1.5f), -S(1.5f), 1.10f, rgb(0x08101C).with_alpha(0.75f));
+	arrow(0, 0, 1.0f, rgb(0xFFFFFF));
+}
+#endif
+
 void avatar(Renderer &r, Font &font, const std::string &name, float x, float y, float size) {
 	r.rounded_rect(x, y, size, size, size / 2, theme::BASE_300);
 	size_t first = 0; // whole UTF-8 character (e.g. "Ж", "千")
@@ -188,7 +226,7 @@ namespace {
 float prompt_width(Font &font, Prompt prompt) {
 	if (theme::prompt_style() == theme::PromptStyle::Off || !icon_prompt(prompt))
 		return cap_width(font, prompt_name(prompt));
-	return cap_height(font);
+	return face_prompt(prompt) ? face_cap_height(font) : cap_height(font);
 }
 
 // daisyUI kbd: a raised cap, its border thicker at the bottom.
@@ -202,17 +240,18 @@ float draw_key_cap(Renderer &r, Font &font, const std::string &key, float x, flo
 	return w;
 }
 
-// A round face button: a filled Xbox circle with its letter, or a dark
-// PlayStation circle with the coloured shape. The brand colours are fixed and
-// do not follow the palette, exactly like the buttons on the controller.
+// A round face button: a filled Xbox circle with its letter, or a PlayStation
+// circle with a large, bright geometric shape. The shapes are drawn from
+// primitives, not the small UI font, so they stay crisp at 1280x720. The brand
+// colours are fixed and do not follow the palette, like the controller.
 float draw_face_cap(Renderer &r, Font &font, Prompt prompt, float x, float baseline) {
-	const float h = cap_height(font);
+	const float h = face_cap_height(font);
 	const float y = baseline - font.size() * 0.36f - h / 2;
 	const float cy = y + h / 2;
 	const bool xbox = theme::prompt_style() == theme::PromptStyle::Xbox;
-	const char *glyph = "";
-	Color bg = rgb(0x1A2233), fg = theme::BASE_CONTENT;
 	if (xbox) {
+		const char *glyph = "";
+		Color bg = rgb(0x1A2233), fg = theme::BASE_CONTENT;
 		switch (prompt) {
 			case Prompt::Accept: glyph = "A"; bg = rgb(0x107C10); fg = rgb(0xFFFFFF); break;
 			case Prompt::Back:
@@ -221,18 +260,48 @@ float draw_face_cap(Renderer &r, Font &font, Prompt prompt, float x, float basel
 			case Prompt::Square: glyph = "X"; bg = rgb(0x0078D7); fg = rgb(0xFFFFFF); break;
 			default: break;
 		}
-	} else {
-		switch (prompt) {
-			case Prompt::Accept: glyph = "\xC3\x97"; fg = rgb(0x4F8BFF); break;
-			case Prompt::Back:
-			case Prompt::Backspace: glyph = "\xE2\x97\x8B"; fg = rgb(0xFF5A6E); break;
-			case Prompt::Triangle: glyph = "\xE2\x96\xB3"; fg = rgb(0x4FD37A); break;
-			case Prompt::Square: glyph = "\xE2\x96\xA1"; fg = rgb(0xFF7AC8); break;
-			default: break;
-		}
+		r.rounded_rect(x, y, h, h, h / 2, bg);
+		r.text(font, glyph, x + (h - font.measure(glyph)) / 2, centred_baseline(font, cy), fg);
+		return h;
 	}
-	r.rounded_rect(x, y, h, h, h / 2, bg);
-	r.text(font, glyph, x + (h - font.measure(glyph)) / 2, centred_baseline(font, cy), fg);
+
+	// A lighter slate ring around a deep blue face: the circle is no longer
+	// near-black, so the coloured shape reads against it.
+	r.rounded_rect(x, y, h, h, h / 2, rgb(0x46587A));
+	r.rounded_rect(x + S(1.5f), y + S(1.5f), h - S(3), h - S(3), (h - S(3)) / 2, rgb(0x233049));
+	const float cx = x + h / 2;
+	const float g = h * 0.58f;
+	auto bar = [&](float x1, float y1, float x2, float y2, float thickness, const Color &color) {
+		const float dx = x2 - x1, dy = y2 - y1;
+		const float len = std::max(S(1), std::sqrt(dx * dx + dy * dy));
+		const float nx = -dy / len * thickness / 2, ny = dx / len * thickness / 2;
+		r.triangle(x1 + nx, y1 + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, color);
+		r.triangle(x1 + nx, y1 + ny, x2 - nx, y2 - ny, x1 - nx, y1 - ny, color);
+	};
+	switch (prompt) {
+		case Prompt::Accept: {
+			const Color c = rgb(0x74B4FF);
+			bar(cx - g * 0.42f, cy - g * 0.42f, cx + g * 0.42f, cy + g * 0.42f, h * 0.13f, c);
+			bar(cx + g * 0.42f, cy - g * 0.42f, cx - g * 0.42f, cy + g * 0.42f, h * 0.13f, c);
+			break;
+		}
+		case Prompt::Back:
+		case Prompt::Backspace: {
+			const float radius = g * 0.48f, ring = h * 0.11f;
+			r.rounded_rect(cx - radius, cy - radius, radius * 2, radius * 2, radius, rgb(0xFF8494));
+			r.rounded_rect(cx - radius + ring, cy - radius + ring, (radius - ring) * 2, (radius - ring) * 2,
+					radius - ring, rgb(0x233049));
+			break;
+		}
+		case Prompt::Triangle:
+			r.triangle(cx, cy - g * 0.52f, cx - g * 0.52f, cy + g * 0.38f, cx + g * 0.52f, cy + g * 0.38f,
+					rgb(0x74E6A2));
+			break;
+		case Prompt::Square:
+			r.rounded_rect(cx - g * 0.43f, cy - g * 0.43f, g * 0.86f, g * 0.86f, S(4), rgb(0xFF9ADB));
+			break;
+		default: break;
+	}
 	return h;
 }
 

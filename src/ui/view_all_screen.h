@@ -23,6 +23,11 @@ public:
 	ViewAllScreen(Fonts &fonts, Navigator &nav, std::string title, Mode mode);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
+#endif
 
 private:
 	// One library on one server, read front to back. `offset` only moves when a

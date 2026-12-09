@@ -166,6 +166,34 @@ void ProfileScreen::finish() {
 	nav_.pop();
 }
 
+#if !defined(STREMIO_PS4)
+void ProfileScreen::mouse_hover(int target) {
+	if (mode_ != PICK || target < 0 || target >= (int)tiles_.size()) return;
+	selected_ = target;
+}
+
+bool ProfileScreen::mouse_click(int target) {
+	if (mode_ == PIN) {
+		if (target != 100) return false;
+		digits_[digit_] = (char)('0' + (digits_[digit_] - '0' + 1) % 10);
+		return false; // a digit is edited directly; Enter still submits
+	}
+	if (mode_ != PICK || target < 0 || target >= (int)tiles_.size()) return false;
+	selected_ = target;
+	return true; // Select opens this profile (or its PIN)
+}
+
+void ProfileScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	if (mode_ == PIN) {
+		digits_[digit_] = (char)('0' + (digits_[digit_] - '0' + (delta > 0 ? 1 : 9)) % 10);
+		return;
+	}
+	if (mode_ != PICK || tiles_.empty()) return;
+	selected_ = std::clamp(selected_ + (delta > 0 ? -1 : 1), 0, (int)tiles_.size() - 1);
+}
+#endif
+
 void ProfileScreen::update(double dt, uint32_t pressed) {
 	Stremio &s = stremio();
 	time_ += (float)dt;
@@ -324,6 +352,9 @@ void ProfileScreen::draw(Renderer &r) {
 				ui::badge(r, fonts_.small, pin, t.x + (t.w - pw) / 2, t.y + S(240), theme::BASE_300, theme::BASE_CONTENT);
 			}
 			ui::end_focus(r, t.x, t.y, t.w, t.h, R, t.focus);
+#if !defined(STREMIO_PS4)
+			if (mode_ == PICK) ui::mouse_target(i, t.x, t.y, t.w, t.h);
+#endif
 		}
 	}
 
@@ -344,6 +375,9 @@ void ProfileScreen::draw(Renderer &r) {
 		const std::vector<ui::Hint> hints = { { ui::Prompt::UpDown, "Digit" }, { ui::Prompt::LeftRight, "Move" },
 			{ ui::Prompt::Accept, "Enter" }, { ui::Prompt::Back, "Back" } };
 		ui::hints(r, fonts_.small, hints, x + (w - ui::hints_width(fonts_.small, hints)) / 2, y + S(206));
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(100, x, y, w, h);
+#endif
 	}
 
 	if (!status_.empty()) {

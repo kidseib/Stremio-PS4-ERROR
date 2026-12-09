@@ -24,6 +24,18 @@ public:
 	SearchScreen(Fonts &fonts, Navigator &nav);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+	bool wants_text_input() const override {
+#if defined(_WIN32)
+		return area_ == FIELD; // direct typing on the query field
+#else
+		return false;          // PS4 and Linux use the on-screen keyboard
+#endif
+	}
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
+#endif
 
 private:
 	enum Area { FIELD, RESULTS, BAR };

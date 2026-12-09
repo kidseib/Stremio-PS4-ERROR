@@ -80,6 +80,13 @@ public:
 	void draw(Renderer &r, Fonts &fonts);
 	void show_toast(const std::string &text) { toast_.show(text); }
 
+#if !defined(STREMIO_PS4)
+	// Hit ids for the rail rows, including the profile card at profile_index().
+	// Screens forward ids at or above this base to the bar.
+	static constexpr int MOUSE_BASE = 900000;
+	void mouse_hover(int local);
+#endif
+
 	bool profile_focused() const { return focused_ && index_ == profile_index(); }
 
 private:

@@ -65,6 +65,23 @@ void DisplaySettingsScreen::change(int direction) {
 	status_ = std::string(labels[selected_]) + ": " + value(selected_);
 }
 
+#if !defined(STREMIO_PS4)
+void DisplaySettingsScreen::mouse_hover(int target) {
+	if (target >= 0 && target < ROWS) selected_ = target;
+}
+
+bool DisplaySettingsScreen::mouse_click(int target) {
+	if (target < 0 || target >= ROWS) return false;
+	selected_ = target;
+	return true; // Select changes the value
+}
+
+void DisplaySettingsScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	selected_ = std::clamp(selected_ + (delta > 0 ? -1 : 1), 0, (int)ROWS - 1);
+}
+#endif
+
 void DisplaySettingsScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();
@@ -103,6 +120,9 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 		r.text(fonts_.body, v, x + w - S(28) - fonts_.body.measure(v), y + row_h() / 2 + S(9),
 				theme::PRIMARY.with_alpha(0.72f + 0.28f * f));
 		ui::end_focus(r, x, y, w, row_h(), theme::radius_field(), f);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(i, x, y, w, row_h());
+#endif
 	}
 
 	if (!status_.empty()) {

@@ -266,6 +266,7 @@ if(STREMIO_TESTS)
         tests/test_http_range.cpp
         tests/test_json.cpp
         tests/test_theme.cpp
+        tests/test_ui_mouse.cpp
         tests/test_chip_window.cpp
         tests/test_models.cpp
         tests/test_nav_policy.cpp

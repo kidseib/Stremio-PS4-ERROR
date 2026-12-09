@@ -55,8 +55,41 @@ int g_logical_w = 1920, g_logical_h = 1080;
 std::string g_base_path;
 std::string g_typed;
 bool g_text_active = false;
+bool g_text_backspace = false;
+platform::Mouse g_mouse;
 bool g_fullscreen = false;
 bool g_quit = false;
+
+// Map a window-space pointer position through the same letterbox the renderer
+// uses, so the UI registry and the drawn arrow share one coordinate space.
+void update_mouse_position(int mx, int my) {
+	int ww = 0, wh = 0;
+	SDL_GetWindowSize(g_window, &ww, &wh);
+	if (ww <= 0 || wh <= 0) return;
+	// SDL mouse events are in window points; the renderer's viewport is in
+	// pixels. Scale the point through the same pixel size at 125%/150% DPI.
+	int pw = ww, ph = wh;
+#if SDL_VERSION_ATLEAST(2, 26, 0)
+	SDL_GetWindowSizeInPixels(g_window, &pw, &ph);
+#endif
+	if (pw <= 0 || ph <= 0) return;
+	mx = (int)(mx * (float)pw / (float)ww);
+	my = (int)(my * (float)ph / (float)wh);
+	const float target = (float)g_logical_w / g_logical_h;
+	int vw = pw, vh = (int)(pw / target);
+	if (vh > ph) {
+		vh = ph;
+		vw = (int)(ph * target);
+	}
+	const int vx = (pw - vw) / 2, vy = (ph - vh) / 2;
+	if (mx < vx || my < vy || mx >= vx + vw || my >= vy + vh) {
+		g_mouse.inside = false;
+		return;
+	}
+	g_mouse.x = (mx - vx) * (float)g_logical_w / (float)vw;
+	g_mouse.y = (my - vy) * (float)g_logical_h / (float)vh;
+	g_mouse.inside = true;
+}
 
 std::wstring widen(const std::string &text) {
 	if (text.empty()) return std::wstring();
@@ -341,6 +374,8 @@ bool init(int width, int height) {
 		log("SDL_CreateWindow failed: %s", SDL_GetError());
 		return false;
 	}
+	// Prism draws its own arrow, so the OS pointer must not sit on top of it.
+	SDL_ShowCursor(SDL_DISABLE);
 	SDL_SysWMinfo info;
 	SDL_VERSION(&info.version);
 	if (!SDL_GetWindowWMInfo(g_window, &info)) {
@@ -370,12 +405,39 @@ bool init(int width, int height) {
 }
 
 bool poll(uint32_t &held) {
+	g_mouse.moved = false;
+	g_mouse.left_clicked = false;
+	g_mouse.wheel = 0;
 	SDL_Event e;
 	while (SDL_PollEvent(&e)) {
 		if (e.type == SDL_QUIT) {
 			g_quit = true;
+		} else if (e.type == SDL_MOUSEMOTION) {
+			update_mouse_position(e.motion.x, e.motion.y);
+			if (e.motion.xrel != 0 || e.motion.yrel != 0) {
+				g_mouse.moved = true;
+				g_mouse.visible = g_mouse.inside;
+			}
+		} else if (e.type == SDL_MOUSEBUTTONDOWN) {
+			update_mouse_position(e.button.x, e.button.y);
+			if (e.button.button == SDL_BUTTON_LEFT) {
+				g_mouse.left_clicked = true;
+				g_mouse.visible = g_mouse.inside;
+			}
+		} else if (e.type == SDL_MOUSEWHEEL) {
+			g_mouse.wheel += (float)e.wheel.y;
+			g_mouse.visible = g_mouse.inside;
+		} else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_LEAVE) {
+			g_mouse.inside = false;
+			g_mouse.visible = false;
+		} else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_ENTER) {
+			g_mouse.inside = true;
 		} else if (e.type == SDL_TEXTINPUT && g_text_active) {
 			g_typed += e.text.text;
+		} else if (e.type == SDL_KEYDOWN && g_text_active && e.key.keysym.sym == SDLK_BACKSPACE) {
+			// Physical Backspace edits the field; it must not also become Back.
+			g_text_backspace = true;
+			g_mouse.visible = false;
 		} else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
 			const bool alt = (e.key.keysym.mod & KMOD_ALT) != 0;
 			if (e.key.keysym.sym == SDLK_F11 ||
@@ -407,7 +469,7 @@ bool poll(uint32_t &held) {
 		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
 		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
 	}
-	if (k[SDL_SCANCODE_ESCAPE] || k[SDL_SCANCODE_BACKSPACE]) held |= BUTTON_BACK;
+	if (k[SDL_SCANCODE_ESCAPE] || (!g_text_active && k[SDL_SCANCODE_BACKSPACE])) held |= BUTTON_BACK;
 	if (k[SDL_SCANCODE_F10]) held |= BUTTON_OPTIONS;
 	if (g_pad) {
 		auto b = [](SDL_GameControllerButton button) { return SDL_GameControllerGetButton(g_pad, button) != 0; };
@@ -423,7 +485,17 @@ bool poll(uint32_t &held) {
 		if (b(SDL_CONTROLLER_BUTTON_Y)) held |= BUTTON_TRIANGLE;
 		if (b(SDL_CONTROLLER_BUTTON_X)) held |= BUTTON_SQUARE;
 	}
+	// A controller or keyboard press means the app is pad-driven: no cursor.
+	if (held != 0) g_mouse.visible = false;
 	return !g_quit;
+}
+
+const Mouse &mouse() { return g_mouse; }
+
+bool take_text_backspace() {
+	const bool value = g_text_backspace;
+	g_text_backspace = false;
+	return value;
 }
 
 void present() {
@@ -603,6 +675,7 @@ void set_text_input_active(bool active) {
 	if (active == g_text_active) return;
 	g_text_active = active;
 	g_typed.clear();
+	g_text_backspace = false; // a stale Backspace must not edit the next field
 	if (active) SDL_StartTextInput();
 	else SDL_StopTextInput();
 }

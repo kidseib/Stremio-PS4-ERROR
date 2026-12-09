@@ -39,6 +39,37 @@ ProfileControlsScreen::ProfileControlsScreen(Fonts &fonts, Navigator &nav) : fon
 	rebuild();
 }
 
+#if !defined(STREMIO_PS4)
+void ProfileControlsScreen::mouse_hover(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		on_bar_ = true;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		clear_armed_ = 0;
+		return;
+	}
+	if (target < 0 || target >= (int)rows_.size()) return;
+	on_bar_ = false;
+	index_ = target;
+	clear_armed_ = 0;
+}
+
+bool ProfileControlsScreen::mouse_click(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		mouse_hover(target);
+		return true; // Select opens the rail row
+	}
+	if (target < 0 || target >= (int)rows_.size()) return false;
+	mouse_hover(target);
+	return true; // Select toggles the row, or asks for the parent PIN while locked
+}
+
+void ProfileControlsScreen::mouse_wheel(float delta) {
+	if (delta == 0 || rows_.empty() || on_bar_ || locked_) return;
+	index_ = std::clamp(index_ + (delta > 0 ? -1 : 1), 0, (int)rows_.size() - 1);
+	clear_armed_ = 0;
+}
+#endif
+
 void ProfileControlsScreen::rebuild() {
 	rows_.clear();
 	for (int i = 0; i < 5; i++) {
@@ -366,6 +397,9 @@ void ProfileControlsScreen::draw(Renderer &r) {
 		const float vw = fonts_.body.measure(row.value);
 		r.text(fonts_.body, row.value, margin_x() + item_w() - S(26) - vw, y + item_h() / 2 + S(8), shown);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, row.focus);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(i, margin_x(), y, item_w(), item_h());
+#endif
 	}
 
 	const float footer_y = items_top() + visible * pitch + S(18);

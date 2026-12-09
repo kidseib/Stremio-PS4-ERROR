@@ -4,6 +4,7 @@
 #pragma once
 
 #include "screen.h"
+#include "text_input.h"
 #include "theme.h"
 
 #include <string>
@@ -48,6 +49,17 @@ void status(Renderer &r, float cx, float cy, const Color &c = theme::ACCENT);
 
 // Initial in a circle, for the signed-in account.
 void avatar(Renderer &r, Font &font, const std::string &name, float x, float y, float size);
+
+#if !defined(STREMIO_PS4)
+// Mouse hit testing. Screens register every clickable rectangle while they
+// draw; the last one registered wins, so the topmost control is the target.
+// The main loop hit-tests the previous frame before calling the screen's
+// hover/click handlers. PS4 compiles all of this out.
+void mouse_begin_frame();
+void mouse_target(int id, float x, float y, float w, float h);
+int mouse_hit(float x, float y);
+void mouse_draw_pointer(Renderer &r, float x, float y);
+#endif
 
 // A button prompt, named by its meaning rather than its glyph, so one
 // Settings choice decides how every screen draws it. Off shows keyboard

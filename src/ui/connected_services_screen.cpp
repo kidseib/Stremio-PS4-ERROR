@@ -183,6 +183,28 @@ void ConnectedServicesScreen::sign_in(std::shared_ptr<Draft> draft) {
 			});
 }
 
+#if !defined(STREMIO_PS4)
+void ConnectedServicesScreen::mouse_hover(int target) {
+	if (target < 0 || target >= (int)rows_.size()) return;
+	index_ = target;
+	remove_armed_ = 0;
+	sign_out_armed_ = 0;
+}
+
+bool ConnectedServicesScreen::mouse_click(int target) {
+	if (target < 0 || target >= (int)rows_.size()) return false;
+	mouse_hover(target);
+	return true; // Select opens the service or Add
+}
+
+void ConnectedServicesScreen::mouse_wheel(float delta) {
+	if (delta == 0 || rows_.empty()) return;
+	index_ = std::clamp(index_ + (delta > 0 ? -1 : 1), 0, (int)rows_.size() - 1);
+	remove_armed_ = 0;
+	sign_out_armed_ = 0;
+}
+#endif
+
 void ConnectedServicesScreen::activate() {
 	const Row *row = selected_row();
 	if (!row) return;
@@ -375,6 +397,9 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 		if (!add) ui::status(r, margin_x() + item_w() - S(30), y + item_h() / 2,
 				row.enabled ? theme::ACCENT : theme::BASE_300);
 		if (focused) ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, 1.0f);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(i, margin_x(), y, item_w(), item_h());
+#endif
 	}
 
 	if (!status_.empty()) {

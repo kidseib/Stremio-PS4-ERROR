@@ -40,6 +40,10 @@ public:
 	// screen is on top. It never asks the navigator to pop.
 	bool wants_back_repeat() const override { return !submit_on_back_; }
 	bool wants_text_input() const override { return true; }
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+#endif
 
 private:
 	enum class Action { Insert, Space, Backspace, Clear, Shift, Mode, Reveal, Done, Cancel };

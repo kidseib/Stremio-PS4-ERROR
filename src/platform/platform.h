@@ -30,6 +30,27 @@ enum Button : uint32_t {
 	DIRECTIONS = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT,
 };
 
+#if defined(_WIN32)
+// Desktop mouse state, in the same 1920x1080 logical space as the UI. The
+// pointer is hidden after any pad/keyboard input and appears again on the
+// next mouse movement. Transient fields (moved, clicks, wheel) describe the
+// events since the previous poll().
+struct Mouse {
+	float x = 0, y = 0;       // logical canvas position
+	bool inside = false;      // over the drawable area
+	bool moved = false;
+	bool left_clicked = false;
+	float wheel = 0;          // positive is up / previous
+	bool visible = false;     // draw the arrow
+};
+
+const Mouse &mouse();
+
+// Physical Backspace while a text field is active. Separate from
+// BUTTON_BACK so direct typing can edit without leaving the field.
+bool take_text_backspace();
+#endif
+
 // Creates the window / display and a current OpenGL ES 2 context.
 // The UI always draws in a logical `width` x `height` space.
 bool init(int width, int height);

@@ -46,6 +46,18 @@ AboutScreen::AboutScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav
 	};
 }
 
+#if !defined(STREMIO_PS4)
+void AboutScreen::mouse_hover(int) {}
+
+bool AboutScreen::mouse_click(int) { return false; } // read-only page
+
+void AboutScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	scroll_ -= delta * S(70);
+	scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, (float)rows_.size() * S(84) - (content_bottom() - content_top())));
+}
+#endif
+
 void AboutScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();

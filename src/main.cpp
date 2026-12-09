@@ -15,6 +15,7 @@
 #include "platform/platform.h"
 #include "render/font.h"
 #include "render/renderer.h"
+#include "ui/components.h"
 #include "ui/home_screen.h"
 #include "ui/login_screen.h"
 #include "ui/prism.h"
@@ -189,6 +190,10 @@ int main(int argc, char **argv) {
 	// counts, so the first activation is a full timeout after launch.
 	double saver_reload = 0, last_activity = platform::now(), saver_since = 0;
 	bool saver_active = false, saver_preview = false;
+#if defined(_WIN32)
+	Screen *mouse_owner = nullptr;
+	int last_mouse_hit = -1;
+#endif
 	double last = platform::now();
 	uint32_t held = 0;
 	while (platform::poll(held) && !platform::should_quit()) {
@@ -242,6 +247,16 @@ int main(int argc, char **argv) {
 		Screen &top = *stack.screens.back();
 		uint32_t pressed = input.update(held, now, top.wants_back_repeat());
 		if (held != 0) last_activity = now;
+#if defined(_WIN32)
+		const platform::Mouse &m = platform::mouse();
+		const bool mouse_activity = m.moved || m.left_clicked || m.wheel != 0;
+		if (mouse_activity) last_activity = now;
+		if (&top != mouse_owner) {
+			mouse_owner = &top;
+			last_mouse_hit = -1;
+			ui::mouse_begin_frame(); // old screen's targets must not be hit
+		}
+#endif
 
 		saver_reload -= dt;
 		if (saver_reload <= 0 && !dynamic_cast<PlayerScreen *>(&top)) { // settings changed elsewhere are picked up
@@ -260,12 +275,19 @@ int main(int argc, char **argv) {
 			saver_preview = false;
 			last_activity = now;
 		}
-		if (saver_active && (pressed != 0 || held != 0)) {
-			// Consumed: the press only wakes Prism, so the control under the
+#if defined(_WIN32)
+		const bool mouse_wake = saver_active && mouse_activity;
+#endif
+		if (saver_active && (pressed != 0 || held != 0
+#if defined(_WIN32)
+					|| mouse_activity
+#endif
+					)) {
+			// Consumed: the input only wakes Prism, so the control under the
 			// cursor is not also activated. The stack and focus are untouched.
 			saver_active = false;
 			saver_preview = false;
-			platform::log("screensaver: controller wake");
+			platform::log("screensaver: wake");
 			pressed = 0;
 			last_activity = now;
 		}
@@ -286,10 +308,25 @@ int main(int argc, char **argv) {
 			saver_since = now;
 			platform::log("screensaver: %s after %.1f s idle", screensaver::mode_name(saver.mode), now - last_activity);
 		}
+#if defined(_WIN32)
+		bool injected_select = false;
+		if (!mouse_wake && !saver_active) {
+			const int hit = m.inside ? ui::mouse_hit(m.x, m.y) : -1;
+			if (hit >= 0 && (m.moved || hit != last_mouse_hit)) top.mouse_hover(hit);
+			else if (hit < 0 && last_mouse_hit >= 0) top.mouse_hover(-1); // clear hover-only state
+			last_mouse_hit = hit;
+			if (m.left_clicked && hit >= 0) injected_select = top.mouse_click(hit);
+			if (m.wheel != 0) top.mouse_wheel(m.wheel);
+		}
+		if (injected_select) pressed |= platform::BUTTON_ACCEPT;
+#endif
 		platform::set_text_input_active(top.wants_text_input());
 		top.update(dt, pressed);
 		renderer.begin_frame(theme::BASE_100);
 		if (!player_open) prism::theme_backdrop(renderer);
+#if defined(_WIN32)
+		ui::mouse_begin_frame();
+#endif
 		top.draw(renderer);
 		if (saver_active) {
 			const float fade = (float)std::min(1.0, (now - saver_since) / 0.6);
@@ -301,12 +338,21 @@ int main(int argc, char **argv) {
 			prism::splash(renderer, fonts, alpha, 1.0f - t);
 			splash_left -= dt;
 		}
+#if defined(_WIN32)
+		if (m.visible && m.inside && !saver_active && splash_left <= 0)
+			ui::mouse_draw_pointer(renderer, m.x, m.y);
+#endif
 		renderer.end_frame();
 		platform::present();
 		stack.apply();
 		if (!stack.screens.empty() && stack.screens.back().get() != shown) {
 			shown = stack.screens.back().get();
 			shown->on_show();
+#if defined(_WIN32)
+			// A new screen may reuse the old address; never keep its hit id.
+			mouse_owner = nullptr;
+			last_mouse_hit = -1;
+#endif
 		}
 		if (++frames == 1) platform::log("first frame drawn");
 	}

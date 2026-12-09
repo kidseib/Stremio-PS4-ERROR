@@ -48,6 +48,59 @@ LibraryScreen::LibraryScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navi
 	rebuild(false);
 }
 
+#if !defined(STREMIO_PS4)
+namespace {
+const int LIBRARY_MOUSE_CHIP_BASE = 100;
+const int LIBRARY_MOUSE_CARD_BASE = 1000;
+}
+
+void LibraryScreen::mouse_hover(int target) {
+	user_moved_ = true;
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		zone_ = BAR;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		return;
+	}
+	if (target >= LIBRARY_MOUSE_CHIP_BASE && target < LIBRARY_MOUSE_CARD_BASE) {
+		const int i = target - LIBRARY_MOUSE_CHIP_BASE;
+		if (i >= 0 && i < (int)chips_.size()) {
+			zone_ = FILTERS;
+			chip_ = i;
+		}
+		return;
+	}
+	if (target >= LIBRARY_MOUSE_CARD_BASE) {
+		const int i = target - LIBRARY_MOUSE_CARD_BASE;
+		if (i >= 0 && i < (int)cards_.size()) {
+			zone_ = GRID;
+			selected_ = i;
+		}
+	}
+}
+
+bool LibraryScreen::mouse_click(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		mouse_hover(target);
+		return true; // Select opens the rail row
+	}
+	if (target >= LIBRARY_MOUSE_CHIP_BASE && target < LIBRARY_MOUSE_CARD_BASE) {
+		mouse_hover(target);
+		return true; // Select applies the filter
+	}
+	if (target >= LIBRARY_MOUSE_CARD_BASE) {
+		mouse_hover(target);
+		return zone_ == GRID; // Select opens the card
+	}
+	return false;
+}
+
+void LibraryScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	if (zone_ == GRID) move(0, delta > 0 ? -1 : 1);
+	else if (zone_ == FILTERS) move(delta > 0 ? -1 : 1, 0);
+}
+#endif
+
 // --- data -> chips and cards -------------------------------------------------------
 
 void LibraryScreen::rebuild(bool keep_selection) {
@@ -480,6 +533,9 @@ void LibraryScreen::draw(Renderer &r) {
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
 			if (y > tabs::content_bottom() || y + cell_h() < 0) continue; // off screen: don't load its art
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(LIBRARY_MOUSE_CARD_BASE + i, x, y, card_w(), card_h());
+#endif
 		}
 	}
 
@@ -490,11 +546,16 @@ void LibraryScreen::draw(Renderer &r) {
 	if (chip_ >= 0 && chip_ < (int)chips_.size() && chips_[chip_].sort < 0)
 		shift = std::max(0.0f, chips_[chip_].x + chips_[chip_].w - tabs::content_right());
 	for (int pass = 0; pass < 2; pass++) { // the focused chip last, over its neighbours
-		for (const Chip &c : chips_) {
+		for (int ci = 0; ci < (int)chips_.size(); ci++) {
+			const Chip &c = chips_[ci];
 			if ((pass == 0) == (c.focus > 0.5f)) continue;
 			const float x = c.x - (c.sort < 0 ? shift : 0);
+			const float cy = (c.sort < 0 ? chips_cy() : S(64)) - chip_h() / 2;
 			if (x < margin_x() || x + c.w > tabs::content_right() + 0.1f) continue;
-			ui::chip(r, fonts_.body, c.label, x, (c.sort < 0 ? chips_cy() : S(64)) - chip_h() / 2, c.w, chip_h(), chip_active(c), c.focus);
+			ui::chip(r, fonts_.body, c.label, x, cy, c.w, chip_h(), chip_active(c), c.focus);
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(LIBRARY_MOUSE_CHIP_BASE + ci, x, cy, c.w, chip_h());
+#endif
 		}
 	}
 

@@ -30,6 +30,34 @@ class CatalogSettingsScreen final : public Screen {
 public:
 	CatalogSettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav) {}
 
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override {
+		if (mode_ == Pin) return;
+		if (mode_ == Menu && target >= 0 && target < 5) menu_ = target;
+		else if (mode_ == Catalogs && target >= 0 && target < (int)stremio().board_status().catalogs.size()) cursor_ = target;
+		else if (mode_ == Profiles && target >= 0 && target < (int)stremio().profiles().size()) cursor_ = target;
+	}
+	bool mouse_click(int target) override {
+		if (mode_ == Pin) {
+			if (target != 0) return false;
+			digits_[digit_] = static_cast<char>('0' + (digits_[digit_] - '0' + 1) % 10);
+			return false;
+		}
+		mouse_hover(target);
+		if (mode_ == Menu) return target >= 0 && target < 5;
+		if (mode_ == Catalogs) return target >= 0 && target < (int)stremio().board_status().catalogs.size();
+		if (mode_ == Profiles) return target >= 0 && target < (int)stremio().profiles().size();
+		return false;
+	}
+	void mouse_wheel(float delta) override {
+		if (delta == 0) return;
+		const int step = delta > 0 ? -1 : 1;
+		if (mode_ == Menu) menu_ = std::clamp(menu_ + step, 0, 4);
+		else if (mode_ == Catalogs) cursor_ = std::clamp(cursor_ + step, 0, std::max(0, (int)stremio().board_status().catalogs.size() - 1));
+		else if (mode_ == Profiles) cursor_ = std::clamp(cursor_ + step, 0, std::max(0, (int)stremio().profiles().size() - 1));
+	}
+#endif
+
 	void update(double, uint32_t pressed) override {
 		auto &s = stremio();
 		if (s.switching_profile()) return;
@@ -112,7 +140,12 @@ public:
 		} else {
 			const char *labels[] = { "Refresh Add-ons & Catalogs", "Check Catalog Status", "Clear catalog cache",
 				"Export sanitized diagnostics", "Switch Stremio profile" };
-			for (int i = 0; i < 5; ++i) choice(r, labels[i], 322 + i * 64, i == menu_);
+			for (int i = 0; i < 5; ++i) {
+				choice(r, labels[i], 322 + i * 64, i == menu_);
+#if !defined(STREMIO_PS4)
+				ui::mouse_target(i, margin_x(), S(322 + i * 64), 1920 - 2 * margin_x(), S(52));
+#endif
+			}
 			if (!status_.empty()) line(r, status_, 671);
 		}
 		if (mode_ == Catalogs) {
@@ -145,6 +178,9 @@ private:
 				display += i == digit_ ? "[" + digits_.substr(i, 1) + "]   " : "*   ";
 			}
 			choice(r, display, 240, true);
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(0, margin_x(), S(240), 1920 - 2 * margin_x(), S(52));
+#endif
 			ui::hints(r, fonts_.small, { { ui::Prompt::UpDown, "Change digit" }, { ui::Prompt::LeftRight, "Move" },
 				{ ui::Prompt::Accept, "Submit" }, { ui::Prompt::Back, "Back" } }, margin_x(), S(325));
 		} else {
@@ -153,6 +189,9 @@ private:
 			for (size_t i = 0; i < profiles.size() && i < 8; ++i) {
 				const auto &p = profiles[i];
 				choice(r, p.name + (p.selected ? "  (active)" : p.pin ? "  (PIN)" : ""), 250 + i * 55, static_cast<int>(i) == cursor_);
+#if !defined(STREMIO_PS4)
+				ui::mouse_target((int)i, margin_x(), S(250 + i * 55), 1920 - 2 * margin_x(), S(52));
+#endif
 			}
 		}
 		if (s.switching_profile()) line(r, "Authenticating profile...", 728);
@@ -174,6 +213,9 @@ private:
 			std::string title = row.addon + "  /  " + row.title + "  |  " + state;
 			if (row.order) title += "  #" + std::to_string(row.order);
 			choice(r, title, 310 + (i - first) * 56, i == selected);
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(i, margin_x(), S(310 + (i - first) * 56), 1920 - 2 * margin_x(), S(52));
+#endif
 		}
 		const auto &row = rows[selected];
 		line(r, std::to_string(selected + 1) + " / " + std::to_string(rows.size()) + "  |  " + row.name +
@@ -191,6 +233,23 @@ private:
 class PlaybackSettingsScreen final : public Screen {
 public:
 	PlaybackSettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav), settings_(smart::load_settings()) {}
+
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override {
+		if (target < 0 || target > 3) return;
+		editing_ = true;
+		selected_ = target;
+	}
+	bool mouse_click(int target) override {
+		if (target < 0 || target > 3) return false;
+		mouse_hover(target);
+		return true; // Select toggles the focused value
+	}
+	void mouse_wheel(float delta) override {
+		if (!editing_ || delta == 0) return;
+		selected_ = std::clamp(selected_ + (delta > 0 ? -1 : 1), 0, 3);
+	}
+#endif
 
 	void update(double, uint32_t pressed) override {
 		if (pressed & platform::BUTTON_BACK) {
@@ -226,9 +285,16 @@ public:
 			row(r, "Preferred resolution", settings_.preferred_height ? std::to_string(settings_.preferred_height) + "p" : "Any", 1);
 			row(r, "Compatibility filtering", settings_.hide_unsupported ? "Hide known unsupported" : "Show all", 2);
 			row(r, "Automatic fallback", settings_.fallback ? "On" : "Off", 3);
+#if !defined(STREMIO_PS4)
+			for (int i = 0; i < 4; i++)
+				ui::mouse_target(i, margin_x(), items_top() + i * (item_h() + item_gap()), item_w(), item_h());
+#endif
 			if (save_error_) r.text(fonts_.small, "Could not save playback preferences", margin_x(), S(610), theme::ERROR);
 		} else {
 			row(r, "Smart Stream Selection", "", 0);
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(0, margin_x(), items_top(), item_w(), item_h());
+#endif
 		}
 		ui::hints(r, fonts_.small, { { ui::Prompt::Accept, "Select" }, { ui::Prompt::Back, "Back" } },
 				margin_x(), S(750));
@@ -255,6 +321,20 @@ private:
 class HomeRowsScreen final : public Screen {
 public:
 	HomeRowsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav), settings_(profile_controls::current()) {}
+
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override {
+		if (target >= 0 && target < ROWS) index_ = target;
+	}
+	bool mouse_click(int target) override {
+		if (target < 0 || target >= ROWS) return false;
+		mouse_hover(target);
+		return true; // Select shows or hides the row
+	}
+	void mouse_wheel(float delta) override {
+		if (delta != 0) index_ = std::clamp(index_ + (delta > 0 ? -1 : 1), 0, ROWS - 1);
+	}
+#endif
 
 	void update(double, uint32_t pressed) override {
 		if (pressed & platform::BUTTON_BACK) {
@@ -283,6 +363,9 @@ public:
 			const std::string value = enabled ? "Shown" : "Hidden";
 			r.text(fonts_.body, value, margin_x() + item_w() - S(28) - fonts_.body.measure(value), y + S(52),
 					enabled ? theme::ACCENT : theme::BASE_CONTENT_MUTED);
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(i, margin_x(), y, item_w(), item_h());
+#endif
 		}
 		if (save_error_) r.text(fonts_.small, "Could not save this profile's Home rows", margin_x(), S(640), theme::ERROR);
 		ui::hints(r, fonts_.small, { { ui::Prompt::UpDown, "Row" }, { ui::Prompt::Accept, "Show / hide" },
@@ -313,6 +396,20 @@ public:
 	PromptSettingsScreen(Fonts &fonts, Navigator &nav)
 			: fonts_(fonts), nav_(nav), selected_((int)theme::prompt_style()) {}
 
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override {
+		if (target >= 0 && target < 3) selected_ = target;
+	}
+	bool mouse_click(int target) override {
+		if (target < 0 || target >= 3) return false;
+		mouse_hover(target);
+		return true; // Select applies the style
+	}
+	void mouse_wheel(float delta) override {
+		if (delta != 0) selected_ = std::clamp(selected_ + (delta > 0 ? -1 : 1), 0, 2);
+	}
+#endif
+
 	void update(double dt, uint32_t pressed) override {
 		if (pressed & platform::BUTTON_BACK) {
 			nav_.pop();
@@ -342,7 +439,7 @@ public:
 				margin_x(), S(150), theme::BASE_CONTENT_MUTED);
 		const char *labels[] = { "Off", "Xbox", "PlayStation" };
 		const char *notes[] = { "Keyboard words: Enter, Esc, Backspace",
-			"A, B, X, Y and the Xbox buttons", "\xC3\x97 \xE2\x97\x8B \xE2\x96\xB3 \xE2\x96\xA1 in their colours" };
+			"A, B, X, Y and the Xbox buttons", "\xC3\x97 \xE2\x97\x8B \xE2\x96\xB3 \xE2\x96\xA1 in controller colours" };
 		const float list_top = S(220); // below the title and its one help line
 		for (int i = 0; i < 3; i++) {
 			const float y = list_top + i * (item_h() + item_gap());
@@ -354,6 +451,9 @@ public:
 			if ((int)theme::prompt_style() == i)
 				ui::status(r, margin_x() + item_w() - S(34), y + item_h() / 2, theme::ACCENT);
 			ui::end_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i]);
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(i, margin_x(), y, item_w(), item_h());
+#endif
 		}
 		if (!status_.empty())
 			r.text(fonts_.small, status_, margin_x(), S(640), status_error_ ? theme::ERROR : theme::ACCENT);
@@ -375,6 +475,41 @@ SettingsScreen::SettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), na
 	avplayer_ = VideoPlayer::hardware_selected();
 	refresh_items();
 }
+
+#if !defined(STREMIO_PS4)
+void SettingsScreen::mouse_hover(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		on_bar_ = true;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		sign_out_armed_ = 0;
+		return;
+	}
+	if (target >= 0 && target < (int)items_.size()) {
+		on_bar_ = false;
+		index_ = target;
+		sign_out_armed_ = 0;
+	}
+}
+
+bool SettingsScreen::mouse_click(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		mouse_hover(target);
+		return true; // Select opens the rail row
+	}
+	if (target >= 0 && target < (int)items_.size()) {
+		mouse_hover(target);
+		return true; // Select opens the setting
+	}
+	return false;
+}
+
+void SettingsScreen::mouse_wheel(float delta) {
+	if (delta == 0 || items_.empty()) return;
+	if (on_bar_) return;
+	index_ = std::clamp(index_ + (delta > 0 ? -1 : 1), 0, (int)items_.size() - 1);
+	sign_out_armed_ = 0;
+}
+#endif
 
 void SettingsScreen::refresh_items() {
 	std::vector<Item> items;
@@ -559,6 +694,9 @@ void SettingsScreen::draw(Renderer &r) {
 				y + item_h() / 2 + S(9), item.danger ? theme::ERROR : theme::BASE_CONTENT);
 		r.text(fonts_.body, value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(i, margin_x(), y, item_w(), item_h());
+#endif
 	}
 	const float hints_y = 1080 - S(46);
 	std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Open" }, { ui::Prompt::Back, "Rail" } };

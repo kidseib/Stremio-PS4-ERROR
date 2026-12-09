@@ -42,6 +42,11 @@ public:
 	~PlayerScreen() override;
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
+#endif
 	// True while playback is paused, not buffering or ending. The screensaver
 	// may start over a paused video when the owner enabled "While paused".
 	bool paused() const { return recovery_error_.empty() && player_ && player_->state() == VideoPlayer::PAUSED; }
@@ -141,5 +146,6 @@ private:
 	bool menu_open_ = false;
 	float menu_ = 0; // panel opacity
 	int menu_column_ = 0; // 0 subtitles, 1 audio
+	int hover_tab_ = -1;  // language tab under the pointer (mouse builds)
 	Column columns_[2];
 };

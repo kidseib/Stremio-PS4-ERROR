@@ -149,6 +149,28 @@ ViewAllScreen::ViewAllScreen(Fonts &fonts, Navigator &nav, std::string title, Mo
 	pump();
 }
 
+#if !defined(STREMIO_PS4)
+namespace {
+const int VIEW_ALL_MOUSE_CARD_BASE = 1000;
+}
+
+void ViewAllScreen::mouse_hover(int target) {
+	if (target < VIEW_ALL_MOUSE_CARD_BASE) return;
+	const int i = target - VIEW_ALL_MOUSE_CARD_BASE;
+	if (i >= 0 && i < (int)cards_.size()) selected_ = i;
+}
+
+bool ViewAllScreen::mouse_click(int target) {
+	if (target < VIEW_ALL_MOUSE_CARD_BASE) return false;
+	mouse_hover(target);
+	return selected_ >= 0 && selected_ < (int)cards_.size();
+}
+
+void ViewAllScreen::mouse_wheel(float delta) {
+	if (delta != 0) move(0, delta > 0 ? -1 : 1);
+}
+#endif
+
 bool ViewAllScreen::accepts(const unified::Item &item) const {
 	const profile_controls::Settings &rules = profile_controls::current();
 	if (!access_policy::rating_allowed(rules, access_policy::effective_certification(item.meta_id, item.age_rating))) return false;
@@ -534,6 +556,9 @@ void ViewAllScreen::draw(Renderer &r) {
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
 			if (y > bottom() || y + cell_h() < grid_top() - S(10)) continue;
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(VIEW_ALL_MOUSE_CARD_BASE + i, x, y, card_w(), card_h());
+#endif
 		}
 	}
 	r.text(fonts_.page_header, title_, margin_x(), title_baseline(), theme::BASE_CONTENT);

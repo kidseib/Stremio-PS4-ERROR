@@ -45,6 +45,23 @@ SourcePickerScreen::SourcePickerScreen(Fonts &fonts, Navigator &nav, std::string
 	focus_.assign(sources_.size(), 0.0f);
 }
 
+#if !defined(STREMIO_PS4)
+void SourcePickerScreen::mouse_hover(int target) {
+	if (target >= 0 && target < (int)sources_.size()) selected_ = target;
+}
+
+bool SourcePickerScreen::mouse_click(int target) {
+	if (target < 0 || target >= (int)sources_.size() || playing_) return false;
+	selected_ = target;
+	return true; // Select plays this source
+}
+
+void SourcePickerScreen::mouse_wheel(float delta) {
+	if (delta == 0 || sources_.empty()) return;
+	selected_ = std::clamp(selected_ + (delta > 0 ? -1 : 1), 0, (int)sources_.size() - 1);
+}
+#endif
+
 void SourcePickerScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();
@@ -90,6 +107,9 @@ void SourcePickerScreen::draw(Renderer &r) {
 		r.text(fonts_.small, right, margin_x() + item_w() - S(26) - fonts_.small.measure(right),
 				y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i]);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(i, margin_x(), y, item_w(), item_h());
+#endif
 	}
 
 	if (!status_.empty()) {

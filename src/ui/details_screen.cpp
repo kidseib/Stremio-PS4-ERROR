@@ -156,6 +156,80 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 	}
 }
 
+#if !defined(STREMIO_PS4)
+namespace {
+const int DETAILS_MOUSE_FILTER_BASE = 100;
+const int DETAILS_MOUSE_EPISODE_BASE = 1000;
+const int DETAILS_MOUSE_STREAM_BASE = 2000;
+}
+
+void DetailsScreen::mouse_hover(int target) {
+	hover_filter_ = -1;
+	if (target >= 0 && target < action_count()) {
+		actions_focused_ = true;
+		filter_focused_ = false;
+		action_ = target;
+		return;
+	}
+	if (target >= DETAILS_MOUSE_FILTER_BASE && target < DETAILS_MOUSE_FILTER_BASE + 6) {
+		actions_focused_ = false;
+		filter_focused_ = true;
+		hover_filter_ = target - DETAILS_MOUSE_FILTER_BASE;
+		return;
+	}
+	if (target >= DETAILS_MOUSE_EPISODE_BASE && target < DETAILS_MOUSE_STREAM_BASE) {
+		const int i = target - DETAILS_MOUSE_EPISODE_BASE;
+		if (i >= 0 && i < (int)meta_.videos.size()) {
+			actions_focused_ = false;
+			filter_focused_ = false;
+			column_ = 0;
+			episodes_list_.selected = i;
+		}
+		return;
+	}
+	if (target >= DETAILS_MOUSE_STREAM_BASE) {
+		const int i = target - DETAILS_MOUSE_STREAM_BASE;
+		if (i >= 0 && i < source_row_count()) {
+			actions_focused_ = false;
+			filter_focused_ = false;
+			column_ = 1;
+			streams_list_.selected = i;
+		}
+	}
+}
+
+bool DetailsScreen::mouse_click(int target) {
+	if (target >= 0 && target < action_count()) {
+		mouse_hover(target);
+		return true; // Select runs the action
+	}
+	if (target >= DETAILS_MOUSE_FILTER_BASE && target < DETAILS_MOUSE_FILTER_BASE + 6) {
+		mouse_hover(target);
+		set_filter(target - DETAILS_MOUSE_FILTER_BASE);
+		return false; // the filter is applied directly, not through Select
+	}
+	if (target >= DETAILS_MOUSE_EPISODE_BASE) {
+		mouse_hover(target);
+		return (column_ == 0 && !meta_.videos.empty()) || (column_ == 1 && source_row_count() > 0);
+	}
+	return false;
+}
+
+void DetailsScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	const int step = delta > 0 ? -1 : 1;
+	if (actions_focused_) {
+		action_ = std::clamp(action_ + step, 0, action_count() - 1);
+	} else if (filter_focused_) {
+		set_filter(std::clamp(filter_ + step, 0, 5));
+	} else {
+		ListState &list = column_ == 0 ? episodes_list_ : streams_list_;
+		const int count = column_ == 0 ? (int)meta_.videos.size() : source_row_count();
+		if (count > 0) list.selected = std::clamp(list.selected + step, 0, count - 1);
+	}
+}
+#endif
+
 void DetailsScreen::on_meta(const MetaItem &meta) {
 	has_meta_ = true;
 	meta_ = meta;
@@ -751,7 +825,7 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 }
 
 void DetailsScreen::draw_list(Renderer &r, ListState &list, const std::vector<ListRow> &rows, int active, float x,
-		float y, float w, float h) {
+		float y, float w, float h, int mouse_base) {
 	const float R = theme::radius_field(), pad = S(22);
 	for (size_t i = 0; i < rows.size(); i++) {
 		const float ry = y + i * (row_h() + row_gap()) - list.scroll;
@@ -795,6 +869,9 @@ void DetailsScreen::draw_list(Renderer &r, ListState &list, const std::vector<Li
 			r.text(fonts_.card_title, fonts_.card_title.ellipsize(row.line1, tw), tx, ry + row_h() / 2 + S(9), title);
 		}
 		ui::end_focus(r, x, ry, w, row_h(), R, f);
+#if !defined(STREMIO_PS4)
+		if (mouse_base >= 0) ui::mouse_target(mouse_base + (int)i, x, ry, w, row_h());
+#endif
 	}
 }
 
@@ -809,11 +886,15 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 	for (int pass = 0; pass < 2; pass++) {
 		float cx = x + box_pad() - scroll;
 		for (size_t i = 0; i < widths.size(); i++) {
-			const float f = i < filter_focus_.size() ? filter_focus_[i] : 0.0f;
+			const float f = (int)i == hover_filter_ ? 1.0f
+					: (i < filter_focus_.size() ? filter_focus_[i] : 0.0f);
 			const bool inside = cx >= x + box_pad() - 1 && cx + widths[i] <= x + box_w - box_pad() + 1; // only whole chips
 			if (inside && (pass == 0) != (f > 0.5f)) {
 				ui::chip(r, fonts_.body, RESOLUTION_LABELS[i], cx, y + box_pad(), widths[i], chip_h(),
 						(int)i == filter_, f, theme::BASE_200);
+#if !defined(STREMIO_PS4)
+				ui::mouse_target(DETAILS_MOUSE_FILTER_BASE + (int)i, cx, y + box_pad(), widths[i], chip_h());
+#endif
 			}
 			cx += widths[i];
 		}
@@ -866,6 +947,9 @@ void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 					y + h / 2 + fonts_.card_title.size() * 0.36f, theme::BASE_CONTENT);
 		}
 		ui::end_focus(r, bx, y, bw, h, R, f);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(i, bx, y, bw, h);
+#endif
 		bx += bw + gap;
 	}
 }
@@ -914,7 +998,13 @@ void DetailsScreen::draw(Renderer &r) {
 			rows.push_back({ clean(MetaItem::video_label(meta_.videos[i])) });
 			if (meta_.videos[i].id == video_id_) active = (int)i;
 		}
-		draw_list(r, episodes_list_, rows, active, MARGIN, list_y(), ew, list_h());
+					draw_list(r, episodes_list_, rows, active, MARGIN, list_y(), ew, list_h(),
+#if !defined(STREMIO_PS4)
+					DETAILS_MOUSE_EPISODE_BASE
+#else
+					-1
+#endif
+			);
 		streams_x = MARGIN + ew + S(48);
 	}
 
@@ -1013,7 +1103,13 @@ void DetailsScreen::draw(Renderer &r) {
 		r.text(fonts_.small, next, streams_x + (sw - fonts_.small.measure(next)) / 2, streams_y + S(150),
 				theme::BASE_CONTENT_MUTED);
 	} else {
-		draw_list(r, streams_list_, rows, -1, streams_x, streams_y, sw, streams_h);
+		draw_list(r, streams_list_, rows, -1, streams_x, streams_y, sw, streams_h,
+#if !defined(STREMIO_PS4)
+				DETAILS_MOUSE_STREAM_BASE
+#else
+				-1
+#endif
+		);
 	}
 
 	const bool saved = stremio().in_library(target_.meta_id);

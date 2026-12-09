@@ -44,6 +44,19 @@ public:
 	// menu shortcuts. The main loop sets the platform mode from this before
 	// the screen updates.
 	virtual bool wants_text_input() const { return false; }
+
+#if !defined(STREMIO_PS4)
+	// Mouse hooks, called before update(). Hover moves the screen's own focus
+	// (set it, then update() animates the ring). A click returns true when the
+	// action is the same as Select: the main loop then adds BUTTON_ACCEPT and
+	// the screen's existing logic runs unchanged. Wheel delta is positive up.
+	virtual void mouse_hover(int target) { (void)target; }
+	virtual bool mouse_click(int target) {
+		(void)target;
+		return false;
+	}
+	virtual void mouse_wheel(float delta) { (void)delta; }
+#endif
 };
 
 // Screen stack: Home -> Details -> Player. Changes are applied after the
