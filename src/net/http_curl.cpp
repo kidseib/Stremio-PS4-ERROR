@@ -44,8 +44,12 @@ std::string header_value(const std::string &headers, const char *name) {
 	return std::string();
 }
 
+const size_t MAX_HEADERS = 256 * 1024;
+
 size_t write_header(char *data, size_t size, size_t n, void *user) {
-	static_cast<std::string *>(user)->append(data, size * n);
+	std::string *out = static_cast<std::string *>(user);
+	if (out->size() + size * n > MAX_HEADERS) return 0; // aborts the transfer
+	out->append(data, size * n);
 	return size * n;
 }
 
@@ -156,9 +160,9 @@ public:
 		// Redirects are resolved here, not by curl: the next hop must not inherit
 		// a provider token when it leaves this origin.
 		curl_easy_setopt(curl_, CURLOPT_FOLLOWLOCATION, 0L);
-		curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT, 15L);
+		curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT, 5L);
 		curl_easy_setopt(curl_, CURLOPT_LOW_SPEED_LIMIT, 1L);
-		curl_easy_setopt(curl_, CURLOPT_LOW_SPEED_TIME, 30L);
+		curl_easy_setopt(curl_, CURLOPT_LOW_SPEED_TIME, 10L);
 		curl_easy_setopt(curl_, CURLOPT_NOSIGNAL, 1L);
 		curl_easy_setopt(curl_, CURLOPT_USERAGENT, "StremioPS4/" APP_VERSION);
 		curl_easy_setopt(curl_, CURLOPT_HTTPHEADER, headers_); // curl drops Authorization/Cookie across hosts
@@ -249,7 +253,7 @@ private:
 			const size_t space = line.find(' ');
 			t.status = space == std::string::npos ? 0 : std::strtol(line.c_str() + space + 1, nullptr, 10);
 		}
-		t.headers += line;
+		if (t.headers.size() < MAX_HEADERS) t.headers += line.substr(0, MAX_HEADERS - t.headers.size());
 		return size * n;
 	}
 
