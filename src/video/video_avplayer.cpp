@@ -347,9 +347,16 @@ public:
 		if (g_audio_ok) audio_port_ = sceAudioOutOpen(ORBIS_USER_SERVICE_USER_ID_SYSTEM, ORBIS_AUDIO_OUT_PORT_TYPE_MAIN, 0, AUDIO_GRAIN,
 				48000, ORBIS_AUDIO_OUT_PARAM_FORMAT_S16_STEREO);
 		stop_ = false;
-		threads_running_ = 2;
-		threads::start(audio_entry, this, THREAD_STACK, "stremio_audio");
-		threads::start(video_entry, this, THREAD_STACK, "stremio_video");
+		threads_running_ = 0;
+		if (threads::start(audio_entry, this, THREAD_STACK, "stremio_audio")) threads_running_++;
+		else platform::log("avplayer: audio thread failed");
+		if (threads::start(video_entry, this, THREAD_STACK, "stremio_video")) threads_running_++;
+		else platform::log("avplayer: video thread failed");
+		audio_unavailable_ = audio_port_ < 0;
+	}
+
+	std::string notice() const override {
+		return audio_unavailable_ ? "Audio output failed; playing without sound" : std::string();
 	}
 
 	void play() override {
@@ -687,6 +694,7 @@ private:
 	double duration_ = 0;
 	std::atomic<bool> started_{ false }, user_paused_{ false }, stop_{ true };
 	std::atomic<int> threads_running_{ 0 };
+	bool audio_unavailable_ = false;
 
 	static const uint32_t EVENT_RING = 32;
 	std::atomic<int32_t> event_ids_[EVENT_RING] = {}, event_extra_[EVENT_RING] = {};

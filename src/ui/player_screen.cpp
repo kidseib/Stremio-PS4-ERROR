@@ -509,6 +509,12 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			history_.record(args_.stream, hardware_, false, player_->detected_format());
 			outcome_recorded_ = true;
 		}
+		if (state == VideoPlayer::OPENING) notice_shown_ = false;
+		if (state == VideoPlayer::PLAYING && !notice_shown_) {
+			notice_shown_ = true;
+			const std::string notice = player_->notice();
+			if (!notice.empty()) toast_.show(notice, true);
+		}
 		if (state == VideoPlayer::PAUSED) show_overlay();
 		if (state == VideoPlayer::ENDED) {
 			const int64_t d = (int64_t)(player_->duration() * 1000);

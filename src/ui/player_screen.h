@@ -104,6 +104,7 @@ private:
 	double state_since_ = 0, resume_ = 0;
 	size_t next_fallback_ = 0;
 	bool outcome_recorded_ = false;
+	bool notice_shown_ = false;
 	bool hardware_ = VideoPlayer::hardware_selected();
 	smart::History history_;
 	VideoPlayer::State last_state_ = VideoPlayer::IDLE;

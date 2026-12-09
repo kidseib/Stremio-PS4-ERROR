@@ -136,7 +136,12 @@ public:
 		if (port_ < 0) return false;
 		stop_ = false;
 		running_ = true;
-		threads::start(entry, this, 256 * 1024, "stremio_audio_out");
+		if (!threads::start(entry, this, 256 * 1024, "stremio_audio_out")) {
+			running_ = false;
+			sceAudioOutClose(port_);
+			port_ = -1;
+			return false;
+		}
 		return true;
 	}
 
@@ -347,6 +352,9 @@ public:
 	double position() const override { return std::max(0.0, clock()); }
 	double duration() const override { return duration_; }
 	std::string error() const override { return error_; }
+	std::string notice() const override {
+		return audio_unavailable_ ? "Audio output failed; playing without sound" : std::string();
+	}
 	const Texture &frame() const override { return texture_; }
 	uint64_t presented_frames() const override { return presented_.load(); }
 	bool can_retry() const override { return !running_; }
@@ -947,6 +955,7 @@ private:
 				ai >= 0 ? avcodec_get_name(adec->codec_id) : "-",
 				ai >= 0 ? adec->ch_layout.nb_channels : 0, duration_.load());
 		has_audio_ = ai >= 0 && audio_ok_;
+		audio_unavailable_ = ai >= 0 && !audio_ok_;
 		{
 			threads::Lock lock(mutex_);
 			for (unsigned i = 0; i < fmt->nb_streams; i++) {
@@ -1058,6 +1067,7 @@ private:
 	Texture texture_;
 	AudioOut audio_;
 	bool audio_ok_ = false;
+	std::atomic<bool> audio_unavailable_{ false };
 
 	std::string url_;
 	std::vector<std::string> headers_;
