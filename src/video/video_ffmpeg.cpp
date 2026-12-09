@@ -251,6 +251,7 @@ public:
 		abort_ = false;
 		eof_ = false;
 		has_audio_ = false;
+		audio_unavailable_ = false;
 		duration_ = 0;
 		audio_end_ = start;
 		wall_pts_ = start;

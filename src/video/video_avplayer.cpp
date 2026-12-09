@@ -356,7 +356,7 @@ public:
 	}
 
 	std::string notice() const override {
-		return audio_unavailable_ ? "Audio output failed; playing without sound" : std::string();
+		return audio_unavailable_ && has_audio_ ? "Audio output failed; playing without sound" : std::string();
 	}
 
 	void play() override {
@@ -504,6 +504,7 @@ private:
 				platform::log("avplayer: video %ux%u, %.0f s", info.details.video.width, info.details.video.height,
 						info.duration / 1000.0);
 			} else if (info.type == SCE_AVPLAYER_AUDIO) {
+				has_audio_ = true;
 				platform::log("avplayer: audio %u ch, %u Hz", info.details.audio.channelCount, info.details.audio.sampleRate);
 			}
 		}
@@ -678,6 +679,8 @@ private:
 		user_paused_ = false;
 		duration_ = 0;
 		detected_format_ = {};
+		audio_unavailable_ = false;
+		has_audio_ = false;
 		state_ = IDLE;
 	}
 
@@ -695,6 +698,7 @@ private:
 	std::atomic<bool> started_{ false }, user_paused_{ false }, stop_{ true };
 	std::atomic<int> threads_running_{ 0 };
 	bool audio_unavailable_ = false;
+	bool has_audio_ = false;
 
 	static const uint32_t EVENT_RING = 32;
 	std::atomic<int32_t> event_ids_[EVENT_RING] = {}, event_extra_[EVENT_RING] = {};
