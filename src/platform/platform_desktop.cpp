@@ -42,6 +42,8 @@ SDL_GLContext g_context = nullptr;
 SDL_GameController *g_pad = nullptr;
 int g_logical_w = 1920, g_logical_h = 1080;
 std::string g_base_path;
+std::string g_typed;
+bool g_text_active = false;
 
 #if defined(STREMIO_DEV)
 // Scripted input (development builds)
@@ -248,6 +250,9 @@ bool poll(uint32_t &held) {
 		if (e.type == SDL_CONTROLLERDEVICEADDED && !g_pad) {
 			g_pad = SDL_GameControllerOpen(e.cdevice.which);
 		}
+		if (e.type == SDL_TEXTINPUT && g_text_active) {
+			g_typed += e.text.text;
+		}
 	}
 	const Uint8 *k = SDL_GetKeyboardState(nullptr);
 	held = 0;
@@ -255,12 +260,19 @@ bool poll(uint32_t &held) {
 	if (k[SDL_SCANCODE_DOWN]) held |= BUTTON_DOWN;
 	if (k[SDL_SCANCODE_LEFT]) held |= BUTTON_LEFT;
 	if (k[SDL_SCANCODE_RIGHT]) held |= BUTTON_RIGHT;
-	if (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_SPACE]) held |= BUTTON_ACCEPT;
+	if (!g_text_active) {
+		if (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_SPACE]) held |= BUTTON_ACCEPT;
+		if (k[SDL_SCANCODE_Q] || k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
+		if (k[SDL_SCANCODE_E] || k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
+		if (k[SDL_SCANCODE_T]) held |= BUTTON_TRIANGLE;
+		if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
+	} else {
+		// In a text field, Enter submits and printable keys only type.
+		if (k[SDL_SCANCODE_RETURN]) held |= BUTTON_OPTIONS;
+		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
+		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
+	}
 	if (k[SDL_SCANCODE_ESCAPE] || k[SDL_SCANCODE_BACKSPACE]) held |= BUTTON_BACK;
-	if (k[SDL_SCANCODE_Q] || k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
-	if (k[SDL_SCANCODE_E] || k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
-	if (k[SDL_SCANCODE_T]) held |= BUTTON_TRIANGLE;
-	if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
 	// Options has no desktop key of its own otherwise; F10 lets Test connection
 	// and keyboard submit be exercised without a controller.
 	if (k[SDL_SCANCODE_F10]) held |= BUTTON_OPTIONS;
@@ -364,6 +376,21 @@ unsigned int load_program(const char *vertex_name, const char *fragment_name) {
 
 bool should_quit() {
 	return g_script_quit;
+}
+
+bool take_text_input(std::string &text) {
+	if (g_typed.empty()) return false;
+	text = std::move(g_typed);
+	g_typed.clear();
+	return true;
+}
+
+void set_text_input_active(bool active) {
+	if (active == g_text_active) return;
+	g_text_active = active;
+	g_typed.clear();
+	if (active) SDL_StartTextInput();
+	else SDL_StopTextInput();
 }
 
 namespace {

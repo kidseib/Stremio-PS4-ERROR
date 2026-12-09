@@ -40,6 +40,10 @@ public:
 	// layer then auto-repeats BUTTON_BACK. Off everywhere else, so a held Back
 	// can never pop several screens in a row.
 	virtual bool wants_back_repeat() const { return false; }
+	// True while a text field is on top: physical keys become text instead of
+	// menu shortcuts. The main loop sets the platform mode from this before
+	// the screen updates.
+	virtual bool wants_text_input() const { return false; }
 };
 
 // Screen stack: Home -> Details -> Player. Changes are applied after the

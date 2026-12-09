@@ -6,6 +6,12 @@
 #include "providers/connection_store.h"
 #include "net/http.h"
 #include "net/images.h"
+#if defined(_WIN32)
+// With MSYS2's sdl2-compat, pkg-config links SDL2main, whose WinMain calls
+// SDL_main. This header renames main() so that entry point exists.
+#include <SDL2/SDL_main.h>
+#endif
+
 #include "platform/platform.h"
 #include "render/font.h"
 #include "render/renderer.h"
@@ -91,7 +97,9 @@ bool load_fonts(Fonts &f) {
 
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+	(void)argc;
+	(void)argv;
 	if (!platform::init(WIDTH, HEIGHT)) {
 		platform::log("platform init failed");
 		return 1;
@@ -277,6 +285,7 @@ int main() {
 			saver_since = now;
 			platform::log("screensaver: %s after %.1f s idle", screensaver::mode_name(saver.mode), now - last_activity);
 		}
+		platform::set_text_input_active(top.wants_text_input());
 		top.update(dt, pressed);
 		renderer.begin_frame(theme::BASE_100);
 		if (!player_open) prism::theme_backdrop(renderer);
@@ -301,7 +310,7 @@ int main() {
 		if (++frames == 1) platform::log("first frame drawn");
 	}
 #if !defined(STREMIO_PS4)
-	std::quick_exit(0);
+	std::_Exit(0); // skip static destructors that wait on worker threads
 #endif
 	return 0;
 }

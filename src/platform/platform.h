@@ -1,6 +1,7 @@
 // Platform layer: window + GPU context, controller input, time, files, logs.
-// Implemented by platform_ps4.cpp (Piglet, scePad) and platform_desktop.cpp
-// (SDL2 + OpenGL ES 2). Everything above this layer is shared.
+// Implemented by platform_ps4.cpp (Piglet, scePad), platform_desktop.cpp
+// (SDL2 + OpenGL ES 2) and platform_windows.cpp (SDL2 + ANGLE on Windows).
+// Everything above this layer is shared.
 #pragma once
 
 #ifndef APP_VERSION
@@ -53,6 +54,7 @@ void log(const char *fmt, ...);
 
 // Writable folder for the session and settings (ends with '/').
 // PS4: /data/prism_ps4/   Desktop: $XDG_DATA_HOME/prism_ps4/ (~/.local/share)
+// Windows: %LOCALAPPDATA%\Prism\ (or PRISM_DATA_DIR)
 std::string data_dir();
 
 // The folder Prism 1.6.0 and the Catalog Stream title used (ends with '/'):
@@ -89,6 +91,16 @@ bool load_gnm_driver();
 // (e.g. "swordfish/vpBasic.vert" + "swordfish/fpSolidColor.frag").
 // On desktop, equivalent GLSL is compiled instead. Returns 0 on failure.
 unsigned int load_program(const char *vertex_name, const char *fragment_name);
+
+// Text typed since the last call (UTF-8), from a physical keyboard. Returns
+// false when the queue is empty. Main thread.
+bool take_text_input(std::string &text);
+
+// While a text field is on top, physical keys become text instead of menu
+// shortcuts. The main loop sets this before each screen update from
+// Screen::wants_text_input(). PS4 has no direct typing path, so these are
+// no-ops there.
+void set_text_input_active(bool active);
 
 // Desktop testing hook: true once the scripted test run is complete.
 bool should_quit();

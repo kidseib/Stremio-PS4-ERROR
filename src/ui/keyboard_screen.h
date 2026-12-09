@@ -39,6 +39,7 @@ public:
 	// Circle is backspace here, so the caller may auto-repeat it while this
 	// screen is on top. It never asks the navigator to pop.
 	bool wants_back_repeat() const override { return !submit_on_back_; }
+	bool wants_text_input() const override { return true; }
 
 private:
 	enum class Action { Insert, Space, Backspace, Clear, Shift, Mode, Reveal, Done, Cancel };

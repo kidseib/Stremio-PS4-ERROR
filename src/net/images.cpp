@@ -9,10 +9,12 @@
 #define STBI_ONLY_JPEG
 #include "stb_image.h"
 
+#if !defined(STREMIO_NO_FFMPEG)
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
 }
+#endif
 
 #include <cstring>
 #include <deque>
@@ -91,6 +93,11 @@ void shrink(Decoded &img) {
 // WebP, which stb_image can't read (metahub serves newer posters as WebP):
 // FFmpeg's decoder takes the whole RIFF file as one packet.
 bool decode_webp(const std::string &data, Decoded &out) {
+#if defined(STREMIO_NO_FFMPEG)
+	(void)data;
+	(void)out;
+	return false; // the Windows build has no FFmpeg yet
+#else
 	if (data.size() < 12 || memcmp(data.data(), "RIFF", 4) != 0 || memcmp(data.data() + 8, "WEBP", 4) != 0) return false;
 	const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_WEBP);
 	if (!codec) return false;
@@ -137,6 +144,7 @@ bool decode_webp(const std::string &data, Decoded &out) {
 	av_packet_free(&packet);
 	avcodec_free_context(&ctx);
 	return ok;
+#endif
 }
 
 void start(const std::string &url, const std::vector<std::string> &headers) {

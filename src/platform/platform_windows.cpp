@@ -1,0 +1,456 @@
+// Windows platform: SDL2 window and controller input, ANGLE EGL for OpenGL
+// ES 2, UTF-8/wide-safe files under %LOCALAPPDATA%\Prism.
+//
+// Networking and playback are not ported yet: their seams return "not ready"
+// (src/net/http_windows.cpp and src/video/video_player_windows.cpp). ANGLE is
+// required; without libEGL.dll and libGLESv2.dll, init() fails with a clear
+// log line instead of opening a broken window.
+
+#include "platform.h"
+#include "platform_windows.h"
+
+#include "../render/gl.h"
+
+#include <SDL2/SDL.h>
+#include <SDL2/SDL_syswm.h>
+
+#include <EGL/egl.h>
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "stb_image.h" // implementation in net/images.cpp
+
+namespace {
+
+namespace fs = std::filesystem;
+
+SDL_Window *g_window = nullptr;
+EGLDisplay g_display = EGL_NO_DISPLAY;
+EGLSurface g_surface = EGL_NO_SURFACE;
+EGLContext g_context = EGL_NO_CONTEXT;
+SDL_GameController *g_pad = nullptr;
+FILE *g_log = nullptr;
+std::mutex g_log_mutex;
+int g_logical_w = 1920, g_logical_h = 1080;
+std::string g_base_path;
+std::string g_typed;
+bool g_text_active = false;
+bool g_fullscreen = false;
+bool g_quit = false;
+
+std::wstring widen(const std::string &text) {
+	if (text.empty()) return std::wstring();
+	const int n = MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0);
+	std::wstring out((size_t)n, L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), out.data(), n);
+	return out;
+}
+
+std::string narrow(const std::wstring &text) {
+	if (text.empty()) return std::string();
+	const int n = WideCharToMultiByte(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0, nullptr, nullptr);
+	std::string out((size_t)n, '\0');
+	WideCharToMultiByte(CP_UTF8, 0, text.data(), (int)text.size(), out.data(), n, nullptr, nullptr);
+	return out;
+}
+
+fs::path path_of(const std::string &text) {
+	return fs::path(widen(text));
+}
+
+// GLSL equivalents of Sony's precompiled "swordfish" UI shaders, with the
+// same attribute and uniform names. Shared with the Linux desktop backend.
+const char *VP_BASIC = R"(
+attribute vec4 aPosition;
+attribute vec2 aTextureCoord;
+uniform mat4 uMMatrix;
+uniform mat4 uVPMatrix;
+varying vec2 vTextureCoord;
+void main() {
+	gl_Position = uVPMatrix * uMMatrix * aPosition;
+	vTextureCoord = aTextureCoord;
+}
+)";
+
+const std::map<std::string, const char *> FRAGMENT_SHADERS = {
+	{ "swordfish/fpSolidColor.frag", R"(
+precision mediump float;
+uniform vec4 fillColor;
+void main() { gl_FragColor = fillColor; }
+)" },
+	{ "swordfish/fpAlphaTexture.frag", R"(
+precision mediump float;
+uniform sampler2D texture;
+uniform float alpha;
+varying vec2 vTextureCoord;
+void main() {
+	vec4 c = texture2D(texture, vTextureCoord);
+	gl_FragColor = vec4(c.rgb, c.a * alpha);
+}
+)" },
+	{ "swordfish/fpAlphaColor.frag", R"(
+precision mediump float;
+uniform sampler2D texture;
+uniform vec4 fillColor;
+varying vec2 vTextureCoord;
+void main() {
+	gl_FragColor = vec4(fillColor.rgb, texture2D(texture, vTextureCoord).a);
+}
+)" },
+};
+
+GLuint compile(GLenum type, const char *src, const char *name) {
+	GLuint sh = glCreateShader(type);
+	glShaderSource(sh, 1, &src, nullptr);
+	glCompileShader(sh);
+	GLint ok = 0;
+	glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+	if (!ok) {
+		char info[1024] = {};
+		glGetShaderInfoLog(sh, sizeof(info), nullptr, info);
+		platform::log("shader %s failed: %s", name, info);
+		glDeleteShader(sh);
+		return 0;
+	}
+	return sh;
+}
+
+bool init_egl(HWND window) {
+	// ANGLE's default display on Windows uses Direct3D 11.
+	g_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+	EGLint major = 0, minor = 0;
+	if (g_display == EGL_NO_DISPLAY || !eglInitialize(g_display, &major, &minor)) {
+		platform::log("EGL init failed (0x%X). ANGLE libEGL.dll and libGLESv2.dll are required.", eglGetError());
+		return false;
+	}
+	if (!eglBindAPI(EGL_OPENGL_ES_API)) {
+		platform::log("eglBindAPI(OpenGL ES) failed");
+		return false;
+	}
+	const EGLint attribs[] = { EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+		EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_NONE };
+	EGLConfig config;
+	EGLint count = 0;
+	if (!eglChooseConfig(g_display, attribs, &config, 1, &count) || count < 1) {
+		platform::log("no EGL config for OpenGL ES 2");
+		return false;
+	}
+	g_surface = eglCreateWindowSurface(g_display, config, reinterpret_cast<EGLNativeWindowType>(window), nullptr);
+	const EGLint context_attribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+	g_context = eglCreateContext(g_display, config, EGL_NO_CONTEXT, context_attribs);
+	if (g_surface == EGL_NO_SURFACE || g_context == EGL_NO_CONTEXT ||
+			!eglMakeCurrent(g_display, g_surface, g_surface, g_context)) {
+		platform::log("EGL surface/context failed (0x%X)", eglGetError());
+		return false;
+	}
+	eglSwapInterval(g_display, 1);
+	return true;
+}
+
+} // namespace
+
+namespace platform {
+
+bool init(int width, int height) {
+	SDL_SetMainReady();
+	g_logical_w = width;
+	g_logical_h = height;
+	const std::string dir = data_dir();
+	g_log = _wfopen((path_of(dir + "prism_windows.log")).c_str(), L"w");
+	log("Prism starting");
+	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
+		log("SDL_Init failed: %s", SDL_GetError());
+		return false;
+	}
+	const char *size = getenv("PRISM_WINDOW");
+	int ww = 1280, wh = 720;
+	if (size) sscanf(size, "%dx%d", &ww, &wh);
+	g_window = SDL_CreateWindow("Prism", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
+			SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+	if (!g_window) {
+		log("SDL_CreateWindow failed: %s", SDL_GetError());
+		return false;
+	}
+	SDL_SysWMinfo info;
+	SDL_VERSION(&info.version);
+	if (!SDL_GetWindowWMInfo(g_window, &info)) {
+		log("SDL_GetWindowWMInfo failed: %s", SDL_GetError());
+		return false;
+	}
+	if (!init_egl(info.info.win.window)) return false;
+	log("GL_VERSION=%s", reinterpret_cast<const char *>(glGetString(GL_VERSION)));
+	char *base = SDL_GetBasePath();
+	g_base_path = base ? base : ".\\";
+	SDL_free(base);
+	// Window icon: the PS4 tile, read as UTF-8 path and decoded in memory.
+	std::string icon;
+	int iw = 0, ih = 0, n = 0;
+	if (read_file(g_base_path + "icon0.png", icon)) {
+		if (stbi_uc *px = stbi_load_from_memory(reinterpret_cast<const stbi_uc *>(icon.data()), (int)icon.size(), &iw, &ih, &n, 4)) {
+			if (SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormatFrom(px, iw, ih, 32, iw * 4, SDL_PIXELFORMAT_RGBA32)) {
+				SDL_SetWindowIcon(g_window, surface);
+				SDL_FreeSurface(surface);
+			}
+			stbi_image_free(px);
+		}
+	}
+	return true;
+}
+
+bool poll(uint32_t &held) {
+	SDL_Event e;
+	while (SDL_PollEvent(&e)) {
+		if (e.type == SDL_QUIT) {
+			g_quit = true;
+		} else if (e.type == SDL_TEXTINPUT && g_text_active) {
+			g_typed += e.text.text;
+		} else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+			const bool alt = (e.key.keysym.mod & KMOD_ALT) != 0;
+			if (e.key.keysym.sym == SDLK_F11 ||
+					(alt && (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER))) {
+				set_fullscreen(!g_fullscreen);
+			}
+		} else if (e.type == SDL_CONTROLLERDEVICEADDED && !g_pad) {
+			g_pad = SDL_GameControllerOpen(e.cdevice.which);
+		} else if (e.type == SDL_CONTROLLERDEVICEREMOVED && g_pad) {
+			SDL_GameControllerClose(g_pad);
+			g_pad = nullptr;
+		}
+	}
+	const Uint8 *k = SDL_GetKeyboardState(nullptr);
+	held = 0;
+	if (k[SDL_SCANCODE_UP]) held |= BUTTON_UP;
+	if (k[SDL_SCANCODE_DOWN]) held |= BUTTON_DOWN;
+	if (k[SDL_SCANCODE_LEFT]) held |= BUTTON_LEFT;
+	if (k[SDL_SCANCODE_RIGHT]) held |= BUTTON_RIGHT;
+	if (!g_text_active) {
+		if (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_SPACE]) held |= BUTTON_ACCEPT;
+		if (k[SDL_SCANCODE_Q] || k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
+		if (k[SDL_SCANCODE_E] || k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
+		if (k[SDL_SCANCODE_T]) held |= BUTTON_TRIANGLE;
+		if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
+	} else {
+		// In a text field, Enter submits and printable keys only type.
+		if (k[SDL_SCANCODE_RETURN]) held |= BUTTON_OPTIONS;
+		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
+		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
+	}
+	if (k[SDL_SCANCODE_ESCAPE] || k[SDL_SCANCODE_BACKSPACE]) held |= BUTTON_BACK;
+	if (k[SDL_SCANCODE_F10]) held |= BUTTON_OPTIONS;
+	if (g_pad) {
+		auto b = [](SDL_GameControllerButton button) { return SDL_GameControllerGetButton(g_pad, button) != 0; };
+		if (b(SDL_CONTROLLER_BUTTON_DPAD_UP)) held |= BUTTON_UP;
+		if (b(SDL_CONTROLLER_BUTTON_DPAD_DOWN)) held |= BUTTON_DOWN;
+		if (b(SDL_CONTROLLER_BUTTON_DPAD_LEFT)) held |= BUTTON_LEFT;
+		if (b(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) held |= BUTTON_RIGHT;
+		if (b(SDL_CONTROLLER_BUTTON_A)) held |= BUTTON_ACCEPT;
+		if (b(SDL_CONTROLLER_BUTTON_B)) held |= BUTTON_BACK;
+		if (b(SDL_CONTROLLER_BUTTON_START)) held |= BUTTON_OPTIONS;
+		if (b(SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) held |= BUTTON_L1;
+		if (b(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) held |= BUTTON_R1;
+		if (b(SDL_CONTROLLER_BUTTON_Y)) held |= BUTTON_TRIANGLE;
+		if (b(SDL_CONTROLLER_BUTTON_X)) held |= BUTTON_SQUARE;
+	}
+	return !g_quit;
+}
+
+void present() {
+	eglSwapBuffers(g_display, g_surface);
+	// Cap at 60 fps like the console build.
+	static auto last = std::chrono::steady_clock::now();
+	const auto frame = std::chrono::milliseconds(16);
+	const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - last);
+	if (elapsed < frame) SDL_Delay((Uint32)(frame - elapsed).count());
+	last = std::chrono::steady_clock::now();
+}
+
+double now() {
+	static const auto start = std::chrono::steady_clock::now();
+	const auto d = std::chrono::steady_clock::now() - start;
+	return std::chrono::duration<double>(d).count();
+}
+
+std::string asset_path(const std::string &relative) {
+	return g_base_path + "assets/" + relative;
+}
+
+void viewport(int &x, int &y, int &w, int &h) {
+	int dw = 0, dh = 0;
+#if SDL_VERSION_ATLEAST(2, 26, 0)
+	SDL_GetWindowSizeInPixels(g_window, &dw, &dh);
+#else
+	SDL_GetWindowSize(g_window, &dw, &dh);
+#endif
+	const float target = (float)g_logical_w / g_logical_h;
+	if ((float)dw / dh > target) {
+		h = dh;
+		w = (int)(dh * target);
+	} else {
+		w = dw;
+		h = (int)(dw / target);
+	}
+	x = (dw - w) / 2;
+	y = (dh - h) / 2;
+}
+
+void log(const char *fmt, ...) {
+	char text[1024];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(text, sizeof(text), fmt, ap);
+	va_end(ap);
+	{
+		std::lock_guard<std::mutex> lock(g_log_mutex);
+		if (g_log) {
+			fprintf(g_log, "[prism] %s\n", text);
+			fflush(g_log);
+		}
+	}
+	fprintf(stderr, "[prism] %s\n", text);
+	OutputDebugStringA("[prism] ");
+	OutputDebugStringA(text);
+	OutputDebugStringA("\n");
+}
+
+unsigned int load_program(const char *vertex_name, const char *fragment_name) {
+	auto it = FRAGMENT_SHADERS.find(fragment_name);
+	if (strcmp(vertex_name, "swordfish/vpBasic.vert") != 0 || it == FRAGMENT_SHADERS.end()) {
+		log("no Windows GLSL for %s + %s", vertex_name, fragment_name);
+		return 0;
+	}
+	GLuint vs = compile(GL_VERTEX_SHADER, VP_BASIC, vertex_name);
+	GLuint fs = compile(GL_FRAGMENT_SHADER, it->second, fragment_name);
+	if (!vs || !fs) return 0;
+	GLuint prog = glCreateProgram();
+	glAttachShader(prog, vs);
+	glAttachShader(prog, fs);
+	glBindAttribLocation(prog, 0, "aPosition");
+	glBindAttribLocation(prog, 1, "aTextureCoord");
+	glLinkProgram(prog);
+	glDeleteShader(vs);
+	glDeleteShader(fs);
+	GLint ok = 0;
+	glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+	if (!ok) {
+		log("link %s + %s failed", vertex_name, fragment_name);
+		glDeleteProgram(prog);
+		return 0;
+	}
+	return prog;
+}
+
+std::string data_dir() {
+	if (const char *custom = getenv("PRISM_DATA_DIR")) {
+		fs::path dir = path_of(custom);
+		std::error_code error;
+		fs::create_directories(dir, error);
+		return narrow(dir.wstring()) + "/";
+	}
+	const wchar_t *local = _wgetenv(L"LOCALAPPDATA");
+	fs::path base = local && *local ? fs::path(local) : fs::current_path();
+	fs::path dir = base / L"Prism";
+	std::error_code error;
+	fs::create_directories(dir, error);
+	return narrow(dir.wstring()) + "/";
+}
+
+// The Windows profile already restricts this folder to the signed-in user;
+// there are no POSIX mode bits to set.
+void harden_data_dir(const std::string &) {}
+
+std::string legacy_data_dir() {
+	return std::string(); // no PS4 folder to migrate on Windows
+}
+
+bool list_dir(const std::string &path, std::vector<std::string> &names) {
+	names.clear();
+	std::error_code error;
+	fs::directory_iterator it(path_of(path), error);
+	if (error) return false;
+	for (const fs::directory_entry &entry : it) {
+		names.push_back(narrow(entry.path().filename().wstring()));
+	}
+	return true;
+}
+
+int64_t unix_time() {
+	const auto now = std::chrono::system_clock::now().time_since_epoch();
+	return (int64_t)std::chrono::duration_cast<std::chrono::seconds>(now).count();
+}
+
+bool read_file(const std::string &path, std::string &out) {
+	std::ifstream f(path_of(path), std::ios::binary);
+	if (!f) return false;
+	out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+	if (f.bad()) {
+		out.clear();
+		return false;
+	}
+	return true;
+}
+
+bool write_file(const std::string &path, const std::string &data) {
+	std::ofstream f(path_of(path), std::ios::binary | std::ios::trunc);
+	if (!f) return false;
+	f.write(data.data(), (std::streamsize)data.size());
+	f.close();
+	return !f.fail();
+}
+
+bool remove_file(const std::string &path) {
+	std::error_code error;
+	return fs::remove(path_of(path), error) && !error;
+}
+
+bool replace_file(const std::string &source, const std::string &destination) {
+	return MoveFileExW(widen(source).c_str(), widen(destination).c_str(),
+			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
+
+bool should_quit() {
+	return g_quit;
+}
+
+bool take_text_input(std::string &text) {
+	if (g_typed.empty()) return false;
+	text = std::move(g_typed);
+	g_typed.clear();
+	return true;
+}
+
+void set_text_input_active(bool active) {
+	if (active == g_text_active) return;
+	g_text_active = active;
+	g_typed.clear();
+	if (active) SDL_StartTextInput();
+	else SDL_StopTextInput();
+}
+
+void set_fullscreen(bool on) {
+	g_fullscreen = on;
+	if (SDL_SetWindowFullscreen(g_window, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
+		log("fullscreen change failed: %s", SDL_GetError());
+	}
+}
+
+bool fullscreen() {
+	return g_fullscreen;
+}
+
+} // namespace platform

@@ -320,6 +320,13 @@ bool should_quit() {
 	return false;
 }
 
+bool take_text_input(std::string &) {
+	return false; // no direct typing path on the console
+}
+
+void set_text_input_active(bool) {}
+
+
 std::string data_dir() {
 	sceKernelMkdir("/data/prism_ps4", 0700); // fine if it exists
 	chmod("/data/prism_ps4", 0700);          // 1.6.2 and earlier created it 0777

@@ -4,7 +4,11 @@
 
 #include "../platform/platform.h"
 
+#if defined(_WIN32)
+std::unique_ptr<VideoPlayer> create_windows_player();
+#else
 std::unique_ptr<VideoPlayer> create_ffmpeg_player();
+#endif
 #if defined(STREMIO_PS4)
 std::unique_ptr<VideoPlayer> create_avplayer_player();
 #endif
@@ -28,12 +32,18 @@ void VideoPlayer::select_hardware(bool hardware) {
 }
 
 std::unique_ptr<VideoPlayer> VideoPlayer::create() {
-#if defined(STREMIO_PS4)
+#if defined(_WIN32)
+	platform::log("player: Windows backend not ready");
+	return create_windows_player();
+#elif defined(STREMIO_PS4)
 	if (hardware_selected()) {
 		platform::log("player: AvPlayer backend");
 		return create_avplayer_player();
 	}
-#endif
 	platform::log("player: FFmpeg backend");
 	return create_ffmpeg_player();
+#else
+	platform::log("player: FFmpeg backend");
+	return create_ffmpeg_player();
+#endif
 }

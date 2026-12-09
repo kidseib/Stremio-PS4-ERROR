@@ -19,8 +19,6 @@
 #include "../platform/platform.h"
 #include "../platform/threads.h"
 
-#include <unistd.h>
-
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -147,7 +145,7 @@ public:
 
 	void close() {
 		stop_ = true;
-		while (running_) usleep(1000);
+		while (running_) threads::sleep_ms(1);
 		if (port_ >= 0) sceAudioOutClose(port_);
 		port_ = -1;
 		clear();
@@ -192,7 +190,7 @@ private:
 				}
 			}
 			if (!have) {
-				usleep(4000);
+				threads::sleep_ms(4);
 				continue;
 			}
 			sceAudioOutOutput(port_, grain.data());
@@ -503,7 +501,7 @@ private:
 			threads::Lock lock(mutex_);
 			if (reader_) reader_->abort();
 		}
-		while (running_) usleep(2000);
+		while (running_) threads::sleep_ms(2);
 		if (audio_ok_) audio_.close();
 		audio_ok_ = false;
 		{
@@ -1015,7 +1013,7 @@ private:
 				full = frames_.size() >= MAX_FRAMES || (has_audio_ && queued >= MAX_QUEUED_AUDIO);
 			}
 			if (full || eof_) {
-				usleep(5000);
+				threads::sleep_ms(5);
 				continue;
 			}
 			err = av_read_frame(fmt, pkt);

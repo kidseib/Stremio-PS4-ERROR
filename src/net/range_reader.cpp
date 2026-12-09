@@ -5,8 +5,6 @@
 #include "../platform/platform.h"
 #include "urls.h"
 
-#include <unistd.h>
-
 #include <algorithm>
 #include <cstring>
 
@@ -35,7 +33,7 @@ RangeReader::RangeReader(const std::string &url, const std::vector<std::string> 
 
 RangeReader::~RangeReader() {
 	abort();
-	while (running_ > 0) usleep(2000);
+	while (running_ > 0) threads::sleep_ms(2);
 }
 
 bool RangeReader::open() {
@@ -253,7 +251,7 @@ void RangeReader::download_loop(Worker &w) {
 				}
 				platform::log("range: block %llu failed (%d %s), waiting for the server",
 						(unsigned long long)next, got, err.c_str());
-				usleep(500 * 1000); // a seek or close cancels at the next attempt
+				threads::sleep_ms(500); // a seek or close cancels at the next attempt
 				continue;
 			}
 			if (attempt == RETRIES - 1) {
@@ -264,7 +262,7 @@ void RangeReader::download_loop(Worker &w) {
 			// fills its cache, then ranges: retry.)
 			if (!w.cancel && !abort_) {
 				platform::log("range: block %llu failed (%d %s), retrying", (unsigned long long)next, got, err.c_str());
-				usleep(300 * 1000);
+				threads::sleep_ms(300);
 			}
 		}
 		threads::Lock lock(mutex_);

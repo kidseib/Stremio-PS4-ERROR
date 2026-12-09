@@ -19,6 +19,113 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
+if(WIN32)
+    # Windows x64 front end. MSYS2 UCRT64 provides SDL2, ANGLE, FreeType,
+    # HarfBuzz and libiconv; see BUILD-WINDOWS.md. Networking and playback use
+    # explicit "not ready" seams for now, so no curl or FFmpeg is required.
+    if(DEFINED ENV{MINGW_PREFIX})
+        list(APPEND CMAKE_PREFIX_PATH "$ENV{MINGW_PREFIX}")
+        list(APPEND CMAKE_INCLUDE_PATH "$ENV{MINGW_PREFIX}/include")
+        list(APPEND CMAKE_LIBRARY_PATH "$ENV{MINGW_PREFIX}/lib")
+    endif()
+    find_package(PkgConfig REQUIRED)
+    # MSYS2 now ships SDL2 as sdl2-compat, whose pkg-config file is named
+    # sdl2-compat; classic SDL2 installs use sdl2.
+    pkg_search_module(SDL2 REQUIRED IMPORTED_TARGET sdl2 sdl2-compat)
+    pkg_check_modules(FREETYPE REQUIRED IMPORTED_TARGET freetype2)
+    pkg_check_modules(HARFBUZZ REQUIRED IMPORTED_TARGET harfbuzz)
+    pkg_check_modules(ICONV REQUIRED IMPORTED_TARGET iconv)
+    pkg_check_modules(ANGLE REQUIRED IMPORTED_TARGET angleproject)
+
+    add_executable(prism_win
+        src/main.cpp
+        src/platform/platform_windows.cpp
+        src/render/renderer.cpp
+        src/render/font.cpp
+        src/render/bidi.cpp
+        src/core/charset.cpp
+        src/core/json.cpp
+        src/core/media_resolver.cpp
+        src/core/confirmed_matches.cpp
+        src/core/collections.cpp
+        src/core/models.cpp
+        src/core/failure.cpp
+        src/core/sha256.cpp
+        src/core/unified.cpp
+        src/core/profile_controls.cpp
+        src/core/access_policy.cpp
+        src/core/diagnostics.cpp
+        src/core/data_migration.cpp
+        src/core/stremio.cpp
+        src/core/stream_selection.cpp
+        src/core/subtitles.cpp
+        src/providers/connection_store.cpp
+        src/providers/jellyfin.cpp
+        src/net/http.cpp
+        src/net/http_windows.cpp
+        src/net/images.cpp
+        src/net/urls.cpp
+        src/torrent/bencode.cpp
+        src/torrent/magnet.cpp
+        src/torrent/sha1.cpp
+        src/ui/home_screen.cpp
+        src/ui/discover_screen.cpp
+        src/ui/about_screen.cpp
+        src/ui/screensaver.cpp
+        src/ui/view_all_screen.cpp
+        src/ui/display_settings_screen.cpp
+        src/ui/card.cpp
+        src/ui/components.cpp
+        src/ui/tab_bar.cpp
+        src/ui/prism.cpp
+        src/ui/theme.cpp
+        src/ui/search_screen.cpp
+        src/ui/library_screen.cpp
+        src/ui/settings_screen.cpp
+        src/ui/connected_services_screen.cpp
+        src/ui/keyboard_screen.cpp
+        src/ui/provider_screen.cpp
+        src/ui/provider_details_screen.cpp
+        src/ui/provider_play.cpp
+        src/ui/source_picker.cpp
+        src/ui/login_screen.cpp
+        src/ui/profile_screen.cpp
+        src/ui/profile_controls_screen.cpp
+        src/ui/details_screen.cpp
+        src/ui/player_screen.cpp
+        src/video/video_player.cpp
+        src/video/video_player_windows.cpp
+    )
+    set_target_properties(prism_win PROPERTIES OUTPUT_NAME prism)
+    target_include_directories(prism_win PRIVATE third_party/stb)
+    target_link_libraries(prism_win PRIVATE PkgConfig::SDL2 PkgConfig::FREETYPE PkgConfig::HARFBUZZ
+        PkgConfig::ICONV PkgConfig::ANGLE)
+    target_compile_options(prism_win PRIVATE -Wall -Wno-unused-function)
+    target_compile_definitions(prism_win PRIVATE APP_VERSION="${APP_VERSION}" STREMIO_NO_FFMPEG)
+    if(STREMIO_DEV)
+        target_compile_definitions(prism_win PRIVATE STREMIO_DEV)
+    endif()
+
+    add_custom_command(TARGET prism_win POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:prism_win>/assets
+        COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/sce_sys/icon0.png $<TARGET_FILE_DIR:prism_win>/icon0.png)
+
+    # ANGLE and SDL2 DLLs, when they are visible to CMake (MSYS2 prefixes are).
+    # SDL3.dll is needed too: MSYS2's SDL2 is sdl2-compat on top of SDL3.
+    function(prism_copy_dll name)
+        string(MAKE_C_IDENTIFIER "PRISM_DLL_${name}" cache_var)
+        find_file(${cache_var} NAMES ${name})
+        if(${cache_var})
+            add_custom_command(TARGET prism_win POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${${cache_var}} $<TARGET_FILE_DIR:prism_win>)
+        endif()
+    endfunction()
+    prism_copy_dll(libEGL.dll)
+    prism_copy_dll(libGLESv2.dll)
+    prism_copy_dll(SDL2.dll)
+    prism_copy_dll(SDL3.dll)
+else()
+
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(DEPS REQUIRED IMPORTED_TARGET sdl2 glesv2 freetype2 harfbuzz libcurl libavformat libavcodec libswscale libswresample libavutil)
 
@@ -217,3 +324,5 @@ target_compile_definitions(jellyfin_live PRIVATE APP_VERSION="${APP_VERSION}")
         set_tests_properties(http_transport PROPERTIES TIMEOUT 20)
     endif()
 endif()
+
+endif() # WIN32

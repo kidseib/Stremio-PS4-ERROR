@@ -44,6 +44,19 @@ size_t utf8_length(unsigned char c) {
 	return 1;
 }
 
+// Steps over whole characters, never inside a multi-byte sequence.
+size_t utf8_prev(const std::string &text, size_t pos) {
+	if (pos == 0) return 0;
+	pos--;
+	while (pos > 0 && (((unsigned char)text[pos]) & 0xC0) == 0x80) pos--;
+	return pos;
+}
+
+size_t utf8_next(const std::string &text, size_t pos) {
+	if (pos >= text.size()) return text.size();
+	return std::min(text.size(), pos + utf8_length((unsigned char)text[pos]));
+}
+
 void split_utf8(const std::string &text, std::vector<std::string> &out) {
 	out.clear();
 	for (size_t i = 0; i < text.size();) {
@@ -184,14 +197,15 @@ void TextEntryScreen::insert_text(const std::string &value) {
 
 void TextEntryScreen::backspace() {
 	if (caret_ == 0 || text_.empty()) return; // Circle never leaves the screen
-	text_.erase(caret_ - 1, 1);
-	caret_--;
+	const size_t start = utf8_prev(text_, caret_);
+	text_.erase(start, caret_ - start);
+	caret_ = start;
 	cursor_time_ = 0;
 }
 
 void TextEntryScreen::move_caret(int delta) {
-	if (delta < 0) caret_ = caret_ > 0 ? caret_ - 1 : 0;
-	else if (delta > 0) caret_ = std::min(text_.size(), caret_ + 1);
+	if (delta < 0) caret_ = utf8_prev(text_, caret_);
+	else if (delta > 0) caret_ = utf8_next(text_, caret_);
 	cursor_time_ = 0;
 }
 
@@ -251,6 +265,9 @@ void TextEntryScreen::submit() {
 
 void TextEntryScreen::update(double dt, uint32_t pressed) {
 	cursor_time_ += (float)dt;
+	// The main loop enabled text mode from wants_text_input() before this.
+	std::string typed;
+	while (platform::take_text_input(typed)) insert_text(typed);
 
 	// Circle is backspace, always. An empty field does nothing; leaving is the
 	// explicit Cancel key, so Back can never discard typed text by accident.

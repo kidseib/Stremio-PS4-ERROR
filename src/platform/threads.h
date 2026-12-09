@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <orbis/libkernel.h>
 #else
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -88,6 +89,15 @@ inline bool start(void *(*entry)(void *), void *arg, size_t /*stack_size*/, cons
 }
 
 #endif
+
+// Same sleep unit on every platform, for code shared by the console and PC.
+inline void sleep_ms(int ms) {
+#if defined(STREMIO_PS4)
+	sceKernelUsleep((uint32_t)ms * 1000);
+#else
+	std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+#endif
+}
 
 class Lock {
 public:
