@@ -3,6 +3,7 @@
 // store. The redirect, header and size policy is in http_win_core.cpp, which
 // the tests also compile on the host.
 #include "http.h"
+#include "http_range.h"
 #include "http_win_core.h"
 
 #include "../platform/platform.h"
@@ -331,6 +332,8 @@ public:
 		if (!sink.begin(exchange.status, exchange.headers)) return exchange;
 
 		std::vector<char> buffer(16 * 1024);
+		uint64_t received = 0;
+		bool stopped = false;
 		for (;;) {
 			if (cancel && *cancel) {
 				exchange.failure = win::Failure::cancelled;
@@ -342,10 +345,27 @@ public:
 				break;
 			}
 			if (got == 0) break;
-			if (!sink.write(buffer.data(), got)) break;
+			received += got;
+			if (!sink.write(buffer.data(), got)) {
+				stopped = true;
+				break;
+			}
 			if (std::chrono::steady_clock::now() > deadline) {
 				exchange.failure = win::Failure::timeout;
 				break;
+			}
+		}
+		// A 0-byte read is only a normal end when the promised body arrived.
+		// WinHTTP does not compare Content-Length for us, so a server that
+		// sends 10 bytes and closes must fail like the curl/PS4 backends.
+		if (!stopped && exchange.failure == win::Failure::none) {
+			const uint64_t expected = content_length(exchange.headers);
+			const bool encoded = !response_header(exchange.headers, "content-encoding").empty() ||
+					!response_header(exchange.headers, "transfer-encoding").empty();
+			const bool no_body = exchange.status == 204 || exchange.status == 304 || target.method == "HEAD";
+			if (!encoded && !no_body && expected > received) {
+				exchange.failure = win::Failure::connection;
+				exchange.detail = "The connection closed before the full response body arrived.";
 			}
 		}
 		return exchange;

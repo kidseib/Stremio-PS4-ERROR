@@ -109,3 +109,41 @@ TEST(theme_palettes_stay_readable) {
 	for (theme::Palette palette : ALL) demand_palette_readable(palette);
 	theme::apply(theme::Palette::Stock);
 }
+
+// The on-screen prompt choice has exactly three values, saves the chosen one
+// and falls back to the platform default when the file is missing or unknown.
+TEST(theme_on_screen_buttons_have_three_values) {
+	CHECK_EQ(theme::prompt_style_count(), 3);
+	CHECK_EQ(std::string(theme::prompt_style_name(theme::PromptStyle::Off)), "Off");
+	CHECK_EQ(std::string(theme::prompt_style_name(theme::PromptStyle::Xbox)), "Xbox");
+	CHECK_EQ(std::string(theme::prompt_style_name(theme::PromptStyle::PlayStation)), "PlayStation");
+	const theme::PromptStyle all[] = { theme::PromptStyle::Off, theme::PromptStyle::Xbox,
+		theme::PromptStyle::PlayStation };
+	for (theme::PromptStyle style : all) {
+		CHECK(theme::set_prompt_style(style));
+		// Change the live value, then restore the saved file and restart.
+		theme::set_prompt_style(style == theme::PromptStyle::Off ? theme::PromptStyle::Xbox
+																		: theme::PromptStyle::Off);
+		fake::files["/fake/prompt_icons.txt"] = std::string(theme::prompt_style_name(style)) + "\n";
+		theme::load_prompt_style();
+		CHECK(theme::prompt_style() == style);
+	}
+	fake::files.erase("/fake/prompt_icons.txt");
+	theme::set_prompt_style(theme::PromptStyle::Off);
+	fake::files.erase("/fake/prompt_icons.txt");
+	theme::load_prompt_style();
+#if defined(_WIN32)
+	CHECK(theme::prompt_style() == theme::PromptStyle::Xbox);
+#else
+	CHECK(theme::prompt_style() == theme::PromptStyle::PlayStation);
+#endif
+	fake::files["/fake/prompt_icons.txt"] = "gamecube\n";
+	theme::load_prompt_style();
+#if defined(_WIN32)
+	CHECK(theme::prompt_style() == theme::PromptStyle::Xbox);
+#else
+	CHECK(theme::prompt_style() == theme::PromptStyle::PlayStation);
+#endif
+	fake::files.erase("/fake/prompt_icons.txt");
+	theme::load_prompt_style();
+}

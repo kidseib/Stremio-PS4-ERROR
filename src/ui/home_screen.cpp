@@ -149,7 +149,7 @@ void HomeScreen::rebuild_rows() {
 		err.key = "board-error";
 		err.title = "Catalog sync";
 		err.status = s.board_status().message;
-		if (!s.catalog_syncing()) err.status += " Press Square to retry.";
+		if (!s.catalog_syncing()) err.status += " Press " + ui::prompt_name(ui::Prompt::Square) + " to retry.";
 		err.status_is_error = !s.catalog_syncing();
 		rows.push_back(std::move(err));
 	}
@@ -234,7 +234,7 @@ void HomeScreen::rebuild_stremio_rows() {
 		err.key = "stremio-board-error";
 		err.title = "Catalog sync";
 		err.status = s.board_status().message;
-		if (!s.catalog_syncing()) err.status += " Press Square to retry.";
+		if (!s.catalog_syncing()) err.status += " Press " + ui::prompt_name(ui::Prompt::Square) + " to retry.";
 		err.status_is_error = !s.catalog_syncing();
 		rows.push_back(std::move(err));
 	}
@@ -1103,8 +1103,8 @@ void HomeScreen::draw(Renderer &r) {
 	r.vertical_fade(0, footer_top() - S(18), W, S(74), theme::BASE_100, 0.0f, 0.86f);
 	r.rect(0, footer_top(), W, 1080 - footer_top(), theme::BASE_100.with_alpha(0.80f));
 	r.rect(0, footer_top(), W, S(1), theme::HIGHLIGHT.with_alpha(0.07f));
-	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Details" }, { "\xE2\x96\xB3", "Play best" },
-		{ "\xE2\x96\xA1", "Refresh catalogs" } };
+	const std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Details" },
+		{ ui::Prompt::Triangle, "Play best" }, { ui::Prompt::Square, "Refresh catalogs" } };
 	ui::hints(r, fonts_.small, hints, x, footer_top() + S(36));
 
 	bar_.draw(r, fonts_);

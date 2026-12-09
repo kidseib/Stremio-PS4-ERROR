@@ -114,7 +114,9 @@ void ProfileControlsScreen::rebuild() {
 	Row pin;
 	pin.kind = PIN;
 	pin.label = "Parent PIN";
-	pin.value = settings_.has_parent_pin() ? "Set  (Triangle to change)" : "Not set";
+	pin.value = settings_.has_parent_pin()
+			? "Set  (" + ui::prompt_name(ui::Prompt::Triangle) + " to change)"
+			: std::string("Not set");
 	rows_.push_back(pin);
 
 	index_ = std::clamp(index_, 0, (int)rows_.size() - 1);
@@ -329,7 +331,7 @@ void ProfileControlsScreen::update(double dt, uint32_t pressed) {
 			rebuild();
 		} else {
 			clear_armed_ = 4;
-			status_ = "Press Square again to remove the parent PIN";
+			status_ = "Press " + ui::prompt_name(ui::Prompt::Square) + " again to remove the parent PIN";
 			status_error_ = true;
 		}
 	}
@@ -378,9 +380,9 @@ void ProfileControlsScreen::draw(Renderer &r) {
 	r.text(fonts_.small, fonts_.small.ellipsize(legend, item_w()), margin_x(), footer_y + S(28),
 			locked_ ? theme::WARNING : theme::BASE_CONTENT_MUTED);
 	const std::vector<ui::Hint> hints = locked_
-			? std::vector<ui::Hint>{ { "\xC3\x97", "Enter PIN" }, { "\xE2\x97\x8B", "Back" } }
-			: std::vector<ui::Hint>{ { "\xC3\x97", "Toggle" }, { "\xE2\x96\xB3", "Set PIN" },
-					  { "\xE2\x96\xA1", "Clear PIN" }, { "\xE2\x97\x8B", "Back" } };
+			? std::vector<ui::Hint>{ { ui::Prompt::Accept, "Enter PIN" }, { ui::Prompt::Back, "Back" } }
+			: std::vector<ui::Hint>{ { ui::Prompt::Accept, "Toggle" }, { ui::Prompt::Triangle, "Set PIN" },
+					  { ui::Prompt::Square, "Clear PIN" }, { ui::Prompt::Back, "Back" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
 	bar_.draw(r, fonts_);
 }

@@ -547,6 +547,6 @@ void ViewAllScreen::draw(Renderer &r) {
 				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	}
 	ui::hints(r, fonts_.small,
-			{ { "\xC3\x97", "Play sources" }, { "\xE2\x97\x8B", "Back" } },
+			{ { ui::Prompt::Accept, "Play sources" }, { ui::Prompt::Back, "Back" } },
 			margin_x(), 1034);
 }

@@ -109,5 +109,6 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 		r.text(fonts_.small, fonts_.small.ellipsize(status_, S(760)), S(96), S(880), theme::BASE_CONTENT_MUTED);
 	}
 	ui::hints(r, fonts_.small,
-			{ { "\xC3\x97", "Change" }, { "\xE2\x96\xB3", "Preview" }, { "\xE2\x97\x8B", "Back" } }, S(96), S(1036));
+			{ { ui::Prompt::Accept, "Change" }, { ui::Prompt::Triangle, "Preview" },
+				{ ui::Prompt::Back, "Back" } }, S(96), S(1036));
 }

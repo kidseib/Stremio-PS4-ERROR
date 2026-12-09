@@ -297,7 +297,7 @@ void ProfileScreen::draw(Renderer &r) {
 								: std::string("No profiles were returned for this account.");
 		r.text(fonts_.card_title, line, (W - fonts_.card_title.measure(line)) / 2, grid_top() + S(80),
 				theme::BASE_CONTENT_MUTED);
-		const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Continue as " + s.profile_label() } };
+		const std::vector<ui::Hint> hints = { { ui::Prompt::Square, "Continue as " + s.profile_label() } };
 		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, H - S(120));
 		r.pop();
 		return;
@@ -341,8 +341,8 @@ void ProfileScreen::draw(Renderer &r) {
 		}
 		r.text(fonts_.page_header, shown, x + (w - fonts_.page_header.measure(shown)) / 2, y + S(140),
 				theme::BASE_CONTENT);
-		const std::vector<ui::Hint> hints = { { "\xE2\x96\xB2\xE2\x96\xBC", "Digit" }, { "\xE2\x97\x80\xE2\x96\xB6", "Move" },
-			{ "\xC3\x97", "Enter" }, { "\xE2\x97\x8B", "Back" } };
+		const std::vector<ui::Hint> hints = { { ui::Prompt::UpDown, "Digit" }, { ui::Prompt::LeftRight, "Move" },
+			{ ui::Prompt::Accept, "Enter" }, { ui::Prompt::Back, "Back" } };
 		ui::hints(r, fonts_.small, hints, x + (w - ui::hints_width(fonts_.small, hints)) / 2, y + S(206));
 	}
 
@@ -351,8 +351,8 @@ void ProfileScreen::draw(Renderer &r) {
 		r.text(fonts_.body, shown, (W - fonts_.body.measure(shown)) / 2, H - S(96),
 				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	} else if (mode_ != PIN) {
-		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Select" },
-			{ "\xE2\x97\x8B", startup_ ? "Stay here" : "Back" } };
+		const std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Select" },
+			{ ui::Prompt::Back, startup_ ? "Stay here" : "Back" } };
 		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, H - S(96));
 	}
 	r.pop();

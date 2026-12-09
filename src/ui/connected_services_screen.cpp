@@ -221,8 +221,9 @@ void ConnectedServicesScreen::toggle_enabled() {
 	const Row *row = selected_row();
 	if (!row) return;
 	if (row->kind == Kind::STREMIO) {
-		status_ = stremio().logged_in() ? "Stremio is signed in. Options signs it out."
-									 : "Stremio is not connected. Cross opens sign-in.";
+		status_ = stremio().logged_in()
+				? "Stremio is signed in. " + ui::prompt_name(ui::Prompt::Options) + " signs it out."
+				: "Stremio is not connected. " + ui::prompt_name(ui::Prompt::Accept) + " opens sign-in.";
 		status_is_error_ = false;
 		return;
 	}
@@ -259,14 +260,16 @@ void ConnectedServicesScreen::remove_selected() {
 	const Row *row = selected_row();
 	if (!row) return;
 	if (row->kind != Kind::SERVER) {
-		status_ = row->kind == Kind::STREMIO ? "Sign out of Stremio with Options; its account is not removed here."
-											 : "There is nothing to remove on this row.";
+		status_ = row->kind == Kind::STREMIO
+				? "Sign out of Stremio with " + ui::prompt_name(ui::Prompt::Options) +
+						"; its account is not removed here."
+				: std::string("There is nothing to remove on this row.");
 		status_is_error_ = false;
 		return;
 	}
 	if (remove_armed_ <= 0) {
 		remove_armed_ = REMOVE_CONFIRM_SECONDS;
-		status_ = "Press Triangle again to remove " + row->label;
+		status_ = "Press " + ui::prompt_name(ui::Prompt::Triangle) + " again to remove " + row->label;
 		status_is_error_ = false;
 		return;
 	}
@@ -304,7 +307,8 @@ void ConnectedServicesScreen::test_selected() {
 	const Row *row = selected_row();
 	if (!row) return;
 	if (row->kind == Kind::ADD) {
-		status_ = "Add a Jellyfin server first; Options then checks its session.";
+		status_ = "Add a Jellyfin server first; " + ui::prompt_name(ui::Prompt::Options) +
+				" then checks its session.";
 		status_is_error_ = false;
 		return;
 	}
@@ -330,13 +334,14 @@ void ConnectedServicesScreen::test_selected() {
 // from the remaining services (main.cpp chooses the root screen).
 void ConnectedServicesScreen::sign_out_stremio() {
 	if (!stremio().logged_in()) {
-		status_ = "Stremio is not connected. Cross opens sign-in.";
+		status_ = "Stremio is not connected. " + ui::prompt_name(ui::Prompt::Accept) + " opens sign-in.";
 		status_is_error_ = false;
 		return;
 	}
 	if (sign_out_armed_ <= 0) {
 		sign_out_armed_ = REMOVE_CONFIRM_SECONDS;
-		status_ = "Press OPTIONS again to sign out of Stremio. Saved Prism titles and servers stay.";
+		status_ = "Press " + ui::prompt_name(ui::Prompt::Options) +
+				" again to sign out of Stremio. Saved Prism titles and servers stay.";
 		status_is_error_ = false;
 		return;
 	}
@@ -379,8 +384,8 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 	r.text(fonts_.small, "Server tokens are stored in the app's private data folder (not encrypted). Stremio keeps its own session.",
 			margin_x(), S(752), theme::BASE_CONTENT_MUTED);
 
-	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x86\xBA \xE2\x86\xBB", "Enable" },
-		{ "\xE2\x96\xA1", "Show in rail" }, { "OPTIONS", "Test / sign out" }, { "\xE2\x96\xB3", "Remove server" },
-		{ "\xE2\x97\x8B", "Back" } };
+	const std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Open" }, { ui::Prompt::LeftRight, "Enable" },
+		{ ui::Prompt::Square, "Show in rail" }, { ui::Prompt::Options, "Test / sign out" },
+		{ ui::Prompt::Triangle, "Remove server" }, { ui::Prompt::Back, "Back" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
 }

@@ -566,7 +566,9 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			recovery_error_ = "The stream reports " + (format.video.empty() ? std::string("a video") : format.video) +
 					" video, but no new video frame was presented for " + std::to_string(waited) +
 					" s. Audio was stopped. " +
-					(args_.provider_id.empty() ? "Press Circle to choose another stream." : "Press Circle to go back.");
+					(args_.provider_id.empty()
+							? "Press " + ui::prompt_name(ui::Prompt::Back) + " to choose another stream."
+							: "Press " + ui::prompt_name(ui::Prompt::Back) + " to go back.");
 		}
 	} else if (recovery_error_.empty()) {
 		video_watchdog_.reset(); // pause/opening: wait the full timeout again
@@ -758,9 +760,10 @@ void PlayerScreen::draw_menu(Renderer &r) {
 	if (more_left) r.text(fonts_.body, "<", col_sub_x() - S(10) - fonts_.body.measure("<"), arrow_y, theme::BASE_CONTENT_MUTED);
 	if (more_right) r.text(fonts_.body, ">", col_sub_x() + col_sub_w() + S(10), arrow_y, theme::BASE_CONTENT_MUTED);
 
-	std::vector<ui::Hint> hints = { { "\xC3\x97", "Select" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Column" } };
-	if (sub_tabs_.size() > 1) hints.push_back({ "L1 R1", "Language" });
-	hints.push_back({ "\xE2\x97\x8B", "Close" });
+	std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Select" },
+		{ ui::Prompt::LeftRight, "Column" } };
+	if (sub_tabs_.size() > 1) hints.push_back({ ui::Prompt::Shoulders, "Language" });
+	hints.push_back({ ui::Prompt::Back, "Close" });
 	ui::hints(r, fonts_.small, hints, col_sub_x(), H - S(52));
 	r.pop();
 }
@@ -791,8 +794,9 @@ void PlayerScreen::draw(Renderer &r) {
 		case VideoPlayer::PAUSED: status = "Paused"; break;
 		case VideoPlayer::FAILED:
 			status = player_->error() +
-					(args_.provider_id.empty() ? "  \xC2\xB7  Press \xE2\x97\x8B to choose another stream"
-												  : "  \xC2\xB7  Press \xE2\x97\x8B to go back");
+					(args_.provider_id.empty()
+							? "  \xC2\xB7  Press " + ui::prompt_name(ui::Prompt::Back) + " to choose another stream"
+							: "  \xC2\xB7  Press " + ui::prompt_name(ui::Prompt::Back) + " to go back");
 			error = true;
 			break;
 		default: break;
@@ -817,7 +821,8 @@ void PlayerScreen::draw(Renderer &r) {
 		}
 		if (error) {
 			Font &b = fonts_.small;
-			const std::string hint = "Press \xE2\x96\xB3 to export sanitized diagnostics";
+			const std::string hint = "Press " + ui::prompt_name(ui::Prompt::Triangle) +
+					" to export sanitized diagnostics";
 			r.text(b, hint, (W - b.measure(hint)) / 2, H / 2 + S(96), theme::BASE_CONTENT_MUTED);
 		}
 	}
@@ -838,8 +843,9 @@ void PlayerScreen::draw(Renderer &r) {
 		r.text(fonts_.body, format_time(position), x, ty, theme::BASE_CONTENT);
 		const std::string total = format_time(duration);
 		r.text(fonts_.body, total, right - fonts_.body.measure(total), ty, theme::BASE_CONTENT);
-		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play / Pause" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Seek" },
-			{ "\xE2\x96\xB2", "Audio & subtitles" }, { "\xE2\x96\xB3", "Aspect ratio" }, { "\xE2\x97\x8B", "Back" } };
+		const std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Play / Pause" },
+			{ ui::Prompt::LeftRight, "Seek" }, { ui::Prompt::Up, "Audio & subtitles" },
+			{ ui::Prompt::Down, "Aspect ratio" }, { ui::Prompt::Back, "Back" } };
 		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, ty);
 		r.pop();
 	}

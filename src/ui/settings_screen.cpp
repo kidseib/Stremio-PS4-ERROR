@@ -115,7 +115,13 @@ public:
 			for (int i = 0; i < 5; ++i) choice(r, labels[i], 322 + i * 64, i == menu_);
 			if (!status_.empty()) line(r, status_, 671);
 		}
-		line(r, mode_ == Catalogs ? "D-pad  Browse / Page     Circle  Back" : "Cross  Select     Circle  Back", 787);
+		if (mode_ == Catalogs) {
+			ui::hints(r, fonts_.small, { { ui::Prompt::UpDown, "Browse" }, { ui::Prompt::LeftRight, "Page" },
+				{ ui::Prompt::Back, "Back" } }, margin_x(), S(787));
+		} else {
+			ui::hints(r, fonts_.small, { { ui::Prompt::UpDown, "Browse" }, { ui::Prompt::Accept, "Select" },
+				{ ui::Prompt::Back, "Back" } }, margin_x(), S(787));
+		}
 	}
 
 private:
@@ -139,7 +145,8 @@ private:
 				display += i == digit_ ? "[" + digits_.substr(i, 1) + "]   " : "*   ";
 			}
 			choice(r, display, 240, true);
-			line(r, "Up / Down  Change digit     Left / Right  Move     Cross  Submit     Circle  Back", 325);
+			ui::hints(r, fonts_.small, { { ui::Prompt::UpDown, "Change digit" }, { ui::Prompt::LeftRight, "Move" },
+				{ ui::Prompt::Accept, "Submit" }, { ui::Prompt::Back, "Back" } }, margin_x(), S(325));
 		} else {
 			const auto profiles = s.profiles();
 			if (profiles.size() < 2) line(r, "The current sign-in has no other available profiles.", 211);
@@ -150,7 +157,7 @@ private:
 		}
 		if (s.switching_profile()) line(r, "Authenticating profile...", 728);
 		else if (!s.profile_error().empty()) line(r, s.profile_error(), 728, true);
-		line(r, "Circle  Back", 787);
+		ui::hints(r, fonts_.small, { { ui::Prompt::Back, "Back" } }, margin_x(), S(787));
 	}
 
 	void draw_catalogs(Renderer &r) {
@@ -223,7 +230,8 @@ public:
 		} else {
 			row(r, "Smart Stream Selection", "", 0);
 		}
-		r.text(fonts_.small, "Cross  Select     Circle  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
+		ui::hints(r, fonts_.small, { { ui::Prompt::Accept, "Select" }, { ui::Prompt::Back, "Back" } },
+				margin_x(), S(750));
 	}
 private:
 	void row(Renderer &r, const char *label, const std::string &value, int i) {
@@ -277,7 +285,8 @@ public:
 					enabled ? theme::ACCENT : theme::BASE_CONTENT_MUTED);
 		}
 		if (save_error_) r.text(fonts_.small, "Could not save this profile's Home rows", margin_x(), S(640), theme::ERROR);
-		r.text(fonts_.small, "Cross  Show / hide     Circle  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
+		ui::hints(r, fonts_.small, { { ui::Prompt::UpDown, "Row" }, { ui::Prompt::Accept, "Show / hide" },
+				{ ui::Prompt::Back, "Back" } }, margin_x(), S(750));
 	}
 
 private:
@@ -296,6 +305,70 @@ private:
 	int index_ = 0;
 	bool save_error_ = false;
 };
+
+// One page for the on-screen button choice, so the three values and the help
+// line fit without crowding the main list.
+class PromptSettingsScreen final : public Screen {
+public:
+	PromptSettingsScreen(Fonts &fonts, Navigator &nav)
+			: fonts_(fonts), nav_(nav), selected_((int)theme::prompt_style()) {}
+
+	void update(double dt, uint32_t pressed) override {
+		if (pressed & platform::BUTTON_BACK) {
+			nav_.pop();
+			return;
+		}
+		if (pressed & platform::BUTTON_UP) selected_ = std::max(0, selected_ - 1);
+		if (pressed & platform::BUTTON_DOWN) selected_ = std::min(2, selected_ + 1);
+		if (pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_LEFT | platform::BUTTON_RIGHT)) {
+			int choice = selected_;
+			if (pressed & platform::BUTTON_RIGHT) choice = (selected_ + 1) % 3;
+			if (pressed & platform::BUTTON_LEFT) choice = (selected_ + 2) % 3;
+			selected_ = choice;
+			if (theme::set_prompt_style((theme::PromptStyle)choice)) {
+				status_.clear();
+				status_error_ = false;
+			} else {
+				status_ = "Could not save the on-screen button setting";
+				status_error_ = true;
+			}
+		}
+		for (int i = 0; i < 3; i++) focus_[i] = ui::approach(focus_[i], i == selected_ ? 1.0f : 0.0f, dt);
+	}
+
+	void draw(Renderer &r) override {
+		r.text(fonts_.page_header, "On-screen buttons", margin_x(), S(96), theme::BASE_CONTENT);
+		r.text(fonts_.small, "Off shows keyboard keys. Xbox and PlayStation show pad buttons.",
+				margin_x(), S(150), theme::BASE_CONTENT_MUTED);
+		const char *labels[] = { "Off", "Xbox", "PlayStation" };
+		const char *notes[] = { "Keyboard words: Enter, Esc, Backspace",
+			"A, B, X, Y and the Xbox buttons", "\xC3\x97 \xE2\x97\x8B \xE2\x96\xB3 \xE2\x96\xA1 in their colours" };
+		const float list_top = S(220); // below the title and its one help line
+		for (int i = 0; i < 3; i++) {
+			const float y = list_top + i * (item_h() + item_gap());
+			const Color bg = selected_ == i ? mix(theme::BASE_200, theme::PRIMARY, 0.28f) : theme::BASE_200;
+			ui::begin_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i], 1.0f);
+			r.rounded_rect(margin_x(), y, item_w(), item_h(), theme::radius_field(), bg);
+			r.text(fonts_.card_title, labels[i], margin_x() + S(28), y + S(38), theme::BASE_CONTENT);
+			r.text(fonts_.small, notes[i], margin_x() + S(28), y + S(66), theme::BASE_CONTENT_MUTED);
+			if ((int)theme::prompt_style() == i)
+				ui::status(r, margin_x() + item_w() - S(34), y + item_h() / 2, theme::ACCENT);
+			ui::end_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i]);
+		}
+		if (!status_.empty())
+			r.text(fonts_.small, status_, margin_x(), S(640), status_error_ ? theme::ERROR : theme::ACCENT);
+		ui::hints(r, fonts_.small, { { ui::Prompt::Accept, "Choose" }, { ui::Prompt::Back, "Back" } },
+				margin_x(), 1080 - S(46));
+	}
+
+private:
+	Fonts &fonts_;
+	Navigator &nav_;
+	int selected_;
+	float focus_[3] = {};
+	std::string status_;
+	bool status_error_ = false;
+};
 } // namespace
 
 SettingsScreen::SettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
@@ -311,7 +384,10 @@ void SettingsScreen::refresh_items() {
 	if (stremio().logged_in()) {
 		items.push_back({ PROFILE, "Switch profile", stremio().profile_label() });
 		items.push_back({ REMEMBER_PROFILE, "Remember last profile", stremio().remember_profile() ? "On" : "Off" });
-		items.push_back({ SIGN_OUT, armed ? "Press \xC3\x97 again to sign out" : "Sign out", stremio().user_email(), armed });
+		const std::string sign_out_label = armed
+				? "Press " + ui::prompt_name(ui::Prompt::Accept) + " again to sign out"
+				: std::string("Sign out");
+		items.push_back({ SIGN_OUT, sign_out_label, stremio().user_email(), armed });
 	}
 	// "◀ 110% ▶", with an arrow only where there's further to go.
 	const int pct = theme::ui_scale_percent();
@@ -330,6 +406,7 @@ void SettingsScreen::refresh_items() {
 		items.push_back({ HOME_ROWS, "Home rows", std::to_string(shown) + " of 4 shown" });
 	}
 	items.push_back({ THEME, "Appearance · Theme", theme::palette_name(theme::palette()) });
+	items.push_back({ PROMPT_ICONS, "On-screen buttons", theme::prompt_style_name(theme::prompt_style()) });
 	items.push_back({ UI_SCALE, "UI scale",
 		std::string(pct > theme::UI_SCALE_MIN ? "\xE2\x97\x80  " : "") + std::to_string(pct) + "%" +
 				(pct < theme::UI_SCALE_MAX ? "  \xE2\x96\xB6" : "") });
@@ -392,6 +469,8 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<AboutScreen>(fonts_, navigator_));
 	} else if (action == CATALOG_SETTINGS) {
 		navigator_.push(std::make_unique<CatalogSettingsScreen>(fonts_, navigator_));
+	} else if (action == PROMPT_ICONS) {
+		navigator_.push(std::make_unique<PromptSettingsScreen>(fonts_, navigator_));
 	} else if (action == THEME) {
 		if (!theme::set_palette(theme::Palette::Stock)) bar_.show_toast("Could not save theme");
 	} else if (action == UI_SCALE) {
@@ -482,9 +561,11 @@ void SettingsScreen::draw(Renderer &r) {
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
 	}
 	const float hints_y = 1080 - S(46);
-	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x97\x8B", "Rail" } };
-	if (items_[index_].action == THEME) hints = { { "◀ ▶", "Theme" }, { "×", "Restore Stock" }, { "○", "Rail" } };
-	if (on_bar_) hints = { { "\xE2\x96\xB6", "Back to list" }, { "\xE2\x97\x8B", "Rail" } };
+	std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Open" }, { ui::Prompt::Back, "Rail" } };
+	if (items_[index_].action == THEME)
+		hints = { { ui::Prompt::LeftRight, "Theme" }, { ui::Prompt::Accept, "Restore Stock" },
+			{ ui::Prompt::Back, "Rail" } };
+	if (on_bar_) hints = { { ui::Prompt::Right, "Back to list" }, { ui::Prompt::Back, "Rail" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), hints_y);
 
 	// Version in the header, not under the list: seven rows at a larger UI scale

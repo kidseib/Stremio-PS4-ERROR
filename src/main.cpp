@@ -119,6 +119,7 @@ int main(int argc, char **argv) {
 	platform::log("renderer init: %d", ok);
 	theme::load_ui_scale();
 	theme::load_palette();
+	theme::load_prompt_style();
 	tabs::load_rail_mode();
 	ok = ok && load_fonts(fonts);
 	platform::log("fonts: %d", ok);

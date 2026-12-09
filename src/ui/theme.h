@@ -67,6 +67,17 @@ int ui_scale_percent();
 void set_ui_scale(int percent);
 void load_ui_scale();
 
+// On-screen button prompts. Off shows keyboard words; Xbox and PlayStation
+// show the pad's face buttons. One choice decides every hint, footer and
+// dialog prompt in the app. Saved in <data dir>/prompt_icons.txt; Xbox is the
+// default on Windows, PlayStation on the console and on Linux.
+enum class PromptStyle { Off, Xbox, PlayStation };
+int prompt_style_count();
+const char *prompt_style_name(PromptStyle style);
+PromptStyle prompt_style();
+bool set_prompt_style(PromptStyle style);
+void load_prompt_style();
+
 // Typography (1920x1080 canvas): docs/DESIGN.md sizes x the UI scale.
 inline int size_page_header() { return (int)S(52); }    // Bold
 inline int size_section_header() { return (int)S(34); } // Semi-Bold

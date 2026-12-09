@@ -233,8 +233,8 @@ public:
 			}
 			if (focused) ui::end_focus(r, margin_x(standalone_), y, view_w(standalone_), row_h, theme::radius_field(), 1.0f);
 		}
-		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play" }, { "\xE2\x96\xB3", "Refresh" },
-			{ "\xE2\x97\x8B", "Back" } };
+		const std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Play" }, { ui::Prompt::Triangle, "Refresh" },
+			{ ui::Prompt::Back, "Back" } };
 		ui::hints(r, fonts_.small, hints, margin_x(standalone_), 1080 - S(46));
 		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 		if (!standalone_) bar_.draw(r, fonts_);
@@ -893,8 +893,9 @@ void ProviderScreen::draw(Renderer &r) {
 
 	if (!error_.empty() && libraries_.empty()) {
 		r.text(fonts_.body, fonts_.body.ellipsize(error_, w), x, content_top() + S(40), theme::ERROR);
-		const std::vector<ui::Hint> hints = { { "\xE2\x96\xB3", auth_error_ ? "Sign in again" : "Retry" },
-			{ standalone_ ? "\xE2\x97\x8B" : "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" } };
+		const ui::Hint retry = auth_error_ ? ui::Hint{ ui::Prompt::Triangle, "Sign in again" }
+										: ui::Hint{ ui::Prompt::Square, "Retry" };
+		const std::vector<ui::Hint> hints = { retry, { ui::Prompt::Back, standalone_ ? "Back" : "Rail" } };
 		ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
 		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 		if (!standalone_) bar_.draw(r, fonts_);
@@ -954,17 +955,18 @@ void ProviderScreen::draw(Renderer &r) {
 
 	// Footer hints: the library keys are L1/R1 on both views; Options is the
 	// way from a shelf to the full library grid.
-	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" } };
+	std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Open" } };
 	if (view_ == HOME) {
 		if (row_ >= 0 && row_ < (int)rows_.size() && !rows_[row_].library_id.empty()) {
-			hints.push_back({ "Options", "All titles" });
+			hints.push_back({ ui::Prompt::Options, "All titles" });
 		}
-		hints.push_back({ "\xE2\x96\xB3", "Refresh" });
+		hints.push_back({ ui::Prompt::Triangle, "Refresh" });
 	} else {
-		hints.push_back({ auth_error_ ? "\xE2\x96\xB3" : "\xE2\x96\xA1", auth_error_ ? "Sign in again" : "Home" });
+		if (auth_error_) hints.push_back({ ui::Prompt::Triangle, "Sign in again" });
+		else hints.push_back({ ui::Prompt::Square, "Home" });
 	}
-	if (libraries_.size() > 1) hints.push_back({ "L1/R1", "Library" });
-	hints.push_back({ "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" });
+	if (libraries_.size() > 1) hints.push_back({ ui::Prompt::Shoulders, "Library" });
+	hints.push_back({ ui::Prompt::Back, standalone_ ? "Back" : "Rail" });
 	ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
 	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 	if (!standalone_) bar_.draw(r, fonts_);

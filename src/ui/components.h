@@ -49,16 +49,42 @@ void status(Renderer &r, float cx, float cy, const Color &c = theme::ACCENT);
 // Initial in a circle, for the signed-in account.
 void avatar(Renderer &r, Font &font, const std::string &name, float x, float y, float size);
 
-// Controller hints: each is a kbd key cap ("×", "○", "L1") and a label.
+// A button prompt, named by its meaning rather than its glyph, so one
+// Settings choice decides how every screen draws it. Off shows keyboard
+// words; Xbox and PlayStation show their face buttons.
+enum class Prompt {
+	Accept,
+	Back,
+	Backspace,
+	Triangle,
+	Square,
+	Options,
+	L1,
+	R1,
+	Shoulders,
+	Up,
+	Down,
+	Left,
+	Right,
+	UpDown,
+	LeftRight,
+};
+
+// A hint is a prompt and the action it performs.
 struct Hint {
-	std::string key, label;
+	Prompt prompt;
+	std::string label;
 };
 float hints_width(Font &font, const std::vector<Hint> &hints);
 // Draws the hints from x (left edge) with the text baseline at `baseline`.
 void hints(Renderer &r, Font &font, const std::vector<Hint> &hints, float x, float baseline);
-// A single key cap, e.g. the L1 / R1 marks around the tab bar. Returns its width.
-float kbd_width(Font &font, const std::string &key);
-float kbd(Renderer &r, Font &font, const std::string &key, float x, float baseline);
+// A single prompt cap, e.g. the L1 / R1 marks around the tab bar. Returns its
+// width. The cap is drawn in the style chosen in Settings.
+float kbd_width(Font &font, Prompt prompt);
+float kbd(Renderer &r, Font &font, Prompt prompt, float x, float baseline);
+// The prompt's name for a sentence, e.g. "Press X to retry", in the chosen
+// style. Use this instead of spelling a pad button in status text.
+std::string prompt_name(Prompt prompt);
 
 // A short message that fades out by itself (alert style).
 class Toast {

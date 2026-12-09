@@ -190,8 +190,9 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			cards_.push_back(c);
 		}
 		if (cards_.empty()) {
-			status_ = hidden ? "Nothing here is allowed for this profile."
-							 : "Your library is empty. Open a title and press \xE2\x96\xB3 to add it.";
+			status_ = hidden ? std::string("Nothing here is allowed for this profile.")
+							 : "Your library is empty. Open a title and press " +
+									 ui::prompt_name(ui::Prompt::Triangle) + " to add it.";
 		}
 	}
 	selected_ = 0;

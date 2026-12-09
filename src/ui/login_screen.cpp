@@ -98,6 +98,6 @@ void LoginScreen::draw(Renderer &r) {
 		button(2, "Continue to Prism", "Your connected services are ready");
 	}
 
-	const std::vector<ui::Hint> hints = { { "\xE2\x96\xBC \xE2\x96\xB2", "Choose" }, { "\xC3\x97", "Select" } };
+	const std::vector<ui::Hint> hints = { { ui::Prompt::UpDown, "Choose" }, { ui::Prompt::Accept, "Select" } };
 	ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
 }

@@ -19,8 +19,14 @@ Color color(uint32_t hex) {
 
 const char *UI_SCALE_FILE = "ui_scale.txt";
 const char *THEME_FILE = "theme.txt";
+const char *PROMPT_FILE = "prompt_icons.txt";
 int g_percent = 100;
 Palette g_palette = Palette::Stock;
+#if defined(_WIN32)
+PromptStyle g_prompt_style = PromptStyle::Xbox;
+#else
+PromptStyle g_prompt_style = PromptStyle::PlayStation;
+#endif
 
 struct Look {
 	uint32_t base_100, base_200, base_300, content, muted;
@@ -145,6 +151,45 @@ void load_ui_scale() {
 	if (!platform::read_file(platform::data_dir() + UI_SCALE_FILE, text)) return;
 	g_percent = std::clamp(atoi(text.c_str()), UI_SCALE_MIN, UI_SCALE_MAX);
 	ui_scale_value = BASE_SCALE * g_percent / 100.0f;
+}
+
+int prompt_style_count() {
+	return 3;
+}
+
+const char *prompt_style_name(PromptStyle style) {
+	switch (style) {
+		case PromptStyle::Off: return "Off";
+		case PromptStyle::Xbox: return "Xbox";
+		case PromptStyle::PlayStation: return "PlayStation";
+	}
+	return "PlayStation";
+}
+
+PromptStyle prompt_style() {
+	return g_prompt_style;
+}
+
+bool set_prompt_style(PromptStyle style) {
+	g_prompt_style = style;
+	return platform::write_file(platform::data_dir() + PROMPT_FILE, std::string(prompt_style_name(style)) + "\n");
+}
+
+void load_prompt_style() {
+	// Missing or unreadable: use the platform default, not whatever the last
+	// run happened to leave in memory.
+#if defined(_WIN32)
+	g_prompt_style = PromptStyle::Xbox;
+#else
+	g_prompt_style = PromptStyle::PlayStation;
+#endif
+	std::string text;
+	if (!platform::read_file(platform::data_dir() + PROMPT_FILE, text)) return;
+	const std::string name = lower(text);
+	if (name.find("off") != std::string::npos) g_prompt_style = PromptStyle::Off;
+	else if (name.find("xbox") != std::string::npos) g_prompt_style = PromptStyle::Xbox;
+	else if (name.find("playstation") != std::string::npos || name.find("ps") != std::string::npos)
+		g_prompt_style = PromptStyle::PlayStation;
 }
 
 } // namespace theme

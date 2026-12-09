@@ -261,12 +261,13 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 				status_is_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	}
 
-	std::vector<ui::Hint> hints = { { "\xC3\x97", item_.is_series() ? "Episodes" : (resumable ? "Resume" : "Play") } };
-	if (has_all_sources) hints.push_back({ "\xE2\x96\xB3", "All sources" });
-	hints.push_back({ "L1", "Watch later" });
-	hints.push_back({ "R1", "Favorite" });
-	hints.push_back({ "\xE2\x96\xB3", "Refresh" });
-	hints.push_back({ "\xE2\x97\x8B", "Back" });
+	std::vector<ui::Hint> hints = { { ui::Prompt::Accept,
+			item_.is_series() ? "Episodes" : (resumable ? "Resume" : "Play") } };
+	if (has_all_sources) hints.push_back({ ui::Prompt::Triangle, "All sources" });
+	hints.push_back({ ui::Prompt::L1, "Watch later" });
+	hints.push_back({ ui::Prompt::R1, "Favorite" });
+	hints.push_back({ ui::Prompt::Triangle, "Refresh" });
+	hints.push_back({ ui::Prompt::Back, "Back" });
 	ui::hints(r, fonts_.small, hints, x, H - S(46));
 
 	if (!standalone_) bar_.draw(r, fonts_);

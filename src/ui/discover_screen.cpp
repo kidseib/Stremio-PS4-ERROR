@@ -383,7 +383,7 @@ void DiscoverScreen::draw(Renderer &r) {
 	if (!d.type.empty()) shown = type_label(d.type);
 	if (d.catalog < (int)d.catalogs.size()) shown += " \xC2\xB7 " + d.catalogs[d.catalog];
 	if (!d.filter.empty()) shown += " \xC2\xB7 " + d.filter;
-	const std::vector<ui::Hint> hints = { { "\xE2\x96\xA1", "Filters" }, { "\xE2\x96\xB3", "All sources" } };
+	const std::vector<ui::Hint> hints = { { ui::Prompt::Square, "Filters" }, { ui::Prompt::Triangle, "All sources" } };
 	const float hints_w = ui::hints_width(fonts_.small, hints);
 	const float shown_x = margin_x() + title_w + S(32);
 	r.text(fonts_.card_title, fonts_.card_title.ellipsize(shown, W - margin_x() - hints_w - S(32) - shown_x), shown_x,

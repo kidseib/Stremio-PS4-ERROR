@@ -257,7 +257,8 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 				streams_loading_ = false;
 				streams_done_ = true;
 				if (streams_.empty()) streams_status_ = provider_error_.empty() ? "No streams returned by your add-ons." : provider_error_;
-				else if (visible_.empty()) streams_status_ = "No compatible results in this view. Press Square to show all.";
+				else if (visible_.empty()) streams_status_ = "No compatible results in this view. Press " +
+						ui::prompt_name(ui::Prompt::Square) + " to show all.";
 				maybe_autoplay();
 			});
 }
@@ -291,8 +292,9 @@ void DetailsScreen::refilter() {
 	const auto still_present = std::find(visible_.begin(), visible_.end(), prior);
 	streams_list_.selected = still_present == visible_.end() ? 0 : static_cast<int>(still_present - visible_.begin());
 	streams_list_.focus.resize(visible_.size(), 0.0f);
-	if (!streams_loading_ && !streams_.empty()) streams_status_ = visible_.empty() ?
-			"No compatible results in this view. Press Square to show all." : "";
+	if (!streams_loading_ && !streams_.empty()) streams_status_ = visible_.empty()
+			? "No compatible results in this view. Press " + ui::prompt_name(ui::Prompt::Square) + " to show all."
+			: std::string();
 }
 
 int DetailsScreen::best_index() const {
@@ -818,8 +820,8 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 	}
 	const float hy = y + box_h() / 2 + fonts_.small.size() * 0.36f;
 	const float kx = x + box_w + S(18);
-	ui::kbd(r, fonts_.small, "R1", kx + ui::kbd_width(fonts_.small, "L1") + S(8), hy);
-	ui::kbd(r, fonts_.small, "L1", kx, hy);
+	ui::kbd(r, fonts_.small, ui::Prompt::R1, kx + ui::kbd_width(fonts_.small, ui::Prompt::L1) + S(8), hy);
+	ui::kbd(r, fonts_.small, ui::Prompt::L1, kx, hy);
 	if (addons_.size() > 1) {
 		const std::string addon = "Add-on: " + (addon_filter_ == 0 ? std::string("All")
 																			: clean(addons_[addon_filter_ - 1]));
@@ -1016,10 +1018,10 @@ void DetailsScreen::draw(Renderer &r) {
 
 	const bool saved = stremio().in_library(target_.meta_id);
 	ui::hints(r, fonts_.small,
-			{ { "\xC3\x97", actions_focused_ ? action_label(action_) : column_ == 0 ? "Episode" : "Play" },
-				{ "\xE2\x96\xA1", show_unsupported_ ? "Hide unsupported" : "Show all" },
-				{ "\xE2\x96\xA3", saved ? "Remove from library" : "Add to library" },
-				{ "\xE2\x97\x8B", "Back" } },
+			{ { ui::Prompt::Accept, actions_focused_ ? action_label(action_) : column_ == 0 ? "Episode" : "Play" },
+				{ ui::Prompt::Square, show_unsupported_ ? "Hide unsupported" : "Show all" },
+				{ ui::Prompt::Triangle, saved ? "Remove from library" : "Add to library" },
+				{ ui::Prompt::Back, "Back" } },
 			MARGIN, H - S(36));
 	toast_.draw(r, fonts_.body, W / 2, H - S(120));
 }

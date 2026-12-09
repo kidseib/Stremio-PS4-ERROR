@@ -111,7 +111,8 @@ void SearchScreen::cycle_filter(int step) {
 void SearchScreen::open_editor() {
 	std::weak_ptr<int> alive = alive_;
 	navigator_.push(std::make_unique<TextEntryScreen>(fonts_, navigator_, "Search",
-			"Type a title, or part of one. Square on this screen switches source.", query_, false,
+			std::string("Type a title, or part of one. ") + ui::prompt_name(ui::Prompt::Square) +
+					" on this screen switches source.", query_, false,
 			[this, alive](bool accepted, const std::string &text) {
 				if (!accepted || alive.expired()) return; // Cancel keeps the previous query
 				query_ = text;
@@ -564,9 +565,11 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 	std::string title, lead, hint;
 	if (query_.empty()) {
 		title = "Search everything you can watch";
-		lead = "Press \xC3\x97 on the field above to type with the controller keyboard.";
-		hint = stremio_offered() ? "Square switches between Stremio, a server, or all sources."
-															 : "Square switches between a service and all sources.";
+		lead = "Press " + ui::prompt_name(ui::Prompt::Accept) +
+				" on the field above to type with the on-screen keyboard.";
+		hint = stremio_offered()
+				? ui::prompt_name(ui::Prompt::Square) + " switches between Stremio, a server, or all sources."
+				: ui::prompt_name(ui::Prompt::Square) + " switches between a service and all sources.";
 	} else if (searching) {
 		title = "Searching" + std::string(1 + (int)(cursor_time_ * 2.0f) % 3, '.');
 		lead = "Asking the selected sources for \"" + query_ + "\".";
@@ -574,7 +577,8 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 	} else {
 		title = "No results";
 		lead = "Nothing matched \"" + query_ + "\".";
-		hint = "Check the spelling, or press Square to search a different source.";
+		hint = "Check the spelling, or press " + ui::prompt_name(ui::Prompt::Square) +
+				" to search a different source.";
 	}
 	r.rounded_rect(x, y, w, h, theme::radius_box(), theme::BASE_200.with_alpha(0.85f));
 	r.text(fonts_.section, title, x + (w - fonts_.section.measure(title)) / 2, y + S(62), theme::BASE_CONTENT);
@@ -608,7 +612,8 @@ void SearchScreen::draw(Renderer &r) {
 	r.pop();
 	const float qx = margin_x() + S(20), qy = content_top() + query_h() / 2 + S(10);
 	if (query_.empty()) {
-		r.text(fonts_.card_title, "Press \xC3\x97 to type", qx, qy, theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.card_title, "Press " + ui::prompt_name(ui::Prompt::Accept) + " to type", qx, qy,
+				theme::BASE_CONTENT_MUTED);
 	} else {
 		const std::string shown = fonts_.card_title.ellipsize(query_, view_w() - S(48));
 		r.text(fonts_.card_title, shown, qx, qy, theme::BASE_CONTENT);
@@ -630,9 +635,9 @@ void SearchScreen::draw(Renderer &r) {
 		cx += cw + S(10);
 	}
 
-	std::vector<ui::Hint> hints = { { "\xC3\x97", "Type" }, { "\xE2\x96\xA1", "Source" } };
-	if (next_row_with_cards(rows_, -1, 1) >= 0) hints.push_back({ "\xE2\x96\xB6", "Results" });
-	hints.push_back({ "\xE2\x97\x8B", "Rail" });
+	std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Type" }, { ui::Prompt::Square, "Source" } };
+	if (next_row_with_cards(rows_, -1, 1) >= 0) hints.push_back({ ui::Prompt::Right, "Results" });
+	hints.push_back({ ui::Prompt::Back, "Rail" });
 	ui::hints(r, fonts_.small, hints, margin_x(), hints_y());
 
 	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));

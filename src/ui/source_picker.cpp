@@ -96,5 +96,6 @@ void SourcePickerScreen::draw(Renderer &r) {
 		r.text(fonts_.small, fonts_.small.ellipsize(status_, item_w()), margin_x(), items_top() + sources_.size() * pitch + S(16),
 				status_error_ ? theme::ERROR : theme::ACCENT);
 	}
-	ui::hints(r, fonts_.small, { { "\xC3\x97", "Play" }, { "\xE2\x97\x8B", "Back" } }, margin_x(), 1080 - S(46));
+	ui::hints(r, fonts_.small, { { ui::Prompt::Accept, "Play" }, { ui::Prompt::Back, "Back" } },
+			margin_x(), 1080 - S(46));
 }
