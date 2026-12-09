@@ -123,6 +123,7 @@ int id_part(const std::string &id, int index) {
 			if (piece.empty()) return -1;
 			for (char c : piece)
 				if (c < '0' || c > '9') return -1;
+			if (piece.size() > 9) return -1; // beyond INT_MAX
 			return std::stoi(piece);
 		}
 		if (colon == std::string::npos) break;
