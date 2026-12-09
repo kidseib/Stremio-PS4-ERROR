@@ -21,10 +21,10 @@
 // promptly instead of waiting out the network grace.
 bool retryable_connection_error(const std::string &error);
 
-class RangeReader : public ByteSource {
+class RangeReader : public ByteSource, public std::enable_shared_from_this<RangeReader> {
 public:
 	RangeReader(const std::string &url, const std::vector<std::string> &headers);
-	~RangeReader() override; // stops and waits for the download threads
+	~RangeReader() override; // stops after the download threads release it
 
 	// Connects and learns the size (blocking). False on failure; see error().
 	bool open() override;
@@ -39,10 +39,15 @@ public:
 private:
 	static const int WORKERS = 4;
 	struct Worker {
-		RangeReader *reader;
 		int index;
 		std::atomic<bool> cancel{ false };
 		uint64_t fetching = UINT64_MAX; // guarded by mutex_
+	};
+	// Each thread holds the reader, so the object outlives its workers. When
+	// the last one exits, the destructor runs on that thread, not the UI.
+	struct ThreadArg {
+		std::shared_ptr<RangeReader> reader;
+		Worker *worker;
 	};
 
 	static void *thread_entry(void *worker);

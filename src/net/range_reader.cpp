@@ -30,10 +30,7 @@ bool retryable_connection_error(const std::string &error) {
 
 RangeReader::RangeReader(const std::string &url, const std::vector<std::string> &headers)
 	: url_(url), headers_(headers) {
-	for (int i = 0; i < WORKERS; i++) {
-		workers_[i].reader = this;
-		workers_[i].index = i;
-	}
+	for (int i = 0; i < WORKERS; i++) workers_[i].index = i;
 }
 
 RangeReader::~RangeReader() {
@@ -45,8 +42,16 @@ bool RangeReader::open() {
 	started_ = platform::now();
 	// Worker 0 connects first (resolving redirects); the others start once
 	// the final URL is known, so they don't each go through the redirect.
+	// A stack-owned reader (tests, or an embedder) has no shared owner: keep
+	// the old wait-in-destructor behaviour with a non-owning reference.
+	std::shared_ptr<RangeReader> self;
+	try {
+		self = shared_from_this();
+	} catch (const std::bad_weak_ptr &) {
+		self = std::shared_ptr<RangeReader>(this, [](RangeReader *) {});
+	}
 	running_ = 1;
-	if (!threads::start(thread_entry, &workers_[0], 1024 * 1024, "stremio_range0")) {
+	if (!threads::start(thread_entry, new ThreadArg{ self, &workers_[0] }, 1024 * 1024, "stremio_range0")) {
 		running_ = 0;
 		fail("Couldn't start the download thread");
 		return false;
@@ -58,7 +63,11 @@ bool RangeReader::open() {
 	}
 	for (int i = 1; i < WORKERS; i++) {
 		running_++;
-		if (!threads::start(thread_entry, &workers_[i], 1024 * 1024, "stremio_range")) running_--;
+		ThreadArg *arg = new ThreadArg{ self, &workers_[i] };
+		if (!threads::start(thread_entry, arg, 1024 * 1024, "stremio_range")) {
+			delete arg;
+			running_--;
+		}
 	}
 	return true;
 }
@@ -133,11 +142,11 @@ int RangeReader::read(uint64_t pos, uint8_t *buf, int len) {
 	return n;
 }
 
-void *RangeReader::thread_entry(void *worker) {
-	Worker *w = static_cast<Worker *>(worker);
-	w->reader->download_loop(*w);
-	w->reader->running_--;
-	return nullptr;
+void *RangeReader::thread_entry(void *arg) {
+	std::unique_ptr<ThreadArg> keep(static_cast<ThreadArg *>(arg));
+	keep->reader->download_loop(*keep->worker);
+	keep->reader->running_--;
+	return nullptr; // `keep` may destroy the reader here, off the UI thread
 }
 
 void RangeReader::download_loop(Worker &w) {

@@ -133,8 +133,8 @@ public:
 		// Redirects are followed by hand, to then request the final URL directly
 		// (debrid links go through the add-on's resolver first).
 		http_set_auto_redirect(tpl_, 0);
-		sceHttpSetConnectTimeOut(tpl_, 15 * 1000 * 1000);
-		http_set_recv_timeout(tpl_, 30 * 1000 * 1000);
+		sceHttpSetConnectTimeOut(tpl_, 5 * 1000 * 1000);
+		http_set_recv_timeout(tpl_, 10 * 1000 * 1000);
 		conn_ = sceHttpCreateConnectionWithURL(tpl_, url.c_str(), 1);
 	}
 	~SceRange() override {
