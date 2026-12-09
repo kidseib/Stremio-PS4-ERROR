@@ -50,6 +50,9 @@ inline bool start(void *(*entry)(void *), void *arg, size_t stack_size, const ch
 	OrbisPthread thread;
 	const int rc = scePthreadCreate(&thread, &attr, entry, arg, name);
 	scePthreadAttrDestroy(&attr);
+	// Callers are fire-and-forget: detach so the stack and control block are
+	// freed when the thread returns instead of leaking as a joinable thread.
+	if (rc == 0) scePthreadDetach(thread);
 	return rc == 0;
 }
 
