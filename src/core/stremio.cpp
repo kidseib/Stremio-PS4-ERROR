@@ -1406,20 +1406,24 @@ void Stremio::request_meta(const std::string &type, const std::string &id, MetaC
 			if (!url.empty()) candidates->push_back(url);
 		}
 	}
-	// Try add-ons in order until one answers with a meta.
+	// Try add-ons in order until one answers with a meta. The function holds
+	// only a weak reference to itself; each pending request keeps it alive
+	// until its reply arrives, so there is no reference cycle.
 	auto attempt = std::make_shared<std::function<void(size_t, std::string)>>();
+	std::weak_ptr<std::function<void(size_t, std::string)>> weak = attempt;
 	const int gen = gen_;
-	*attempt = [this, candidates, attempt, cb, gen](size_t i, std::string last_error) {
+	*attempt = [this, candidates, weak, cb, gen](size_t i, std::string last_error) {
 		if (i >= candidates->size()) {
 			cb(false, MetaItem(), last_error.empty() ? "No add-on can show details for this title" : last_error);
 			return;
 		}
-		fetch_json((*candidates)[i], [this, candidates, attempt, cb, gen, i](bool ok, const Json &json, const std::string &error) {
+		fetch_json((*candidates)[i], [this, candidates, weak, cb, gen, i, keeper = weak.lock()](bool ok, const Json &json,
+					const std::string &error) {
 			if (gen != gen_) return;
 			if (ok && json["meta"].is_object()) {
 				cb(true, MetaItem::from_json(json["meta"]), "");
-			} else {
-				(*attempt)(i + 1, ok ? "unexpected meta response" : error);
+			} else if (keeper) {
+				(*keeper)(i + 1, ok ? "unexpected meta response" : error);
 			}
 		});
 	};
