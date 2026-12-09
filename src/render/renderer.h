@@ -122,4 +122,12 @@ private:
 	std::map<uint32_t, Texture> ramps_h_; // horizontal fade textures by colour
 	int draw_calls_ = 0;
 	int last_draw_calls_ = 0;
+#if defined(_WIN32) || defined(PRISM_WINDOWS_VBO)
+	// Windows ANGLE may return an ES 3.0 context even when ES 2.0 is requested.
+	// Its default vertex array rejects Windows draw calls that use client-side
+	// arrays, so this target uploads the same vertices to a buffer object.
+	// PRISM_WINDOWS_VBO lets the Linux desktop build exercise that path.
+	GLuint vertex_buffer_ = 0;
+	bool vertex_buffer_reported_ = false;
+#endif
 };

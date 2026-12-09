@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 
 Texture make_texture(int width, int height, const uint8_t *rgba) {
@@ -117,8 +118,35 @@ void Renderer::flush() {
 	if (p.alpha >= 0) {
 		glUniform1f(p.alpha, batch_color_.a);
 	}
+#if defined(_WIN32) || defined(PRISM_WINDOWS_VBO)
+	if (vertex_buffer_ == 0) {
+		glGenBuffers(1, &vertex_buffer_);
+	}
+	if (vertex_buffer_ != 0) {
+		glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
+		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(batch_.size() * sizeof(Vertex)), batch_.data(), GL_STREAM_DRAW);
+		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+				reinterpret_cast<const GLvoid *>(static_cast<uintptr_t>(offsetof(Vertex, x))));
+		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+				reinterpret_cast<const GLvoid *>(static_cast<uintptr_t>(offsetof(Vertex, u))));
+		if (!vertex_buffer_reported_) {
+			vertex_buffer_reported_ = true;
+			const GLenum error = glGetError();
+			if (error != GL_NO_ERROR) platform::log("renderer: first vertex buffer upload failed (GL 0x%04X)", error);
+			else platform::log("renderer: vertex buffer path active");
+		}
+	} else {
+		if (!vertex_buffer_reported_) {
+			vertex_buffer_reported_ = true;
+			platform::log("renderer: vertex buffer creation failed (GL 0x%04X)", glGetError());
+		}
+		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), &batch_[0].x);
+		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), &batch_[0].u);
+	}
+#else
 	glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), &batch_[0].x);
 	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), &batch_[0].u);
+#endif
 	glEnableVertexAttribArray(0);
 	glEnableVertexAttribArray(1);
 	glDrawArrays(GL_TRIANGLES, 0, (GLsizei)batch_.size());
