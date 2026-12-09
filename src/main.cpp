@@ -115,7 +115,7 @@ int main() {
 	ok = ok && load_fonts(fonts);
 	platform::log("fonts: %d", ok);
 	if (!providers::load_store()) {
-		platform::log("connections file could not be read; the old copy is saved as connections.json.bad");
+		platform::log("connections file could not be read; the old copy is saved as %sconnections.json.bad", platform::data_dir().c_str());
 	}
 	ok = ok && http::init(HTTP_WORKERS);
 	platform::log("http: %d", ok);
