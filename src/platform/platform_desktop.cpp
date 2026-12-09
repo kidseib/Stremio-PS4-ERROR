@@ -44,6 +44,7 @@ int g_logical_w = 1920, g_logical_h = 1080;
 std::string g_base_path;
 std::string g_typed;
 bool g_text_active = false;
+bool g_debug_done = false;
 
 #if defined(STREMIO_DEV)
 // Scripted input (development builds)
@@ -177,6 +178,69 @@ void main() {
 )" },
 };
 
+bool gl_debug_enabled() {
+	static const bool enabled = getenv("PRISM_GL_DEBUG") != nullptr;
+	return enabled;
+}
+
+// PRISM_GL_DEBUG=1: count pixels that differ from the clear colour in a
+// horizontal strip through the middle of the viewport. SDL has no front-buffer
+// read, so the second sample is the new back buffer after the swap.
+void debug_read_strip(const char *label) {
+	GLint vp[4] = { 0, 0, 0, 0 };
+	glGetIntegerv(GL_VIEWPORT, vp);
+	if (vp[2] <= 0 || vp[3] <= 0) {
+		platform::log("GLDEBUG %s viewport_invalid=%d,%d %dx%d", label, vp[0], vp[1], vp[2], vp[3]);
+		return;
+	}
+	int strip_h = vp[3] / 8;
+	if (strip_h < 1) strip_h = 1;
+	const int strip_y = vp[1] + vp[3] / 2;
+	std::vector<unsigned char> pixels((size_t)vp[2] * strip_h * 4);
+	GLfloat clear[4] = { 0, 0, 0, 1 };
+	glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+	glFinish();
+	glReadPixels(vp[0], strip_y, vp[2], strip_h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	const GLenum error = glGetError();
+	const unsigned char cr = (unsigned char)(clear[0] * 255.0f + 0.5f);
+	const unsigned char cg = (unsigned char)(clear[1] * 255.0f + 0.5f);
+	const unsigned char cb = (unsigned char)(clear[2] * 255.0f + 0.5f);
+	const unsigned char ca = (unsigned char)(clear[3] * 255.0f + 0.5f);
+	int different = 0;
+	for (size_t i = 0; i + 3 < pixels.size(); i += 4) {
+		if (std::abs((int)pixels[i] - cr) > 1 || std::abs((int)pixels[i + 1] - cg) > 1 ||
+				std::abs((int)pixels[i + 2] - cb) > 1 || std::abs((int)pixels[i + 3] - ca) > 1) {
+			different++;
+		}
+	}
+	platform::log("GLDEBUG %s nonclear_pixels=%d/%d region=%d,%d %dx%d clear=%d,%d,%d,%d glError=0x%04X",
+			label, different, (int)(vp[2] * strip_h), vp[0], strip_y, vp[2], strip_h, cr, cg, cb, ca, error);
+}
+
+void debug_before_swap() {
+	GLint vp[4] = { 0, 0, 0, 0 }, scissor[4] = { 0, 0, 0, 0 }, framebuffer = -1;
+	glGetIntegerv(GL_VIEWPORT, vp);
+	glGetIntegerv(GL_SCISSOR_BOX, scissor);
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+	const GLboolean scissor_on = glIsEnabled(GL_SCISSOR_TEST);
+	platform::log("GLDEBUG viewport=%d,%d %dx%d scissor=%d,%d %dx%d scissor_test=%d framebuffer=%d", vp[0], vp[1],
+			vp[2], vp[3], scissor[0], scissor[1], scissor[2], scissor[3], scissor_on ? 1 : 0, framebuffer);
+
+	int dw = 0, dh = 0, red = 0, green = 0, blue = 0, alpha = 0, depth = 0, stencil = 0;
+	SDL_GL_GetDrawableSize(g_window, &dw, &dh);
+	SDL_GL_GetAttribute(SDL_GL_RED_SIZE, &red);
+	SDL_GL_GetAttribute(SDL_GL_GREEN_SIZE, &green);
+	SDL_GL_GetAttribute(SDL_GL_BLUE_SIZE, &blue);
+	SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alpha);
+	SDL_GL_GetAttribute(SDL_GL_DEPTH_SIZE, &depth);
+	SDL_GL_GetAttribute(SDL_GL_STENCIL_SIZE, &stencil);
+	platform::log("GLDEBUG backend=SDL_GL drawable=%dx%d rgba=%d,%d,%d,%d depth=%d stencil=%d egl_config=none",
+			dw, dh, red, green, blue, alpha, depth, stencil);
+
+	debug_read_strip("back_before_swap");
+}
+
 GLuint compile(GLenum type, const char *src, const char *name) {
 	GLuint sh = glCreateShader(type);
 	glShaderSource(sh, 1, &src, nullptr);
@@ -237,6 +301,7 @@ bool init(int width, int height) {
 		stbi_image_free(px);
 	}
 	log("GL_VERSION=%s", glGetString(GL_VERSION));
+	if (gl_debug_enabled()) log("GLDEBUG enabled: PRISM_GL_DEBUG is set");
 	load_script();
 	return true;
 }
@@ -295,11 +360,18 @@ bool poll(uint32_t &held) {
 }
 
 void present() {
+	const bool debug = gl_debug_enabled() && !g_debug_done;
+	if (debug) debug_before_swap();
 	if (!g_pending_shot.empty()) {
 		save_screenshot(g_pending_shot);
 		g_pending_shot.clear();
 	}
 	SDL_GL_SwapWindow(g_window);
+	if (debug) {
+		platform::log("GLDEBUG sdlSwap=void sdlError=%s", SDL_GetError());
+		debug_read_strip("back_after_swap");
+		g_debug_done = true;
+	}
 	// Cap at 60 fps like the PS4 build (the offscreen driver has no vsync, and
 	// test scripts count frames).
 	static Uint64 last = SDL_GetPerformanceCounter();

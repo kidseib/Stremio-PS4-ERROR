@@ -122,6 +122,8 @@ private:
 	std::map<uint32_t, Texture> ramps_h_; // horizontal fade textures by colour
 	int draw_calls_ = 0;
 	int last_draw_calls_ = 0;
+	bool debug_first_batch_ = false; // PRISM_GL_DEBUG=1 diagnostic
+	bool debug_frame_ = false;
 #if defined(_WIN32) || defined(PRISM_WINDOWS_VBO)
 	// Windows ANGLE may return an ES 3.0 context even when ES 2.0 is requested.
 	// Its default vertex array rejects Windows draw calls that use client-side

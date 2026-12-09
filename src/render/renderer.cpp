@@ -6,7 +6,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
+
+namespace {
+bool gl_debug_enabled() {
+	static const bool enabled = getenv("PRISM_GL_DEBUG") != nullptr;
+	return enabled;
+}
+} // namespace
 
 Texture make_texture(int width, int height, const uint8_t *rgba) {
 	Texture t;
@@ -85,6 +93,11 @@ void Renderer::begin_frame(const Color &clear) {
 void Renderer::end_frame() {
 	flush();
 	last_draw_calls_ = draw_calls_;
+	if (!debug_frame_ && gl_debug_enabled()) {
+		debug_frame_ = true;
+		const GLenum error = glGetError();
+		platform::log("GLDEBUG frame draw_calls=%d glGetError_after_draws=0x%04X", draw_calls_, error);
+	}
 }
 
 // --- transforms -------------------------------------------------------------
@@ -111,6 +124,12 @@ void Renderer::flush() {
 	if (batch_kind_ != SOLID) {
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, batch_texture_);
+	}
+	if (!debug_first_batch_ && gl_debug_enabled()) {
+		debug_first_batch_ = true;
+		const Vertex &v = batch_[0];
+		platform::log("GLDEBUG first_batch vertices=%zu first_vertex=(%.3f,%.3f,%.3f,%.3f) color=(%.3f,%.3f,%.3f,%.3f)",
+				batch_.size(), v.x, v.y, v.z, v.w, batch_color_.r, batch_color_.g, batch_color_.b, batch_color_.a);
 	}
 	if (p.fill_color >= 0) {
 		glUniform4f(p.fill_color, batch_color_.r, batch_color_.g, batch_color_.b, batch_color_.a);

@@ -98,8 +98,9 @@ if(WIN32)
     )
     set_target_properties(prism_win PROPERTIES OUTPUT_NAME prism)
     target_include_directories(prism_win PRIVATE third_party/stb)
+    # user32/gdi32: PRISM_GL_DEBUG window capture (PrintWindow, GetDIBits).
     target_link_libraries(prism_win PRIVATE PkgConfig::SDL2 PkgConfig::FREETYPE PkgConfig::HARFBUZZ
-        PkgConfig::ICONV PkgConfig::ANGLE)
+        PkgConfig::ICONV PkgConfig::ANGLE user32 gdi32)
     target_compile_options(prism_win PRIVATE -Wall -Wno-unused-function)
     target_compile_definitions(prism_win PRIVATE APP_VERSION="${APP_VERSION}" STREMIO_NO_FFMPEG)
     if(STREMIO_DEV)

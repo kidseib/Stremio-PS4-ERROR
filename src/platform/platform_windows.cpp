@@ -44,6 +44,10 @@ SDL_Window *g_window = nullptr;
 EGLDisplay g_display = EGL_NO_DISPLAY;
 EGLSurface g_surface = EGL_NO_SURFACE;
 EGLContext g_context = EGL_NO_CONTEXT;
+EGLConfig g_config = nullptr;
+HWND g_hwnd = nullptr;
+bool g_debug_done = false;
+bool gl_debug_enabled();
 SDL_GameController *g_pad = nullptr;
 FILE *g_log = nullptr;
 std::mutex g_log_mutex;
@@ -151,6 +155,7 @@ bool init_egl(HWND window) {
 		platform::log("no EGL config for OpenGL ES 2");
 		return false;
 	}
+	g_config = config;
 	g_surface = eglCreateWindowSurface(g_display, config, reinterpret_cast<EGLNativeWindowType>(window), nullptr);
 	const EGLint context_attribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
 	g_context = eglCreateContext(g_display, config, EGL_NO_CONTEXT, context_attribs);
@@ -159,8 +164,157 @@ bool init_egl(HWND window) {
 		platform::log("EGL surface/context failed (0x%X)", eglGetError());
 		return false;
 	}
-	eglSwapInterval(g_display, 1);
+	eglGetError();
+	const EGLBoolean interval = eglSwapInterval(g_display, 1);
+	if (gl_debug_enabled()) {
+		platform::log("GLDEBUG eglSwapInterval=%d eglError=0x%04X", interval ? 1 : 0, eglGetError());
+	}
 	return true;
+}
+
+bool gl_debug_enabled() {
+	static const bool enabled = getenv("PRISM_GL_DEBUG") != nullptr;
+	return enabled;
+}
+
+// PRISM_GL_DEBUG=1: count pixels that differ from the clear colour in a
+// horizontal strip through the middle of the viewport. Reads GL_BACK before
+// and after the swap; ES has no front-buffer read.
+void debug_read_strip(const char *label) {
+	GLint vp[4] = { 0, 0, 0, 0 };
+	glGetIntegerv(GL_VIEWPORT, vp);
+	if (vp[2] <= 0 || vp[3] <= 0) {
+		platform::log("GLDEBUG %s viewport_invalid=%d,%d %dx%d", label, vp[0], vp[1], vp[2], vp[3]);
+		return;
+	}
+	const int strip_h = std::max(1, vp[3] / 8);
+	const int strip_y = vp[1] + vp[3] / 2;
+	std::vector<unsigned char> pixels((size_t)vp[2] * strip_h * 4);
+	GLfloat clear[4] = { 0, 0, 0, 1 };
+	glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+	glFinish();
+	glReadPixels(vp[0], strip_y, vp[2], strip_h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	const GLenum error = glGetError();
+	const unsigned char cr = (unsigned char)(clear[0] * 255.0f + 0.5f);
+	const unsigned char cg = (unsigned char)(clear[1] * 255.0f + 0.5f);
+	const unsigned char cb = (unsigned char)(clear[2] * 255.0f + 0.5f);
+	const unsigned char ca = (unsigned char)(clear[3] * 255.0f + 0.5f);
+	int different = 0;
+	for (size_t i = 0; i + 3 < pixels.size(); i += 4) {
+		if (std::abs((int)pixels[i] - cr) > 1 || std::abs((int)pixels[i + 1] - cg) > 1 ||
+				std::abs((int)pixels[i + 2] - cb) > 1 || std::abs((int)pixels[i + 3] - ca) > 1) {
+			different++;
+		}
+	}
+	platform::log("GLDEBUG %s nonclear_pixels=%d/%d region=%d,%d %dx%d clear=%d,%d,%d,%d glError=0x%04X",
+			label, different, (int)(vp[2] * strip_h), vp[0], strip_y, vp[2], strip_h, cr, cg, cb, ca, error);
+}
+
+// PRISM_GL_DEBUG=1: ask Windows for the visible client pixels after the swap.
+// PrintWindow(PW_RENDERFULLCONTENT) reads DWM's content for a D3D window; a
+// plain BitBlt from the window DC is the fallback. This is the closest thing
+// to a front-buffer read on Windows; ES itself has no front-buffer read.
+void debug_window_capture(const char *label) {
+	RECT client = { 0, 0, 0, 0 };
+	if (!g_hwnd || !GetClientRect(g_hwnd, &client) || client.right <= 0 || client.bottom <= 0) {
+		platform::log("GLDEBUG %s window_capture=unavailable", label);
+		return;
+	}
+	const int width = client.right, height = client.bottom;
+	HDC window_dc = GetDC(g_hwnd);
+	if (!window_dc) {
+		platform::log("GLDEBUG %s window_capture=no_dc", label);
+		return;
+	}
+	HDC memory_dc = CreateCompatibleDC(window_dc);
+	HBITMAP bitmap = memory_dc ? CreateCompatibleBitmap(window_dc, width, height) : nullptr;
+	if (!memory_dc || !bitmap) {
+		platform::log("GLDEBUG %s window_capture=no_bitmap", label);
+		if (bitmap) DeleteObject(bitmap);
+		if (memory_dc) DeleteDC(memory_dc);
+		ReleaseDC(g_hwnd, window_dc);
+		return;
+	}
+	HGDIOBJ old = SelectObject(memory_dc, bitmap);
+	using DwmFlushFn = HRESULT(WINAPI *)();
+	HMODULE dwmapi = LoadLibraryW(L"dwmapi.dll");
+	if (dwmapi) {
+		DwmFlushFn flush = reinterpret_cast<DwmFlushFn>(GetProcAddress(dwmapi, "DwmFlush"));
+		if (flush) flush();
+		FreeLibrary(dwmapi);
+	}
+	BOOL captured = PrintWindow(g_hwnd, memory_dc, 0x00000002 /* PW_RENDERFULLCONTENT */);
+	const char *method = captured ? "PrintWindow" : "BitBlt";
+	if (!captured) captured = BitBlt(memory_dc, 0, 0, width, height, window_dc, 0, 0, SRCCOPY);
+	if (old) SelectObject(memory_dc, old); // GetDIBits needs the bitmap unselected
+	int different = -1, total = width * height;
+	if (captured) {
+		BITMAPINFO info = {};
+		info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+		info.bmiHeader.biWidth = width;
+		info.bmiHeader.biHeight = -height; // top-down rows
+		info.bmiHeader.biPlanes = 1;
+		info.bmiHeader.biBitCount = 32;
+		info.bmiHeader.biCompression = BI_RGB;
+		std::vector<unsigned char> pixels((size_t)width * height * 4);
+		if (GetDIBits(memory_dc, bitmap, 0, height, pixels.data(), &info, DIB_RGB_COLORS)) {
+			GLfloat clear[4] = { 0, 0, 0, 1 };
+			glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+			const int cr = (int)(clear[0] * 255.0f + 0.5f), cg = (int)(clear[1] * 255.0f + 0.5f);
+			const int cb = (int)(clear[2] * 255.0f + 0.5f);
+			different = 0;
+			for (size_t i = 0; i + 3 < pixels.size(); i += 4) {
+				// GDI 32bpp often leaves alpha at zero, so compare RGB only.
+				if (std::abs((int)pixels[i + 2] - cr) > 1 || std::abs((int)pixels[i + 1] - cg) > 1 ||
+						std::abs((int)pixels[i] - cb) > 1) {
+					different++;
+				}
+			}
+		}
+	}
+	platform::log("GLDEBUG %s window_capture=%s nonzero_pixels=%d/%d", label, method, different, total);
+	if (bitmap) DeleteObject(bitmap);
+	DeleteDC(memory_dc);
+	ReleaseDC(g_hwnd, window_dc);
+}
+
+void debug_before_swap() {
+	GLint vp[4] = { 0, 0, 0, 0 }, scissor[4] = { 0, 0, 0, 0 }, framebuffer = -1;
+	glGetIntegerv(GL_VIEWPORT, vp);
+	glGetIntegerv(GL_SCISSOR_BOX, scissor);
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+	const GLboolean scissor_on = glIsEnabled(GL_SCISSOR_TEST);
+	platform::log("GLDEBUG viewport=%d,%d %dx%d scissor=%d,%d %dx%d scissor_test=%d framebuffer=%d", vp[0], vp[1],
+			vp[2], vp[3], scissor[0], scissor[1], scissor[2], scissor[3], scissor_on ? 1 : 0, framebuffer);
+
+	RECT client = { 0, 0, 0, 0 };
+	GetClientRect(g_hwnd, &client);
+	platform::log("GLDEBUG window hwnd=%p visible=%d client=%dx%d",
+			(void *)g_hwnd, IsWindowVisible(g_hwnd) ? 1 : 0, client.right - client.left, client.bottom - client.top);
+
+	eglGetError();
+	EGLint width = 0, height = 0, config_id = 0, visual = 0, red = 0, green = 0, blue = 0, alpha = 0;
+	EGLint depth = 0, stencil = 0, render_buffer = 0;
+	if (g_surface != EGL_NO_SURFACE) {
+		eglQuerySurface(g_display, g_surface, EGL_WIDTH, &width);
+		eglQuerySurface(g_display, g_surface, EGL_HEIGHT, &height);
+		eglQuerySurface(g_display, g_surface, EGL_RENDER_BUFFER, &render_buffer);
+	}
+	if (g_config) {
+		eglGetConfigAttrib(g_display, g_config, EGL_CONFIG_ID, &config_id);
+		eglGetConfigAttrib(g_display, g_config, EGL_NATIVE_VISUAL_ID, &visual);
+		eglGetConfigAttrib(g_display, g_config, EGL_RED_SIZE, &red);
+		eglGetConfigAttrib(g_display, g_config, EGL_GREEN_SIZE, &green);
+		eglGetConfigAttrib(g_display, g_config, EGL_BLUE_SIZE, &blue);
+		eglGetConfigAttrib(g_display, g_config, EGL_ALPHA_SIZE, &alpha);
+		eglGetConfigAttrib(g_display, g_config, EGL_DEPTH_SIZE, &depth);
+		eglGetConfigAttrib(g_display, g_config, EGL_STENCIL_SIZE, &stencil);
+	}
+	platform::log("GLDEBUG egl surface=%dx%d config_id=%d visual=0x%X rgba=%d,%d,%d,%d depth=%d stencil=%d render_buffer=0x%X eglError=0x%04X",
+			width, height, config_id, visual, red, green, blue, alpha, depth, stencil, render_buffer, eglGetError());
+
+	debug_read_strip("back_before_swap");
 }
 
 } // namespace
@@ -193,8 +347,10 @@ bool init(int width, int height) {
 		log("SDL_GetWindowWMInfo failed: %s", SDL_GetError());
 		return false;
 	}
-	if (!init_egl(info.info.win.window)) return false;
+	g_hwnd = info.info.win.window;
+	if (!init_egl(g_hwnd)) return false;
 	log("GL_VERSION=%s", reinterpret_cast<const char *>(glGetString(GL_VERSION)));
+	if (gl_debug_enabled()) log("GLDEBUG enabled: PRISM_GL_DEBUG is set");
 	char *base = SDL_GetBasePath();
 	g_base_path = base ? base : ".\\";
 	SDL_free(base);
@@ -271,7 +427,16 @@ bool poll(uint32_t &held) {
 }
 
 void present() {
-	eglSwapBuffers(g_display, g_surface);
+	const bool debug = gl_debug_enabled() && !g_debug_done;
+	if (debug) debug_before_swap();
+	eglGetError(); // clear anything older so the swap result is clear
+	const EGLBoolean swapped = eglSwapBuffers(g_display, g_surface);
+	if (debug) {
+		platform::log("GLDEBUG eglSwapBuffers=%d eglGetError=0x%04X", swapped ? 1 : 0, eglGetError());
+		debug_read_strip("back_after_swap");
+		debug_window_capture("window_after_swap");
+		g_debug_done = true;
+	}
 	// Cap at 60 fps like the console build.
 	static auto last = std::chrono::steady_clock::now();
 	const auto frame = std::chrono::milliseconds(16);
