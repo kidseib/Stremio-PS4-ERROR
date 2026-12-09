@@ -114,18 +114,14 @@ int main() {
 	tabs::load_rail_mode();
 	ok = ok && load_fonts(fonts);
 	platform::log("fonts: %d", ok);
-	providers::load_store();
+	if (!providers::load_store()) {
+		platform::log("connections file could not be read; the old copy is saved as connections.json.bad");
+	}
 	ok = ok && http::init(HTTP_WORKERS);
 	platform::log("http: %d", ok);
 	if (!ok) {
 		platform::log("startup failed");
-		for (;;) { // keep the process alive on PS4 so the log can be read
-			uint32_t held;
-			if (!platform::poll(held) || platform::should_quit()) {
-				return 1;
-			}
-			platform::present();
-		}
+		return 1;
 	}
 
 	Stremio &s = stremio();
