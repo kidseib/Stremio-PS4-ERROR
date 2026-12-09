@@ -39,7 +39,7 @@ bool Dht::closer(const uint8_t *a, const uint8_t *b) const {
 
 void Dht::add_node(const net::Endpoint &e) {
 	if (!e.routable()) return;
-	if (std::find(bootstrap_.begin(), bootstrap_.end(), e) == bootstrap_.end()) bootstrap_.push_back(e);
+	if (bootstrap_.size() < 200 && std::find(bootstrap_.begin(), bootstrap_.end(), e) == bootstrap_.end()) bootstrap_.push_back(e);
 	if (searching_) query(e);
 }
 

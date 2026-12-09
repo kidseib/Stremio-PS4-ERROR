@@ -38,6 +38,7 @@ const size_t MAX_PEERS = 50;     // with a completed handshake (the PS4 allows 2
 // and NATs/VPNs may accept the TCP connection for a peer that's gone, so many
 // attempts run at once and a missing handshake counts as a failed connect.
 const size_t MAX_HALF_OPEN = 80;
+const size_t MAX_CANDIDATES = 2000; // bounded PEX/DHT discovery list
 // Downloaded ahead of the read position: ~90 s of the video at the rate the
 // player reads it, within these bounds (40 MiB is ~1 min of 1080p at 5 Mbit/s;
 // a 25 Mbit/s remux needs the upper end).
@@ -166,7 +167,7 @@ private:
 	void send_ext(Peer &p, uint8_t ext_id, const std::string &payload);
 	int piece_size(int index) const;
 	int first_piece() const { return (int)(file_off_ / piece_len_); }
-	int last_piece() const { return (int)((file_off_ + file_len_ - 1) / piece_len_); }
+	int last_piece() const { return std::min((int)((file_off_ + file_len_ - 1) / piece_len_), num_pieces_ - 1); }
 	uint64_t readahead() const;
 	void window(int &first, int &last) const; // pieces from the read position to the readahead end
 	void track_play_rate(double now);
@@ -201,7 +202,7 @@ private:
 
 	// engine thread
 	std::vector<std::unique_ptr<Peer>> peers_;
-	std::vector<net::Endpoint> candidates_;
+	std::set<net::Endpoint> candidates_;
 	std::map<net::Endpoint, double> tried_; // last connect attempt
 	std::unique_ptr<Dht> dht_;
 	int64_t meta_size_ = 0;
@@ -257,12 +258,16 @@ struct EngineRef {
 bool Engine::start() {
 	started_ = platform::now();
 	engine_running_ = true;
-	if (!threads::start(engine_entry, new EngineRef{ shared_from_this(), "" }, 512 * 1024, "stremio_torrent")) {
+	std::unique_ptr<EngineRef> ref(new EngineRef{ shared_from_this(), "" });
+	if (!threads::start(engine_entry, ref.get(), 512 * 1024, "stremio_torrent")) {
 		engine_running_ = false;
 		fail("Couldn't start the torrent engine");
 		return false;
 	}
-	threads::start(bootstrap_entry, new EngineRef{ shared_from_this(), "" }, 1024 * 1024, "stremio_dht_dns");
+	ref.release();
+	std::unique_ptr<EngineRef> boot(new EngineRef{ shared_from_this(), "" });
+	if (threads::start(bootstrap_entry, boot.get(), 1024 * 1024, "stremio_dht_dns")) boot.release();
+	else platform::log("torrent: couldn't start the DHT bootstrap thread");
 	start_announce_round();
 	return true;
 }
@@ -301,9 +306,12 @@ void Engine::start_announce_round() {
 			announces_running_++;
 		}
 		// HTTP trackers go through libSceHttp, which needs a big stack.
-		if (!threads::start(announce_entry, new EngineRef{ shared_from_this(), url }, 1024 * 1024, "stremio_announce")) {
+		std::unique_ptr<EngineRef> ref(new EngineRef{ shared_from_this(), url });
+		if (!threads::start(announce_entry, ref.get(), 1024 * 1024, "stremio_announce")) {
 			threads::Lock lock(mutex_);
 			announces_running_--;
+		} else {
+			ref.release();
 		}
 	}
 	last_announce_ = platform::now();
@@ -533,14 +541,15 @@ void Engine::window(int &first, int &last) const {
 	const uint64_t want = std::min<uint64_t>(local_want_, file_len_ - 1);
 	first = (int)((file_off_ + want) / piece_len_);
 	last = (int)((file_off_ + std::min<uint64_t>(file_len_, want + readahead()) - 1) / piece_len_);
+	if (last > num_pieces_ - 1) last = num_pieces_ - 1;
 }
 
 void Engine::add_candidate(const net::Endpoint &e, double now) {
 	if (!e.routable()) return;
 	auto it = tried_.find(e);
 	if (it != tried_.end() && now - it->second < (starved_ ? RETRY_AFTER_STARVED : RETRY_AFTER)) return; // tried recently (or connected)
-	if (std::find(candidates_.begin(), candidates_.end(), e) != candidates_.end()) return;
-	candidates_.push_back(e);
+	if (!candidates_.insert(e).second) return;
+	if (candidates_.size() > MAX_CANDIDATES) candidates_.erase(candidates_.begin());
 }
 
 void Engine::connect_more(double now) {
@@ -550,15 +559,16 @@ void Engine::connect_more(double now) {
 		if (p->state == Peer::CONNECTING || p->state == Peer::HANDSHAKE) half_open++;
 	}
 	while (active < MAX_PEERS && half_open < MAX_HALF_OPEN && !candidates_.empty()) {
-		const net::Endpoint e = candidates_.front();
-		candidates_.erase(candidates_.begin());
+		auto first = candidates_.begin();
+		const net::Endpoint e = *first;
+		candidates_.erase(first);
 		tried_[e] = now;
 		std::unique_ptr<Peer> p(new Peer());
 		p->ep = e;
 		p->fd = net::tcp_socket();
 		if (p->fd < 0) {
 			platform::log("torrent: socket() failed (error %d)", net::last_error());
-			candidates_.insert(candidates_.begin(), e);
+			candidates_.insert(e);
 			return;
 		}
 		if (!net::connect_start(p->fd, e)) {
@@ -573,6 +583,10 @@ void Engine::connect_more(double now) {
 }
 
 void Engine::maintain(double now) {
+	for (auto it = tried_.begin(); it != tried_.end();) {
+		if (now - it->second > 600) it = tried_.erase(it); // older than the retry window
+		else ++it;
+	}
 	bool is_ready;
 	{
 		threads::Lock lock(mutex_);
@@ -799,7 +813,8 @@ void Engine::on_extended(Peer &p, const uint8_t *pl, size_t n) {
 	if (id == EXT_PEX) {
 		const std::string added = d.get_string("added");
 		const double now = platform::now();
-		for (size_t i = 0; i + 6 <= added.size(); i += 6) add_candidate(net::compact(added.data() + i), now);
+		// A message may list ~174,000 endpoints; take a bounded prefix.
+		for (size_t i = 0; i + 6 <= added.size() && i < 200 * 6; i += 6) add_candidate(net::compact(added.data() + i), now);
 		return;
 	}
 	if (id != EXT_METADATA || meta_pieces_.empty()) return;
@@ -884,6 +899,10 @@ bool Engine::got_info(const std::string &raw) {
 			}
 			fe.offset = total;
 			fe.length = (uint64_t)std::max<int64_t>(0, f.get_int("length", 0));
+			if (fe.length > ~(uint64_t)0 - total) {
+				fail("The torrent's info is damaged");
+				return false;
+			}
 			total += fe.length;
 			files.push_back(fe);
 		}
@@ -906,7 +925,15 @@ bool Engine::got_info(const std::string &raw) {
 			}
 		}
 	}
+	if (pick < 0 || pick >= (int)files.size()) {
+		fail("The torrent's info is damaged");
+		return false;
+	}
 	const FileEntry &f = files[pick];
+	if (f.offset > total || f.length > total - f.offset) {
+		fail("The torrent's info is damaged");
+		return false;
+	}
 	platform::log("torrent: '%s': %zu files, %d pieces of %lld KiB; playing #%d '%s' (%.1f MiB)", name.c_str(), files.size(),
 			num_pieces, (long long)(piece_len / 1024), pick, f.path.c_str(), f.length / 1048576.0);
 	piece_len_ = piece_len;
@@ -941,7 +968,7 @@ void Engine::recompute_priority() {
 	window(first, last);
 	window_first_ = first;
 	window_last_ = last;
-	for (int i = first; i <= last; i++) {
+	for (int i = std::max(0, first); i <= last && i < num_pieces_; i++) {
 		if (!have_[i]) priority_.push_back(i);
 	}
 	if (!tail_fetched_) {
@@ -976,6 +1003,7 @@ void Engine::fill_requests(Peer &p, double now) {
 	const size_t max_active = std::max<size_t>(2, std::min<size_t>(unchoked * 2 + 2, ACTIVE_BYTES / piece_len_));
 	for (size_t k = 0; k < priority_.size() && p.inflight.size() < depth; k++) {
 		const int index = priority_[k];
+		if (index < 0 || index >= num_pieces_) continue;
 		if (!p.has(index)) continue;
 		auto it = active_.find(index);
 		if (it == active_.end()) {
@@ -1053,6 +1081,11 @@ void Engine::on_block(Peer &p, uint32_t index, uint32_t begin, const uint8_t *da
 
 void Engine::piece_complete(int index) {
 	auto it = active_.find(index);
+	if (it == active_.end()) return;
+	if (index < 0 || index >= num_pieces_) {
+		active_.erase(it);
+		return;
+	}
 	uint8_t h[20];
 	sha1(it->second.data.data(), it->second.data.size(), h);
 	if (memcmp(h, hashes_.data() + (size_t)index * 20, 20) != 0) {
