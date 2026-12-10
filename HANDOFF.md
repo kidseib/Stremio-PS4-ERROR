@@ -847,6 +847,23 @@ New log lines: `library click: card=… sources=[provider:item:sNeM]` and
   remaining card tests (multi-season, odd Stremio title, title in two libraries,
   unopenable card).
 
+### Eighth pass: aim fixed, YouTube link proved
+
+- `tools/aim.ps1` converts canvas to screen from the real client rectangle:
+  `client -1595,270 1570x900 dpi 96 scale 0.8333`. Five targets were hit by
+  number: `0`, `900006`, `12001`, `12002`, `12003`.
+- YouTube link row issues a device code; the address opens Vivaldi at
+  "Connect a device"; the clipboard held `HWW-MQM-PCKH` after the address click
+  and again after the code click (sentinel test).
+- **Blocked:** the Jellyfin API rejects the saved token (401 on `/System/Info`),
+  so the two streams could not be compared with ffprobe. The app's demuxer says
+  both are `hls h264 1920x1080 yuv420p aac 2 ch`.
+- **Open defect:** the YouTube account page traps the app. Esc does nothing and a
+  rail click logs `accept 1` but the screen stays. Fix this before any more
+  click runs.
+- Not run: the three plays, the second source for the stalled item, the four card
+  tests.
+
 ### Next (in the owner's order)
 
 1. **Clicks, by hand.** One person, one mouse, on the Sources page, server

@@ -311,3 +311,52 @@ fault in the stream or the decoder.
 The YouTube link row, the browser link, the clipboard, the multi-season card, the
 odd Stremio title, the title in two libraries, and the card the source cannot
 open.
+
+## Eighth pass, 10 December 2026
+
+### Aim is measured now, not guessed
+
+`tools/aim.ps1` asks Windows for the window's client rectangle (`GetClientRect`,
+`ClientToScreen`) and its DPI, and converts a canvas point to a screen point:
+
+```
+screen = client_origin + canvas * (client_height / 1080)
+```
+
+On this PC it reported `client -1595,270 1570x900 dpi 96 scale 0.8333`.
+
+Proven by the target numbers in the log, each from one click:
+
+| Aimed at | Log |
+|---|---|
+| profile tile | `mouse click target 0 accept 1 at 465,457` |
+| YouTube rail row | `target 900006 accept 1 at 54,759` |
+| "Link your Google account" row | `target 12001 accept 0` then `youtube_account: device code issued` |
+| address | `target 12002 accept 0` |
+| code | `target 12003 accept 0` |
+
+### The YouTube sign-in page works
+
+- Click on the link row issued a device code.
+- Click on the address opened Vivaldi at the device page: window title
+  "Connect a device Enter the code displayed on your device".
+- The clipboard held the code **HWW-MQM-PCKH**. Cleared it to a sentinel value,
+  clicked the code, and the clipboard held `HWW-MQM-PCKH` again.
+
+### Not done, and why
+
+- **The Akudama Drive stream was not compared at the source.** The Jellyfin API
+  rejects the token saved in `connections.json` (`/System/Info` answers 401), so
+  ffprobe could not read either stream. What the app's demuxer reports is the
+  same for both items: `hls, video h264 1920x1080 yuv420p, audio aac 2 ch`. So
+  the difference is not the codec, the bit depth or the audio track.
+- **The three plays, and the second source for the stalled item, did not run.**
+  The YouTube account page does not close: Esc does nothing, and a rail click
+  logs `target 900003 accept 1` while the screen stays on the account page. The
+  app was stuck there, so the library could not be reached again.
+- The four card tests did not run.
+
+### New defect
+
+The YouTube account page traps the app: Esc does not leave it and the rail does
+not open a page from it.
