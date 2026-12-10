@@ -1,5 +1,7 @@
 #include "renderer.h"
 
+#include <cstdio>
+
 #include "../platform/platform.h"
 #include "font.h"
 
@@ -94,6 +96,45 @@ void Renderer::begin_frame(const Color &clear) {
 	glClear(GL_COLOR_BUFFER_BIT); // letterbox bars (desktop)
 	draw_calls_ = 0;
 	rect(0, 0, (float)width_, (float)height_, clear);
+}
+
+// The backbuffer, read with glReadPixels before the swap: rows come back bottom
+// up, which is exactly the order a BMP stores them in.
+bool Renderer::save_frame(const std::string &path) {
+	int vp[4] = { 0, 0, 0, 0 };
+	glGetIntegerv(GL_VIEWPORT, vp);
+	const int w = vp[2], h = vp[3];
+	if (w <= 0 || h <= 0) return false;
+	std::vector<unsigned char> px((size_t)w * (size_t)h * 4);
+	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+	glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+	const int row = w * 3 + ((4 - (w * 3) % 4) % 4); // BMP rows are 4-byte aligned
+	const int size = 54 + row * h;
+	std::vector<unsigned char> head((size_t)54, 0);
+	head[0] = 'B'; head[1] = 'M';
+	head[2] = (unsigned char)(size & 0xFF); head[3] = (unsigned char)((size >> 8) & 0xFF);
+	head[4] = (unsigned char)((size >> 16) & 0xFF); head[5] = (unsigned char)((size >> 24) & 0xFF);
+	head[10] = 54;
+	head[14] = 40;
+	head[18] = (unsigned char)(w & 0xFF); head[19] = (unsigned char)((w >> 8) & 0xFF);
+	head[22] = (unsigned char)(h & 0xFF); head[23] = (unsigned char)((h >> 8) & 0xFF);
+	head[26] = 1;
+	head[28] = 24;
+	FILE *f = std::fopen(path.c_str(), "wb");
+	if (!f) return false;
+	std::fwrite(head.data(), 1, head.size(), f);
+	std::vector<unsigned char> line((size_t)row, 0);
+	for (int y = 0; y < h; y++) {
+		for (int x = 0; x < w; x++) {
+			const unsigned char *p = &px[((size_t)y * (size_t)w + (size_t)x) * 4];
+			line[(size_t)x * 3 + 0] = p[2];
+			line[(size_t)x * 3 + 1] = p[1];
+			line[(size_t)x * 3 + 2] = p[0];
+		}
+		std::fwrite(line.data(), 1, line.size(), f);
+	}
+	std::fclose(f);
+	return true;
 }
 
 void Renderer::end_frame() {

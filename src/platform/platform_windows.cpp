@@ -100,48 +100,23 @@ bool cursor_in_client(int &x, int &y) {
 // Map a window-space pointer position through the same letterbox the renderer
 // uses, so the UI registry and the drawn arrow share one coordinate space.
 void update_mouse_position(int mx, int my) {
-	if (const char *log = std::getenv("PRISM_MOUSE_LOG")) {
-		if (log && *log == '1') {
-			int dw = 0, dh = 0;
-			SDL_GetWindowSize(g_window, &dw, &dh);
-			int pwid = dw, phei = dh;
-#if SDL_VERSION_ATLEAST(2, 26, 0)
-			SDL_GetWindowSizeInPixels(g_window, &pwid, &phei);
-#endif
-			static int last_x = -99999, last_y = -99999;
-			if (mx != last_x || my != last_y) {
-				last_x = mx; last_y = my;
-				platform::log("pointer raw %d,%d window %dx%d pixels %dx%d", mx, my, dw, dh, pwid, phei);
-			}
-		}
-	}
-	int ww = 0, wh = 0;
+	int ww = 0, wh = 0, pw = 0, ph = 0;
 	SDL_GetWindowSize(g_window, &ww, &wh);
-	if (ww <= 0 || wh <= 0) return;
-	// SDL mouse events are in window points; the renderer's viewport is in
-	// pixels. Scale the point through the same pixel size at 125%/150% DPI.
-	int pw = ww, ph = wh;
-#if SDL_VERSION_ATLEAST(2, 26, 0)
-	SDL_GetWindowSizeInPixels(g_window, &pw, &ph);
-#endif
-	if (pw <= 0 || ph <= 0) return;
-	mx = (int)(mx * (float)pw / (float)ww);
-	my = (int)(my * (float)ph / (float)wh);
-	const float target = (float)g_logical_w / g_logical_h;
-	int vw = pw, vh = (int)(pw / target);
-	if (vh > ph) {
-		vh = ph;
-		vw = (int)(ph * target);
-	}
-	const int vx = (pw - vw) / 2, vy = (ph - vh) / 2;
-	if (mx < vx || my < vy || mx >= vx + vw || my >= vy + vh) {
+	SDL_GL_GetDrawableSize(g_window, &pw, &ph);
+	if (ww <= 0 || wh <= 0 || pw <= 0 || ph <= 0) return;
+	// One scale, applied here only: window points -> drawable pixels, which is the
+	// space the whole interface is laid out in.
+	const float sx = (float)pw / (float)ww, sy = (float)ph / (float)wh;
+	const float x = (float)mx * sx, y = (float)my * sy;
+	if (x < 0 || y < 0 || x >= (float)pw || y >= (float)ph) {
 		g_mouse.inside = false;
 		return;
 	}
-	g_mouse.x = (mx - vx) * (float)g_logical_w / (float)vw;
-	g_mouse.y = (my - vy) * (float)g_logical_h / (float)vh;
+	g_mouse.x = x;
+	g_mouse.y = y;
 	g_mouse.inside = true;
 }
+
 
 std::wstring widen(const std::string &text) {	if (text.empty()) return std::wstring();
 	const int n = MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0);
@@ -728,44 +703,24 @@ std::string asset_path(const std::string &relative) {
 	return g_base_path + "assets/" + relative;
 }
 
-void viewport(int &x, int &y, int &w, int &h) {
-	int dw = 0, dh = 0;
-#if SDL_VERSION_ATLEAST(2, 26, 0)
-	SDL_GetWindowSizeInPixels(g_window, &dw, &dh);
-#else
-	SDL_GetWindowSize(g_window, &dw, &dh);
-#endif
-	const float target = (float)g_logical_w / g_logical_h;
-	if ((float)dw / dh > target) {
-		h = dh;
-		w = (int)(dh * target);
-	} else {
-		w = dw;
-		h = (int)(dw / target);
-	}
-	x = (dw - w) / 2;
-	y = (dh - h) / 2;
-}
 
+// The drawable is the space the framebuffer really has. Asking GL (not the window's
+// point size) keeps the canvas, the projection, the pointer and the hit tests in one
+// space at any DPI, and it is re-read every frame so a resize is picked up at once.
 void window_pixels(int &w, int &h) {
 	int dw = 0, dh = 0;
-	if (!g_window) {
-		w = g_logical_w;
-		h = g_logical_h;
-		return;
-	}
-#if SDL_VERSION_ATLEAST(2, 26, 0)
-	SDL_GetWindowSizeInPixels(g_window, &dw, &dh);
-#else
-	SDL_GetWindowSize(g_window, &dw, &dh);
-#endif
-	if (dw <= 0 || dh <= 0) {
-		w = g_logical_w;
-		h = g_logical_h;
-		return;
-	}
+	SDL_GL_GetDrawableSize(g_window, &dw, &dh);
+	if (dw <= 0 || dh <= 0) { dw = g_logical_w; dh = g_logical_h; }
 	w = dw;
 	h = dh;
+}
+
+// The interface is laid out in the drawable's own pixels, so the viewport is the
+// whole drawable: no letterbox, no stretch, nothing outside the window.
+void viewport(int &x, int &y, int &w, int &h) {
+	window_pixels(w, h);
+	x = 0;
+	y = 0;
 }
 
 void set_logical_size(int w, int h) {

@@ -390,6 +390,17 @@ int main() {
 			prism::splash(renderer, fonts, alpha, 1.0f - t);
 			splash_left -= dt;
 		}
+		if (const char *shot = std::getenv("PRISM_SHOT")) {
+			// One BMP per layout size, named after the canvas, so a resize run keeps
+			// every size instead of overwriting one file.
+			static int last_w = 0, last_h = 0;
+			const int w = (int)theme::canvas_w(), h = (int)theme::canvas_h();
+			if (*shot && (w != last_w || h != last_h)) {
+				last_w = w; last_h = h;
+				const std::string path = std::string(shot) + "/prism_" + std::to_string(w) + "x" + std::to_string(h) + ".bmp";
+				if (renderer.save_frame(path)) platform::log("shot %s", path.c_str());
+			}
+		}
 		renderer.end_frame();
 		platform::present();
 		stack.apply();

@@ -52,6 +52,10 @@ public:
 	// The PC re-points the projection at the window's own pixel size when it
 	// changes, so one canvas unit is one device pixel.
 	void set_logical_size(int logical_width, int logical_height);
+
+	// Saves the frame that is about to be presented as a BMP, for verifying the
+	// layout at a given window size. Used by the PRISM_SHOT hook; does nothing else.
+	bool save_frame(const std::string &path);
 	// `clear` also becomes the backdrop translucent text is blended toward.
 	void begin_frame(const Color &clear);
 	void end_frame();
