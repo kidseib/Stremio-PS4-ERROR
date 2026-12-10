@@ -13,8 +13,13 @@ public:
     // click on "Link your Google account" and no key is needed at all.
     void mouse_hover(int target) override;
     bool mouse_click(int target) override;
+    // The address and the code are click targets too: a click opens the page
+    // in the browser with the code on the clipboard, a right click only copies.
+    void mouse_right_click(int target, float x, float y) override;
     static const int MOUSE_SEARCH = 12000;
     static const int MOUSE_LINK = 12001;
+    static const int MOUSE_URL = 12002;
+    static const int MOUSE_CODE = 12003;
     static const int MOUSE_ROW = 12010; // + row index
     int hover_ = -1;
 #endif

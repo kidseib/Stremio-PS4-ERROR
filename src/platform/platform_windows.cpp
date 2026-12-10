@@ -405,8 +405,11 @@ bool edit_key_of(const SDL_Event &e, std::vector<platform::EditKeyEvent> &queue)
 
 namespace platform {
 
+static bool g_mouse_log = false;
+
 bool init(int width, int height) {
 	SDL_SetMainReady();
+	g_mouse_log = getenv("PRISM_MOUSE_LOG") != nullptr;
 	g_logical_w = width;
 	g_logical_h = height;
 	const std::string dir = data_dir();
@@ -425,8 +428,22 @@ bool init(int width, int height) {
 	const char *size = getenv("PRISM_WINDOW");
 	int ww = 1280, wh = 720;
 	if (size) sscanf(size, "%dx%d", &ww, &wh);
-	g_window = SDL_CreateWindow("Prism", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
+	// With a second display the window opens there, centred on it, so it never
+	// covers the owner's work on the main screen. One display: the OS decides.
+	int win_x = SDL_WINDOWPOS_CENTERED, win_y = SDL_WINDOWPOS_CENTERED;
+	const int display_count = SDL_GetNumVideoDisplays();
+	if (display_count > 1) {
+		SDL_Rect area;
+		if (SDL_GetDisplayBounds(1, &area) == 0 && area.w > 0 && area.h > 0) {
+			if (ww > area.w - 40) ww = area.w - 40;
+			if (wh > area.h - 90) wh = area.h - 90;
+			win_x = area.x + (area.w - ww) / 2;
+			win_y = area.y + (area.h - wh) / 2;
+		}
+	}
+	g_window = SDL_CreateWindow("Prism", win_x, win_y, ww, wh,
 			SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+	log("window: %d display(s), opened at %d,%d %dx%d", display_count, win_x, win_y, ww, wh);
 	if (!g_window) {
 		log("SDL_CreateWindow failed: %s", SDL_GetError());
 		return false;
@@ -480,12 +497,16 @@ bool poll(uint32_t &held) {
 			g_quit = true;
 		} else if (e.type == SDL_MOUSEMOTION) {
 			update_mouse_position(e.motion.x, e.motion.y);
+			// PRISM_MOUSE_LOG=1 names every pointer event in the log, which is the
+			// quickest way to see whether the window hears the mouse at all.
+			if (g_mouse_log) log("mouse motion %d,%d", e.motion.x, e.motion.y);
 			if (e.motion.xrel != 0 || e.motion.yrel != 0) {
 				g_mouse.moved = true;
 				g_mouse.visible = g_mouse.inside;
 			}
 		} else if (e.type == SDL_MOUSEBUTTONDOWN) {
 			update_mouse_position(e.button.x, e.button.y);
+			if (g_mouse_log) log("mouse down %d,%d button %d", e.button.x, e.button.y, e.button.button);
 			if (e.button.button == SDL_BUTTON_LEFT) {
 				g_mouse.left_clicked = true;
 				g_mouse.left_held = true;

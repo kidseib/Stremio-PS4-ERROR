@@ -281,6 +281,17 @@ void PlexLinkScreen::draw(Renderer &r) {
                 r.text(fonts_.body, status_, x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
                 y += S(60);
                 r.text(fonts_.small, "The code is single use and expires automatically.", x, y, theme::BASE_CONTENT_MUTED);
+#if !defined(STREMIO_PS4)
+                if (!code_.empty()) {
+                        ui::mouse_target(MOUSE_URL, x, y - S(212), S(700), S(44));
+                        ui::mouse_target(MOUSE_CODE, x, y - S(160), S(460), S(56));
+                        if (hint_hover_ == MOUSE_URL || hint_hover_ == MOUSE_CODE) {
+                                r.text(fonts_.small,
+                                                "Click: open plex.tv/link  |  right click: copy the code", x,
+                                                y + S(34), theme::BASE_CONTENT_MUTED);
+                        }
+                }
+#endif
         } else if (phase_ == Phase::SERVERS) {
                 r.text(fonts_.body, "Choose a server to add to Prism:", x, y, theme::BASE_CONTENT_MUTED);
                 y += S(64);
@@ -380,7 +391,25 @@ void PlexLinkScreen::mouse_hover(int target) {
         hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
 }
 
+void PlexLinkScreen::mouse_right_click(int target, float x, float y) {
+        (void)x;
+        (void)y;
+        if ((target == MOUSE_URL || target == MOUSE_CODE) && !code_.empty()) {
+                platform::copy_text(code_);
+                status_ = "Code copied: " + code_;
+                status_error_ = false;
+        }
+}
+
 bool PlexLinkScreen::mouse_click(int target) {
+        if (target == MOUSE_URL || target == MOUSE_CODE) {
+                if (code_.empty()) return false;
+                platform::copy_text(code_);
+                platform::open_url("https://plex.tv/link/?code=" + code_);
+                status_ = "Opening your browser. The code " + code_ + " is on the clipboard.";
+                status_error_ = false;
+                return false;
+        }
         const int index = target - ui::MOUSE_HINTS;
         if (index < 0 || index >= (int)hint_keys_.size()) return false;
         if (hint_keys_[index] == 0) return false; // "Choose" is the arrow keys

@@ -122,3 +122,44 @@ What is still open, in order:
 2. YouTube subscriptions, playlists and channel uploads need a signed-in
    account: approve the code at `google.com/device` once.
 3. Playback from Jellyfin, Emby and Plex on the PC, and the same on the PS4.
+
+## Third pass, 10 December 2026
+
+What changed:
+
+- **The window opens on the second display.** With two or more displays the
+  desktop window is centred on display 2; with one display the OS decides. The
+  start of `src/platform/platform_windows.cpp` logs the display count and the
+  position it used.
+- **The mouse is connected to the screens.** The join had left the pointer code
+  without its caller: the screens had `mouse_hover`/`mouse_click`, the platform
+  filled a mouse state, and nothing joined the two. `src/main.cpp` now finds the
+  control under the pointer from the targets of the last draw, sends hover and
+  the right click, turns a left click that means "Select" into the same Accept
+  key the pad sends, and draws the hover and press tints plus Prism's own arrow.
+- **The address and the code take a click.** On the YouTube device screen and on
+  the Plex link screen a left click opens the page in the default browser with
+  the code copied to the clipboard; a right click only copies the code.
+- **A card opens the item it shows.** A provider card now carries the server's
+  own item id as a pinned source, so the details page loads that exact item and
+  refuses any other. The log names the card (`open card: name, id`) and the play
+  (`play: name, meta_id, provider, item`).
+
+What was seen on the PC:
+
+- The window opened at -1276,216 on display 2 of 2 (log line, run of this build).
+- A real click on the "Dad" profile tile hit target 0 and opened the home screen
+  (log `mouse click target 0 accept 1`, screenshot).
+- A real click on the Library row of the rail hit target 900003 and opened the
+  Library page; the row under the pointer lit up as the pointer moved onto it.
+- A click on the "Trackmaster NZ" card opened its details page, and Enter started
+  a real stream: `play: name='Taskmaster NZ' meta_id='tt13544772' ...` with a
+  video frame on screen (Taskmaster NZ, S7 E10). Stopped and closed.
+
+What is still unproven:
+
+- The Jellyfin provider page and a Jellyfin card click: I could not reach that
+  page in this pass (the rail rows and the Library page took the clicks), so the
+  pinned-item fix is a build and a code path, not a watched click.
+- The click on the address and code on the YouTube and Plex screens.
+- Playback from Jellyfin and Plex.

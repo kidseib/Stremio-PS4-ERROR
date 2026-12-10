@@ -920,6 +920,11 @@ void DetailsScreen::play(size_t index, bool allow_native) {
 			if (target_.type == "series") args.subtitle = MetaItem::video_label(*v);
 		}
 	}
+	// The log names the exact title and ids that start, so a wrong title shows
+	// up in the log and not only on the screen.
+	platform::log("play: name='%s' meta_id='%s' provider='%s' item='%s' video='%s' url=%s",
+			target_.name.c_str(), target_.meta_id.c_str(), target_.provider_id.c_str(),
+			target_.item_id.c_str(), video_id_.c_str(), stream.playable_url().c_str());
 	nav_.push(std::unique_ptr<Screen>(new PlayerScreen(fonts_, nav_, args)));
 }
 

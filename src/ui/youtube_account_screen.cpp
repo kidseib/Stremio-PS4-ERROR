@@ -316,6 +316,16 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         r.text(fonts_.small, fonts_.small.ellipsize("Scan the QR code or open https://www.google.com/device", text_room), x, S(216), theme::BASE_CONTENT_MUTED);
         r.text(fonts_.page_header, code_.user, x, S(340), theme::PRIMARY);
         r.text(fonts_.small, "Expires in " + std::to_string(std::max(0, (int)(expires_ - platform::now()))) + " seconds", x, S(408), theme::BASE_CONTENT_MUTED);
+#if !defined(STREMIO_PS4)
+        // Both the address line and the code take a click, so the page opens
+        // without typing anything: the code is copied at the same time.
+        ui::mouse_target(MOUSE_URL, x, S(184), text_room, S(44));
+        ui::mouse_target(MOUSE_CODE, x, S(300), std::min(text_room, S(460)), S(56));
+        if (hover_ == MOUSE_URL || hover_ == MOUSE_CODE) {
+            r.text(fonts_.small, "Click: open google.com/device  |  right click: copy the code", x, S(452),
+                    theme::BASE_CONTENT_MUTED);
+        }
+#endif
     } else if (account_permitted() && !token_.access.empty()) {
         line("Signed in  |  " + kL1 + " Subscriptions    " + kR1 + " Playlists    " + kOptions + " My channel", 156);
         const char *title = list_ == List::Subscriptions ? "Subscriptions" :
@@ -395,6 +405,14 @@ bool YouTubeAccountScreen::mouse_click(int target) {
         if (account_permitted() && token_.access.empty() && code_.device.empty() && !busy_) begin_setup();
         return false;
     }
+    if (target == MOUSE_URL || target == MOUSE_CODE) {
+        // One click: the page in his browser, the code on the clipboard.
+        if (!code_.user.empty()) platform::copy_text(code_.user);
+        platform::open_url("https://www.google.com/device");
+        status_ = code_.user.empty() ? std::string("Opening your browserâ¦")
+                                     : "Opening your browser. The code " + code_.user + " is on the clipboard.";
+        return false;
+    }
     if (target >= MOUSE_ROW && target < MOUSE_ROW + 64) {
         const int row = target - MOUSE_ROW;
         if (row < 0 || row >= (int)page_.items.size()) return false;
@@ -402,5 +420,14 @@ bool YouTubeAccountScreen::mouse_click(int target) {
         return true;
     }
     return false;
+}
+
+void YouTubeAccountScreen::mouse_right_click(int target, float x, float y) {
+    (void)x;
+    (void)y;
+    if ((target == MOUSE_URL || target == MOUSE_CODE) && !code_.user.empty()) {
+        platform::copy_text(code_.user);
+        status_ = "Code copied: " + code_.user;
+    }
 }
 #endif

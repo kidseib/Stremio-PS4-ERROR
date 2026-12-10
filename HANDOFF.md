@@ -756,6 +756,25 @@ live HTTP tests, the developer-tools build and the PS4 package all passed.
 - **Playback from each provider:** unproven on the PC. Stremio library, details
   and the player were seen in earlier builds only.
 
+### Done in the third pass
+
+- The desktop window opens on the second display (centred there) and logs the
+  choice; one display keeps the OS default.
+- **The mouse now reaches the screens at all.** `src/main.cpp` was missing the
+  caller: it now hit-tests the pointer against the last draw's targets, sends
+  hover and right click, turns a Select click into the Accept key, and draws the
+  hover tint and Prism's arrow. This is why earlier click tests did nothing.
+- A provider card pins the server item id, so the details page can only open the
+  item the card shows; `open card` and `play` log lines name the item.
+- YouTube and Plex: the address and the code are click targets (left click opens
+  the browser and copies the code, right click copies).
+
+Seen in this pass with real input: profile tile click (target 0) opened Home;
+rail Library row click (target 900003) opened Library; hover lit the row under
+the pointer; "Trackmaster NZ" details started `tt13544772:7:10` and a video frame
+played, then the app was closed. Not seen: a Jellyfin card click, the address
+click, Jellyfin or Plex playback.
+
 ### Next (in the owner's order)
 
 1. **Clicks, by hand.** One person, one mouse, on the Sources page, server

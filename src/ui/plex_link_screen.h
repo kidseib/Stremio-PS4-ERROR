@@ -42,6 +42,11 @@ private:
         // same actions need no key at all.
         void mouse_hover(int target) override;
         bool mouse_click(int target) override;
+        void mouse_right_click(int target, float x, float y) override;
+        // The address line and the code take a click: it opens plex.tv/link
+        // with the code filled in, and puts the code on the clipboard.
+        static const int MOUSE_URL = 12100;
+        static const int MOUSE_CODE = 12101;
         int hint_hover_ = -1;
         // What each drawn chip does, in drawing order; a click queues the key,
         // so update() runs the console logic unchanged.

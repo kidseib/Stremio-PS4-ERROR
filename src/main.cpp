@@ -9,6 +9,7 @@
 #include "platform/platform.h"
 #include "render/font.h"
 #include "render/renderer.h"
+#include "ui/components.h"
 #include "ui/home_screen.h"
 #include "ui/details_screen.h"
 #include "ui/playback_intent.h"
@@ -180,6 +181,11 @@ int main() {
 	int seen_switch_rev = s.profile_switch_rev;
 	Screen *shown = nullptr;
 	int frames = 0;
+#if !defined(STREMIO_PS4)
+	// The target under the pointer last frame, so hover is sent only on change.
+	int mouse_over = -1;
+	const bool g_mouse_log_ui = getenv("PRISM_MOUSE_LOG") != nullptr;
+#endif
 	// Launch splash: the Prism lockup over the app for a moment, then it fades
 	// out. It also covers the first profile/catalog requests.
 	double splash_left = 1.7;
@@ -247,6 +253,26 @@ int main() {
 #endif
 		Screen &top = *stack.screens.back();
 		uint32_t pressed = input.update(held, now, top.wants_back_repeat());
+#if !defined(STREMIO_PS4)
+		// The pointer drives the same actions as the pad. The targets were
+		// collected during the last draw, so the hit test is one lookup; a click
+		// that means "Select" only adds the Accept bit, and the screen's own
+		// console logic runs unchanged.
+		const platform::Mouse &mouse = platform::mouse();
+		const int over = mouse.inside ? ui::mouse_hit(mouse.x, mouse.y) : -1;
+		ui::mouse_set_state(over, over, mouse.left_held);
+		if (over != mouse_over) {
+			mouse_over = over;
+			top.mouse_hover(over);
+		}
+		if (mouse.right_clicked && over >= 0) top.mouse_right_click(over, mouse.x, mouse.y);
+		if (mouse.left_clicked) {
+			const bool accept_click = top.mouse_click(over);
+			if (g_mouse_log_ui) platform::log("mouse click target %d accept %d", over, accept_click ? 1 : 0);
+			if (accept_click) pressed |= platform::BUTTON_ACCEPT;
+		}
+		if (mouse.wheel != 0) top.mouse_wheel(mouse.wheel);
+#endif
 		auto activity = top.saver_activity();
 		idle.observe(now, activity, held != 0);
 
@@ -308,8 +334,16 @@ int main() {
 			saver_preview = false;
 		}
 		renderer.begin_frame(theme::BASE_100);
+#if !defined(STREMIO_PS4)
+		ui::mouse_begin_frame(); // this draw collects the click targets
+#endif
 		if (!player_open) prism::theme_backdrop(renderer);
 		top.draw(renderer);
+#if !defined(STREMIO_PS4)
+		// The hover and press tints, then Prism's own arrow at the pointer.
+		ui::mouse_draw_states(renderer);
+		if (platform::mouse().visible) ui::mouse_draw_back_pointer(renderer, platform::mouse().x, platform::mouse().y);
+#endif
 		if (saver_active) {
 			const float fade = (float)std::min(1.0, (now - saver_since) / 0.6);
 			screensaver::draw(renderer, fonts, saver, now - saver_since, fade);

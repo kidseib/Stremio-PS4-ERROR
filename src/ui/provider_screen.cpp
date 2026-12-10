@@ -773,6 +773,22 @@ void ProviderScreen::open_item(const jellyfin::Item &item) {
 	// The server's own browser is a shortcut, not a second details page. Its
 	// titles open the same universal screen as every other entry point.
 	Card card = card_for(connection_, item);
+	// Pin the card to the item the server listed. The details page loads by
+	// this id and refuses any other, so a title that shares the card's name or
+	// its IMDb id can never open in its place.
+	CardSource pinned;
+	pinned.provider_id = connection_.id;
+	pinned.item_id = item.id;
+	pinned.label = connection_.label;
+	pinned.type = card.type;
+	pinned.library_id = item.library_id;
+	pinned.series_id = item.series_id;
+	pinned.series_name = item.series_name;
+	pinned.season = item.season;
+	pinned.episode = item.episode;
+	card.sources.insert(card.sources.begin(), pinned);
+	platform::log("open card: name='%s' id='%s' server='%s'", item.name.c_str(), item.id.c_str(),
+			connection_.id.c_str());
 	open_details(card, fonts_, nav_);
 }
 
