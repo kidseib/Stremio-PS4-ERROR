@@ -91,7 +91,27 @@ jobs:
       # self, packages, then runs PkgTool.Core pkg_validate and writes the
       # checksum. A package that fails validation stops the run here.
       - name: Build and validate package
-        run: ./build.sh ps4
+        shell: bash
+        run: |
+          set -o pipefail
+          log="$(mktemp)"
+          if ./build.sh ps4 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          # A failure must be readable from the run page: the last error lines go to
+          # the step summary and to annotations, where they are small enough to read.
+          tail_lines="$(grep -n -i -E "error|fatal|undefined reference|Error [0-9]+|failed" "$log" | tail -40)"
+          if [ -z "$tail_lines" ]; then tail_lines="$(tail -40 "$log")"; fi
+          {
+            echo "### Build and validate package failed"
+            echo '```'
+            echo "$tail_lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$tail_lines" | while IFS= read -r line; do
+            echo "::error title=Build and validate package::${line}"
+          done
+          exit 1
 
       - name: Verify package metadata and production contents
         env:
@@ -149,7 +169,27 @@ jobs:
       - name: Source lists agree
         run: python3 tools/check_sources.py
       - name: Build
-        run: ./build.sh desktop
+        shell: bash
+        run: |
+          set -o pipefail
+          log="$(mktemp)"
+          if ./build.sh desktop 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          # A failure must be readable from the run page: the last error lines go to
+          # the step summary and to annotations, where they are small enough to read.
+          tail_lines="$(grep -n -i -E "error|fatal|undefined reference|Error [0-9]+|failed" "$log" | tail -40)"
+          if [ -z "$tail_lines" ]; then tail_lines="$(tail -40 "$log")"; fi
+          {
+            echo "### Build failed"
+            echo '```'
+            echo "$tail_lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$tail_lines" | while IFS= read -r line; do
+            echo "::error title=Build::${line}"
+          done
+          exit 1
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
       # The native Jellyfin client over the real HTTP backend, against a local
