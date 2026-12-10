@@ -1,5 +1,7 @@
-// Windows video seam. The FFmpeg and AvPlayer backends are not ported yet;
-// this player fails with a clear message instead of pretending to play.
+// Windows video seam used when PRISM_WINDOWS_FFMPEG is OFF (no FFmpeg).
+// The opt-in build replaces it with the shared FFmpeg player; this stub stays
+// so a build without FFmpeg fails with a clear message instead of pretending
+// to play.
 
 #include "video_player.h"
 

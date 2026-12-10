@@ -4,12 +4,14 @@ This builds the same Prism app with a Windows front end. The PS4 package is
 not made on Windows; see [BUILDING.md](BUILDING.md) for that.
 
 This build has the window, the UI, fonts, keyboard and controller input,
-fullscreen, the data folder and a WinHTTP network stack. Playback and torrents
-are not ported yet; their seams return "not ready" (see below).
+fullscreen, the data folder and a WinHTTP network stack. Playback is a stub by
+default; an optional build uses the FFmpeg player this project already has.
+Torrents are not ported yet.
 
 The window and UI have been run on a Windows 10/11 machine. The network code
 has been cross-built but not yet run on Windows; the lists below describe what
-is wired, not a test report.
+is wired, not a test report. The FFmpeg player has not been built or run from
+this environment.
 
 ## Tools to install
 
@@ -36,6 +38,12 @@ pacman -S --needed \
   mingw-w64-ucrt-x86_64-libiconv
 ```
 
+For the optional FFmpeg player, also install:
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-ffmpeg
+```
+
 What each part is for:
 
 - **MSYS2 UCRT64** gives a 64-bit GCC toolchain and prebuilt libraries.
@@ -46,8 +54,10 @@ What each part is for:
 - **FreeType** and **HarfBuzz** draw and shape text; the app already uses them.
 - **libiconv** converts old subtitle and metadata encodings; the app already
   uses it on Linux.
+- **FFmpeg** (optional) supplies the five libraries for the
+  `PRISM_WINDOWS_FFMPEG=ON` player. The default build does not use it.
 
-No FFmpeg or curl is needed. WinHTTP is part of Windows.
+The default build needs no FFmpeg or curl. WinHTTP is part of Windows.
 
 The local HTTP self-test needs Python 3 (the `python3` in the UCRT64 terminal):
 
@@ -78,6 +88,42 @@ Assets and the window icon are copied next to it automatically. CMake also
 copies `libEGL.dll`, `libGLESv2.dll`, `SDL2.dll` and `SDL3.dll` when it can
 find them. It does not copy FreeType, HarfBuzz, iconv or their dependencies.
 
+## FFmpeg player (optional)
+
+The existing desktop FFmpeg player is added to the Windows target when
+`PRISM_WINDOWS_FFMPEG` is `ON`. It is `OFF` by default, so a build without
+FFmpeg keeps working and uses the "not ready" stub.
+
+```sh
+cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPRISM_WINDOWS_FFMPEG=ON
+cmake --build build-win
+```
+
+With `ON`, CMake finds the five FFmpeg pkg-config modules (`libavformat`,
+`libavcodec`, `libswscale`, `libswresample`, `libavutil`), links them and copies
+their DLLs next to `prism.exe`. It stops with an error if a DLL is missing.
+The five DLLs have other dependencies (x264, zstd and so on); run from the
+**MSYS2 UCRT64** terminal, or use `ldd` to copy them for an Explorer launch.
+
+What works in this build:
+
+- Software video decode through FFmpeg: MP4/MKV, H.264/HEVC and the formats
+  the desktop player already plays.
+- Audio through SDL2, with the existing player's timing and track selection.
+- HTTP(S) sources through the existing range reader, and local paths through
+  FFmpeg's file I/O.
+- Seek, progress, buffering, errors, embedded subtitles and audio/subtitle
+  tracks use the shared player code. The UI is unchanged.
+
+Limits:
+
+- Magnet and torrent links are not supported on Windows yet.
+- Decode is software only; 4K HEVC can be slow. HDR is converted to 8-bit
+  RGBA by the shared player.
+- Thumbnails stay on stb (PNG/JPEG) in both builds. WebP artwork remains
+  unavailable. This is deliberate: the image path does not change, and FFmpeg
+  is used only for playback.
+
 ## Test
 
 ```sh
@@ -98,6 +144,10 @@ PRISM_HTTP_TEST_PUBLIC=1 ctest --test-dir build-win --output-on-failure
 ```
 
 That extra check fetches `https://example.com/` and expects a 200 response.
+
+The FFmpeg player has no headless test in this pass. It uses the desktop player
+code, but it has not been run on Windows here; test it with a real stream and
+audio device in the app.
 
 ## Run
 
@@ -148,22 +198,26 @@ A game controller works when Windows detects it.
 - HTTPS uses Schannel and the Windows certificate store. The system proxy
   settings, including PAC/WPAD, are used automatically.
 - Sign-in, catalogs, add-ons, Stremio profiles and Jellyfin use that stack.
+- With `-DPRISM_WINDOWS_FFMPEG=ON`, software playback through the shared FFmpeg
+  player: HTTP(S) and local paths, SDL2 audio, seek/progress, tracks and
+  embedded subtitles. The UI is unchanged.
 
 ## What returns "not ready"
 
-- **Playback:** `src/video/video_player_windows.cpp` reports "Video playback is
-  not ready on Windows yet." It needs a Windows video decoder, either FFmpeg
-  or Media Foundation, plus the shared range reader and byte source in the
-  Windows target. `http::open_range` is ready for that reader.
+- **Playback in the default build:** `src/video/video_player_windows.cpp`
+  reports "Video playback is not ready on Windows yet." Build with
+  `-DPRISM_WINDOWS_FFMPEG=ON` to replace it with the FFmpeg player. The stub
+  stays for builds without FFmpeg.
 - **Torrents:** the torrent engine is not in the Windows target. It needs a
   Winsock port of `src/torrent` (sockets, DNS and the stream's read/write
-  path).
-- **WebP artwork:** not decoded without FFmpeg; PNG and JPEG still load.
+  path). Magnet links are not played by the FFmpeg build either.
+- **WebP artwork:** not decoded in either build; PNG and JPEG still load.
+  Thumbnails stay on stb on purpose.
 - **PS4-only features:** AvPlayer, the PS4 package, `/data`, suspend/close and
   the DualShock-specific code are not present.
 
-These are honest failures, not hidden fallbacks. The next steps are the video
-backend and a Winsock port of the torrent engine.
+These are honest failures, not hidden fallbacks. The remaining port is the
+torrent engine. Playback is available in the optional FFmpeg build.
 
 ## Notes
 
@@ -175,6 +229,10 @@ backend and a Winsock port of the torrent engine.
 - The CMake target is named `prism_win`; the output file is `prism.exe`.
 - The test target is named `prism_win_http_test`; the output file is
   `prism_http_test.exe`.
+- `PRISM_WINDOWS_FFMPEG` is `OFF` by default. With `ON`, CMake requires the
+  five FFmpeg pkg-config modules and copies their DLLs next to `prism.exe`.
+- Thumbnails stay on stb in both builds (`STREMIO_NO_IMAGE_FFMPEG`). The
+  artwork path does not change and WebP stays unavailable.
 - WinHTTP validates certificates against the Windows store. No certificate
   setting is changed and no check is skipped.
 - A proxy that is set to intercept `127.0.0.1` can make the local self-test

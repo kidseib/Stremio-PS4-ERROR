@@ -4,9 +4,10 @@
 // E-AC3...): pPlay showed the PS4's CPU keeps up with 1080p HEVC 10-bit.
 //
 // Network input goes through a ByteSource (RangeReader over our HTTP stack:
-// curl / libSceHttp, or TorrentStream for magnet links) as a custom
-// AVIOContext, the same on both platforms; FFmpeg's own network code isn't
-// built for PS4.
+// curl / libSceHttp, or TorrentStream for magnet links where the torrent
+// engine is built) as a custom AVIOContext; FFmpeg's own network code isn't
+// built for PS4. Windows builds use RangeReader only (PRISM_NO_TORRENT), so
+// magnet links are not supported there.
 #include "video_player.h"
 
 #include "nv12.h"

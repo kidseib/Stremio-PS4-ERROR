@@ -6,9 +6,8 @@
 
 #if defined(_WIN32)
 std::unique_ptr<VideoPlayer> create_windows_player();
-#else
-std::unique_ptr<VideoPlayer> create_ffmpeg_player();
 #endif
+std::unique_ptr<VideoPlayer> create_ffmpeg_player();
 #if defined(STREMIO_PS4)
 std::unique_ptr<VideoPlayer> create_avplayer_player();
 #endif
@@ -32,8 +31,8 @@ void VideoPlayer::select_hardware(bool hardware) {
 }
 
 std::unique_ptr<VideoPlayer> VideoPlayer::create() {
-#if defined(_WIN32)
-	platform::log("player: Windows backend not ready");
+#if defined(_WIN32) && !defined(PRISM_WINDOWS_FFMPEG)
+	platform::log("player: Windows backend not ready (build with -DPRISM_WINDOWS_FFMPEG=ON for FFmpeg)");
 	return create_windows_player();
 #elif defined(STREMIO_PS4)
 	if (hardware_selected()) {

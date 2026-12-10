@@ -1,8 +1,11 @@
 #include "byte_source.h"
 
+#include "range_reader.h"
+
+#if !defined(PRISM_NO_TORRENT)
 #include "../torrent/magnet.h"
 #include "../torrent/torrent_stream.h"
-#include "range_reader.h"
+#endif
 
 namespace {
 
@@ -26,10 +29,17 @@ private:
 } // namespace
 
 bool ByteSource::supports(const std::string &url) {
-	return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 || torrent::is_magnet(url);
+	const bool http_url = url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
+#if !defined(PRISM_NO_TORRENT)
+	return http_url || torrent::is_magnet(url);
+#else
+	return http_url;
+#endif
 }
 
 std::unique_ptr<ByteSource> ByteSource::create(const std::string &url, const std::vector<std::string> &headers) {
+#if !defined(PRISM_NO_TORRENT)
 	if (torrent::is_magnet(url)) return std::unique_ptr<ByteSource>(new TorrentStream(url));
+#endif
 	return std::unique_ptr<ByteSource>(new HttpRangeSource(std::make_shared<RangeReader>(url, headers)));
 }

@@ -22,8 +22,9 @@ endif()
 if(WIN32)
     # Windows x64 front end. MSYS2 UCRT64 provides SDL2, ANGLE, FreeType,
     # HarfBuzz and libiconv; see BUILD-WINDOWS.md. Networking uses WinHTTP, a
-    # Windows system library. Playback still uses a "not ready" seam, so no
-    # curl or FFmpeg is required.
+    # Windows system library. Playback is a "not ready" seam by default;
+    # -DPRISM_WINDOWS_FFMPEG=ON builds the existing FFmpeg player instead.
+    option(PRISM_WINDOWS_FFMPEG "Windows: build the FFmpeg video player (software decode)" OFF)
     if(DEFINED ENV{MINGW_PREFIX})
         list(APPEND CMAKE_PREFIX_PATH "$ENV{MINGW_PREFIX}")
         list(APPEND CMAKE_INCLUDE_PATH "$ENV{MINGW_PREFIX}/include")
@@ -37,6 +38,12 @@ if(WIN32)
     pkg_check_modules(HARFBUZZ REQUIRED IMPORTED_TARGET harfbuzz)
     pkg_check_modules(ICONV REQUIRED IMPORTED_TARGET iconv)
     pkg_check_modules(ANGLE REQUIRED IMPORTED_TARGET angleproject)
+    if(PRISM_WINDOWS_FFMPEG)
+        # The five modules the player uses: container, codec, scaling,
+        # resampling and utility.
+        pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
+            libavformat libavcodec libswscale libswresample libavutil)
+    endif()
 
     add_executable(prism_win
         src/main.cpp
@@ -104,8 +111,20 @@ if(WIN32)
     # winhttp: the system HTTP stack with Schannel TLS and the Windows proxy.
     target_link_libraries(prism_win PRIVATE PkgConfig::SDL2 PkgConfig::FREETYPE PkgConfig::HARFBUZZ
         PkgConfig::ICONV PkgConfig::ANGLE user32 gdi32 winhttp)
+    if(PRISM_WINDOWS_FFMPEG)
+        target_sources(prism_win PRIVATE
+            src/video/video_ffmpeg.cpp
+            src/net/range_reader.cpp
+            src/net/byte_source.cpp)
+        target_link_libraries(prism_win PRIVATE PkgConfig::FFMPEG)
+        # The Windows target has no Winsock torrent engine yet; HTTP(S) and
+        # local files are enough for this player pass.
+        target_compile_definitions(prism_win PRIVATE PRISM_WINDOWS_FFMPEG PRISM_NO_TORRENT)
+    endif()
     target_compile_options(prism_win PRIVATE -Wall -Wno-unused-function)
-    target_compile_definitions(prism_win PRIVATE APP_VERSION="${APP_VERSION}" STREMIO_NO_FFMPEG)
+    # Artwork deliberately stays on stb (PNG/JPEG): the FFmpeg player does not
+    # change the image path. WebP remains unavailable on Windows.
+    target_compile_definitions(prism_win PRIVATE APP_VERSION="${APP_VERSION}" STREMIO_NO_IMAGE_FFMPEG)
     if(STREMIO_DEV)
         target_compile_definitions(prism_win PRIVATE STREMIO_DEV)
     endif()
@@ -128,6 +147,53 @@ if(WIN32)
     prism_copy_dll(libGLESv2.dll)
     prism_copy_dll(SDL2.dll)
     prism_copy_dll(SDL3.dll)
+
+    if(PRISM_WINDOWS_FFMPEG)
+        # Copy the five FFmpeg runtime DLLs next to prism.exe. The MSYS2
+        # ffmpeg .pc files have no bindir (checked with 9.1), so derive it
+        # from the prefix and the link/include dirs CMake already resolved.
+        pkg_get_variable(FFMPEG_PREFIX libavformat prefix)
+        set(FFMPEG_BIN_CANDIDATES)
+        if(FFMPEG_PREFIX)
+            list(APPEND FFMPEG_BIN_CANDIDATES "${FFMPEG_PREFIX}/bin")
+        endif()
+        if(DEFINED ENV{MINGW_PREFIX})
+            list(APPEND FFMPEG_BIN_CANDIDATES "$ENV{MINGW_PREFIX}/bin")
+        endif()
+        get_target_property(FFMPEG_LINK_DIRS PkgConfig::FFMPEG INTERFACE_LINK_DIRECTORIES)
+        if(FFMPEG_LINK_DIRS)
+            foreach(dir ${FFMPEG_LINK_DIRS})
+                get_filename_component(prefix "${dir}/.." ABSOLUTE)
+                list(APPEND FFMPEG_BIN_CANDIDATES "${prefix}/bin")
+            endforeach()
+        endif()
+        get_target_property(FFMPEG_INCLUDE_DIRS PkgConfig::FFMPEG INTERFACE_INCLUDE_DIRECTORIES)
+        if(FFMPEG_INCLUDE_DIRS)
+            foreach(dir ${FFMPEG_INCLUDE_DIRS})
+                get_filename_component(prefix "${dir}/.." ABSOLUTE)
+                list(APPEND FFMPEG_BIN_CANDIDATES "${prefix}/bin")
+            endforeach()
+        endif()
+        list(REMOVE_DUPLICATES FFMPEG_BIN_CANDIDATES)
+        set(FFMPEG_DLLS)
+        foreach(ffmpeg_module avformat avcodec avutil swscale swresample)
+            set(found FALSE)
+            foreach(bindir ${FFMPEG_BIN_CANDIDATES})
+                file(GLOB candidate "${bindir}/${ffmpeg_module}-*.dll")
+                if(candidate)
+                    list(APPEND FFMPEG_DLLS ${candidate})
+                    set(found TRUE)
+                    break()
+                endif()
+            endforeach()
+            if(NOT found)
+                message(FATAL_ERROR "PRISM_WINDOWS_FFMPEG: ${ffmpeg_module}-*.dll not found in ${FFMPEG_BIN_CANDIDATES}; install mingw-w64-ucrt-x86_64-ffmpeg")
+            endif()
+        endforeach()
+        add_custom_command(TARGET prism_win POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${FFMPEG_DLLS}
+                $<TARGET_FILE_DIR:prism_win>)
+    endif()
 
     # Headless HTTP self-test: a local Python server drives the real WinHTTP
     # backend (GET, POST, headers, redirects, ranges, failures). The fixed

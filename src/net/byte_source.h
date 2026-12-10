@@ -25,7 +25,7 @@ public:
 	// speed); empty when there's nothing to say. Any thread.
 	virtual std::string status() { return std::string(); }
 
-	// http(s):// URLs and magnet: links.
+	// http(s):// URLs and, unless PRISM_NO_TORRENT, magnet: links.
 	static bool supports(const std::string &url);
 	static std::unique_ptr<ByteSource> create(const std::string &url, const std::vector<std::string> &headers);
 };

@@ -31,8 +31,9 @@ PLATFORM_ONLY = {
     "src/video/video_player_windows.cpp",
 }
 
-# Shared sources the Windows target leaves out on purpose: range streaming,
-# the torrent engine and FFmpeg are not ported yet.
+# Shared sources the default Windows target leaves out on purpose. The
+# opt-in FFmpeg player (-DPRISM_WINDOWS_FFMPEG=ON) adds video_ffmpeg.cpp,
+# range_reader.cpp and byte_source.cpp; torrents are still not built.
 WINDOWS_OMIT = {
     "src/net/byte_source.cpp",
     "src/net/range_reader.cpp",

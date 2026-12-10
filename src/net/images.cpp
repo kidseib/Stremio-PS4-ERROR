@@ -9,7 +9,7 @@
 #define STBI_ONLY_JPEG
 #include "stb_image.h"
 
-#if !defined(STREMIO_NO_FFMPEG)
+#if !defined(STREMIO_NO_FFMPEG) && !defined(STREMIO_NO_IMAGE_FFMPEG)
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
@@ -93,10 +93,10 @@ void shrink(Decoded &img) {
 // WebP, which stb_image can't read (metahub serves newer posters as WebP):
 // FFmpeg's decoder takes the whole RIFF file as one packet.
 bool decode_webp(const std::string &data, Decoded &out) {
-#if defined(STREMIO_NO_FFMPEG)
+#if defined(STREMIO_NO_FFMPEG) || defined(STREMIO_NO_IMAGE_FFMPEG)
 	(void)data;
 	(void)out;
-	return false; // the Windows build has no FFmpeg yet
+	return false; // this build keeps artwork on stb; the player may still use FFmpeg
 #else
 	if (data.size() < 12 || memcmp(data.data(), "RIFF", 4) != 0 || memcmp(data.data() + 8, "WEBP", 4) != 0) return false;
 	const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_WEBP);
