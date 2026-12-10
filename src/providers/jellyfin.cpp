@@ -873,13 +873,39 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	width.set("Value", video::streaming_width(preferred_height));
 	Json codec_profile = Json::object();
 	codec_profile.set("Type", "Video");
-	codec_profile.set("Codec", "h264,hevc,mpeg4,mpeg2video,vp8,vp9");
-	codec_profile.set("Conditions", Json::Array{height, width});
+	// The PC decodes 10-bit HEVC and AV1 in software (dav1d for AV1), so those
+	// files are direct play there; the console keeps the old list and the cap.
+	codec_profile.set("Codec", av1_decode_available()
+			? "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1"
+			: "h264,hevc,mpeg4,mpeg2video,vp8,vp9");
+	Json bit_depth = Json::object();
+	bit_depth.set("Condition", "LessThanEqual");
+	bit_depth.set("Property", "VideoBitDepth");
+	bit_depth.set("Value", "10");
+	bit_depth.set("IsRequired", false);
+	codec_profile.set("Conditions", av1_decode_available()
+			? Json::Array{height, width, bit_depth}
+			: Json::Array{height, width});
 	profile.set("Name", "Prism PS4");
 	profile.set("MaxStreamingBitrate", video::streaming_bitrate(preferred_height));
 	profile.set("DirectPlayProfiles", Json::Array{direct});
 	profile.set("TranscodingProfiles", Json::Array{transcode});
 	profile.set("CodecProfiles", Json::Array{codec_profile});
+	// Subtitles: if the profile says nothing about them, Jellyfin picks the default
+	// track and burns it into the picture (SubtitleMethod=Encode). Burn-in forces a
+	// full re-encode, and that re-encode of a 10-bit 1080p file stops after one
+	// frame. Sidecar subtitles never touch the video, so ask for those and let the
+	// player draw them itself. The console build is left as it was.
+	if (!av1_decode_available()) {
+		std::vector<Json> subtitles;
+		for (const char *format : {"srt", "subrip", "ass", "ssa", "webvtt", "mov_text", "ttml"}) {
+			Json one = Json::object();
+			one.set("Format", format);
+			one.set("Method", "External");
+			subtitles.push_back(one);
+		}
+		profile.set("SubtitleProfiles", Json::Array(std::move(subtitles)));
+	}
 	body.set("DeviceProfile", profile);
 	request(connection, "POST", "/Items/" + item_id + "/PlaybackInfo?UserId=" + connection.user_id, body.dump(),
 			[connection, item_id, done](bool ok, const http::Response &res, const std::string &error) {
