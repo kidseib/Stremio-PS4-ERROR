@@ -440,6 +440,20 @@ namespace platform {
 static bool g_mouse_log = false;
 
 bool init(int width, int height) {
+	// Without this the process is DPI-virtualised: on a monitor with a negative
+	// origin Windows hands the app a shrunken copy of the desktop, so a click at
+	// the window's left edge arrives hundreds of pixels to the right, and a 4K
+	// screen is drawn at 1080. Per-monitor v2 makes the numbers real.
+#if defined(_WIN32)
+	if (HMODULE user32 = LoadLibraryA("user32.dll")) {
+		using SetCtx = BOOL(WINAPI *)(DPI_AWARENESS_CONTEXT);
+		if (auto set = (SetCtx)GetProcAddress(user32, "SetProcessDpiAwarenessContext")) {
+			set(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+		} else {
+			SetProcessDPIAware();
+		}
+	}
+#endif
 	SDL_SetMainReady();
 	g_mouse_log = getenv("PRISM_MOUSE_LOG") != nullptr;
 	g_logical_w = width;

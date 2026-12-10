@@ -462,3 +462,27 @@ Akudama Drive was not reached, so the AV1 fail-over is not proved on it.
 
 `PRISM_DEVICE_CODE_TTL` is now compiled only when `STREMIO_DEV` is defined, so a
 release build never reads it.
+
+### The click offset: cause found and fixed (run 386)
+
+Measured, with the window at screen x -1892: a click injected at client (120,120)
+reached the app as (596,120). y was exact; x was 476 px out. The app logged both
+sides, so this stopped being a guess:
+
+```
+pointer resolve global -1296,211 window -1892,91
+mouse down 596,120 button 1
+```
+
+The real cursor was at -1772,211. SDL's global mouse x, GetCursorPos and
+ScreenToClient inside the app all said -1296, while a DPI-aware PowerShell said
+-1772. That is the signature of DPI virtualisation: the process was not DPI aware,
+so Windows handed it a shrunken copy of the desktop for the monitor with negative
+coordinates, and every pointer number was 476 px out.
+
+The fix is at the source: `platform::init` now calls
+`SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)` before
+SDL starts. Proof: with canvas 1920x1080 and a 1280x720 client, a click aimed at
+canvas (50,600) logs `mouse click target 900004 accept 1 at 50,600` — the same
+point that was sent, on the Jellyfin rail row.
+
