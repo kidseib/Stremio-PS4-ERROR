@@ -57,4 +57,6 @@ private:
     // True after a failure, so the status line is drawn as an error and offers
     // the way back instead of leaving one quiet sentence at the bottom.
     bool failed_ = false;
+    // True once a device code has run out, so the page offers a fresh one.
+    bool code_expired_ = false;
 };

@@ -864,6 +864,21 @@ New log lines: `library click: card=… sources=[provider:item:sNeM]` and
 - Not run: the three plays, the second source for the stalled item, the four card
   tests.
 
+### Ninth pass: the account page lets go, and the stall has a cause
+
+- Back cancels a code and leaves; the rail takes focus and opens on one click.
+  Three ways out seen: Esc, rail click, rail focus + Enter.
+- The code is drawn large with an honest countdown; expiry says so and one Enter
+  issues a new code (`PRISM_DEVICE_CODE_TTL` shortens a code for a test run).
+- **Stall cause, from the files:** Akudama Drive is `av1 Main 10-bit` 1920x1080
+  in mkv (opus audio, 1422.891 s); Ah! My Goddess is `hevc Main 8-bit` 720x480
+  (2x ac3). AV1 10-bit presents one frame and stops. Next: fall over to the next
+  source when a stream presents one frame and stops, or add an AV1 decoder.
+- **Token is fine:** 200 with the MediaBrowser Authorization header, 401 with a
+  bare `X-Emby-Token`. The eighth pass sent the wrong header.
+- Not done: the three plays (card clicks landed below the grid; cards are at
+  canvas y 238..478) and the second source for Akudama.
+
 ### Next (in the owner's order)
 
 1. **Clicks, by hand.** One person, one mouse, on the Sources page, server

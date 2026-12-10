@@ -107,6 +107,12 @@ void YouTubeAccountScreen::start_link() {
         failed_ = false;
         interval_ = code_.interval;
         expires_ = platform::now() + code_.expires;
+        // A code lasts about fifteen minutes. A test run can shorten that with
+        // PRISM_DEVICE_CODE_TTL so the expiry words can be seen.
+        if (const char *ttl = getenv("PRISM_DEVICE_CODE_TTL")) {
+            const double seconds = atof(ttl);
+            if (seconds > 0) expires_ = platform::now() + seconds;
+        }
         next_poll_ = platform::now() + interval_;
         build_qr();
         status_ = "Waiting for approval on your phone.";
@@ -123,7 +129,11 @@ void YouTubeAccountScreen::build_qr() {
 void YouTubeAccountScreen::check_code() {
     if (busy_ || code_.device.empty() || !account_permitted()) return;
     const double now = platform::now();
-    if (now >= expires_) { fail("Device code expired. Press Cross to request a new one."); return; }
+    if (now >= expires_) {
+        code_expired_ = true;
+        fail("That code has run out. Press Enter for a new code.");
+        return;
+    }
     if (now < next_poll_) return;
     busy_ = true;
     std::weak_ptr<int> guard = alive_;
@@ -209,13 +219,14 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
         return;
     }
     if (pressed & platform::BUTTON_BACK) {
+        // A pending code must never hold the page shut: cancel it and leave.
         if (busy_ || !code_.device.empty()) {
             alive_ = std::make_shared<int>(0); code_ = {}; busy_ = false;
-            status_ = "Request cancelled."; return;
+            status_ = "Request cancelled.";
         }
         if (!token_.access.empty() && list_ == List::PlaylistItems) { switch_list(List::Playlists); return; }
         if (!token_.access.empty() && list_ == List::ChannelUploads) { switch_list(List::Subscriptions); return; }
-        if (standalone_) nav_.pop(); else rail_focus_ = true;
+        nav_.pop();
         return;
     }
     if (pressed & platform::BUTTON_LEFT) {
@@ -314,13 +325,21 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         }
         const float text_room = qr_px > 0 ? room - qr_px - S(40) : room;
         r.text(fonts_.small, fonts_.small.ellipsize("Scan the QR code or open https://www.google.com/device", text_room), x, S(216), theme::BASE_CONTENT_MUTED);
-        r.text(fonts_.page_header, code_.user, x, S(340), theme::PRIMARY);
-        r.text(fonts_.small, "Expires in " + std::to_string(std::max(0, (int)(expires_ - platform::now()))) + " seconds", x, S(408), theme::BASE_CONTENT_MUTED);
+        // The code is the one thing he must read and type elsewhere, so it is
+        // drawn at twice the header size, with the time it has left in words.
+        Font big = fonts_.page_header;
+        big.set_size(theme::size_page_header() * 2.2f);
+        r.text(big, code_.user, x, S(372), theme::PRIMARY);
+        const int left = std::max(0, (int)(expires_ - platform::now()));
+        const std::string countdown = left >= 60
+                ? std::to_string(left / 60) + " min " + std::to_string(left % 60) + " s left"
+                : std::to_string(left) + " s left";
+        r.text(fonts_.body, countdown, x, S(430), left > 60 ? theme::BASE_CONTENT_MUTED : theme::WARNING);
 #if !defined(STREMIO_PS4)
         // Both the address line and the code take a click, so the page opens
         // without typing anything: the code is copied at the same time.
         ui::mouse_target(MOUSE_URL, x, S(184), text_room, S(44));
-        ui::mouse_target(MOUSE_CODE, x, S(300), std::min(text_room, S(460)), S(56));
+        ui::mouse_target(MOUSE_CODE, x, S(300), std::min(text_room, S(520)), S(100));
         if (hover_ == MOUSE_URL || hover_ == MOUSE_CODE) {
             r.text(fonts_.small, "Click: open google.com/device  |  right click: copy the code", x, S(452),
                     theme::BASE_CONTENT_MUTED);
@@ -353,7 +372,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         r.text(fonts_.small, kSquare + ": search and play available public videos", x+S(24), S(287), theme::BASE_CONTENT_MUTED);
         r.rounded_rect(x, S(332), room, S(150), theme::radius_field(), theme::BASE_200);
         r.text(fonts_.section, "Link your Google account", x+S(24), S(380), theme::BASE_CONTENT);
-        r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? kAccept + ": show a QR code and sign in on your phone" : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
+        r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? (code_expired_ ? std::string("That code ran out. ") + kAccept + " for a new one." : kAccept + ": show a QR code and sign in on your phone") : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
         r.text(fonts_.small, fonts_.small.ellipsize("No Google Cloud setup needed; " + kOptions + " for a custom client", room-S(48)), x+S(24), S(455), theme::BASE_CONTENT_MUTED);
 #if !defined(STREMIO_PS4)
         // Both cards are click targets: the whole card, not just its text.
@@ -362,7 +381,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         if (hover_ == MOUSE_LINK) {
             r.rounded_rect(x, S(332), room, S(150), theme::radius_field(), theme::BASE_300.with_alpha(0.7f));
             r.text(fonts_.section, "Link your Google account", x+S(24), S(380), theme::BASE_CONTENT);
-            r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? kAccept + ": show a QR code and sign in on your phone" : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
+            r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? (code_expired_ ? std::string("That code ran out. ") + kAccept + " for a new one." : kAccept + ": show a QR code and sign in on your phone") : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
         } else if (hover_ == MOUSE_SEARCH) {
             r.rounded_rect(x, S(200), room, S(112), theme::radius_field(), theme::BASE_300.with_alpha(0.7f));
             r.text(fonts_.section, "Search YouTube", x+S(24), S(248), theme::BASE_CONTENT);
@@ -390,6 +409,14 @@ void YouTubeAccountScreen::draw(Renderer &r) {
 // click returns true, which the main loop turns into its Accept press.
 void YouTubeAccountScreen::mouse_hover(int target) {
     hover_ = target;
+    if (target >= tabs::TabBar::MOUSE_BASE) {
+        // The rail is drawn here too, so it must take focus: otherwise a click
+        // meant for the rail ran the page's own Accept and started a sign-in.
+        rail_focus_ = true;
+        bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+        return;
+    }
+    rail_focus_ = false;
     if (target >= MOUSE_ROW && target < MOUSE_ROW + 64) {
         const int row = target - MOUSE_ROW;
         if (row >= 0 && row < (int)page_.items.size()) index_ = row;
@@ -397,6 +424,10 @@ void YouTubeAccountScreen::mouse_hover(int target) {
 }
 
 bool YouTubeAccountScreen::mouse_click(int target) {
+    if (target >= tabs::TabBar::MOUSE_BASE) {
+        mouse_hover(target);
+        return true; // Select opens the rail row, as Enter does
+    }
     if (target == MOUSE_SEARCH) {
         guest_search();
         return false; // handled here, nothing for the Accept path to do

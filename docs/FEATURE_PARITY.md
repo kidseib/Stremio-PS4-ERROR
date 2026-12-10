@@ -360,3 +360,52 @@ Proven by the target numbers in the log, each from one click:
 
 The YouTube account page traps the app: Esc does not leave it and the rail does
 not open a page from it.
+
+## Ninth pass, 10 December 2026
+
+### The YouTube account page can always be left
+
+- **Esc / Back** leaves it, even while a device code waits: the old code cancelled
+  the request and returned, which held the page shut. Back now cancels and pops.
+- **A rail click** opens the row: the rail had no mouse handling, so a rail click
+  fell through to the page's own Accept and started a sign-in. The rail row now
+  takes focus and the click is Select.
+- **Enter on the rail** opens the row, because the rail has focus there.
+- Seen: Esc from the page, then a rail click on Library showed the Library grid;
+  from the page a rail click on Library showed it; hover on the Library row plus
+  Enter showed it.
+
+### The device code is large, and its life is honest
+
+- The code is drawn at 2.2 times the header size (seen: `RXM-PQB-RKCH`), with the
+  time left in words ("13 s left", warning colour under a minute).
+- When it runs out the page says "That code has run out. Press Enter for a new
+  code." and the link card says "That code ran out. Enter for a new one."
+- One press of Enter issued a fresh code (`HYH-GDT-SVDK`, "16 s left") without
+  leaving the page.
+- Proved with `PRISM_DEVICE_CODE_TTL=25`, a test hook that shortens the life of a
+  code so the expiry words can be seen on a PC in one sitting.
+
+### Why Akudama Drive stalls, read from the files
+
+| Item | Container | Video | Audio | Length |
+|---|---|---|---|---|
+| Ah! My Goddess S00E01 | mkv | **hevc Main 8-bit** 720x480 yuv420p | 2x ac3 48 kHz | 1711.752 s |
+| Akudama Drive S01E01 | mkv | **av1 Main 10-bit** 1920x1080 yuv420p10le | opus 2.0 + 5.1 | 1422.891 s |
+
+The player reported 1423 s for Akudama Drive, so it played this file: AV1 Main
+10-bit. The show that plays is HEVC 8-bit. One frame then no more is what an AV1
+10-bit decode does when the decoder cannot handle it. The second source for that
+item was not tried this pass.
+
+### The token was never refused by the app's own header
+
+`/System/Info` and `/Users` answer **200** with
+`Authorization: MediaBrowser Client=Prism, Device=…, DeviceId=…, Version=…, Token=<saved>`
+and 401 with a bare `X-Emby-Token`. The saved token works; the eighth pass used
+the wrong header. No sign-in is needed.
+
+### Not done
+
+The three plays with the fixed aim: this pass's card clicks landed below the grid
+(cards sit at canvas y 238..478) and started nothing.
