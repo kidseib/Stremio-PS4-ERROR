@@ -2,6 +2,7 @@
 
 #include "../core/stremio.h"
 #include "../platform/platform.h"
+#include "../providers/provider_client.h"
 #include "../providers/connection_store.h"
 #include "../core/access_policy.h"
 #include "../providers/jellyfin.h"
@@ -38,6 +39,37 @@ ProfileControlsScreen::ProfileControlsScreen(Fonts &fonts, Navigator &nav) : fon
 	locked_ = settings_.has_parent_pin();
 	rebuild();
 }
+
+#if !defined(STREMIO_PS4)
+void ProfileControlsScreen::mouse_hover(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		on_bar_ = true;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		clear_armed_ = 0;
+		return;
+	}
+	if (target < 0 || target >= (int)rows_.size()) return;
+	on_bar_ = false;
+	index_ = target;
+	clear_armed_ = 0;
+}
+
+bool ProfileControlsScreen::mouse_click(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		mouse_hover(target);
+		return true; // Select opens the rail row
+	}
+	if (target < 0 || target >= (int)rows_.size()) return false;
+	mouse_hover(target);
+	return true; // Select toggles the row, or asks for the parent PIN while locked
+}
+
+void ProfileControlsScreen::mouse_wheel(float delta) {
+	if (delta == 0 || rows_.empty() || on_bar_ || locked_) return;
+	index_ = std::clamp(index_ + (delta > 0 ? -1 : 1), 0, (int)rows_.size() - 1);
+	clear_armed_ = 0;
+}
+#endif
 
 void ProfileControlsScreen::rebuild() {
 	rows_.clear();
@@ -90,7 +122,7 @@ void ProfileControlsScreen::rebuild() {
 			if (!providers::supports(connection, providers::CAP_BROWSE)) continue;
 			if (!access_policy::library_allowed(settings_, access_policy::library_key(connection.id, ""))) continue;
 			libraries_pending_++;
-			jellyfin::fetch_views(connection,
+			provider_client::fetch_views(connection,
 					[this, alive, connection](bool ok, std::vector<jellyfin::Library> &views, const std::string &) {
 						if (alive.expired()) return;
 						libraries_pending_ = std::max(0, libraries_pending_ - 1);
@@ -114,7 +146,9 @@ void ProfileControlsScreen::rebuild() {
 	Row pin;
 	pin.kind = PIN;
 	pin.label = "Parent PIN";
-	pin.value = settings_.has_parent_pin() ? "Set  (Triangle to change)" : "Not set";
+	pin.value = settings_.has_parent_pin()
+			? "Set  (" + ui::prompt_name(ui::Prompt::Triangle) + " to change)"
+			: std::string("Not set");
 	rows_.push_back(pin);
 
 	index_ = std::clamp(index_, 0, (int)rows_.size() - 1);
@@ -329,7 +363,7 @@ void ProfileControlsScreen::update(double dt, uint32_t pressed) {
 			rebuild();
 		} else {
 			clear_armed_ = 4;
-			status_ = "Press Square again to remove the parent PIN";
+			status_ = "Press " + ui::prompt_name(ui::Prompt::Square) + " again to remove the parent PIN";
 			status_error_ = true;
 		}
 	}
@@ -364,6 +398,9 @@ void ProfileControlsScreen::draw(Renderer &r) {
 		const float vw = fonts_.body.measure(row.value);
 		r.text(fonts_.body, row.value, margin_x() + item_w() - S(26) - vw, y + item_h() / 2 + S(8), shown);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, row.focus);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(i, margin_x(), y, item_w(), item_h());
+#endif
 	}
 
 	const float footer_y = items_top() + visible * pitch + S(18);
@@ -378,9 +415,9 @@ void ProfileControlsScreen::draw(Renderer &r) {
 	r.text(fonts_.small, fonts_.small.ellipsize(legend, item_w()), margin_x(), footer_y + S(28),
 			locked_ ? theme::WARNING : theme::BASE_CONTENT_MUTED);
 	const std::vector<ui::Hint> hints = locked_
-			? std::vector<ui::Hint>{ { "\xC3\x97", "Enter PIN" }, { "\xE2\x97\x8B", "Back" } }
-			: std::vector<ui::Hint>{ { "\xC3\x97", "Toggle" }, { "\xE2\x96\xB3", "Set PIN" },
-					  { "\xE2\x96\xA1", "Clear PIN" }, { "\xE2\x97\x8B", "Back" } };
+			? std::vector<ui::Hint>{ { ui::Prompt::Accept, "Enter PIN" }, { ui::Prompt::Back, "Back" } }
+			: std::vector<ui::Hint>{ { ui::Prompt::Accept, "Toggle" }, { ui::Prompt::Triangle, "Set PIN" },
+					  { ui::Prompt::Square, "Clear PIN" }, { ui::Prompt::Back, "Back" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
 	bar_.draw(r, fonts_);
 }

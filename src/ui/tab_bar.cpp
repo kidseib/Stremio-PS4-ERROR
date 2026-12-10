@@ -400,6 +400,14 @@ bool TabBar::handle_focused(uint32_t pressed, Fonts &fonts, Navigator &nav) {
 	return (bool)(pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN | platform::BUTTON_ACCEPT));
 }
 
+#if !defined(STREMIO_PS4)
+void TabBar::mouse_hover(int local) {
+	if (local < 0 || local > (int)items().size()) return;
+	index_ = local;
+	keep_visible();
+}
+#endif
+
 void TabBar::update(double dt, bool focused) {
 	focused_ = focused;
 	if (!focused) {
@@ -461,6 +469,9 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 		const bool focused = focused_ && index_ == i;
 		nav_item(r, item.kind == ITEM_TAB ? fonts.body : fonts.small, item.label, S(12), y, w - S(24), active,
 				focused, i < MAX_ITEMS ? focus_[i] : 0.0f, item.icon, !compact);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(MOUSE_BASE + i, S(12), y, w - S(24), item_h());
+#endif
 	}
 
 	// The signed-in profile, at the foot of the rail: avatar, name, and the
@@ -486,6 +497,9 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 		r.text(fonts.small, fonts.small.ellipsize(pfocus > 0.5f ? "Switch profile" : "Watch profile", room), tx, py + S(62),
 				pfocus > 0.5f ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);
 	}
+#if !defined(STREMIO_PS4)
+	ui::mouse_target(MOUSE_BASE + profile, px, py, pw, S(86));
+#endif
 
 	toast_.draw(r, fonts.body, W / 2, H - S(120));
 }

@@ -95,6 +95,10 @@ bool init_gpu() {
 	if (piglet < 0) {
 		return false;
 	}
+	if (shaders < 0) {
+		platform::log("precompiled shaders module failed");
+		return false;
+	}
 	for (PrecompiledShader *e = scePrecompiledShaderEntries; e && e->ident; ++e) {
 		g_shaders[e->ident] = e;
 	}
@@ -365,6 +369,13 @@ bool should_quit() {
 	return false;
 }
 
+bool take_text_input(std::string &) {
+	return false; // no direct typing path on the console
+}
+
+void set_text_input_active(bool) {}
+
+
 std::string data_dir() {
 	sceKernelMkdir("/data/prism_ps4", 0700); // fine if it exists
 	chmod("/data/prism_ps4", 0700);          // 1.6.2 and earlier created it 0777
@@ -402,6 +413,20 @@ bool list_dir(const std::string &path, std::vector<std::string> &names) {
 	return true;
 }
 
+PadKind pad_kind() {
+	return PAD_PLAYSTATION;
+}
+
+// The console has no browser to hand a link to, and no clipboard to share it
+// with: the QR code and the typed-in code are the way in there.
+bool open_url(const std::string &) {
+	return false;
+}
+
+bool copy_text(const std::string &) {
+	return false;
+}
+
 int64_t unix_time() {
 	OrbisKernelTimeval tv;
 	if (sceKernelGettimeofday(&tv) != 0) {
@@ -419,8 +444,10 @@ bool read_file(const std::string &path, std::string &out) {
 	while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
 		out.append(buf, n);
 	}
+	const bool ok = !ferror(f);
 	fclose(f);
-	return true;
+	if (!ok) out.clear();
+	return ok;
 }
 
 bool write_file(const std::string &path, const std::string &data) {

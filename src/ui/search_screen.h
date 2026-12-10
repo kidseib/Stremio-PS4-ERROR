@@ -25,6 +25,22 @@ public:
 	SearchScreen(Fonts &fonts, Navigator &nav, bool youtube_only = false);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+	bool wants_text_input() const override {
+#if defined(_WIN32)
+		return area_ == FIELD; // direct typing on the query field
+#else
+		return false;          // PS4 and Linux use the on-screen keyboard
+#endif
+	}
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_down(int target, float x, float y) override;
+	void mouse_drag(int target, float x, float y) override;
+	void mouse_up(int target, float x, float y) override;
+	void mouse_wheel(float delta) override;
+	void mouse_right_click(int target, float x, float y) override;
+#endif
 
 private:
 	enum Area { FIELD, RESULTS, BAR };
@@ -46,13 +62,17 @@ private:
 	int service_base() const { return stremio_offered() ? 2 : 1; }
 	int youtube_filter() const { return service_base() + (int)services_.size(); }
 	CardRow row_for_service(const Service &service) const;
+#if !defined(STREMIO_PS4)
+	void apply_menu(ui::TextMenu::Action action);
+#endif
 
 	Fonts &fonts_;
 	Navigator &navigator_;
 	bool youtube_only_ = false;
 	tabs::TabBar bar_;
 	Area area_ = FIELD;
-	std::string query_;
+	// The query is one real text field: caret, selection, clipboard, word motion.
+	ui::TextField field_;
 	float search_delay_ = -1; // seconds until the typed query is searched
 	std::vector<CardRow> rows_;      // assembled view (Stremio + services)
 	std::vector<CardRow> service_rows_; // one row per asked server
@@ -75,6 +95,13 @@ private:
 	std::vector<ui::QuickMenu::Item> menu_items_;
 	int row_ = 0;
 	float content_scroll_ = 0;
+	float wheel_scroll_ = 0; // pixel scroll under the pointer; pad movement clears it
+	float field_scroll_ = 0; // horizontal scroll of the query field
+	bool dragging_text_ = false;
+#if !defined(STREMIO_PS4)
+	ui::TextMenu menu_;
+	int menu_hover_ = -1;
+#endif
 	int seen_search_rev_ = -1;
 	float cursor_time_ = 0;
 	ui::Toast toast_;

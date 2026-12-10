@@ -21,7 +21,7 @@
 // always receives the real text.
 #pragma once
 
-#include "screen.h"
+#include "components.h"
 
 #include <cstddef>
 #include <functional>
@@ -39,6 +39,15 @@ public:
 	// Circle is backspace here, so the caller may auto-repeat it while this
 	// screen is on top. It never asks the navigator to pop.
 	bool wants_back_repeat() const override { return !submit_on_back_; }
+	bool wants_text_input() const override { return true; }
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_down(int target, float x, float y) override;
+	void mouse_drag(int target, float x, float y) override;
+	void mouse_up(int target, float x, float y) override;
+	void mouse_right_click(int target, float x, float y) override;
+#endif
 
 private:
 	enum class Action { Insert, Space, Backspace, Clear, Shift, Mode, Reveal, Done, Cancel };
@@ -60,17 +69,16 @@ private:
 	void set_mode(int mode);
 	void cancel();
 	void submit();
-	// The field contents as drawn (dots for a hidden password).
-	std::string shown_text() const;
-	// The slice of shown_text() that fits the field around the caret. These are
-	// non-const because Font::measure() fills the glyph cache.
-	std::string visible_text(size_t &start);
-	std::string caret_prefix(size_t start);
+#if !defined(STREMIO_PS4)
+	void apply_menu(int action);
+#endif
 
 	Fonts &fonts_;
 	Navigator &nav_;
-	std::string title_, prompt_, text_;
-	bool password_ = false;
+	std::string title_, prompt_;
+	// The value: one real text field, so the PC editing keys and the clipboard
+	// work the same here as on the search box.
+	ui::TextField field_;
 	Done done_;
 	bool submit_on_back_;
 	std::vector<Key> keys_;
@@ -78,6 +86,11 @@ private:
 	int mode_ = 0; // 0 = letters (with number row), 1 = symbols
 	bool shift_ = false;
 	bool reveal_ = false;
-	size_t caret_ = 0;
 	float cursor_time_ = 0;
+	float field_scroll_ = 0;
+	bool dragging_text_ = false;
+#if !defined(STREMIO_PS4)
+	ui::TextMenu menu_;
+	int menu_hover_ = -1;
+#endif
 };

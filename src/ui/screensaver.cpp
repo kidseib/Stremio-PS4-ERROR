@@ -4,10 +4,12 @@
 #include "../core/access_policy.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../providers/provider_client.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
 #include "../core/unified.h"
+#include "../net/artwork.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
 #include "../render/font.h"
@@ -118,7 +120,8 @@ const std::vector<Art> &posters() {
 	if (s.logged_in() && access_policy::stremio_allowed(policy)) {
 		for (const LibraryItem *item : s.library("", Stremio::LibrarySort::LAST_WATCHED)) {
 			if (!access_policy::rating_allowed(policy, access_policy::effective_certification(item->id, item->certification))) continue;
-			const std::vector<std::string> images = item->poster_images();
+			const std::vector<std::string> images = artwork::chain(item->id, item->type, item->name,
+					item->poster_images(), item->landscape_images(), item->logo_images());
 			if (images.empty()) continue;
 			list.push_back({ images.front(), {} });
 			// Leave room for every provider's artwork: the Stremio library alone
@@ -133,7 +136,7 @@ const std::vector<Art> &posters() {
 		for (const providers::Connection &connection : providers::store().all()) {
 			if (!providers::supports(connection, providers::CAP_BROWSE) || !unified::included(connection, policy))
 				continue;
-			jellyfin::fetch_latest(connection, "", 8,
+			provider_client::fetch_latest(connection, "", 8,
 					[connection, policy, gen](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
 						if (!ok || gen != pool_gen) return; // policy changed while loading
 						std::vector<Art> &pool = posters_mutable();
@@ -142,9 +145,9 @@ const std::vector<Art> &posters() {
 							if (item.image_tag.empty()) continue;
 							if (!access_policy::rating_allowed(policy, item.official_rating)) continue;
 							if (pool.size() >= 16) break;
-							pool.push_back({ jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 720,
+							pool.push_back({ provider_client::artwork_url(connection, item.id, item.image_tag, 720,
 															 false, connection.id),
-									jellyfin::auth_headers(connection) });
+									provider_client::auth_headers(connection) });
 						}
 					});
 		}
@@ -161,7 +164,16 @@ void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, f
 		mode = rotation[((cycle % 3) + 3) % 3];
 	}
 	static const std::vector<Art> empty;
-	const std::vector<Art> &art = mode == Mode::PosterDrift || mode == Mode::Cinema ? posters() : empty;
+	const std::vector<Art> &all = mode == Mode::PosterDrift || mode == Mode::Cinema ? posters() : empty;
+	// A slide exists only once its picture is ready. A URL that fails (a dead
+	// poster) is skipped instead of leaving an empty frame; with nothing ready
+	// the mode's own placeholder shapes are drawn.
+	std::vector<Art> ready;
+	ready.reserve(all.size());
+	for (const Art &art : all) {
+		if (images::get(art.url, art.headers).valid()) ready.push_back(art);
+	}
+	const std::vector<Art> &art = ready;
 	const float speed = speed_factor(settings);
 	r.push(0, 0, 1.0f, fade);
 	switch (mode) {

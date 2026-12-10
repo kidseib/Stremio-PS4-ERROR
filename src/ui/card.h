@@ -54,6 +54,11 @@ struct Card {
 	static Card from_meta(const MetaItem &m);
 };
 
+// The generated placeholder: the title's initials on a coloured tile whose
+// colour is stable for that title (net/artwork.h). Never a black box and never
+// a broken picture; it also fills the card while its picture downloads.
+void draw_title_tile(Renderer &r, Fonts &fonts, const std::string &title, float x, float y, float w, float h);
+
 // Draws `c` at (x, y), w x h, scaled up and ringed by its focus.
 void draw_card(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h);
 

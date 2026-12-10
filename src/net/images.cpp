@@ -1,7 +1,11 @@
 #include "images.h"
 
+#include "artwork.h"
+
 #include "../core/diagnostics.h"
+#include "../core/system_profile.h"
 #include "../platform/platform.h"
+#include "../platform/threads.h"
 #include "http.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -9,10 +13,12 @@
 #define STBI_ONLY_JPEG
 #include "stb_image.h"
 
+#if !defined(STREMIO_NO_FFMPEG) && !defined(STREMIO_NO_IMAGE_FFMPEG)
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
 }
+#endif
 
 #include <cstring>
 #include <deque>
@@ -27,9 +33,12 @@ const size_t MAX_TEXTURES = 160;
 // shared with the UI and any video frame texture. A 640 x 960 poster is 2.4 MB
 // as RGBA, so the old "160 textures" cap could claim ~390 MB and make the
 // player's 1920 x 1088 frame upload fail with no GL error check (1.8.5). Cap
-// the cache by bytes as well: 96 MB leaves room for the UI on PS4, and the
-// player releases it entirely before opening a stream.
-const size_t MAX_TEXTURE_BYTES = 96u * 1024 * 1024;
+// the cache by bytes as well: the start-up profile picks the limit (96 MB on
+// the PS4), and the player releases it entirely before opening a stream.
+size_t texture_limit() {
+	const int mb = system_profile::values().art_cache_mb;
+	return (size_t)std::max(32, mb) * 1024 * 1024;
+}
 const size_t MAX_FAILED = 160;
 const size_t MAX_LOADING = 8;      // includes decoded images waiting for upload
 const int UPLOADS_PER_FRAME = 2;    // avoid frame hitches
@@ -67,6 +76,46 @@ int g_playback_depth = 0; // nested leases keep the first begin/last end only
 uint64_t g_epoch = 0;
 const Texture INVALID;
 
+// Counters for the log: what a screen needed, and where each picture came
+// from. The first picture's time is measured from the first request.
+struct Counters {
+	int requests = 0; // HTTP downloads started
+	int disk = 0;     // pictures read from the data folder instead
+	int ready = 0;
+	int failed = 0;
+	double started = -1;
+	double first_ready = -1;
+} g_stats;
+double g_last_report = 0;
+int g_reported_ready = -1;
+
+// Saved pictures are read and decoded off the main loop, one small worker.
+// Results arrive here and are uploaded by update() like a download.
+struct DiskJob {
+	std::string url;
+	std::string file; // a path, or an "artfile:" pseudo URL
+	uint64_t epoch = 0;
+};
+
+struct DiskDone {
+	std::string url;
+	std::shared_ptr<Decoded> image;
+	uint64_t epoch = 0;
+};
+
+struct DiskWork {
+	threads::Mutex lock;
+	threads::CondVar ready;
+	std::deque<DiskJob> jobs;
+	std::deque<DiskDone> done;
+	bool started = false;
+};
+
+DiskWork &disk_work() {
+	static DiskWork w;
+	return w;
+}
+
 // Halves the image (2x2 box filter) until it is at most MAX_WIDTH wide.
 void shrink(Decoded &img) {
 	while (img.width > MAX_WIDTH && img.width >= 2 && img.height >= 2) {
@@ -91,6 +140,11 @@ void shrink(Decoded &img) {
 // WebP, which stb_image can't read (metahub serves newer posters as WebP):
 // FFmpeg's decoder takes the whole RIFF file as one packet.
 bool decode_webp(const std::string &data, Decoded &out) {
+#if defined(STREMIO_NO_FFMPEG) || defined(STREMIO_NO_IMAGE_FFMPEG)
+	(void)data;
+	(void)out;
+	return false; // this build keeps artwork on stb; the player may still use FFmpeg
+#else
 	if (data.size() < 12 || memcmp(data.data(), "RIFF", 4) != 0 || memcmp(data.data() + 8, "WEBP", 4) != 0) return false;
 	const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_WEBP);
 	if (!codec) return false;
@@ -108,8 +162,8 @@ bool decode_webp(const std::string &data, Decoded &out) {
 			if (err == AVERROR(EAGAIN) && avcodec_send_packet(ctx, nullptr) == 0) err = avcodec_receive_frame(ctx, frame);
 			const int w = frame->width, h = frame->height;
 			SwsContext *sws = err == 0 && size_ok(w, h) ? sws_getContext(w, h, (AVPixelFormat)frame->format, w, h, AV_PIX_FMT_RGBA,
-												   SWS_BILINEAR, nullptr, nullptr, nullptr)
-									   : nullptr;
+														   SWS_BILINEAR, nullptr, nullptr, nullptr)
+													   : nullptr;
 			if (sws) {
 				out.width = w;
 				out.height = h;
@@ -137,11 +191,113 @@ bool decode_webp(const std::string &data, Decoded &out) {
 	av_packet_free(&packet);
 	avcodec_free_context(&ctx);
 	return ok;
+#endif
 }
 
-void start(const std::string &url, const std::vector<std::string> &headers) {
+// One decode path for a download and for a saved file. Worker thread.
+bool decode_bytes(const std::string &data, Decoded &out) {
+	int w = 0, h = 0, n = 0;
+	const bool stb = stbi_info_from_memory((const stbi_uc *)data.data(), (int)data.size(), &w, &h, &n);
+	if (stb && !size_ok(w, h)) return false;
+	uint8_t *px = !stb ? nullptr : stbi_load_from_memory((const stbi_uc *)data.data(), (int)data.size(), &w, &h, &n, 4);
+	if (px) {
+		out.width = w;
+		out.height = h;
+		out.rgba.assign(px, px + (size_t)w * h * 4);
+		stbi_image_free(px);
+	} else if (!decode_webp(data, out)) {
+		return false;
+	}
+	shrink(out);
+	return true;
+}
+
+// The single disk worker. It only reads and decodes; the main thread uploads.
+void *disk_main(void *) {
+	DiskWork &w = disk_work();
+	for (;;) {
+		DiskJob job;
+		{
+			threads::Lock guard(w.lock);
+			while (w.jobs.empty()) w.ready.wait(w.lock);
+			job = w.jobs.front();
+			w.jobs.pop_front();
+		}
+		auto img = std::make_shared<Decoded>();
+		std::string data;
+		const bool ok = artwork::read_cached(job.file, data) && decode_bytes(data, *img);
+		DiskDone result;
+		result.url = job.url;
+		result.image = ok ? img : nullptr;
+		result.epoch = job.epoch;
+		{
+			threads::Lock guard(w.lock);
+			w.done.push_back(std::move(result));
+		}
+	}
+	return nullptr;
+}
+
+void start_disk_worker() {
+	DiskWork &w = disk_work();
+	if (w.started) return;
+	w.started = true;
+	if (!threads::start(disk_main, nullptr, 512 * 1024, "prism-art")) {
+		platform::log("images: disk worker could not start; pictures will download");
+		w.started = false;
+	}
+}
+
+void enqueue_disk(const std::string &url, const std::string &file) {
+	DiskWork &w = disk_work();
+	DiskJob job;
+	job.url = url;
+	job.file = file;
+	job.epoch = g_epoch;
+	{
+		threads::Lock guard(w.lock);
+		w.jobs.push_back(std::move(job));
+	}
+	w.ready.notify_one();
+}
+
+// Reports the numbers the owner asked for: time to the first picture and how
+// many a screen loaded. One line per change at most twice a second.
+void report() {
+	const double now = platform::now();
+	if (g_stats.first_ready < 0 && g_stats.ready > 0 && g_stats.started >= 0) {
+		g_stats.first_ready = now - g_stats.started;
+		platform::log("art: first picture %.2f s after the first request", g_stats.first_ready);
+	}
+	if (g_stats.ready == g_reported_ready) return;
+	if (now - g_last_report < 0.5 && g_reported_ready >= 0) return;
+	g_reported_ready = g_stats.ready;
+	g_last_report = now;
+	platform::log("art: %d pictures ready (%d from disk, %d downloaded), %d failed, %zu saved on disk", g_stats.ready,
+			g_stats.disk, g_stats.requests, g_stats.failed, artwork::cached_count());
+}
+
+void start(const std::string &url, const std::vector<std::string> &headers, const std::string &title) {
 	g_entries[url].last_used = g_frame;
 	g_loading++;
+	if (g_stats.started < 0) {
+		g_stats.started = platform::now();
+		g_last_report = g_stats.started;
+	}
+	// A picture already saved is read from disk and never requested again.
+	std::string file;
+	if (artwork::is_file_url(url)) {
+		file = url;
+	} else {
+		file = artwork::cached_file(url);
+	}
+	if (!file.empty()) {
+		g_stats.disk++;
+		start_disk_worker();
+		enqueue_disk(url, file);
+		return;
+	}
+	g_stats.requests++;
 	const uint64_t epoch = g_epoch;
 	http::Request request;
 	request.url = url;
@@ -152,38 +308,27 @@ void start(const std::string &url, const std::vector<std::string> &headers) {
 			[url, epoch](http::Response &res) {
 				auto decoded = std::static_pointer_cast<Decoded>(res.payload);
 				if (g_playback || epoch != g_epoch) { // stale before/after playback
-					g_loading--;
+					if (g_loading > 0) g_loading--;
 					return;
 				}
 				if (!res.ok() || !decoded) {
 					g_entries[url].state = State::FAILED;
-					g_loading--;
+					if (g_loading > 0) g_loading--;
+					g_stats.failed++;
 					return;
 				}
 				g_pending.emplace_back(url, decoded);
 			},
-			[](http::Response &res) { // worker thread: decode + shrink
+			[url, title](http::Response &res) { // worker thread: decode + shrink + save
 				if (!res.ok()) {
 					return;
 				}
 				auto img = std::make_shared<Decoded>();
-				int w = 0, h = 0, n = 0;
-				const bool stb = stbi_info_from_memory((const stbi_uc *)res.body.data(), (int)res.body.size(), &w, &h, &n);
-				if (stb && !size_ok(w, h)) {
-					res.error = "image too large";
-					return;
-				}
-				uint8_t *px = !stb ? nullptr : stbi_load_from_memory((const stbi_uc *)res.body.data(), (int)res.body.size(), &w, &h, &n, 4);
-				if (px) {
-					img->width = w;
-					img->height = h;
-					img->rgba.assign(px, px + (size_t)w * h * 4);
-					stbi_image_free(px);
-				} else if (!decode_webp(res.body, *img)) {
+				if (!decode_bytes(res.body, *img)) {
 					res.error = "image decode failed";
 					return;
 				}
-				shrink(*img);
+				artwork::store(url, title, res.body);
 				res.body.clear();
 				res.payload = img;
 			});
@@ -204,7 +349,7 @@ const Texture &get(const std::string &url, const std::vector<std::string> &heade
 	}
 	auto it = g_entries.find(url);
 	if (it == g_entries.end()) {
-		if (g_loading < MAX_LOADING) start(url, headers);
+		if (g_loading < MAX_LOADING) start(url, headers, std::string());
 		if (state) *state = State::LOADING;
 		return INVALID;
 	}
@@ -214,10 +359,24 @@ const Texture &get(const std::string &url, const std::vector<std::string> &heade
 }
 
 const Texture &first(const std::vector<std::string> &urls, const std::vector<std::string> &headers) {
+	return first(urls, headers, std::string());
+}
+
+const Texture &first(const std::vector<std::string> &urls, const std::vector<std::string> &headers,
+		const std::string &title) {
+	if (g_playback) return INVALID;
 	for (const std::string &url : urls) {
+		if (url.empty()) continue;
 		State state;
-		const Texture &t = get(url, headers, &state);
-		if (state == State::READY) return t;
+		auto it = g_entries.find(url);
+		if (it == g_entries.end()) {
+			if (g_loading >= MAX_LOADING) return INVALID; // a later frame starts it
+			start(url, headers, title);
+			return INVALID; // wait before trying fallbacks
+		}
+		it->second.last_used = g_frame;
+		state = it->second.state;
+		if (state == State::READY) return it->second.texture;
 		if (state == State::LOADING) return INVALID; // wait before trying fallbacks
 	}
 	return INVALID;
@@ -225,7 +384,32 @@ const Texture &first(const std::vector<std::string> &urls, const std::vector<std
 
 void update() {
 	g_frame++;
+	artwork::flush();
 	if (g_playback) return;
+	// Decoded saved pictures arrive from the disk worker.
+	{
+		DiskWork &w = disk_work();
+		threads::Lock guard(w.lock);
+		while (!w.done.empty() && g_pending.size() < MAX_LOADING) {
+			auto job = w.done.front();
+			w.done.pop_front();
+			// A picture decoded across begin_playback() would recreate the cache
+			// entry the player released, and upload a texture nothing frees. The
+			// epoch rules it out, exactly like the HTTP path.
+			if (job.epoch != g_epoch) {
+				if (g_loading > 0) g_loading--;
+				continue;
+			}
+			auto entry = g_entries.find(job.url);
+			if (job.image) {
+				g_pending.emplace_back(job.url, job.image);
+			} else {
+				if (entry != g_entries.end()) entry->second.state = State::FAILED;
+				g_stats.failed++;
+				if (g_loading > 0) g_loading--;
+			}
+		}
+	}
 	for (int i = 0; i < UPLOADS_PER_FRAME && !g_pending.empty(); i++) {
 		auto job = g_pending.front();
 		g_pending.pop_front();
@@ -238,19 +422,22 @@ void update() {
 			platform::log("images: %dx%d texture failed; cache %zu textures, %.1f MB", job.second->width,
 					job.second->height, g_entries.size(), g_bytes / (1024.0 * 1024.0));
 			e.state = State::FAILED;
+			g_stats.failed++;
 		} else {
 			e.state = State::READY;
 			e.bytes = bytes;
 			g_bytes += bytes;
+			g_stats.ready++;
 		}
-		g_loading--;
+		if (g_loading > 0) g_loading--;
 	}
+	report();
 	// Evict old textures and negative cache entries independently.
 	for (State state : { State::READY, State::FAILED }) {
 		const size_t limit = state == State::READY ? MAX_TEXTURES : MAX_FAILED;
 		size_t count = 0;
 		for (const auto &kv : g_entries) count += kv.second.state == state;
-		while (count > limit || (state == State::READY && g_bytes > MAX_TEXTURE_BYTES)) {
+		while (count > limit || (state == State::READY && g_bytes > texture_limit())) {
 			auto oldest = g_entries.end();
 			for (auto it = g_entries.begin(); it != g_entries.end(); ++it) {
 				if (it->second.state == state && (oldest == g_entries.end() || it->second.last_used < oldest->second.last_used)) {
@@ -297,6 +484,16 @@ void end_playback() {
 	g_playback = false;
 	platform::log("playback: image cache resumed");
 	diagnostics::record(diagnostics::Event::ImageCache, 0, 0, 0);
+}
+
+Stats stats() {
+	Stats out;
+	out.requests = g_stats.requests;
+	out.disk_hits = g_stats.disk;
+	out.ready = g_stats.ready;
+	out.failed = g_stats.failed;
+	out.first_ready_seconds = g_stats.first_ready;
+	return out;
 }
 
 } // namespace images

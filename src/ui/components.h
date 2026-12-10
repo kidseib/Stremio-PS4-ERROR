@@ -4,6 +4,8 @@
 #pragma once
 
 #include "screen.h"
+#include "text_field.h"
+#include "text_input.h"
 #include "theme.h"
 
 #include <string>
@@ -49,16 +51,125 @@ void status(Renderer &r, float cx, float cy, const Color &c = theme::ACCENT);
 // Initial in a circle, for the signed-in account.
 void avatar(Renderer &r, Font &font, const std::string &name, float x, float y, float size);
 
-// Controller hints: each is a kbd key cap ("×", "○", "L1") and a label.
+#if !defined(STREMIO_PS4)
+// Mouse hit testing. Screens register every clickable rectangle while they
+// draw; the last one registered wins, so the topmost control is the target.
+// The main loop hit-tests the previous frame before calling the screen's
+// hover/click handlers. PS4 compiles all of this out.
+void mouse_begin_frame();
+void mouse_target(int id, float x, float y, float w, float h);
+int mouse_hit(float x, float y);
+// The control under the pointer and the one it is held on. The main loop sets
+// them; mouse_draw_states then tints those rectangles, so every button in the
+// app reacts to the pointer without each screen drawing its own states.
+void mouse_set_state(int hovered, int pressed, bool held);
+void mouse_draw_states(Renderer &r);
+// Clicks in the current press (2 for a double-click) and whether Shift is held,
+// so a text field can place the caret, select a word or extend a selection.
+int mouse_clicks();
+bool mouse_shift();
+void mouse_draw_pointer(Renderer &r, float x, float y);
+// A left arrow shown over the rail strip on a pushed page, where a click
+// goes Back. The target id is reserved below the rail's own ids.
+constexpr int MOUSE_BACK = 899999;
+void mouse_back_edge(float width);
+void mouse_draw_back_pointer(Renderer &r, float x, float y);
+#endif
+
+// A button prompt, named by its meaning rather than its glyph, so one
+// Settings choice decides how every screen draws it. Off shows keyboard
+// words; Xbox and PlayStation show their face buttons.
+enum class Prompt {
+	Accept,
+	// The same action on the keyboard, for a player where Space is the natural
+	// pause key. The pad shows Accept's own glyph for it.
+	Space,
+	Back,
+	Backspace,
+	Triangle,
+	Square,
+	Options,
+	L1,
+	R1,
+	Shoulders,
+	Up,
+	Down,
+	Left,
+	Right,
+	UpDown,
+	LeftRight,
+};
+
+// A hint is a prompt and the action it performs.
 struct Hint {
-	std::string key, label;
+	Prompt prompt;
+	std::string label;
 };
 float hints_width(Font &font, const std::vector<Hint> &hints);
 // Draws the hints from x (left edge) with the text baseline at `baseline`.
 void hints(Renderer &r, Font &font, const std::vector<Hint> &hints, float x, float baseline);
-// A single key cap, e.g. the L1 / R1 marks around the tab bar. Returns its width.
-float kbd_width(Font &font, const std::string &key);
-float kbd(Renderer &r, Font &font, const std::string &key, float x, float baseline);
+// The same hints as clickable chips for a mouse or trackpad: the key (or the
+// pad face) stays small on the left, and each chip is a real target that
+// highlights under the pointer. `base` is the first target id; a screen maps
+// target - base back to its hint index. Returns the width used.
+constexpr int MOUSE_HINTS = 910000;
+float hint_buttons_width(Font &font, const std::vector<Hint> &list);
+float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float x, float baseline, int base, int hovered);
+
+// A single prompt cap, e.g. the L1 / R1 marks around the tab bar. Returns its
+// width. The cap is drawn in the style chosen in Settings.
+float kbd_width(Font &font, Prompt prompt);
+float kbd(Renderer &r, Font &font, Prompt prompt, float x, float baseline);
+// The prompt's name for a sentence, e.g. "Press X to retry", in the chosen
+// style. Use this instead of spelling a pad button in status text.
+std::string prompt_name(Prompt prompt);
+
+// An editable text field drawn in the app's style: fill, selection highlight,
+// the caret, and the horizontal scroll that keeps the caret inside the box.
+// `scroll` belongs to the screen and is updated here. Every text field in the
+// app goes through this, so they all look and behave the same.
+struct TextFieldPaint {
+	bool focused = false;
+	bool caret = true;      // draw the caret at all
+	double time = 0;        // blink phase, in seconds
+	std::string placeholder;
+};
+void text_field(Renderer &r, Font &font, TextField &field, float &scroll, float x, float y, float w, float h,
+		float pad, const TextFieldPaint &paint);
+
+#if !defined(STREMIO_PS4)
+// The right-click menu of a text field: Cut, Copy, Paste, Select all. A screen
+// opens it at the pointer, closes it on a click outside, and forwards the ids
+// this class owns. Ids sit above every screen's own target ids.
+constexpr int MOUSE_TEXT_MENU = 940000;
+class TextMenu {
+public:
+	enum Action { ACT_CUT = 0, ACT_COPY, ACT_PASTE, ACT_SELECT_ALL, ACT_COUNT };
+
+	// `clipboard_has_text` decides whether Paste is offered at all.
+	void open(float x, float y, bool has_selection, bool password, bool clipboard_has_text);
+	void close() { open_ = false; }
+	bool is_open() const { return open_; }
+	static bool owns(int target) { return target >= MOUSE_TEXT_MENU && target < MOUSE_TEXT_MENU + ACT_COUNT; }
+	static Action action_of(int target) { return (Action)(target - MOUSE_TEXT_MENU); }
+	// True when the pointer is inside the popup.
+	bool hit(float x, float y) const;
+	// Keyboard: a menu opens on the first action it can offer, and Up/Down step
+	// through the enabled rows, so a menu works without a mouse too.
+	int selected() const { return selected_; }
+	void select(int index);
+	void move(int delta);
+	Action action() const { return (Action)selected_; }
+	// Draws the popup last, over the screen, and registers its targets.
+	void draw(Renderer &r, Font &font, int hovered) const;
+
+private:
+	bool open_ = false;
+	float x_ = 0, y_ = 0, w_ = 0, h_ = 0;
+	int selected_ = 0;
+	bool enabled_[ACT_COUNT] = {};
+};
+#endif
 
 // A short message that fades out by itself (alert style).
 class Toast {

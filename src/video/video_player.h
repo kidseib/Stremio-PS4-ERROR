@@ -51,6 +51,9 @@ public:
 	virtual double position() const = 0; // seconds
 	virtual double duration() const = 0; // seconds, 0 if unknown
 	virtual std::string error() const = 0;
+	// One-time warning to show when playback starts (e.g. audio output
+	// failed and the video plays silently). Empty when there is nothing to say.
+	virtual std::string notice() const { return std::string(); }
 	// Metadata discovered as part of normal asynchronous media opening.
 	virtual smart::Format detected_format() const { return {}; }
 	// Monotonic count of frames whose texture upload was verified successful.

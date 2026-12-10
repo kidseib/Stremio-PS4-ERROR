@@ -34,6 +34,11 @@ public:
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
 	void on_show() override;
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
+#endif
 
 private:
 	// Home is a server's landing page (resume + newest per library); Grid is one

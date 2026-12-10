@@ -76,6 +76,9 @@ struct Settings {
 		const auto it = unified_services.find(connection_id);
 		return it != unified_services.end() && it->second;
 	}
+	// Size cap for the torrent piece cache on disk, in MiB. Pieces saved here
+	// are what a seek far ahead and a rewatch play from. 0 keeps it off.
+	int torrent_cache_mb = 4096;
 	// Wrong-PIN throttling, persisted so a restart does not reset the wait.
 	int pin_failures = 0;
 	int64_t pin_lock_until = 0;

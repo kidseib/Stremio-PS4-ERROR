@@ -9,6 +9,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#if !defined(STREMIO_PS4)
+#include <filesystem>
+#endif
 
 namespace {
 const int ATLAS = 1024;
@@ -79,25 +82,40 @@ void *ft_realloc(FT_Memory, long, long new_size, void *block) {
 }
 FT_MemoryRec_ ft_memory = { nullptr, ft_alloc, ft_free, ft_realloc };
 
+// Reads through the platform layer so UTF-8 paths work on Windows. FreeType
+// and HarfBuzz keep the bytes; the caller must keep `keep` alive with the face.
+FT_Face open_face(FT_Library library, const std::string &path, std::shared_ptr<std::string> &keep,
+		FT_Error &error) {
+	keep = std::make_shared<std::string>();
+	if (!platform::read_file(path, *keep) || keep->empty()) {
+		error = FT_Err_Cannot_Open_Resource;
+		keep.reset();
+		return nullptr;
+	}
+	FT_Face face = nullptr;
+	error = FT_New_Memory_Face(library, reinterpret_cast<const FT_Byte *>(keep->data()), (FT_Long)keep->size(), 0, &face);
+	if (error) {
+		keep.reset();
+		return nullptr;
+	}
+	return face;
+}
+
 // HarfBuzz reads the font files itself; one face per file, shared by sizes.
 hb_face_t *shared_hb_face(const std::string &path) {
 	static std::unordered_map<std::string, hb_face_t *> faces;
 	auto it = faces.find(path);
 	if (it != faces.end()) return it->second;
 	hb_face_t *face = nullptr;
-	if (FILE *f = fopen(path.c_str(), "rb")) {
-		fseek(f, 0, SEEK_END);
-		const long size = ftell(f);
-		fseek(f, 0, SEEK_SET);
-		char *data = size > 0 ? (char *)malloc((size_t)size) : nullptr;
-		if (data && fread(data, 1, (size_t)size, f) == (size_t)size) {
-			hb_blob_t *blob = hb_blob_create(data, (unsigned)size, HB_MEMORY_MODE_READONLY, data, free);
+	std::string bytes;
+	if (platform::read_file(path, bytes) && !bytes.empty()) {
+		char *data = (char *)malloc(bytes.size());
+		if (data) {
+			memcpy(data, bytes.data(), bytes.size());
+			hb_blob_t *blob = hb_blob_create(data, (unsigned)bytes.size(), HB_MEMORY_MODE_READONLY, data, free);
 			face = hb_face_create(blob, 0);
 			hb_blob_destroy(blob);
-		} else {
-			free(data);
 		}
-		fclose(f);
 	}
 	if (!face) platform::log("font %s: HarfBuzz couldn't read it", path.c_str());
 	faces[path] = face;
@@ -120,12 +138,13 @@ int Font::fallback_for(uint32_t codepoint) {
 	int found = -1;
 	for (size_t i = 0; i < fallbacks_.size() && found < 0; i++) {
 		if (probes.size() <= i) {
-			FT_Face f = nullptr;
-			if (const FT_Error error = FT_New_Face(library_, fallbacks_[i].c_str(), 0, &f)) {
-				f = nullptr;
-				platform::log("font %s failed to load (FreeType error 0x%02x)", fallbacks_[i].c_str(), error);
-			}
+			static std::vector<std::shared_ptr<std::string>> probe_data;
+			std::shared_ptr<std::string> keep;
+			FT_Error error = 0;
+			FT_Face f = open_face(library_, fallbacks_[i], keep, error);
+			if (!f) platform::log("font %s failed to load (FreeType error 0x%02x)", fallbacks_[i].c_str(), error);
 			probes.push_back(f);
+			probe_data.push_back(keep);
 		}
 		if (probes[i] && FT_Get_Char_Index(probes[i], codepoint) != 0) found = (int)i;
 	}
@@ -149,12 +168,18 @@ uint32_t next_codepoint(const std::string &s, size_t &i) {
 void Font::set_fallbacks(const std::vector<std::string> &paths) {
 	fallbacks_.clear();
 	for (const std::string &p : paths) {
+		bool exists = false;
+#if defined(STREMIO_PS4)
 		if (FILE *f = fopen(p.c_str(), "rb")) {
 			fclose(f);
-			fallbacks_.push_back(p);
-		} else {
-			platform::log("fallback font %s is missing", p.c_str());
+			exists = true;
 		}
+#else
+		std::error_code error;
+		exists = std::filesystem::exists(std::filesystem::u8path(p), error) && !error;
+#endif
+		if (exists) fallbacks_.push_back(p);
+		else platform::log("fallback font %s is missing", p.c_str());
 	}
 }
 
@@ -162,10 +187,12 @@ bool Font::load(const std::string &path, int pixel_size) {
 	if (!library_) {
 		// If that library can't open the primary font (a module it lacks),
 		// FreeType's default setup is used instead.
-		FT_Face test = nullptr;
+		std::shared_ptr<std::string> keep;
 		if (FT_New_Library(&ft_memory, &library_) == 0) {
 			FT_Add_Default_Modules(library_);
-			if (FT_New_Face(library_, path.c_str(), 0, &test) == 0) {
+			FT_Error error = 0;
+			FT_Face test = open_face(library_, path, keep, error);
+			if (test) {
 				FT_Done_Face(test);
 			} else {
 				FT_Done_Library(library_);
@@ -195,6 +222,10 @@ bool Font::load(const std::string &path, int pixel_size) {
 		pixels_[i] = pixels_[i + 1] = pixels_[i + 2] = 255;
 	}
 	atlas_ = make_texture(ATLAS, ATLAS, pixels_.data());
+	if (!atlas_.valid()) {
+		platform::log("font atlas texture failed");
+		return false;
+	}
 	return true;
 }
 
@@ -226,8 +257,9 @@ FT_Face Font::face(int index) {
 	Face &f = faces_[index];
 	if (!f.opened) {
 		f.opened = true;
-		if (const FT_Error error = FT_New_Face(library_, f.path.c_str(), 0, &f.ft)) {
-			f.ft = nullptr;
+		FT_Error error = 0;
+		f.ft = open_face(library_, f.path, f.data, error);
+		if (!f.ft) {
 			platform::log("font %s failed to load (FreeType error 0x%02x)", f.path.c_str(), error);
 		} else {
 			FT_Set_Pixel_Sizes(f.ft, 0, size_);
@@ -317,7 +349,7 @@ const Font::Glyph &Font::glyph_key(uint32_t key) {
 }
 
 void Font::upload_pending(Renderer &r) {
-	if (!dirty_) {
+	if (!dirty_ || !atlas_.valid()) {
 		return;
 	}
 	// Quads queued with the old atlas contents are drawn first.

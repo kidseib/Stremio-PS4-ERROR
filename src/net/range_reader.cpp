@@ -1,18 +1,16 @@
 #include "range_reader.h"
 
 #include "../core/diagnostics.h"
+#include "../core/system_profile.h"
 
 #include "../platform/platform.h"
 #include "urls.h"
-
-#include <unistd.h>
 
 #include <algorithm>
 #include <cstring>
 
 namespace {
 const uint64_t BLOCK = 1024 * 1024;
-const uint64_t AHEAD = 24;  // blocks downloaded ahead of the read position
 const uint64_t BEHIND = 2;  // blocks kept behind it (small backward seeks)
 const int RETRIES = 3;
 // A short outage (Wi-Fi hiccup, CDN reconnect, an add-on restarting) should
@@ -30,23 +28,31 @@ bool retryable_connection_error(const std::string &error) {
 
 RangeReader::RangeReader(const std::string &url, const std::vector<std::string> &headers)
 	: url_(url), headers_(headers) {
-	for (int i = 0; i < WORKERS; i++) {
-		workers_[i].reader = this;
-		workers_[i].index = i;
-	}
+	const system_profile::Values &v = system_profile::values();
+	worker_count_ = std::clamp(v.range_workers, 1, MAX_WORKERS);
+	ahead_blocks_ = (uint64_t)std::clamp(v.range_ahead_mb, 4, 128);
+	for (int i = 0; i < worker_count_; i++) workers_[i].index = i;
 }
 
 RangeReader::~RangeReader() {
 	abort();
-	while (running_ > 0) usleep(2000);
+	while (running_ > 0) threads::sleep_ms(2);
 }
 
 bool RangeReader::open() {
 	started_ = platform::now();
 	// Worker 0 connects first (resolving redirects); the others start once
 	// the final URL is known, so they don't each go through the redirect.
+	// A stack-owned reader (tests, or an embedder) has no shared owner: keep
+	// the old wait-in-destructor behaviour with a non-owning reference.
+	std::shared_ptr<RangeReader> self;
+	try {
+		self = shared_from_this();
+	} catch (const std::bad_weak_ptr &) {
+		self = std::shared_ptr<RangeReader>(this, [](RangeReader *) {});
+	}
 	running_ = 1;
-	if (!threads::start(thread_entry, &workers_[0], 1024 * 1024, "stremio_range0")) {
+	if (!threads::start(thread_entry, new ThreadArg{ self, &workers_[0] }, 1024 * 1024, "stremio_range0")) {
 		running_ = 0;
 		fail("Couldn't start the download thread");
 		return false;
@@ -56,9 +62,13 @@ bool RangeReader::open() {
 		while (!opened_ && error_.empty() && !abort_) arrived_.wait(mutex_);
 		if (!opened_) return false;
 	}
-	for (int i = 1; i < WORKERS; i++) {
+	for (int i = 1; i < worker_count_; i++) {
 		running_++;
-		if (!threads::start(thread_entry, &workers_[i], 1024 * 1024, "stremio_range")) running_--;
+		ThreadArg *arg = new ThreadArg{ self, &workers_[i] };
+		if (!threads::start(thread_entry, arg, 1024 * 1024, "stremio_range")) {
+			delete arg;
+			running_--;
+		}
 	}
 	return true;
 }
@@ -117,7 +127,7 @@ void RangeReader::fail(const std::string &message) {
 }
 
 bool RangeReader::in_window(uint64_t block) const {
-	return block + BEHIND >= want_ && block < want_ + AHEAD;
+	return block + BEHIND >= want_ && block < want_ + ahead_blocks_;
 }
 
 bool RangeReader::taken(uint64_t block) const {
@@ -164,11 +174,11 @@ int RangeReader::read(uint64_t pos, uint8_t *buf, int len) {
 	return n;
 }
 
-void *RangeReader::thread_entry(void *worker) {
-	Worker *w = static_cast<Worker *>(worker);
-	w->reader->download_loop(*w);
-	w->reader->running_--;
-	return nullptr;
+void *RangeReader::thread_entry(void *arg) {
+	std::unique_ptr<ThreadArg> keep(static_cast<ThreadArg *>(arg));
+	keep->reader->download_loop(*keep->worker);
+	keep->reader->running_--;
+	return nullptr; // `keep` may destroy the reader here, off the UI thread
 }
 
 void RangeReader::download_loop(Worker &w) {
@@ -203,7 +213,7 @@ void RangeReader::download_loop(Worker &w) {
 		headers_ = urls::redirect_headers(url_, conn->url(), headers_); // before the other workers start
 		url_ = conn->url(); // the other workers skip the redirects
 		platform::log("range: %llu bytes (HTTP %d), %d connections", (unsigned long long)total, status,
-				WORKERS);
+				worker_count_);
 		opened_ = true;
 		arrived_.notify_all();
 	}
@@ -218,7 +228,7 @@ void RangeReader::download_loop(Worker &w) {
 			for (auto it = blocks_.begin(); it != blocks_.end();) {
 				it = in_window(it->first) ? std::next(it) : blocks_.erase(it);
 			}
-			for (uint64_t b = want_; b < want_ + AHEAD && b < blocks_total; b++) {
+			for (uint64_t b = want_; b < want_ + ahead_blocks_ && b < blocks_total; b++) {
 				if (!blocks_.count(b) && !taken(b)) {
 					next = b;
 					break;
@@ -285,7 +295,7 @@ void RangeReader::download_loop(Worker &w) {
 				}
 				platform::log("range: block %llu failed (%d %s), waiting for the server",
 						(unsigned long long)next, got, err.c_str());
-				usleep(500 * 1000); // a seek or close cancels at the next attempt
+				threads::sleep_ms(500); // a seek or close cancels at the next attempt
 				continue;
 			}
 			if (attempt == RETRIES - 1) {
@@ -301,7 +311,7 @@ void RangeReader::download_loop(Worker &w) {
 					if (got > 0) http_errors_++;
 				}
 				platform::log("range: block %llu failed (%d %s), retrying", (unsigned long long)next, got, err.c_str());
-				usleep(300 * 1000);
+				threads::sleep_ms(300);
 			}
 		}
 		threads::Lock lock(mutex_);

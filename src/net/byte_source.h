@@ -51,7 +51,7 @@ public:
 	// Real counters for the diagnostics overlay. Any thread.
 	virtual Metrics metrics() { return {}; }
 
-	// http(s):// URLs and magnet: links.
+	// http(s):// URLs and, unless PRISM_NO_TORRENT, magnet: links.
 	static bool supports(const std::string &url);
 	static std::unique_ptr<ByteSource> create(const std::string &url, const std::vector<std::string> &headers);
 };

@@ -19,8 +19,23 @@ const Texture &get(const std::string &url, State *state = nullptr);
 const Texture &get(const std::string &url, const std::vector<std::string> &headers, State *state = nullptr);
 
 // First ready texture among `urls` (artwork fallbacks, best first); keeps
-// loading the next candidate while earlier ones fail.
+// loading the next candidate while earlier ones fail. `title` names the
+// picture in the on-disk cache, so another title with the same name can reuse
+// it (see net/artwork.h).
 const Texture &first(const std::vector<std::string> &urls, const std::vector<std::string> &headers = {});
+const Texture &first(const std::vector<std::string> &urls, const std::vector<std::string> &headers,
+		const std::string &title);
+
+// What the cache did so far: pictures ready, how many came from the data
+// folder instead of the network, and seconds until the first one was ready.
+struct Stats {
+	int requests = 0;
+	int disk_hits = 0;
+	int ready = 0;
+	int failed = 0;
+	double first_ready_seconds = -1;
+};
+Stats stats();
 
 // Uploads decoded images (a few per frame) and evicts old ones. Main thread.
 void update();

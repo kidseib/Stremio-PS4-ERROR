@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 class ProviderDetailsScreen : public Screen {
 public:
@@ -23,9 +24,15 @@ public:
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
 	void on_show() override;
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+#endif
 
 private:
 	void load();
+	// The title's art chain, built when the item arrives (not per frame).
+	void rebuild_art();
 	void activate();
 	void open_all_sources(); // one shared resolver/details page for this title
 	void toggle_collection(bool favorite);
@@ -43,6 +50,7 @@ private:
 	bool status_is_error_ = false;
 	std::shared_ptr<int> alive_;
 	bool saved_watch_later_ = false, saved_favorite_ = false;
+	std::vector<std::string> art_urls_;
 	tabs::TabBar bar_;
 };
 

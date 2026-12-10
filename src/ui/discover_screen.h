@@ -16,8 +16,16 @@ public:
 	DiscoverScreen(Fonts &fonts, Navigator &nav);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
+#endif
 
 private:
+	// Header chips are real buttons on Windows: the click becomes the key.
+	int hint_hover_ = -1;
+	uint32_t hint_press_ = 0;
 	enum Zone { GRID, BAR };
 	// The filter drop-down's columns: type, catalog, genre / year.
 	enum { TYPE, CATALOG, FILTER, COLUMNS };

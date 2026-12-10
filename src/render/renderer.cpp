@@ -5,7 +5,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdlib>
 #include <cstring>
+
+namespace {
+bool gl_debug_enabled() {
+	static const bool enabled = getenv("PRISM_GL_DEBUG") != nullptr;
+	return enabled;
+}
+} // namespace
 
 Texture make_texture(int width, int height, const uint8_t *rgba) {
 	Texture t;
@@ -84,6 +93,11 @@ void Renderer::begin_frame(const Color &clear) {
 void Renderer::end_frame() {
 	flush();
 	last_draw_calls_ = draw_calls_;
+	if (!debug_frame_ && gl_debug_enabled()) {
+		debug_frame_ = true;
+		const GLenum error = glGetError();
+		platform::log("GLDEBUG frame draw_calls=%d glGetError_after_draws=0x%04X", draw_calls_, error);
+	}
 }
 
 // --- transforms -------------------------------------------------------------
@@ -111,14 +125,47 @@ void Renderer::flush() {
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, batch_texture_);
 	}
+	if (!debug_first_batch_ && gl_debug_enabled()) {
+		debug_first_batch_ = true;
+		const Vertex &v = batch_[0];
+		platform::log("GLDEBUG first_batch vertices=%zu first_vertex=(%.3f,%.3f,%.3f,%.3f) color=(%.3f,%.3f,%.3f,%.3f)",
+				batch_.size(), v.x, v.y, v.z, v.w, batch_color_.r, batch_color_.g, batch_color_.b, batch_color_.a);
+	}
 	if (p.fill_color >= 0) {
 		glUniform4f(p.fill_color, batch_color_.r, batch_color_.g, batch_color_.b, batch_color_.a);
 	}
 	if (p.alpha >= 0) {
 		glUniform1f(p.alpha, batch_color_.a);
 	}
+#if defined(_WIN32) || defined(PRISM_WINDOWS_VBO)
+	if (vertex_buffer_ == 0) {
+		glGenBuffers(1, &vertex_buffer_);
+	}
+	if (vertex_buffer_ != 0) {
+		glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
+		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(batch_.size() * sizeof(Vertex)), batch_.data(), GL_STREAM_DRAW);
+		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+				reinterpret_cast<const GLvoid *>(static_cast<uintptr_t>(offsetof(Vertex, x))));
+		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+				reinterpret_cast<const GLvoid *>(static_cast<uintptr_t>(offsetof(Vertex, u))));
+		if (!vertex_buffer_reported_) {
+			vertex_buffer_reported_ = true;
+			const GLenum error = glGetError();
+			if (error != GL_NO_ERROR) platform::log("renderer: first vertex buffer upload failed (GL 0x%04X)", error);
+			else platform::log("renderer: vertex buffer path active");
+		}
+	} else {
+		if (!vertex_buffer_reported_) {
+			vertex_buffer_reported_ = true;
+			platform::log("renderer: vertex buffer creation failed (GL 0x%04X)", glGetError());
+		}
+		glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), &batch_[0].x);
+		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), &batch_[0].u);
+	}
+#else
 	glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), &batch_[0].x);
 	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), &batch_[0].u);
+#endif
 	glEnableVertexAttribArray(0);
 	glEnableVertexAttribArray(1);
 	glDrawArrays(GL_TRIANGLES, 0, (GLsizei)batch_.size());

@@ -18,6 +18,11 @@ public:
 	LibraryScreen(Fonts &fonts, Navigator &nav);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
+#endif
 
 private:
 	enum Zone { FILTERS, GRID, BAR };
@@ -56,6 +61,7 @@ private:
 	ui::Toast toast_;
 	int chip_ = 0, selected_ = 0;
 	float scroll_ = 0;
+	float wheel_scroll_ = 0; // pixel scroll under the pointer; pad movement clears it
 	std::string status_; // instead of the grid: loading, error, empty
 	bool status_is_error_ = false;
 	int seen_library_rev_ = -1, seen_notifications_rev_ = -1;

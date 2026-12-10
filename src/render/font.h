@@ -16,6 +16,7 @@
 #include <proto-include.h> // OpenOrbis: prototypes for Sony's FreeType (libSceFreeType)
 #endif
 
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -55,6 +56,7 @@ private:
 	// The primary font or a fallback, opened at this size on first use.
 	struct Face {
 		std::string path;
+		std::shared_ptr<std::string> data; // keeps FT_New_Memory_Face's bytes alive
 		FT_Face ft = nullptr;
 		hb_font_t *hb = nullptr;
 		bool opened = false;

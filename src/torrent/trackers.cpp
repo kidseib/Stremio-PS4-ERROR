@@ -4,8 +4,6 @@
 #include "../platform/platform.h"
 #include "bencode.h"
 
-#include <poll.h>
-
 #include <cstdlib>
 #include <cstring>
 
@@ -34,8 +32,8 @@ uint32_t random32() {
 
 // Waits up to `ms` for a datagram from anyone.
 long recv_wait(int fd, uint8_t *buf, size_t len, int ms) {
-	pollfd pf = { fd, POLLIN, 0 };
-	if (poll(&pf, 1, ms) != 1) return -1;
+	net::PollFd pf = net::poll_fd(fd, POLLIN);
+	if (net::poll_sockets(&pf, 1, ms) != 1) return -1;
 	net::Endpoint from;
 	return net::recv_from(fd, buf, len, from);
 }

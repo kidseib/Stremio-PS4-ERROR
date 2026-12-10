@@ -1,9 +1,10 @@
 // Random access to a remote file for the video decoder: HTTP Range requests
 // in 1 MiB blocks, downloaded ahead of the read position by several threads
 // in parallel (servers such as archive.org limit each connection to a few
-// hundred KB/s). Each thread has its own connection and a 1 MiB stack
-// (libSceHttp needs it on PS4). A read far from the current window (a seek)
-// cancels the downloads that are no longer useful.
+// hundred KB/s). The start-up profile sets the worker count and the read-ahead
+// window. Each thread has its own connection and a 1 MiB stack (libSceHttp
+// needs it on PS4). A read far from the current window (a seek) cancels the
+// downloads that are no longer useful.
 #pragma once
 
 #include "../platform/threads.h"
@@ -21,10 +22,10 @@
 // promptly instead of waiting out the network grace.
 bool retryable_connection_error(const std::string &error);
 
-class RangeReader : public ByteSource {
+class RangeReader : public ByteSource, public std::enable_shared_from_this<RangeReader> {
 public:
 	RangeReader(const std::string &url, const std::vector<std::string> &headers);
-	~RangeReader() override; // stops and waits for the download threads
+	~RangeReader() override; // stops after the download threads release it
 
 	// Connects and learns the size (blocking). False on failure; see error().
 	bool open() override;
@@ -38,12 +39,21 @@ public:
 	Metrics metrics() override;
 
 private:
-	static const int WORKERS = 4;
+	// Start-up profile: parallel connections and the read-ahead window. The
+	// PS4 keeps 4 workers and 24 MiB; bigger machines get more.
+	static const int MAX_WORKERS = 8;
+	int worker_count_ = 4;
+	uint64_t ahead_blocks_ = 24;
 	struct Worker {
-		RangeReader *reader;
 		int index;
 		std::atomic<bool> cancel{ false };
 		uint64_t fetching = UINT64_MAX; // guarded by mutex_
+	};
+	// Each thread holds the reader, so the object outlives its workers. When
+	// the last one exits, the destructor runs on that thread, not the UI.
+	struct ThreadArg {
+		std::shared_ptr<RangeReader> reader;
+		Worker *worker;
 	};
 
 	static void *thread_entry(void *worker);
@@ -63,7 +73,7 @@ private:
 	uint64_t want_ = 0;         // block the reader needs (window start)
 	bool opened_ = false;
 	std::string error_;
-	Worker workers_[WORKERS];
+	Worker workers_[MAX_WORKERS];
 	std::atomic<bool> abort_{ false };
 	std::atomic<int> running_{ 0 };
 	int requests_ = 0;
