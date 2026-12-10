@@ -480,4 +480,12 @@ bool copy_text(const std::string &) {
 	return false;
 }
 
+// Sign-in screens can open their address on the development build too. The
+// desktop standard opener is xdg-open; a failed call only reports false.
+bool open_url(const std::string &url) {
+	if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) return false;
+	const std::string command = "xdg-open '" + url + "' >/dev/null 2>&1 &";
+	return std::system(command.c_str()) == 0;
+}
+
 } // namespace platform
