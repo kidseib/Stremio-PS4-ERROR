@@ -470,4 +470,14 @@ bool replace_file(const std::string &source, const std::string &destination) {
 	return ::rename(source.c_str(), destination.c_str()) == 0;
 }
 
+// The desktop development build has no gamepad and no system clipboard: the
+// mouse and the keyboard are the input, and a copy only stays in the field.
+PadKind pad_kind() {
+	return PAD_NONE;
+}
+
+bool copy_text(const std::string &) {
+	return false;
+}
+
 } // namespace platform
