@@ -10,7 +10,6 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
-#include <set>
 
 namespace artwork {
 namespace {
@@ -33,7 +32,7 @@ struct State {
 	size_t bytes = 0;
 	uint64_t clock = 0;
 	bool loaded = false, dirty = false;
-	bool trim_warned = false;
+	double last_save = -1;
 };
 
 State &state() {
@@ -102,8 +101,7 @@ void save_locked() {
 // Called with the lock held; the file removal is cheap.
 void trim_locked() {
 	State &s = state();
-	const size_t limit = limit_bytes();
-	if (limit == 0) return; // 0 = no budget at all (not the default)
+	const size_t limit = limit_bytes(); // 0 removes every entry
 	while (s.bytes > limit && !s.by_key.empty()) {
 		auto oldest = s.by_key.begin();
 		for (auto it = s.by_key.begin(); it != s.by_key.end(); ++it) {
@@ -125,10 +123,6 @@ std::string extension_of(const std::string &body) {
 	if (body.size() > 12 && body.compare(0, 4, "RIFF") == 0 && body.compare(8, 4, "WEBP") == 0) return "webp";
 	if (body.size() > 6 && body.compare(0, 3, "GIF") == 0) return "gif";
 	return "img";
-}
-
-unsigned char nibble(char c) {
-	return c >= '0' && c <= '9' ? (unsigned char)(c - '0') : 0;
 }
 
 } // namespace
@@ -169,7 +163,6 @@ void init() {
 	}
 	// A file deleted outside Prism must not count against the budget.
 	for (auto it = s.by_key.begin(); it != s.by_key.end();) {
-		std::string ignored;
 		FILE *f = fopen((platform::data_dir() + it->second.file).c_str(), "rb");
 		if (f) fclose(f);
 		if (!f) {
@@ -184,14 +177,22 @@ void init() {
 	}
 	trim_locked();
 	if (s.dirty) save_locked();
+	s.last_save = platform::now();
 	platform::log("artwork: %zu pictures on disk (%.1f MB, budget %.1f MB)", s.by_key.size(),
 			s.bytes / (1024.0 * 1024.0), limit_bytes() / (1024.0 * 1024.0));
 }
 
 void flush() {
+	// At most one index write a second, on the main thread; downloading workers
+	// only mark the index dirty. A full serialization per picture would stall
+	// the loop and fight the workers for the one lock.
 	State &s = state();
 	threads::Lock guard(s.lock);
-	if (s.dirty) save_locked();
+	if (!s.dirty) return;
+	const double now = platform::now();
+	if (s.last_save >= 0 && now - s.last_save < 1.0) return;
+	s.last_save = now;
+	save_locked();
 }
 
 size_t cached_count() {
@@ -236,6 +237,7 @@ bool read_cached(const std::string &file, std::string &out) {
 
 void store(const std::string &url, const std::string &title, const std::string &body) {
 	if (url.empty() || body.empty() || is_file_url(url)) return;
+	if (limit_bytes() == 0) return; // the profile turned the disk cache off
 	State &s = state();
 	const std::string key = key_of(url);
 	const std::string file = "art-" + key + "." + extension_of(body);
@@ -258,7 +260,6 @@ void store(const std::string &url, const std::string &title, const std::string &
 	if (!name.empty()) s.by_name[name] = key;
 	s.dirty = true;
 	trim_locked();
-	save_locked();
 }
 
 void forget(const std::string &url) {
@@ -273,7 +274,6 @@ void forget(const std::string &url) {
 	s.bytes -= std::min(s.bytes, it->second.bytes);
 	s.by_key.erase(it);
 	s.dirty = true;
-	save_locked();
 }
 
 std::string file_url(const std::string &url) { return "artfile:" + key_of(url); }
@@ -309,6 +309,9 @@ void remember(const Item &item) {
 	State &s = state();
 	threads::Lock guard(s.lock);
 	if (s.by_id[item.id] == best) return;
+	// Bounded: a large account can answer thousands of ids, and this map is
+	// serialized with the index.
+	if (s.by_id.size() >= 4096 && s.by_id.find(item.id) == s.by_id.end()) return;
 	s.by_id[item.id] = best;
 	s.dirty = true;
 }

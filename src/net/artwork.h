@@ -45,8 +45,7 @@ void append_fallbacks(const Item &item, std::vector<std::string> &urls);
 
 // Files what a meta answer said about a title: its id, its best picture and
 // its name. Called for every meta the app receives, so another add-on's poster
-// for the same id can be used later. Cheap; the index is written in the
-// background from flush().
+// for the same id can be used later. Cheap; it only marks the index dirty.
 void remember(const Item &item);
 // The best picture known for `id`, or "".
 std::string known_poster(const std::string &id);
@@ -56,7 +55,8 @@ std::string known_poster(const std::string &id);
 void init();
 size_t limit_bytes();
 size_t cached_count();
-// Writes the index if anything changed. Main thread, at most once a second.
+// Writes the index if anything changed. Main thread, at most once a second:
+// downloading workers only mark it dirty.
 void flush();
 
 // The file already saved for this URL, or "". Main thread (memory index only);

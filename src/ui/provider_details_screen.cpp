@@ -65,7 +65,21 @@ ProviderDetailsScreen::ProviderDetailsScreen(Fonts &fonts, Navigator &nav, provi
 		jellyfin::Item item, bool standalone)
 	: fonts_(fonts), nav_(nav), connection_(std::move(connection)), item_(std::move(item)), standalone_(standalone),
 	  alive_(std::make_shared<int>(0)), bar_(connection_.id) {
+	rebuild_art(); // the grid's item may already carry a picture
 	load();
+}
+
+void ProviderDetailsScreen::rebuild_art() {
+	std::vector<std::string> posters;
+	if (!item_.image_tag.empty()) {
+		// Largest first: the server returns its original when it is smaller.
+		posters.push_back(jellyfin::artwork_url(connection_.base_url, item_.id, item_.image_tag, 1280, false, connection_.id));
+		posters.push_back(jellyfin::artwork_url(connection_.base_url, item_.id, item_.image_tag, 960, false, connection_.id));
+	}
+	std::vector<std::string> wide;
+	const std::string wide_url = backdrop_url(connection_, item_);
+	if (!wide_url.empty()) wide.push_back(wide_url);
+	art_urls_ = artwork::chain(item_.imdb_id.empty() ? item_.id : item_.imdb_id, item_.type, item_.name, posters, wide);
 }
 
 ProviderDetailsScreen::~ProviderDetailsScreen() = default;
@@ -115,6 +129,7 @@ void ProviderDetailsScreen::load() {
 					return;
 				}
 				self->item_ = fresh;
+				self->rebuild_art();
 				self->status_.clear();
 				self->status_is_error_ = false;
 			});
@@ -215,15 +230,7 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 	// Full-bleed artwork under the rail, then the same cool wash and scrims the
 	// rest of the app uses so text stays readable on any poster.
 	r.rect(0, 0, W, H, theme::BASE_100);
-	std::vector<std::string> posters;
-	if (!item_.image_tag.empty()) {
-		posters.push_back(jellyfin::artwork_url(connection_.base_url, item_.id, item_.image_tag, 1280, false, connection_.id));
-	}
-	const std::vector<std::string> art_urls = artwork::chain(item_.imdb_id.empty() ? item_.id : item_.imdb_id,
-			item_.type, item_.name, posters,
-			backdrop_url(connection_, item_).empty() ? std::vector<std::string>()
-													 : std::vector<std::string>{ backdrop_url(connection_, item_) });
-	const Texture &art = images::first(art_urls, jellyfin::auth_headers(connection_), item_.name);
+	const Texture &art = images::first(art_urls_, jellyfin::auth_headers(connection_), item_.name);
 	if (art.valid()) {
 		r.image_cover(art, 0, 0, W, H, 0.92f);
 		r.rect(0, 0, W, H, mix(theme::BASE_100, theme::SECONDARY, 0.55f).with_alpha(0.10f));

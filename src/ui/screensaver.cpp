@@ -163,7 +163,16 @@ void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, f
 		mode = rotation[((cycle % 3) + 3) % 3];
 	}
 	static const std::vector<Art> empty;
-	const std::vector<Art> &art = mode == Mode::PosterDrift || mode == Mode::Cinema ? posters() : empty;
+	const std::vector<Art> &all = mode == Mode::PosterDrift || mode == Mode::Cinema ? posters() : empty;
+	// A slide exists only once its picture is ready. A URL that fails (a dead
+	// poster) is skipped instead of leaving an empty frame; with nothing ready
+	// the mode's own placeholder shapes are drawn.
+	std::vector<Art> ready;
+	ready.reserve(all.size());
+	for (const Art &art : all) {
+		if (images::get(art.url, art.headers).valid()) ready.push_back(art);
+	}
+	const std::vector<Art> &art = ready;
 	const float speed = speed_factor(settings);
 	r.push(0, 0, 1.0f, fade);
 	switch (mode) {

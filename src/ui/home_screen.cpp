@@ -1069,12 +1069,13 @@ void HomeScreen::draw(Renderer &r) {
 
 	// Artwork behind everything: the focused title's own backdrop, edge to edge
 	// behind the rail, hero and rows, with scrims that keep text legible.
-	if (card && !card->backdrop.empty()) {
-		prism::backdrop(r, card->backdrop, x, 0.78f + 0.22f * collapse, card->backdrop_headers);
-	} else {
+	const bool drew_backdrop = card && !card->backdrop.empty()
+			&& prism::backdrop(r, card->backdrop, x, 0.78f + 0.22f * collapse, card->backdrop_headers);
+	if (!drew_backdrop) {
+		// No backdrop, or the one URL it had did not load: a poster-shaped
+		// generated tile on the right of the hero, so the page still has a
+		// picture and the title reads.
 		prism::empty_backdrop(r);
-		// No backdrop at all: a poster-shaped generated tile on the right of
-		// the hero, so the page still has a picture and the title reads.
 		if (card) draw_title_tile(r, fonts_, card->title, W * 0.64f, S(28), W * 0.28f, hero_h_ - S(56));
 	}
 	// A quiet veil over the rows, anchored to the panel height rather than the

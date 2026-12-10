@@ -960,8 +960,12 @@ void ProviderScreen::draw(Renderer &r) {
 		const HomeRow &row = rows_[row_];
 		if (row.selected >= 0 && row.selected < (int)row.cards.size()) focused = &row.cards[row.selected];
 	}
-	if (focused && !focused->backdrop.empty()) prism::backdrop(r, focused->backdrop, margin_x(standalone_), 1, focused->backdrop_headers);
-	else prism::empty_backdrop(r);
+	const bool drew_backdrop = focused && !focused->backdrop.empty()
+			&& prism::backdrop(r, focused->backdrop, margin_x(standalone_), 1, focused->backdrop_headers);
+	if (!drew_backdrop) {
+		prism::empty_backdrop(r);
+		if (focused) draw_title_tile(r, fonts_, focused->title, 1228.0f, theme::S(28), 537.0f, theme::S(374));
+	}
 	const float x = margin_x(standalone_);
 	const float w = view_w(standalone_);
 	const std::string provider = providers::kind_name(connection_.kind);

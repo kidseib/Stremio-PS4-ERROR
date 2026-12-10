@@ -91,11 +91,23 @@ int g_reported_ready = -1;
 
 // Saved pictures are read and decoded off the main loop, one small worker.
 // Results arrive here and are uploaded by update() like a download.
+struct DiskJob {
+	std::string url;
+	std::string file; // a path, or an "artfile:" pseudo URL
+	uint64_t epoch = 0;
+};
+
+struct DiskDone {
+	std::string url;
+	std::shared_ptr<Decoded> image;
+	uint64_t epoch = 0;
+};
+
 struct DiskWork {
 	threads::Mutex lock;
 	threads::CondVar ready;
-	std::deque<std::pair<std::string, std::string>> jobs; // url, file or "artfile:"
-	std::deque<std::pair<std::string, std::shared_ptr<Decoded>>> done;
+	std::deque<DiskJob> jobs;
+	std::deque<DiskDone> done;
 	bool started = false;
 };
 
@@ -204,7 +216,7 @@ bool decode_bytes(const std::string &data, Decoded &out) {
 void *disk_main(void *) {
 	DiskWork &w = disk_work();
 	for (;;) {
-		std::pair<std::string, std::string> job;
+		DiskJob job;
 		{
 			threads::Lock guard(w.lock);
 			while (w.jobs.empty()) w.ready.wait(w.lock);
@@ -213,10 +225,14 @@ void *disk_main(void *) {
 		}
 		auto img = std::make_shared<Decoded>();
 		std::string data;
-		const bool ok = artwork::read_cached(job.second, data) && decode_bytes(data, *img);
+		const bool ok = artwork::read_cached(job.file, data) && decode_bytes(data, *img);
+		DiskDone result;
+		result.url = job.url;
+		result.image = ok ? img : nullptr;
+		result.epoch = job.epoch;
 		{
 			threads::Lock guard(w.lock);
-			w.done.emplace_back(job.first, ok ? img : nullptr);
+			w.done.push_back(std::move(result));
 		}
 	}
 	return nullptr;
@@ -234,9 +250,13 @@ void start_disk_worker() {
 
 void enqueue_disk(const std::string &url, const std::string &file) {
 	DiskWork &w = disk_work();
+	DiskJob job;
+	job.url = url;
+	job.file = file;
+	job.epoch = g_epoch;
 	{
 		threads::Lock guard(w.lock);
-		w.jobs.emplace_back(url, file);
+		w.jobs.push_back(std::move(job));
 	}
 	w.ready.notify_one();
 }
@@ -288,12 +308,12 @@ void start(const std::string &url, const std::vector<std::string> &headers, cons
 			[url, epoch](http::Response &res) {
 				auto decoded = std::static_pointer_cast<Decoded>(res.payload);
 				if (g_playback || epoch != g_epoch) { // stale before/after playback
-					g_loading--;
+					if (g_loading > 0) g_loading--;
 					return;
 				}
 				if (!res.ok() || !decoded) {
 					g_entries[url].state = State::FAILED;
-					g_loading--;
+					if (g_loading > 0) g_loading--;
 					g_stats.failed++;
 					return;
 				}
@@ -373,13 +393,20 @@ void update() {
 		while (!w.done.empty() && g_pending.size() < MAX_LOADING) {
 			auto job = w.done.front();
 			w.done.pop_front();
-			auto entry = g_entries.find(job.first);
-			if (job.second) {
-				g_pending.emplace_back(job.first, job.second);
+			// A picture decoded across begin_playback() would recreate the cache
+			// entry the player released, and upload a texture nothing frees. The
+			// epoch rules it out, exactly like the HTTP path.
+			if (job.epoch != g_epoch) {
+				if (g_loading > 0) g_loading--;
+				continue;
+			}
+			auto entry = g_entries.find(job.url);
+			if (job.image) {
+				g_pending.emplace_back(job.url, job.image);
 			} else {
 				if (entry != g_entries.end()) entry->second.state = State::FAILED;
 				g_stats.failed++;
-				g_loading--;
+				if (g_loading > 0) g_loading--;
 			}
 		}
 	}
@@ -402,7 +429,7 @@ void update() {
 			g_bytes += bytes;
 			g_stats.ready++;
 		}
-		g_loading--;
+		if (g_loading > 0) g_loading--;
 	}
 	report();
 	// Evict old textures and negative cache entries independently.

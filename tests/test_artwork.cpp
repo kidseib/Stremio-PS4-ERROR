@@ -70,6 +70,19 @@ TEST(artwork_disk_cache_and_name_match) {
 	CHECK(artwork::cached_file("http://cache.example/poster.png").empty());
 }
 
+TEST(artwork_disk_cache_replaces_one_url) {
+	const std::string first = "\x89PNG\r\n\x1a\n first";
+	const std::string second = "\xFF\xD8\xFF second";
+	artwork::store("http://replace.example/p.png", "Replace One", first);
+	artwork::store("http://replace.example/p.png", "Replace One", second);
+	const std::string file = artwork::cached_file("http://replace.example/p.png");
+	std::string data;
+	CHECK(artwork::read_cached(file, data));
+	CHECK_EQ(data, second); // one entry per URL, not two
+	artwork::forget("http://replace.example/p.png");
+	CHECK(artwork::cached_file("http://replace.example/p.png").empty());
+}
+
 TEST(artwork_tile_is_stable_and_differs) {
 	CHECK_EQ(artwork::tile_color("Dune: Part Two"), artwork::tile_color("Dune: Part Two"));
 	CHECK_EQ(artwork::tile_initials("The Bear"), "TB"); // the article is skipped

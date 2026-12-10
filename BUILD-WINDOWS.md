@@ -205,7 +205,8 @@ profile again** clears them. The PS4 does not show the row.
 
 ## Missing artwork
 
-Every screen resolves a picture through one shared module,
+See `docs/ARTWORK.md` for the per-screen table and the test counts. Every
+screen resolves a picture through one shared module,
 `src/net/artwork.cpp`, which both the PC and the PS4 build compile. A missing
 picture falls back in this order:
 
