@@ -513,6 +513,12 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 
 // --- drawing --------------------------------------------------------------------------
 
+#if !defined(STREMIO_PS4)
+namespace {
+const int DISCOVER_MOUSE_CARD_BASE = 1000;
+const int DISCOVER_MOUSE_MENU_BASE = 10000; // + column * 1000 + row
+} // namespace
+
 void DiscoverScreen::draw_menu(Renderer &r) {
 	const Discover &d = stremio().discover();
 	const char *titles[COLUMNS] = { "Type", "Catalog", all_years(d.filter_options) ? "Year" : "Genre" };
@@ -542,11 +548,76 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 			r.text(fonts_.body, fonts_.body.ellipsize(items[i], w - (tx - x) - S(14)), tx,
 					y + menu_row_h() / 2 + fonts_.body.size() * 0.36f, theme::BASE_CONTENT);
 			r.pop();
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(DISCOVER_MOUSE_MENU_BASE + c * 1000 + i, x, y, w, menu_row_h());
+#endif
 		}
 		x += w + menu_gap();
 	}
 	r.pop();
 }
+
+void DiscoverScreen::mouse_hover(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		menu_open_ = false;
+		zone_ = BAR;
+		user_moved_ = true;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		return;
+	}
+	if (menu_open_ && target >= DISCOVER_MOUSE_MENU_BASE) {
+		const int column = (target - DISCOVER_MOUSE_MENU_BASE) / 1000;
+		const int row = (target - DISCOVER_MOUSE_MENU_BASE) % 1000;
+		if (column >= 0 && column < COLUMNS && row >= 0 && row < (int)column_items(column).size()) {
+			menu_column_ = column;
+			columns_[column].selected = row;
+		}
+		return;
+	}
+	if (!menu_open_ && target >= DISCOVER_MOUSE_CARD_BASE) {
+		const int i = target - DISCOVER_MOUSE_CARD_BASE;
+		if (i >= 0 && i < (int)cards_.size()) {
+			zone_ = GRID;
+			selected_ = i;
+			user_moved_ = true;
+		}
+	}
+}
+
+bool DiscoverScreen::mouse_click(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		mouse_hover(target);
+		return true; // Select opens the rail row
+	}
+	if (menu_open_ && target >= DISCOVER_MOUSE_MENU_BASE) {
+		mouse_hover(target);
+		return true; // Select applies the drop-down choice
+	}
+	if (!menu_open_ && target >= DISCOVER_MOUSE_CARD_BASE) {
+		mouse_hover(target);
+		return zone_ == GRID; // Select opens the card
+	}
+	if (menu_open_ && target >= DISCOVER_MOUSE_CARD_BASE) {
+		menu_open_ = false; // a click outside the drop-down dismisses it
+		return false;
+	}
+	return false;
+}
+
+void DiscoverScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	const int step = delta > 0 ? -1 : 1;
+	if (menu_open_) {
+		const int count = (int)column_items(menu_column_).size();
+		if (count > 0) columns_[menu_column_].selected = std::clamp(columns_[menu_column_].selected + step, 0, count - 1);
+		return;
+	}
+	if (zone_ == GRID && !cards_.empty()) {
+		const int cols = columns();
+		selected_ = std::clamp(selected_ + step * cols, 0, (int)cards_.size() - 1);
+	}
+}
+#endif
 
 void DiscoverScreen::draw(Renderer &r) {
 	const Discover &d = stremio().discover();
@@ -558,6 +629,9 @@ void DiscoverScreen::draw(Renderer &r) {
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
 			if (y > tabs::content_bottom() || y + cell_h() < 0) continue; // off screen: don't load its art
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(DISCOVER_MOUSE_CARD_BASE + i, x, y, card_w(), card_h());
+#endif
 		}
 	}
 	if (!cards_.empty() && d.loading) { // the next page

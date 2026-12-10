@@ -9,6 +9,7 @@
 #include "theme.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ui {
@@ -102,8 +103,13 @@ enum class Prompt {
 
 // A hint is a prompt and the action it performs.
 struct Hint {
-	Prompt prompt;
+	Prompt prompt = Prompt::Accept;
+	// A written key for an action that has no Prompt of its own (R3, L1, the
+	// console's own glyphs). Empty when the prompt draws the cap.
+	std::string key;
 	std::string label;
+	Hint(Prompt p, std::string l) : prompt(p), label(std::move(l)) {}
+	Hint(const char *k, std::string l) : key(k), label(std::move(l)) {}
 };
 float hints_width(Font &font, const std::vector<Hint> &hints);
 // Draws the hints from x (left edge) with the text baseline at `baseline`.
@@ -120,6 +126,9 @@ float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float
 // width. The cap is drawn in the style chosen in Settings.
 float kbd_width(Font &font, Prompt prompt);
 float kbd(Renderer &r, Font &font, Prompt prompt, float x, float baseline);
+// The same cap for a key written by hand, e.g. "R3" or the console's glyphs.
+float kbd_width(Font &font, const std::string &key);
+float kbd(Renderer &r, Font &font, const std::string &key, float x, float baseline);
 // The prompt's name for a sentence, e.g. "Press X to retry", in the chosen
 // style. Use this instead of spelling a pad button in status text.
 std::string prompt_name(Prompt prompt);

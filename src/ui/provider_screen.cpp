@@ -28,6 +28,11 @@ const int HOME_MAX_LIBRARY_ROWS = 4;
 using namespace poster_grid;
 
 const float W = 1920;
+#if !defined(STREMIO_PS4)
+const int PROVIDER_MOUSE_CHIP_BASE = 100;
+const int PROVIDER_MOUSE_HOME_BASE = 10000; // + row * 1000 + card
+const int PROVIDER_MOUSE_GRID_BASE = 20000;
+#endif
 float margin_x(bool standalone) { return standalone ? theme::S(96) : tabs::content_left(); }
 float view_w(bool standalone) { return standalone ? 1920 - theme::S(96) - theme::S(52) : tabs::content_right() - tabs::content_left(); }
 float title_y() { return S(56); }
@@ -348,6 +353,84 @@ ProviderScreen::ProviderScreen(Fonts &fonts, Navigator &nav, std::string connect
 	connection_ = *found;
 	load_libraries();
 }
+
+#if !defined(STREMIO_PS4)
+// The pointer picks a chip, a shelf card or a grid card; the wheel moves the
+// same selection the pad moves. The rail keeps its own targets.
+void ProviderScreen::mouse_hover(int target) {
+	if (!standalone_ && target >= tabs::TabBar::MOUSE_BASE) {
+		focus_on_rail_ = true;
+		zone_ = RAIL;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		return;
+	}
+	if (target >= PROVIDER_MOUSE_CHIP_BASE && target < PROVIDER_MOUSE_HOME_BASE) {
+		const int i = target - PROVIDER_MOUSE_CHIP_BASE;
+		if (i >= 0 && i <= (int)libraries_.size()) {
+			focus_on_rail_ = false;
+			zone_ = CHIPS;
+			chip_ = i;
+		}
+		return;
+	}
+	if (target >= PROVIDER_MOUSE_HOME_BASE && target < PROVIDER_MOUSE_GRID_BASE) {
+		const int r = (target - PROVIDER_MOUSE_HOME_BASE) / 1000;
+		const int i = (target - PROVIDER_MOUSE_HOME_BASE) % 1000;
+		if (r >= 0 && r < (int)rows_.size() && i >= 0 && i < (int)rows_[r].cards.size()) {
+			focus_on_rail_ = false;
+			view_ = HOME;
+			zone_ = CONTENT;
+			row_ = r;
+			rows_[r].selected = i;
+		}
+		return;
+	}
+	if (target >= PROVIDER_MOUSE_GRID_BASE) {
+		const int i = target - PROVIDER_MOUSE_GRID_BASE;
+		if (i >= 0 && i < (int)cards_.size()) {
+			focus_on_rail_ = false;
+			view_ = GRID;
+			zone_ = CONTENT;
+			selected_ = i;
+		}
+	}
+}
+
+bool ProviderScreen::mouse_click(int target) {
+	if (!standalone_ && target >= tabs::TabBar::MOUSE_BASE) {
+		mouse_hover(target);
+		return true; // Select opens the rail row
+	}
+	if (target >= PROVIDER_MOUSE_CHIP_BASE && target < PROVIDER_MOUSE_HOME_BASE) {
+		mouse_hover(target);
+		return true; // Select opens the chip
+	}
+	if (target >= PROVIDER_MOUSE_HOME_BASE && target < PROVIDER_MOUSE_GRID_BASE) {
+		mouse_hover(target);
+		return view_ == HOME && zone_ == CONTENT;
+	}
+	if (target >= PROVIDER_MOUSE_GRID_BASE) {
+		mouse_hover(target);
+		return view_ == GRID && zone_ == CONTENT;
+	}
+	return false;
+}
+
+void ProviderScreen::mouse_wheel(float delta) {
+	if (delta == 0 || focus_on_rail_) return;
+	const int step = delta > 0 ? -1 : 1;
+	if (zone_ == CHIPS) {
+		chip_ = std::clamp(chip_ + step, 0, (int)libraries_.size());
+		return;
+	}
+	if (view_ == HOME) {
+		if (!rows_.empty()) row_ = std::clamp(row_ + step, 0, (int)rows_.size() - 1);
+	} else if (!cards_.empty()) {
+		const int cols = columns();
+		selected_ = std::clamp(selected_ + step * cols, 0, (int)cards_.size() - 1);
+	}
+}
+#endif
 
 ProviderScreen::~ProviderScreen() = default;
 
@@ -952,6 +1035,9 @@ void ProviderScreen::draw(Renderer &r) {
 				const float focus = i < (int)chip_focus_.size() ? chip_focus_[i] : 0.0f;
 				ui::chip(r, fonts_.small, chip_labels_[i], cx, cy, chip_widths_[i], chips_h(), active, focus,
 						theme::BASE_100);
+#if !defined(STREMIO_PS4)
+				ui::mouse_target(PROVIDER_MOUSE_CHIP_BASE + i, cx, cy, chip_widths_[i], chips_h());
+#endif
 				cx += chip_widths_[i] + gap;
 			}
 		}
@@ -994,6 +1080,9 @@ void ProviderScreen::draw(Renderer &r) {
 						// either content edge is not drawn at all.
 						if (cx < x - S(2) || cx + card_w > tabs::content_right() + S(2)) continue;
 						draw_poster(r, fonts_, row.cards[i], cx, cards_y, card_w, card_h, true);
+#if !defined(STREMIO_PS4)
+						ui::mouse_target(PROVIDER_MOUSE_HOME_BASE + ri * 1000 + i, cx, cards_y, card_w, card_h);
+#endif
 					}
 				}
 			}
@@ -1014,6 +1103,9 @@ void ProviderScreen::draw(Renderer &r) {
 				if (py > view_bottom() || py + cell_h() < content_top()) continue;
 				if (px + card_w() > tabs::content_right() + S(2)) continue;
 				draw_poster(r, fonts_, cards_[i], px, py, card_w(), card_h());
+#if !defined(STREMIO_PS4)
+				ui::mouse_target(PROVIDER_MOUSE_GRID_BASE + i, px, py, card_w(), card_h());
+#endif
 			}
 		}
 	}

@@ -16,13 +16,14 @@ bool usable(const Connection &connection) {
 bool is_plex(const Connection &connection) { return connection.kind == providers::Kind::PLEX; }
 
 std::vector<std::string> auth_headers(const Connection &connection) {
-	if (is_plex(connection)) return plex::request_headers(connection);
+	// jellyfin.cpp builds the right header for every server kind it serves,
+	// Plex included, so one call covers both.
 	return jellyfin::auth_headers(connection);
 }
 
 std::string artwork_url(const Connection &connection, const std::string &item_id, const std::string &tag,
 		int max_width, bool backdrop, const std::string &scope) {
-	if (is_plex(connection)) return plex::artwork_url(connection.base_url, tag, max_width, scope);
+	if (is_plex(connection)) return plex::artwork_url(connection.base_url, tag, scope);
 	return jellyfin::artwork_url(connection.base_url, item_id, tag, max_width, backdrop, scope);
 }
 
@@ -164,7 +165,7 @@ void report_progress(const Connection &connection, const std::string &item_id, c
 		int64_t position_ms, bool paused, const char *event, const std::string &play_method) {
 	if (!usable(connection)) return;
 	if (is_plex(connection)) {
-		return plex::report_progress(connection, item_id, media_source_id, position_ms, paused, event, play_method);
+		return plex::report_progress(connection, item_id, position_ms, paused, event);
 	}
 	jellyfin::report_progress(connection, item_id, media_source_id, position_ms, paused, event, play_method);
 }

@@ -1012,6 +1012,52 @@ void HomeScreen::card_menu_action(int index, const Card &c) {
 		rebuild_rows();
 }
 
+#if !defined(STREMIO_PS4)
+namespace {
+const int HOME_MOUSE_CARD_BASE = 10000; // + row * 1000 + card
+}
+
+void HomeScreen::mouse_hover(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		focus_row_ = -1;
+		user_moved_ = true;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		return;
+	}
+	if (target < HOME_MOUSE_CARD_BASE) return;
+	const int r = (target - HOME_MOUSE_CARD_BASE) / 1000;
+	const int card = (target - HOME_MOUSE_CARD_BASE) % 1000;
+	if (r < 0 || r >= (int)rows_.size() || card < 0 || card >= (int)rows_[r].cards.size()) return;
+	focus_row_ = r;
+	rows_[r].selected = card;
+	user_moved_ = true;
+}
+
+bool HomeScreen::mouse_click(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		mouse_hover(target);
+		return true; // Select opens the rail row
+	}
+	if (target < HOME_MOUSE_CARD_BASE) return false;
+	mouse_hover(target);
+	return focus_row_ >= 0; // Select opens the focused card
+}
+
+void HomeScreen::mouse_wheel(float delta) {
+	if (delta == 0 || rows_.empty()) return;
+	if (focus_row_ < 0) {
+		focus_row_ = next_row_with_cards(rows_, -1, 1);
+		user_moved_ = true;
+		return;
+	}
+	const int next = next_row_with_cards(rows_, focus_row_, delta > 0 ? -1 : 1);
+	if (next >= 0) {
+		focus_row_ = next;
+		user_moved_ = true;
+	}
+}
+#endif
+
 void HomeScreen::draw(Renderer &r) {
 	const float x = left();
 	const float w = view_w();
@@ -1090,6 +1136,9 @@ void HomeScreen::draw(Renderer &r) {
 	// Rows.
 	float y = rows_top;
 	for (const CardRow &row : rows_) {
+#if !defined(STREMIO_PS4)
+		const int row_index = (int)(&row - rows_.data()); // the mouse target's row
+#endif
 		const float h = row.cards.empty() ? row_title_h() + status_h() + row_gap() : pitch();
 		if (y >= footer_top()) break;
 		if (y + h > 0) {
@@ -1107,6 +1156,9 @@ void HomeScreen::draw(Renderer &r) {
 						const float cx = x + i * (card_w() + gap()) - row.scroll;
 						if (cx > W + S(40) || cx + card_w() < x - S(40)) continue; // off screen: don't load art
 						draw_poster(r, fonts_, row.cards[i], cx, cards_y, card_w(), card_h(), true);
+#if !defined(STREMIO_PS4)
+						ui::mouse_target(HOME_MOUSE_CARD_BASE + row_index * 1000 + i, cx, cards_y, card_w(), card_h());
+#endif
 					}
 				}
 			}

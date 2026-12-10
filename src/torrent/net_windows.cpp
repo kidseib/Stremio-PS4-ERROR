@@ -117,6 +117,11 @@ int udp_socket(uint16_t bind_port) {
 	return fd;
 }
 
+bool enable_broadcast(int fd) {
+	const char one = 1;
+	return setsockopt((SOCKET)fd, SOL_SOCKET, SO_BROADCAST, &one, sizeof(one)) == 0;
+}
+
 bool connect_start(int fd, const Endpoint &to) {
 	if (!winsock_ready() || fd < 0) return false;
 	const sockaddr_in a = to_sockaddr(to);

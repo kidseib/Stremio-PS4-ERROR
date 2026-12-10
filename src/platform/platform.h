@@ -1,6 +1,7 @@
 // Platform layer: window + GPU context, controller input, time, files, logs.
-// Implemented by platform_ps4.cpp (Piglet, scePad) and platform_desktop.cpp
-// (SDL2 + OpenGL ES 2). Everything above this layer is shared.
+// Implemented by platform_ps4.cpp (Piglet, scePad), platform_desktop.cpp
+// (SDL2 + OpenGL ES 2) and platform_windows.cpp (SDL2 + ANGLE on Windows).
+// Everything above this layer is shared.
 #pragma once
 
 #ifndef APP_VERSION
@@ -26,9 +27,70 @@ enum Button : uint32_t {
 	BUTTON_R1 = 1u << 8,     // next tab (keyboard: E / Page Down)
 	BUTTON_TRIANGLE = 1u << 9, // secondary action (keyboard: T)
 	BUTTON_SQUARE = 1u << 10,  // menus such as Discover's filters (keyboard: F)
-        BUTTON_R3 = 1u << 11,    // right stick click (keyboard: I); stats overlay in the player
+	BUTTON_R3 = 1u << 11,    // right stick click (keyboard: I); stats overlay in the player
+	// Keyboard Page Up / Page Down: a list moves by a page, not one row. No pad
+	// sets these, so the pad bindings are unchanged. The console took bit 11 for
+	// R3, so the keyboard-only keys start at bit 12.
+	BUTTON_PAGE_UP = 1u << 12,
+	BUTTON_PAGE_DOWN = 1u << 13,
+	// Keyboard Tab / Shift+Tab: the next or previous group of controls. No pad
+	// sets these, so the pad bindings are unchanged.
+	BUTTON_TAB = 1u << 14,
+	BUTTON_SHIFT_TAB = 1u << 15,
 	DIRECTIONS = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT,
 };
+
+#if defined(_WIN32)
+// Desktop mouse state, in the same 1920x1080 logical space as the UI. The
+// pointer is hidden after any pad/keyboard input and appears again on the
+// next mouse movement. Transient fields (moved, clicks, wheel) describe the
+// events since the previous poll().
+struct Mouse {
+	float x = 0, y = 0;       // logical canvas position
+	bool inside = false;      // over the drawable area
+	bool moved = false;
+	bool left_clicked = false; // pressed this frame
+	bool left_held = false;
+	bool left_up = false;      // released this frame
+	bool right_clicked = false; // right button pressed this frame (context menu)
+	int clicks = 0;            // 1 for a click, 2 for a double-click
+	bool ctrl = false;         // Ctrl held at the last click or key
+	bool shift = false;
+	float wheel = 0;           // positive is up / previous
+	bool visible = false;     // draw the arrow
+};
+
+const Mouse &mouse();
+
+// An editing key pressed while a text field is active. The field applies it;
+// it never also becomes a menu action, so Backspace edits and Escape leaves.
+enum class EditKey {
+	Backspace,
+	Delete,
+	Left,
+	Right,
+	WordLeft,
+	WordRight,
+	Home,
+	End,
+	SelectAll,
+	Copy,
+	Cut,
+	Paste,
+};
+
+struct EditKeyEvent {
+	EditKey key = EditKey::Backspace;
+	bool shift = false; // Shift held: movement extends the selection
+};
+
+// The next editing key since the last call. False when the queue is empty.
+bool take_edit_key(EditKeyEvent &event);
+
+// Reads the system clipboard as UTF-8. False when it holds no text or another
+// program has it locked.
+bool read_text(std::string &out);
+#endif
 
 // Creates the window / display and a current OpenGL ES 2 context.
 // The UI always draws in a logical `width` x `height` space.
@@ -52,8 +114,28 @@ void viewport(int &x, int &y, int &w, int &h);
 
 void log(const char *fmt, ...);
 
+// Which kind of pad is connected now. It only decides the button glyphs on a
+// first run, before the owner has chosen a style in Settings.
+enum PadKind { PAD_NONE = 0, PAD_XBOX, PAD_PLAYSTATION };
+PadKind pad_kind();
+
+// Opens a web address in the owner's default browser, the way a link in any
+// other program does. False when there is no browser, or the system refused.
+// It never types into the browser or drives it.
+bool open_url(const std::string &url);
+
+// Puts plain UTF-8 text on the system clipboard, so a long address never has
+// to be typed by hand.
+bool copy_text(const std::string &text);
+
+// Full-screen on the monitor the window is on (F11 / Alt+Enter), or back to the
+// window size it had.
+void set_fullscreen(bool on);
+bool fullscreen();
+
 // Writable folder for the session and settings (ends with '/').
 // PS4: /data/prism_ps4/   Desktop: $XDG_DATA_HOME/prism_ps4/ (~/.local/share)
+// Windows: %LOCALAPPDATA%\Prism\ (or PRISM_DATA_DIR)
 std::string data_dir();
 
 // The folder Prism 1.6.0 and the Catalog Stream title used (ends with '/'):
@@ -90,6 +172,16 @@ bool load_gnm_driver();
 // (e.g. "swordfish/vpBasic.vert" + "swordfish/fpSolidColor.frag").
 // On desktop, equivalent GLSL is compiled instead. Returns 0 on failure.
 unsigned int load_program(const char *vertex_name, const char *fragment_name);
+
+// Text typed since the last call (UTF-8), from a physical keyboard. Returns
+// false when the queue is empty. Main thread.
+bool take_text_input(std::string &text);
+
+// While a text field is on top, physical keys become text instead of menu
+// shortcuts. The main loop sets this before each screen update from
+// Screen::wants_text_input(). PS4 has no direct typing path, so these are
+// no-ops there.
+void set_text_input_active(bool active);
 
 // Desktop testing hook: true once the scripted test run is complete.
 bool should_quit();

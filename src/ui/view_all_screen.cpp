@@ -151,6 +151,32 @@ ViewAllScreen::ViewAllScreen(Fonts &fonts, Navigator &nav, std::string title, Mo
 	pump();
 }
 
+#if !defined(STREMIO_PS4)
+namespace {
+const int VIEW_ALL_MOUSE_CARD_BASE = 1000;
+}
+
+void ViewAllScreen::mouse_hover(int target) {
+	if (target < VIEW_ALL_MOUSE_CARD_BASE) return;
+	const int i = target - VIEW_ALL_MOUSE_CARD_BASE;
+	if (i >= 0 && i < (int)cards_.size()) selected_ = i;
+}
+
+bool ViewAllScreen::mouse_click(int target) {
+	if (target < VIEW_ALL_MOUSE_CARD_BASE) return false;
+	mouse_hover(target);
+	return selected_ >= 0 && selected_ < (int)cards_.size();
+}
+
+void ViewAllScreen::mouse_wheel(float delta) {
+	if (delta == 0 || cards_.empty()) return;
+	const int rows = ((int)cards_.size() + columns() - 1) / columns();
+	const float content_h = rows * pitch() - (pitch() - cell_h());
+	const float max_extra = std::max(0.0f, content_h - view_h() - scroll_);
+	wheel_scroll_ = std::clamp(wheel_scroll_ - delta * S(90), 0.0f, max_extra);
+}
+#endif
+
 bool ViewAllScreen::accepts(const unified::Item &item) const {
 	const profile_controls::Settings &rules = profile_controls::current();
 	if (!access_policy::rating_allowed(rules, access_policy::effective_certification(item.meta_id, item.age_rating))) return false;
@@ -463,6 +489,7 @@ void ViewAllScreen::rebuild_cards(bool keep_selection) {
 }
 
 void ViewAllScreen::move(int dx, int dy) {
+	wheel_scroll_ = 0; // the pad takes the list back from the pointer
 	const int count = (int)cards_.size();
 	if (count == 0) return;
 	const int cols = columns();
@@ -535,7 +562,12 @@ void ViewAllScreen::update(double dt, uint32_t pressed) {
 		focus_[i] = ui::approach(focus_[i], i == selected_ ? 1.0f : 0.0f, dt);
 	}
 	const int cols = columns();
-	if (!cards_.empty()) scroll_ = ui::follow(scroll_, (selected_ / cols) * pitch(), cell_h(), view_h(), dt);
+	if (!cards_.empty()) {
+		scroll_ = ui::follow(scroll_, (selected_ / cols) * pitch(), cell_h(), view_h(), dt);
+		const int rows = ((int)cards_.size() + cols - 1) / cols;
+		const float content_h = rows * pitch() - (pitch() - cell_h());
+		wheel_scroll_ = std::clamp(wheel_scroll_, 0.0f, std::max(0.0f, content_h - view_h() - scroll_));
+	}
 }
 
 void ViewAllScreen::draw(Renderer &r) {
@@ -545,9 +577,12 @@ void ViewAllScreen::draw(Renderer &r) {
 		for (int i = 0; i < (int)cards_.size(); i++) {
 			if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
 			const float x = margin_x() + (i % columns()) * (card_w() + gap());
-			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
+			const float y = grid_top() + (i / columns()) * pitch() - scroll_ - wheel_scroll_;
 			if (y > bottom() || y + cell_h() < grid_top() - S(10)) continue;
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(VIEW_ALL_MOUSE_CARD_BASE + i, x, y, card_w(), card_h());
+#endif
 		}
 	}
 	r.text(fonts_.page_header, title_, margin_x(), title_baseline(), theme::BASE_CONTENT);
@@ -563,6 +598,9 @@ void ViewAllScreen::draw(Renderer &r) {
 	ui::hints(r, fonts_.small,
 			{ { "\xC3\x97", "Play sources" }, { "\xE2\x96\xB3", "Actions" }, { "\xE2\x97\x8B", "Back" } },
 			margin_x(), 1034);
+#if !defined(STREMIO_PS4)
+	ui::mouse_back_edge(margin_x());
+#endif
 	menu_.draw(r, fonts_);
 	toast_.draw(r, fonts_.body, W / 2, 1080 - S(96));
 }

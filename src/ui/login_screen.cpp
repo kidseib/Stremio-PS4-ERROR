@@ -44,6 +44,32 @@ void LoginScreen::update(double, uint32_t pressed) {
 	}
 }
 
+#if !defined(STREMIO_PS4)
+// The pointer picks one of the two buttons and runs it, exactly as Select does.
+void LoginScreen::mouse_hover(int target) {
+	const int last = can_continue() ? 2 : 1;
+	if (target >= 1 && target <= last) choice_ = target;
+}
+
+bool LoginScreen::mouse_click(int target) {
+	const int last = can_continue() ? 2 : 1;
+	if (target < 1 || target > last) return false;
+	choice_ = target;
+	if (target == 1) {
+		nav_.push(std::unique_ptr<Screen>(new ConnectedServicesScreen(fonts_, nav_)));
+	} else if (target == 2 && can_continue()) {
+		nav_.replace_root(std::unique_ptr<Screen>(new HomeScreen(fonts_, nav_)));
+	}
+	return false; // the action already ran; do not also send Select
+}
+
+void LoginScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	const int last = can_continue() ? 2 : 1;
+	choice_ = (choice_ + (delta > 0 ? last : 1)) % (last + 1);
+}
+#endif
+
 void LoginScreen::draw(Renderer &r) {
 	const LinkLogin &link = stremio().link();
 	const float W = 1920, H = 1080;
@@ -91,6 +117,9 @@ void LoginScreen::draw(Renderer &r) {
 		r.text(fonts_.card_title, title, x + S(28), by + bh / 2 + S(9), theme::BASE_CONTENT);
 		r.text(fonts_.small, subtitle, x + S(28), by + bh / 2 - S(20), theme::BASE_CONTENT_MUTED);
 		if (choice_ == choice) ui::end_focus(r, x, by, bw, bh, theme::radius_field(), 1.0f);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(choice, x, by, bw, bh);
+#endif
 		by += bh + gap;
 	};
 	button(1, "Connect a media server", "Jellyfin, Emby or Plex, without a Stremio account");
