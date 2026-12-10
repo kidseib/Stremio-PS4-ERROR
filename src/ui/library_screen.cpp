@@ -7,6 +7,7 @@
 #include "../core/stremio.h"
 #include "../core/unified.h"
 #include "../net/artwork.h"
+#include "../providers/provider_client.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
@@ -317,7 +318,7 @@ void LibraryScreen::load_continue() {
 	build_continue(); // Stremio first, servers as they answer
 	for (const providers::Connection *c : permitted) {
 		const providers::Connection connection = *c;
-		jellyfin::fetch_resume(connection, 8,
+		provider_client::fetch_resume(connection, 8,
 				[this, alive, gen, connection, remaining, rebuild_merged](bool ok, std::vector<jellyfin::Item> &items,
 						const std::string &) {
 					if (alive.expired() || gen != continue_gen_) return;
@@ -346,7 +347,7 @@ void LibraryScreen::load_continue() {
 							entry.progress = (float)item.progress();
 							entry.position_ticks = item.position_ticks;
 							if (!item.image_tag.empty()) {
-								entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480,
+								entry.image_url = provider_client::artwork_url(connection, item.id, item.image_tag, 480,
 										false, connection.id);
 							}
 							entries.push_back(std::move(entry));
@@ -402,7 +403,7 @@ void LibraryScreen::build_continue() {
 						member.image_url.empty() ? std::vector<std::string>() : std::vector<std::string>{ member.image_url },
 						member.backdrop_url.empty() ? std::vector<std::string>() : std::vector<std::string>{ member.backdrop_url });
 				if (const auto *connection = providers::store().find(member.connection_id))
-					card.image_headers = jellyfin::auth_headers(*connection);
+					card.image_headers = provider_client::auth_headers(*connection);
 			}
 		}
 		if (group.sources.size() > 1) card.badge = std::to_string(group.sources.size()) + " sources";

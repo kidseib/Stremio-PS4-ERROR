@@ -86,6 +86,11 @@ if(WIN32)
         src/core/subtitles.cpp
         src/providers/connection_store.cpp
         src/providers/jellyfin.cpp
+        src/providers/plex.cpp
+        src/providers/provider_client.cpp
+        src/providers/youtube.cpp
+        src/providers/youtube_account.cpp
+        src/providers/server_discovery.cpp
         src/net/http.cpp
         src/net/http_windows.cpp
         src/net/http_win_core.cpp
@@ -100,6 +105,7 @@ if(WIN32)
         src/ui/about_screen.cpp
         src/ui/screensaver.cpp
         src/ui/view_all_screen.cpp
+        src/ui/youtube_screen.cpp
         src/ui/display_settings_screen.cpp
         src/ui/card.cpp
         src/ui/components.cpp

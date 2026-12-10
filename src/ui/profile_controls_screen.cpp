@@ -2,6 +2,7 @@
 
 #include "../core/stremio.h"
 #include "../platform/platform.h"
+#include "../providers/provider_client.h"
 #include "../providers/connection_store.h"
 #include "../core/access_policy.h"
 #include "../providers/jellyfin.h"
@@ -121,7 +122,7 @@ void ProfileControlsScreen::rebuild() {
 			if (!providers::supports(connection, providers::CAP_BROWSE)) continue;
 			if (!access_policy::library_allowed(settings_, access_policy::library_key(connection.id, ""))) continue;
 			libraries_pending_++;
-			jellyfin::fetch_views(connection,
+			provider_client::fetch_views(connection,
 					[this, alive, connection](bool ok, std::vector<jellyfin::Library> &views, const std::string &) {
 						if (alive.expired()) return;
 						libraries_pending_ = std::max(0, libraries_pending_ - 1);

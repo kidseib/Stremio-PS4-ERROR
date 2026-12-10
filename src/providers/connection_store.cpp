@@ -59,7 +59,11 @@ Json connection_to_json(const Connection &c) {
 }
 
 Kind parse_kind(const std::string &name) {
-	return name == "Stremio" ? Kind::STREMIO : Kind::JELLYFIN;
+	if (name == "Stremio") return Kind::STREMIO;
+	if (name == "Plex") return Kind::PLEX;
+	if (name == "Emby") return Kind::EMBY;
+	if (name == "YouTube") return Kind::YOUTUBE;
+	return Kind::JELLYFIN;
 }
 
 Connection connection_from_json(const Json &j) {
@@ -85,9 +89,25 @@ const char *kind_name(Kind kind) {
 	switch (kind) {
 		case Kind::STREMIO: return "Stremio";
 		case Kind::JELLYFIN: return "Jellyfin";
+		case Kind::PLEX: return "Plex";
+		case Kind::EMBY: return "Emby";
+		case Kind::YOUTUBE: return "YouTube";
 	}
 	return "Jellyfin";
 }
+
+bool implemented(Kind kind) {
+	switch (kind) {
+		case Kind::STREMIO:
+		case Kind::JELLYFIN:
+		case Kind::PLEX:
+		case Kind::EMBY:
+		case Kind::YOUTUBE: return true;
+	}
+	return false;
+}
+
+bool is_server(Kind kind) { return kind == Kind::JELLYFIN || kind == Kind::PLEX || kind == Kind::EMBY; }
 
 bool normalize_base_url(const std::string &input, std::string &out, std::string &error) {
 	out.clear();
@@ -159,12 +179,29 @@ bool normalize_base_url(const std::string &input, std::string &out, std::string 
 	return true;
 }
 
+bool normalize_base_url(const std::string &input, Kind kind, std::string &out, std::string &error) {
+	if (!normalize_base_url(input, out, error)) return false;
+	// A bare host gets the service's usual port. An address that already names
+	// a scheme or a port is left exactly as it was written.
+	const size_t scheme_end = input.find("://");
+	const size_t host_start = scheme_end == std::string::npos ? 0 : scheme_end + 3;
+	const std::string rest = input.substr(host_start);
+	const size_t host_end = rest.find_first_of("/?#");
+	const std::string host = rest.substr(0, host_end);
+	const bool has_port = host.find(':') != std::string::npos && host.back() != ']';
+	if (!has_port) {
+		const int port = kind == Kind::PLEX ? 32400 : 8096;
+		out += ":" + std::to_string(port);
+	}
+	return true;
+}
+
 std::string new_id() { return make_id(); }
 
 std::string new_device_id(Kind kind) {
-	// Stable-looking, provider-recognisable, unique per install: Jellyfin shows
-	// it under the user's devices.
-	const std::string prefix = kind == Kind::STREMIO ? "PRISM-STREMIO-" : "PRISM-PS4-";
+	// Stable-looking, provider-recognisable, unique per install: the server shows
+	// it under the user's devices, and Plex uses it as the client identifier.
+	const std::string prefix = std::string("PRISM-") + kind_name(kind) + "-";
 	return prefix + make_id();
 }
 
@@ -291,6 +328,7 @@ bool Store::update(const Connection &connection) {
 	}
 	return false;
 }
+
 
 std::vector<const Connection *> Store::rail_shortcuts() const {
 	std::vector<const Connection *> out;

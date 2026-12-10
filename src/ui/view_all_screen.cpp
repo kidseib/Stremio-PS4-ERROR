@@ -6,6 +6,7 @@
 #include "../core/stremio.h"
 #include "../core/unified.h"
 #include "../net/artwork.h"
+#include "../providers/provider_client.h"
 #include "../providers/jellyfin.h"
 #include "../platform/platform.h"
 #include "../providers/provider.h"
@@ -106,11 +107,11 @@ unified::Item jellyfin_entry(const providers::Connection &connection, const jell
 	entry.age_rating = item.official_rating;
 	entry.position_ticks = item.position_ticks;
 	if (!item.image_tag.empty()) {
-		entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false,
+		entry.image_url = provider_client::artwork_url(connection, item.id, item.image_tag, 480, false,
 				connection.id);
 	}
 	if (!item.backdrop_tag.empty()) {
-		entry.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true,
+		entry.backdrop_url = provider_client::artwork_url(connection, item.id, item.backdrop_tag, 1280, true,
 				connection.id);
 	}
 	entry.overview = item.overview;
@@ -268,7 +269,7 @@ void ViewAllScreen::seed_resume() {
 		if (!providers::supports(connection, providers::CAP_PROGRESS) ||
 				!unified::included(connection, settings))
 			continue;
-		jellyfin::fetch_resume(connection, 60,
+		provider_client::fetch_resume(connection, 60,
 				[connection, done](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
 					done(connection, ok, items);
 				});
@@ -284,7 +285,7 @@ void ViewAllScreen::seed_provider_views() {
 		if (!providers::supports(connection, providers::CAP_BROWSE) || !unified::included(connection, settings))
 			continue;
 		watching++;
-		jellyfin::fetch_views(connection,
+		provider_client::fetch_views(connection,
 				[this, weak, gen, settings, connection](bool ok, std::vector<jellyfin::Library> &views,
 						const std::string &error) {
 					if (weak.expired() || gen != generation_) return;
@@ -355,10 +356,10 @@ void ViewAllScreen::request_page(int feed_index) {
 	// the server's stable title order so Continue Watching and Browse do not
 	// reshuffle between pages.
 	if (mode_ == Mode::Recent) {
-		jellyfin::fetch_latest_page(feed.connection, feed.view_id, offset, PAGE, finish);
+		provider_client::fetch_latest_page(feed.connection, feed.view_id, offset, PAGE, finish);
 		return;
 	}
-	jellyfin::fetch_items_typed(feed.connection, feed.view_id, type, offset, PAGE, finish);
+	provider_client::fetch_items_typed(feed.connection, feed.view_id, type, offset, PAGE, finish);
 }
 
 void ViewAllScreen::pump() {
@@ -419,7 +420,7 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 	if (!backdrop_url.empty()) {
 		card.backdrop.push_back(backdrop_url);
 		if (const providers::Connection *c = providers::store().find(art_connection)) {
-			card.backdrop_headers = jellyfin::auth_headers(*c);
+			card.backdrop_headers = provider_client::auth_headers(*c);
 		}
 	}
 	// One fallback chain for the grid: its own poster, the wide picture, then
@@ -431,7 +432,7 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 			backdrop_url.empty() ? std::vector<std::string>() : std::vector<std::string>{ backdrop_url });
 	if (!group.primary.image_url.empty()) {
 		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
-			card.image_headers = jellyfin::auth_headers(*c);
+			card.image_headers = provider_client::auth_headers(*c);
 		}
 	}
 	card.overview = overview;

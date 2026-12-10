@@ -7,6 +7,7 @@
 #include "../net/artwork.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
+#include "../providers/provider_client.h"
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
 #include "components.h"
@@ -420,10 +421,10 @@ unified::Item jellyfin_entry(const providers::Connection &connection, const jell
 	entry.age_rating = item.official_rating;
 	entry.position_ticks = item.position_ticks;
 	if (!item.image_tag.empty()) {
-		entry.image_url = jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id);
+		entry.image_url = provider_client::artwork_url(connection, item.id, item.image_tag, 480, false, connection.id);
 	}
 	if (!item.backdrop_tag.empty()) {
-		entry.backdrop_url = jellyfin::artwork_url(connection.base_url, item.id, item.backdrop_tag, 1280, true, connection.id);
+		entry.backdrop_url = provider_client::artwork_url(connection, item.id, item.backdrop_tag, 1280, true, connection.id);
 	}
 	entry.overview = item.overview;
 	entry.added_at = item.date_created;
@@ -501,7 +502,7 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 	if (!backdrop_url.empty()) {
 		card.backdrop.push_back(backdrop_url);
 		if (const providers::Connection *c = providers::store().find(art_connection)) {
-			card.backdrop_headers = jellyfin::auth_headers(*c);
+			card.backdrop_headers = provider_client::auth_headers(*c);
 		}
 	}
 	// The poster first, then the wide picture, then the id and on-disk
@@ -513,7 +514,7 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 			backdrop_url.empty() ? std::vector<std::string>() : std::vector<std::string>{ backdrop_url });
 	if (!group.primary.image_url.empty()) {
 		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
-			card.image_headers = jellyfin::auth_headers(*c);
+			card.image_headers = provider_client::auth_headers(*c);
 		}
 	}
 	card.overview = overview;
@@ -590,7 +591,7 @@ void HomeScreen::fetch_source_pool(const providers::Connection &connection, int 
 	// 1.8.6: every permitted library on the server, progressively. Views are
 	// bounded to four and each page to 12 titles, so a large server never turns
 	// into a whole-library download; each answer updates Home immediately.
-	jellyfin::fetch_views(connection,
+	provider_client::fetch_views(connection,
 			[this, alive, gen, connection](bool ok, std::vector<jellyfin::Library> &views, const std::string &) {
 				if (alive.expired() || gen != unified_gen_) return;
 				std::vector<std::string> view_ids;
@@ -612,7 +613,7 @@ void HomeScreen::fetch_source_pool(const providers::Connection &connection, int 
 					}
 					// DateCreated-descending, not an alphabetical slice: the pool's
 					// newest titles must really be the newest on the server.
-					jellyfin::fetch_latest(connection, view_ids[index], 12,
+					provider_client::fetch_latest(connection, view_ids[index], 12,
 							[this, alive2, gen, connection, step, index](bool ok2, std::vector<jellyfin::Item> &items,
 									const std::string &) {
 								if (alive2.expired() || gen != unified_gen_) return;
@@ -692,7 +693,7 @@ void HomeScreen::refresh_unified() {
 	for (const providers::Connection *c : chosen) {
 		const providers::Connection connection = *c;
 		std::weak_ptr<int> alive = alive_;
-		jellyfin::fetch_resume(connection, 8,
+		provider_client::fetch_resume(connection, 8,
 				[this, alive, gen, connection](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
 					if (alive.expired() || gen != unified_gen_) return; // stale answer
 					for (UnifiedSource &source : unified_sources_) {

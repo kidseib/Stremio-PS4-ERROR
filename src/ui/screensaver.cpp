@@ -4,6 +4,7 @@
 #include "../core/access_policy.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../providers/provider_client.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
@@ -135,7 +136,7 @@ const std::vector<Art> &posters() {
 		for (const providers::Connection &connection : providers::store().all()) {
 			if (!providers::supports(connection, providers::CAP_BROWSE) || !unified::included(connection, policy))
 				continue;
-			jellyfin::fetch_latest(connection, "", 8,
+			provider_client::fetch_latest(connection, "", 8,
 					[connection, policy, gen](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
 						if (!ok || gen != pool_gen) return; // policy changed while loading
 						std::vector<Art> &pool = posters_mutable();
@@ -144,9 +145,9 @@ const std::vector<Art> &posters() {
 							if (item.image_tag.empty()) continue;
 							if (!access_policy::rating_allowed(policy, item.official_rating)) continue;
 							if (pool.size() >= 16) break;
-							pool.push_back({ jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 720,
+							pool.push_back({ provider_client::artwork_url(connection, item.id, item.image_tag, 720,
 															 false, connection.id),
-									jellyfin::auth_headers(connection) });
+									provider_client::auth_headers(connection) });
 						}
 					});
 		}

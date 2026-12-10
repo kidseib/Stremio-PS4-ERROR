@@ -4,6 +4,7 @@
 
 #include "access_policy.h"
 
+#include "../providers/provider_client.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
@@ -244,7 +245,7 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 				const std::string series_library = item->library_id;
 				const std::string series_rating = item->official_rating;
 				std::weak_ptr<int> guard = alive;
-				jellyfin::fetch_episodes(connection, item->id,
+				provider_client::fetch_episodes(connection, item->id,
 						[guard, series_library, series_rating, season, episode, connection, accept, finish](bool ok2,
 								std::vector<jellyfin::Item> &episodes, const std::string &) {
 							if (guard.expired()) return;
@@ -278,7 +279,7 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 			// The owner already chose this copy: ask for that exact item. The
 			// remembered provenance wins over an episode's season-level ParentId.
 			const confirmed_matches::Match mapping = *confirmed;
-			jellyfin::fetch_item(connection, mapping.item_id,
+			provider_client::fetch_item(connection, mapping.item_id,
 					[pending, target, alive, finish, connection, accept, mapping](bool ok, jellyfin::Item &item,
 							const std::string &error) {
 						if (alive.expired()) return;
@@ -294,11 +295,11 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 			continue;
 		}
 		if (has_imdb) {
-			jellyfin::find_by_imdb(connection, imdb, handled);
+			provider_client::find_by_imdb(connection, imdb, handled);
 		} else if (!target.title.empty()) {
 			// Legacy custom ids: one bounded server-side search, then a strict
 			// title/type/year check. Never a library walk.
-			jellyfin::search(connection, target.title, 8,
+			provider_client::search(connection, target.title, 8,
 					[pending, target, alive, finish, connection, accept](bool ok,
 							std::vector<jellyfin::Item> &items, const std::string &error) {
 						if (alive.expired()) return;
@@ -316,7 +317,7 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 								const std::string series_library = item.library_id;
 								const std::string series_rating = item.official_rating;
 								std::weak_ptr<int> guard = alive;
-								jellyfin::fetch_episodes(connection, item.id,
+								provider_client::fetch_episodes(connection, item.id,
 										[guard, series_library, series_rating, season, episode, connection, accept, finish](bool ok2,
 												std::vector<jellyfin::Item> &episodes, const std::string &) {
 											if (guard.expired()) return;

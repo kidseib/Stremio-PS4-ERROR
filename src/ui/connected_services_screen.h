@@ -13,6 +13,7 @@
 // authentication.
 #pragma once
 
+#include "../providers/server_discovery.h"
 #include "screen.h"
 #include "tab_bar.h"
 
@@ -33,18 +34,30 @@ public:
 
 private:
 	struct Draft {
-		std::string url, user, password;
+		providers::Kind kind = providers::Kind::JELLYFIN;
+		std::string url, user, password, token;
 	};
-	enum class Kind { ADD, STREMIO, SERVER };
+	enum class Kind { ADD, ADD_EMBY, ADD_PLEX, STREMIO, YOUTUBE, SERVER, FOUND };
 	struct Row {
 		Kind kind = Kind::SERVER;
 		bool enabled = true;
 		bool in_rail = true;
 		std::string id, label, detail, key;
+		providers::Kind server_kind = providers::Kind::JELLYFIN; // for ADD_* and FOUND
+		std::string address; // for a discovered server
 	};
 	void rebuild();
 	void activate();
-	void begin_add();
+	void begin_add(providers::Kind kind, const std::string &address = std::string());
+	// Plex signs in with a token from the owner's own Plex account, not with a
+	// server password: address, then token, then one read-only check.
+	void begin_plex();
+	void ask_plex_token(std::shared_ptr<Draft> draft);
+	void add_plex(std::shared_ptr<Draft> draft);
+	// Local-network scan for Jellyfin and Emby servers, stepped from update().
+	// It starts when this page opens, never at launch, so startup is untouched.
+	void start_discovery();
+	void poll_discovery();
 	void ask_user(std::shared_ptr<Draft> draft);
 	void ask_password(std::shared_ptr<Draft> draft, const std::string &reason);
 	void sign_in(std::shared_ptr<Draft> draft);
@@ -64,4 +77,6 @@ private:
 	bool status_is_error_ = false;
 	float remove_armed_ = 0, sign_out_armed_ = 0;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
+	providers::ServerDiscovery discovery_[2]; // 0: Jellyfin, 1: Emby
+	bool discovery_started_ = false;
 };

@@ -1,3 +1,4 @@
+#include "../providers/provider_client.h"
 #include "provider_details_screen.h"
 
 #include "../net/artwork.h"
@@ -50,12 +51,12 @@ std::string time_label(int64_t ticks) {
 // the cache key, so no credential enters it.
 std::string backdrop_url(const providers::Connection &c, const jellyfin::Item &item) {
 	if (!item.backdrop_tag.empty())
-		return jellyfin::artwork_url(c.base_url, item.id, item.backdrop_tag, 1920, true, c.id);
+		return provider_client::artwork_url(c, item.id, item.backdrop_tag, 1920, true, c.id);
 	// A server can offer a poster without a backdrop. Asking for
 	// /Images/Backdrop/0 with the poster's tag would 404 on a real Jellyfin,
 	// so use the poster route and let image_cover crop it.
 	if (!item.image_tag.empty())
-		return jellyfin::artwork_url(c.base_url, item.id, item.image_tag, 1920, false, c.id);
+		return provider_client::artwork_url(c, item.id, item.image_tag, 1920, false, c.id);
 	return std::string();
 }
 
@@ -73,8 +74,8 @@ void ProviderDetailsScreen::rebuild_art() {
 	std::vector<std::string> posters;
 	if (!item_.image_tag.empty()) {
 		// Largest first: the server returns its original when it is smaller.
-		posters.push_back(jellyfin::artwork_url(connection_.base_url, item_.id, item_.image_tag, 1280, false, connection_.id));
-		posters.push_back(jellyfin::artwork_url(connection_.base_url, item_.id, item_.image_tag, 960, false, connection_.id));
+		posters.push_back(provider_client::artwork_url(connection_, item_.id, item_.image_tag, 1280, false, connection_.id));
+		posters.push_back(provider_client::artwork_url(connection_, item_.id, item_.image_tag, 960, false, connection_.id));
 	}
 	std::vector<std::string> wide;
 	const std::string wide_url = backdrop_url(connection_, item_);
@@ -117,7 +118,7 @@ void ProviderDetailsScreen::load() {
 	status_is_error_ = false;
 	std::weak_ptr<int> alive = alive_;
 	ProviderDetailsScreen *self = this;
-	jellyfin::fetch_item(connection_, item_.id,
+	provider_client::fetch_item(connection_, item_.id,
 			[alive, self](bool ok, jellyfin::Item &fresh, const std::string &error) {
 				if (alive.expired()) return;
 				self->loading_ = false;
@@ -187,8 +188,8 @@ void ProviderDetailsScreen::toggle_collection(bool favorite) {
 	entry.title = item_.name;
 	entry.year = item_.year;
 	if (!item_.image_tag.empty())
-		entry.poster = jellyfin::artwork_url(connection_.base_url, item_.id, item_.image_tag, 600, false, connection_.id);
-	entry.poster_headers = jellyfin::auth_headers(connection_);
+		entry.poster = provider_client::artwork_url(connection_, item_.id, item_.image_tag, 600, false, connection_.id);
+	entry.poster_headers = provider_client::auth_headers(connection_);
 	bool &flag = favorite ? saved_favorite_ : saved_watch_later_;
 	const collections::Kind kind = favorite ? collections::Kind::Favorites : collections::Kind::WatchLater;
 	if (collections::contains(kind, entry)) {
@@ -230,7 +231,7 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 	// Full-bleed artwork under the rail, then the same cool wash and scrims the
 	// rest of the app uses so text stays readable on any poster.
 	r.rect(0, 0, W, H, theme::BASE_100);
-	const Texture &art = images::first(art_urls_, jellyfin::auth_headers(connection_), item_.name);
+	const Texture &art = images::first(art_urls_, provider_client::auth_headers(connection_), item_.name);
 	if (art.valid()) {
 		r.image_cover(art, 0, 0, W, H, 0.92f);
 		r.rect(0, 0, W, H, mix(theme::BASE_100, theme::SECONDARY, 0.55f).with_alpha(0.10f));

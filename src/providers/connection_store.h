@@ -1,4 +1,4 @@
-// Saved provider connections: native Jellyfin servers (and later Plex/Emby),
+// Saved provider connections: native Jellyfin, Emby and Plex servers,
 // independent of the Stremio session.
 //
 // One file, `<data dir>/connections.json`, versioned and written atomically
@@ -25,9 +25,16 @@
 
 namespace providers {
 
-enum class Kind { STREMIO, JELLYFIN };
+// YouTube names a public-video client that is searched from its own screen and
+// is not stored as a connection; a stored file that names it is parsed but
+// never routed.
+enum class Kind { STREMIO, JELLYFIN, PLEX, EMBY, YOUTUBE };
 
-const char *kind_name(Kind kind); // "Stremio", "Jellyfin"
+const char *kind_name(Kind kind); // "Stremio", "Jellyfin", "Plex", "Emby", "YouTube"
+// True for the kinds this build can actually talk to.
+bool implemented(Kind kind);
+// True for a self-hosted media server (Jellyfin, Emby or Plex).
+bool is_server(Kind kind);
 
 struct Connection {
 	std::string id;       // stable, random, never reused
@@ -51,6 +58,9 @@ struct Connection {
 // schemes, embedded credentials and query/fragment parts, and returns a
 // message the settings screen can show.
 bool normalize_base_url(const std::string &input, std::string &out, std::string &error);
+// The same, with the service's usual port for a bare host: Jellyfin and Emby
+// 8096, Plex 32400. An explicit scheme or port always wins.
+bool normalize_base_url(const std::string &input, Kind kind, std::string &out, std::string &error);
 
 // A new stable id (16 lower-case hex characters).
 std::string new_id();

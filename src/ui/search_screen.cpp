@@ -8,6 +8,7 @@
 #include "../net/artwork.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
+#include "../providers/provider_client.h"
 #include "../providers/connection_store.h"
 #include "../providers/provider.h"
 #include "components.h"
@@ -58,9 +59,9 @@ Card card_for(const providers::Connection &connection, const jellyfin::Item &ite
 	if (!item.image_tag.empty()) {
 		// The server returns the original at any maxWidth up to it, so ask for
 		// the large size first and the card size second.
-		posters.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 960, false, connection.id));
-		posters.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id));
-		card.image_headers = jellyfin::auth_headers(connection);
+		posters.push_back(provider_client::artwork_url(connection, item.id, item.image_tag, 960, false, connection.id));
+		posters.push_back(provider_client::artwork_url(connection, item.id, item.image_tag, 480, false, connection.id));
+		card.image_headers = provider_client::auth_headers(connection);
 	}
 	card.images = artwork::chain(item.imdb_id.empty() ? item.id : item.imdb_id, card.type, item.name, posters);
 	CardSource source;
@@ -308,7 +309,7 @@ void SearchScreen::run_search() {
 			const providers::Connection copy = *connection;
 			queue->active++;
 			service_loading_++;
-			jellyfin::search(copy, query, SERVICE_RESULTS,
+			provider_client::search(copy, query, SERVICE_RESULTS,
 					[this, alive, gen, copy, queue, again](bool ok, std::vector<jellyfin::Item> &items,
 							const std::string &error) {
 						queue->active = std::max(0, queue->active - 1);
@@ -377,7 +378,7 @@ void SearchScreen::load_more(const std::string &service_id) {
 	}
 	rebuild_rows();
 	std::weak_ptr<int> alive = alive_;
-	jellyfin::search_page(copy, field_.text(), start, SERVICE_RESULTS,
+	provider_client::search_page(copy, field_.text(), start, SERVICE_RESULTS,
 			[this, alive, gen, service_id, start, copy](bool ok, std::vector<jellyfin::Item> &items,
 					const std::string &error) {
 				if (alive.expired() || gen != service_gen_) return;

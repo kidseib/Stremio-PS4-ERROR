@@ -6,6 +6,7 @@
 #include "../core/diagnostics.h"
 #include "../core/failure.h"
 #include "../core/profile_controls.h"
+#include "../providers/provider_client.h"
 #include "../providers/provider.h"
 #include "player_screen.h"
 
@@ -44,7 +45,7 @@ void negotiate(Fonts &fonts, Navigator &nav, const providers::Connection &connec
 		failed("This library is hidden for this profile.");
 		return;
 	}
-	jellyfin::fetch_playback(connection, item.id,
+	provider_client::fetch_playback(connection, item.id,
 			[lifetime, guard, &fonts, &nav, connection, item, opened, failed](bool ok,
 					std::vector<jellyfin::MediaSource> &sources, const std::string &error) {
 				if (has_target(guard) && guard.expired()) return; // the screen that asked is gone
@@ -77,7 +78,7 @@ void negotiate(Fonts &fonts, Navigator &nav, const providers::Connection &connec
 				PlayerScreen::Args args;
 				args.stream.source = StreamItem::URL;
 				args.stream.url = best->direct_url;
-				args.stream.request_headers = jellyfin::auth_headers(connection);
+				args.stream.request_headers = provider_client::auth_headers(connection);
 				args.stream.name = item.name;
 				args.title = item.name;
 				args.subtitle = item.episode_label();

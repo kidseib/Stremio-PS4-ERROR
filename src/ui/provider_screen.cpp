@@ -5,6 +5,7 @@
 #include "../core/profile_controls.h"
 #include "../net/artwork.h"
 #include "../platform/platform.h"
+#include "../providers/provider_client.h"
 #include "../providers/provider.h"
 #include "../core/access_policy.h"
 #include "components.h"
@@ -84,7 +85,7 @@ std::string poster_url(const providers::Connection &c, const jellyfin::Item &ite
 	if (item.image_tag.empty()) return std::string();
 	// The connection id in the URL keeps two accounts on one host from sharing
 	// a decoded-texture cache entry (the URL is the cache key).
-	return jellyfin::artwork_url(c.base_url, item.id, item.image_tag, 480, false, c.id);
+	return provider_client::artwork_url(c, item.id, item.image_tag, 480, false, c.id);
 }
 
 Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
@@ -101,14 +102,14 @@ Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
 	if (!item.image_tag.empty()) {
 		// Largest first: the server answers with its original when it is
 		// smaller than the requested width, so the big request is safe.
-		posters.push_back(jellyfin::artwork_url(c.base_url, item.id, item.image_tag, 960, false, c.id));
+		posters.push_back(provider_client::artwork_url(c, item.id, item.image_tag, 960, false, c.id));
 		posters.push_back(poster_url(c, item));
-		card.image_headers = jellyfin::auth_headers(c);
+		card.image_headers = provider_client::auth_headers(c);
 	}
 	card.images = artwork::chain(item.imdb_id.empty() ? item.id : item.imdb_id, card.type, item.name, posters);
 	if (!item.backdrop_tag.empty()) {
-		card.backdrop.push_back(jellyfin::artwork_url(c.base_url, item.id, item.backdrop_tag, 1280, true, c.id));
-		card.backdrop_headers = jellyfin::auth_headers(c);
+		card.backdrop.push_back(provider_client::artwork_url(c, item.id, item.backdrop_tag, 1280, true, c.id));
+		card.backdrop_headers = provider_client::auth_headers(c);
 	}
 	card.meta_id = item.id;
 	card.type = item.type;
@@ -126,7 +127,7 @@ public:
 		status_ = "Loading episodes\xE2\x80\xA6";
 		std::weak_ptr<int> alive = alive_;
 		EpisodesScreen *self = this;
-		jellyfin::fetch_episodes(connection_, series_.id,
+		provider_client::fetch_episodes(connection_, series_.id,
 				[alive, self](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
 					if (alive.expired()) return;
 					self->loading_ = false;
@@ -154,7 +155,7 @@ public:
 				status_ = "Refreshing\xE2\x80\xA6";
 				std::weak_ptr<int> alive = alive_;
 				EpisodesScreen *self = this;
-				jellyfin::fetch_episodes(connection_, series_.id,
+				provider_client::fetch_episodes(connection_, series_.id,
 						[alive, self](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
 							if (alive.expired()) return;
 							self->loading_ = false;
@@ -198,7 +199,7 @@ public:
 			status_ = "Refreshing\xE2\x80\xA6";
 			std::weak_ptr<int> alive = alive_;
 			EpisodesScreen *self = this;
-			jellyfin::fetch_episodes(connection_, series_.id,
+			provider_client::fetch_episodes(connection_, series_.id,
 					[alive, self](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
 						if (alive.expired()) return;
 						self->loading_ = false;
@@ -434,7 +435,7 @@ void ProviderScreen::load_libraries() {
 	error_.clear();
 	std::weak_ptr<int> alive = alive_;
 	const int gen = ++request_gen_;
-	jellyfin::fetch_views(connection_, [this, alive, gen](bool ok, std::vector<jellyfin::Library> &views,
+	provider_client::fetch_views(connection_, [this, alive, gen](bool ok, std::vector<jellyfin::Library> &views,
 			const std::string &error) {
 		if (alive.expired() || gen != request_gen_) return;
 		loading_libraries_ = false;
@@ -542,9 +543,9 @@ void ProviderScreen::refresh_home_row(int index) {
 		}
 	};
 	if (row.library_id.empty()) {
-		jellyfin::fetch_resume(connection_, HOME_ROW_ITEMS, done);
+		provider_client::fetch_resume(connection_, HOME_ROW_ITEMS, done);
 	} else {
-		jellyfin::fetch_latest(connection_, row.library_id, HOME_ROW_ITEMS, done);
+		provider_client::fetch_latest(connection_, row.library_id, HOME_ROW_ITEMS, done);
 	}
 }
 
@@ -575,7 +576,7 @@ void ProviderScreen::load_items(bool keep_window) {
 	// A return from details/player refreshes the window the user had loaded,
 	// not just page one: dropping page 3 would reset focus on a real library.
 	const int limit = keep_window ? std::max(ITEMS_PER_PAGE, (int)items_.size()) : ITEMS_PER_PAGE;
-	jellyfin::fetch_items(connection_, lib.id, 0, limit,
+	provider_client::fetch_items(connection_, lib.id, 0, limit,
 			[this, alive, keep, gen, limit](bool ok, std::vector<jellyfin::Item> &items, const std::string &error) {
 				if (alive.expired() || gen != request_gen_) return; // a newer library won
 				loading_items_ = false;
@@ -611,7 +612,7 @@ void ProviderScreen::load_more() {
 	const std::string library_id = libraries_[library_].id;
 	loading_more_ = true;
 	std::weak_ptr<int> alive = alive_;
-	jellyfin::fetch_items(connection_, library_id, (int)items_.size(), ITEMS_PER_PAGE,
+	provider_client::fetch_items(connection_, library_id, (int)items_.size(), ITEMS_PER_PAGE,
 			[this, alive, gen](bool ok, std::vector<jellyfin::Item> &items, const std::string &) {
 				if (alive.expired() || gen != request_gen_) return;
 				loading_more_ = false;
