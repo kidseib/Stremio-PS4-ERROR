@@ -756,6 +756,15 @@ live HTTP tests, the developer-tools build and the PS4 package all passed.
 - **Playback from each provider:** unproven on the PC. Stremio library, details
   and the player were seen in earlier builds only.
 
+**The wrong-show test did not pass.** A Jellyfin card captioned "Trackmaster NZ"
+in the Library opened a details page named "Taskmaster NZ", and the log line is
+`play: name='Taskmaster NZ' meta_id='tt13544772' item='tt13544772:7:10'`. The
+pin added in this pass covers the provider page only; the Library card path
+still opens the Stremio record for the name. Fix that path next.
+
+Build of this pass: run 371 (`8345155`) is green (desktop, tests, both live
+tests, dev tools, PS4 package).
+
 ### Done in the third pass
 
 - The desktop window opens on the second display (centred there) and logs the
