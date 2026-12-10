@@ -80,9 +80,41 @@ platform::Mouse g_mouse;
 bool g_fullscreen = false;
 bool g_quit = false;
 
+// Global cursor minus the window's own position: both numbers come from SDL, so
+// they are in the same space and stay right after the window is moved by another
+// program, at any DPI. A cached window origin is what put the click 476 px out.
+bool cursor_in_client(int &x, int &y) {
+	if (!g_window) return false;
+	int gx = 0, gy = 0;
+	SDL_GetGlobalMouseState(&gx, &gy);
+	int wx = 0, wy = 0;
+	SDL_GetWindowPosition(g_window, &wx, &wy);
+	x = gx - wx;
+	y = gy - wy;
+	if (const char *log = std::getenv("PRISM_MOUSE_LOG")) {
+		if (log && *log == '1') platform::log("pointer resolve global %d,%d window %d,%d", gx, gy, wx, wy);
+	}
+	return true;
+}
+
 // Map a window-space pointer position through the same letterbox the renderer
 // uses, so the UI registry and the drawn arrow share one coordinate space.
 void update_mouse_position(int mx, int my) {
+	if (const char *log = std::getenv("PRISM_MOUSE_LOG")) {
+		if (log && *log == '1') {
+			int dw = 0, dh = 0;
+			SDL_GetWindowSize(g_window, &dw, &dh);
+			int pwid = dw, phei = dh;
+#if SDL_VERSION_ATLEAST(2, 26, 0)
+			SDL_GetWindowSizeInPixels(g_window, &pwid, &phei);
+#endif
+			static int last_x = -99999, last_y = -99999;
+			if (mx != last_x || my != last_y) {
+				last_x = mx; last_y = my;
+				platform::log("pointer raw %d,%d window %dx%d pixels %dx%d", mx, my, dw, dh, pwid, phei);
+			}
+		}
+	}
 	int ww = 0, wh = 0;
 	SDL_GetWindowSize(g_window, &ww, &wh);
 	if (ww <= 0 || wh <= 0) return;
@@ -496,7 +528,9 @@ bool poll(uint32_t &held) {
 		if (e.type == SDL_QUIT) {
 			g_quit = true;
 		} else if (e.type == SDL_MOUSEMOTION) {
-			update_mouse_position(e.motion.x, e.motion.y);
+			int cx = e.motion.x, cy = e.motion.y;
+			if (!cursor_in_client(cx, cy)) { cx = e.motion.x; cy = e.motion.y; }
+			update_mouse_position(cx, cy);
 			// PRISM_MOUSE_LOG=1 names every pointer event in the log, which is the
 			// quickest way to see whether the window hears the mouse at all.
 			if (g_mouse_log) log("mouse motion %d,%d", e.motion.x, e.motion.y);
@@ -505,7 +539,9 @@ bool poll(uint32_t &held) {
 				g_mouse.visible = g_mouse.inside;
 			}
 		} else if (e.type == SDL_MOUSEBUTTONDOWN) {
-			update_mouse_position(e.button.x, e.button.y);
+			int bx = e.button.x, by = e.button.y;
+			if (!cursor_in_client(bx, by)) { bx = e.button.x; by = e.button.y; }
+			update_mouse_position(bx, by);
 			if (g_mouse_log) log("mouse down %d,%d button %d", e.button.x, e.button.y, e.button.button);
 			if (e.button.button == SDL_BUTTON_LEFT) {
 				g_mouse.left_clicked = true;
