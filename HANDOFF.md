@@ -719,13 +719,22 @@ Rules that hold for this work:
 - Proof on this PC: a real device code and QR code were shown, the waiting screen
   held, and the error path was shown with a wrong client.
 
+### Done after the first pass
+
+- Plex link and Jellyfin Quick Connect: the same treatment (PC prompt words, and
+  the hint chips below the page are clickable; a click queues the key the chip
+  stands for, so the console flow runs unchanged).
+- The joined build on `main` is green again: desktop build and tests pass, and
+  the PS4 package builds.
+
 ### Next (in the owner's order)
 
-1. **Sign-in, the remaining screens.** `plex_link_screen.cpp`,
-   `jellyfin_quick_connect_screen.cpp`, `server_discovery_screen.cpp`,
+1. **Sign-in, the remaining screens.** `server_discovery_screen.cpp`,
    `provider_screen.cpp` and `connected_services_screen.cpp` still print console
-   words and take no mouse click. Same treatment as the YouTube screen. Plex and
-   Jellyfin code screens also need the QR drawn large and the code readable.
+   words and take no mouse click. Same treatment as the YouTube screen. The Plex
+   code screen should also draw the code as a large QR (`plex.tv/link`), which
+   it does not yet; Jellyfin Quick Connect has no URL to encode, so its typed
+   code is the only way in.
 2. **Subscriptions.** YouTube subscriptions, playlists and channel uploads are
    built but unproven on the PC; they are read-only lists that open a video.
    Prove them once a real account is signed in.
