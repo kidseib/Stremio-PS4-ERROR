@@ -7,6 +7,7 @@
 #include "../providers/plex.h"
 #include "screen.h"
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -31,6 +32,11 @@ private:
         void connect_token(const std::string &url, const std::string &token);
         void fail(const std::string &message);
         void draw_button(Renderer &r, int index, const char *title, const char *subtitle, float &y);
+        // The plex.tv/link address with this code, encoded for the on-screen QR.
+        void build_qr();
+        std::string qr_text_;
+        std::vector<uint8_t> qr_modules_;
+        int qr_size_ = 0;
 #if !defined(STREMIO_PS4)
         // The PC pointer: the hint chips below the page are clickable, so the
         // same actions need no key at all.

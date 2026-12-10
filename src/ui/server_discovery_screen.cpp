@@ -24,6 +24,12 @@ void ServerDiscoveryScreen::finish(bool picked, const std::string &url, const st
 }
 
 void ServerDiscoveryScreen::update(double dt, uint32_t pressed) {
+#if !defined(STREMIO_PS4)
+        if (queued_) {
+                pressed |= queued_;
+                queued_ = 0;
+        }
+#endif
         discovery_.poll();
         wait_ += dt;
         if (wait_ >= 4.0) discovery_.stop();
@@ -77,10 +83,40 @@ void ServerDiscoveryScreen::draw(Renderer &r) {
                                         y + S(68), theme::BASE_CONTENT_MUTED);
                 }
                 if (focused) ui::end_focus(r, x, y, w, h, theme::radius_field(), 1.0f);
+#if !defined(STREMIO_PS4)
+                ui::mouse_target(MOUSE_ROW + i, x, y, w, h);
+#endif
                 y += h + S(14);
         }
 
         const std::vector<ui::Hint> hints = { { "\xE2\x96\xBC \xE2\x96\xB2", "Choose" }, { "\xC3\x97", "Select" },
                 { "\xE2\x97\x8B", "Back" } };
+#if defined(STREMIO_PS4)
         ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+#else
+        ui::pc_hints(r, fonts_.small, hints, x, 1080 - S(46), ui::MOUSE_HINTS, hint_hover_);
+#endif
 }
+
+#if !defined(STREMIO_PS4)
+void ServerDiscoveryScreen::mouse_hover(int target) {
+        hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
+        if (target >= MOUSE_ROW && target < MOUSE_ROW + 64) {
+                const int row = target - MOUSE_ROW;
+                if (row >= 0 && row < row_count()) index_ = row;
+        }
+}
+
+bool ServerDiscoveryScreen::mouse_click(int target) {
+        if (target >= MOUSE_ROW && target < MOUSE_ROW + 64) {
+                const int row = target - MOUSE_ROW;
+                if (row < 0 || row >= row_count()) return false;
+                index_ = row;
+                return true; // the Accept path picks it
+        }
+        const uint32_t button = ui::pc_hint_button_at(target - ui::MOUSE_HINTS);
+        if (!button) return false;
+        queued_ = button;
+        return false;
+}
+#endif

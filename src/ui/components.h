@@ -8,6 +8,7 @@
 #include "text_input.h"
 #include "theme.h"
 
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -121,6 +122,16 @@ void hints(Renderer &r, Font &font, const std::vector<Hint> &hints, float x, flo
 constexpr int MOUSE_HINTS = 910000;
 float hint_buttons_width(Font &font, const std::vector<Hint> &list);
 float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float x, float baseline, int base, int hovered);
+
+// A screen that came from the console writes its hint row once, in the pad's own
+// glyphs (× ○ □ △ OPTIONS L1/R1). On the PC the same row is drawn here: every
+// glyph becomes the named key of the Settings prompt style (Enter, Esc, F, E
+// and so on), and each chip is a click target. A click on chip `index` runs
+// pc_hint_button_at(index), which is the button that chip stands for (0 for a
+// chip that only names a direction). Call it straight after drawing the row.
+float pc_hints(Renderer &r, Font &font, const std::vector<Hint> &list, float x, float baseline,
+		int base, int hovered);
+uint32_t pc_hint_button_at(int index);
 
 // A single prompt cap, e.g. the L1 / R1 marks around the tab bar. Returns its
 // width. The cap is drawn in the style chosen in Settings.

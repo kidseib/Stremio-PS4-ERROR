@@ -40,6 +40,12 @@ public:
 	void mouse_wheel(float delta) override;
 #endif
 
+#if !defined(STREMIO_PS4)
+	// The footer chips are click targets on the PC; a click queues the key.
+	int hint_hover_ = -1;
+	uint32_t queued_ = 0;
+#endif
+
 private:
 	// Home is a server's landing page (resume + newest per library); Grid is one
 	// library's paged titles. The chips switch between them.

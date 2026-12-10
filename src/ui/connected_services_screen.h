@@ -72,4 +72,14 @@ private:
 	bool status_is_error_ = false;
 	float remove_armed_ = 0, sign_out_armed_ = 0;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
+#if !defined(STREMIO_PS4)
+public:
+	// The PC pointer: every service row and every hint chip is a click target.
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+private:
+	int hint_hover_ = -1;
+	uint32_t queued_ = 0;
+	static const int MOUSE_ROW = 15000; // + row index
+#endif
 };

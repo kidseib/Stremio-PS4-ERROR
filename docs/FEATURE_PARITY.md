@@ -8,16 +8,17 @@ means a person looked at it, **unproven** means the code is there but nobody has
 watched it work.
 
 Date of this audit: 10 December 2026, branch `main` at `17582a7`.
+Second pass: same day, branch `main`.
 
 | # | Feature | On PS4 | On PC | Works on PC | Where the code is |
 |---|---------|--------|-------|-------------|-------------------|
 | 1 | Stremio sign-in (email and password) | Yes | Yes | Seen on an earlier PC build | `src/ui/login_screen.cpp`, `src/core/stremio.cpp` |
 | 2 | Stremio library, Continue Watching, search, collections | Yes | Yes | Seen on an earlier PC build | `src/ui/home_screen.cpp`, `src/ui/library_screen.cpp`, `src/ui/search_screen.cpp` |
 | 3 | Stremio add-ons (install, remove, catalogue, streams) | Yes | Yes | Unproven | `src/core/stremio.cpp`, `src/ui/discover_screen.cpp`, `src/ui/details_screen.cpp` |
-| 4 | Jellyfin sign-in (server address, user, password) | Yes | Yes | Unproven | `src/ui/server_discovery_screen.cpp`, `src/ui/provider_screen.cpp`, `src/providers/jellyfin.cpp` |
-| 5 | Jellyfin quick connect (code on screen, approve in the server web page) | Yes | Yes | Unproven | `src/ui/jellyfin_quick_connect_screen.cpp`, `src/providers/jellyfin.cpp` |
+| 4 | Jellyfin sign-in (server address, user, password) | Yes | Yes | Screen takes clicks and PC words; clicks not yet seen working | `src/ui/server_discovery_screen.cpp`, `src/ui/provider_screen.cpp`, `src/providers/jellyfin.cpp` |
+| 5 | Jellyfin quick connect (code on screen, approve in the server web page) | Yes | Yes | Screen takes clicks and PC words; clicks not yet seen working | `src/ui/jellyfin_quick_connect_screen.cpp`, `src/providers/jellyfin.cpp` |
 | 6 | Emby sign-in and browsing | Yes | Yes | Unproven | same files as Jellyfin, with `Kind::EMBY` |
-| 7 | Plex sign-in (code on screen, link at plex.tv/link) | Yes | Yes | Unproven | `src/ui/plex_link_screen.cpp`, `src/providers/plex.cpp` |
+| 7 | Plex sign-in (code on screen, link at plex.tv/link) | Yes | Yes | Screen takes clicks and PC words; code now also a QR (not yet seen) | `src/ui/plex_link_screen.cpp`, `src/providers/plex.cpp` |
 | 8 | YouTube guest search | Yes | Yes | Seen on an earlier PC build | `src/ui/search_screen.cpp`, `src/providers/youtube.cpp` |
 | 9 | YouTube playback (guest) | Yes | Yes | Seen on an earlier PC build | `src/ui/details_screen.cpp`, `src/ui/player_screen.cpp`, `src/providers/youtube.cpp` |
 | 10 | YouTube account sign-in (device code and QR code) | Yes | Yes | **Seen on 10 December 2026, one press** | `src/ui/youtube_account_screen.cpp`, `src/providers/youtube_account.cpp`, `src/ui/qr_code.cpp` |
@@ -35,8 +36,8 @@ Date of this audit: 10 December 2026, branch `main` at `17582a7`.
 | 22 | Captions and subtitles | Yes | Yes | Unproven | `src/ui/player_screen.cpp`, `src/core/subtitles.cpp` |
 | 23 | Audio track choice | Yes | Yes | Unproven | `src/ui/player_screen.cpp` |
 | 24 | Screensaver | Yes | Yes | Unproven | `src/ui/screensaver.cpp` |
-| 25 | QR code screens (YouTube, Plex, Jellyfin) | Yes | Yes | Unproven | `src/ui/qr_code.cpp`, used by `youtube_account_screen.cpp`, `plex_link_screen.cpp`, `jellyfin_quick_connect_screen.cpp` |
-| 26 | Sources page (one place for every service) | Yes | Yes | Seen on an earlier PC build | `src/ui/connected_services_screen.cpp` |
+| 25 | QR code screens (YouTube, Plex) | Yes | Yes | YouTube QR seen; Plex QR added, not yet seen | `src/ui/qr_code.cpp`, used by `youtube_account_screen.cpp`, `plex_link_screen.cpp`, `jellyfin_quick_connect_screen.cpp` |
+| 26 | Sources page (one place for every service) | Yes | Yes | Seen on an earlier PC build; now takes clicks and PC words | `src/ui/connected_services_screen.cpp` |
 
 ## What the code audit found
 
@@ -88,3 +89,36 @@ Date of this audit: 10 December 2026, branch `main` at `17582a7`.
 
 - 10 December 2026: audit written. The YouTube sign-in screen got its PC words
   and a mouse click. See `HANDOFF.md` for what is left.
+
+## Second pass, 10 December 2026
+
+What changed for the PC in this pass. The console screens are the same: every
+PC change sits inside a `STREMIO_PS4` guard, so the PS4 build keeps its pad
+words and its Cross, Circle, Square and Options hints.
+
+- One helper draws the footer of a console screen on the PC
+  (`ui::pc_hints` in `src/ui/components.cpp`). A screen still writes its hint row
+  once, in pad glyphs; the helper turns every glyph into the named key
+  (Enter, Esc, F, E, F10) and makes each chip a click target. A click puts the
+  same button into the screen's key queue, so the console logic runs unchanged.
+- Sources page, server discovery, the Plex link screen, Jellyfin Quick Connect
+  and the provider sign-in page: every row, card and chip is a click target on
+  the PC, and the pointer highlight follows the item.
+- The Plex code screen now draws the code as a large QR beside the typed code,
+  the same way the YouTube screen does. The QR holds
+  `https://plex.tv/link/?code=<code>`. Jellyfin Quick Connect has no link to
+  encode, so its typed code stays the only way in.
+
+What was proved by hand on the PC in this pass: **nothing new**. The harness that
+drives the window could bring Prism to the front and send keys (the profile
+picker and the rail answered keys), but its clicks and pointer moves did not
+reach the window: no pointer highlight appeared and no page changed. So the
+click path above is code and a build, not a watched behaviour. Subscriptions,
+playlists, history and playback from each provider remain unproven on the PC.
+
+What is still open, in order:
+
+1. Watch a click work on each changed screen (one person, one mouse).
+2. YouTube subscriptions, playlists and channel uploads need a signed-in
+   account: approve the code at `google.com/device` once.
+3. Playback from Jellyfin, Emby and Plex on the PC, and the same on the PS4.

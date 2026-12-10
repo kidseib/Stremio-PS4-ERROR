@@ -475,6 +475,63 @@ float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float
 	return list.empty() ? 0 : cx - gap - x;
 }
 
+#if !defined(STREMIO_PS4)
+namespace {
+
+// The pad glyphs and pad words the console screens write in their hint rows,
+// and the button each one stands for. Anything else keeps its literal key.
+struct GlyphAction {
+	const char *key;
+	Prompt prompt;
+	uint32_t button;
+};
+
+const GlyphAction GLYPH_ACTIONS[] = {
+		{ "\xC3\x97", Prompt::Accept, platform::BUTTON_ACCEPT },          // x: Cross
+		{ "\xE2\x97\x8B", Prompt::Back, platform::BUTTON_BACK },          // o: Circle
+		{ "\xE2\x96\xA1", Prompt::Square, platform::BUTTON_SQUARE },      // square
+		{ "\xE2\x96\xB3", Prompt::Triangle, platform::BUTTON_TRIANGLE },  // triangle
+		{ "OPTIONS", Prompt::Options, platform::BUTTON_OPTIONS },
+		{ "Options", Prompt::Options, platform::BUTTON_OPTIONS },
+		{ "L1/R1", Prompt::Shoulders, 0 }, // two keys: the chips name them
+		{ "L1", Prompt::L1, platform::BUTTON_L1 },
+		{ "R1", Prompt::R1, platform::BUTTON_R1 },
+};
+
+// Filled by the last pc_hints call, so a click maps back to the same action.
+std::vector<uint32_t> g_pc_hint_buttons;
+
+} // namespace
+
+float pc_hints(Renderer &r, Font &font, const std::vector<Hint> &list, float x, float baseline,
+		int base, int hovered) {
+	std::vector<Hint> named;
+	named.reserve(list.size());
+	g_pc_hint_buttons.clear();
+	for (const Hint &hint : list) {
+		bool matched = false;
+		if (!hint.key.empty()) {
+			for (const GlyphAction &action : GLYPH_ACTIONS) {
+				if (hint.key != action.key) continue;
+				named.emplace_back(action.prompt, hint.label);
+				g_pc_hint_buttons.push_back(action.button);
+				matched = true;
+				break;
+			}
+		}
+		if (matched) continue;
+		named.push_back(hint);
+		g_pc_hint_buttons.push_back(0);
+	}
+	return hint_buttons(r, font, named, x, baseline, base, hovered);
+}
+
+uint32_t pc_hint_button_at(int index) {
+	if (index < 0 || index >= (int)g_pc_hint_buttons.size()) return 0;
+	return g_pc_hint_buttons[(size_t)index];
+}
+#endif
+
 namespace {
 
 size_t utf8_length(unsigned char c) {

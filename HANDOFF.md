@@ -727,18 +727,39 @@ Rules that hold for this work:
 - The joined build on `main` is green again: desktop build and tests pass, and
   the PS4 package builds.
 
+### Done in the second pass
+
+- One helper, `ui::pc_hints` in `src/ui/components.cpp`, draws the footer of a
+  console screen on the PC: the pad glyphs a screen already writes become named
+  keys (Enter, Esc, F, E, F10) and every chip is a click target. A click queues
+  the same button, so the console logic is unchanged.
+- Sources page (`connected_services_screen.cpp`), `server_discovery_screen.cpp`
+  and `provider_screen.cpp` now use it, and every service row, server row, sign-in
+  chip and covered card or grid tile is a click target with a pointer highlight.
+- `plex_link_screen.cpp` draws the sign-in code as a large QR beside the typed
+  code, the way the YouTube screen does. The QR holds
+  `https://plex.tv/link/?code=<code>`.
+
+### What the second pass did not prove
+
+- **No click and no pointer move reached the Prism window** in the test harness.
+  Keys did arrive (the profile picker and the rail answered them), but the
+  pointer highlight never appeared and no page changed. So the click path above
+  is a build and a code path only: nobody has watched it work. This must be
+  checked by hand, with a real mouse, on each changed screen.
+- **Subscriptions, playlists and history:** unproven on the PC. YouTube needs the
+  owner to approve one code at `google.com/device`; Jellyfin is signed in on this
+  PC (`jelly.girsociety.com`, user `errorseib`) but its lists were not opened.
+- **Playback from each provider:** unproven on the PC. Stremio library, details
+  and the player were seen in earlier builds only.
+
 ### Next (in the owner's order)
 
-1. **Sign-in, the remaining screens.** `server_discovery_screen.cpp`,
-   `provider_screen.cpp` and `connected_services_screen.cpp` still print console
-   words and take no mouse click. Same treatment as the YouTube screen. The Plex
-   code screen should also draw the code as a large QR (`plex.tv/link`), which
-   it does not yet; Jellyfin Quick Connect has no URL to encode, so its typed
-   code is the only way in.
-2. **Subscriptions.** YouTube subscriptions, playlists and channel uploads are
-   built but unproven on the PC; they are read-only lists that open a video.
-   Prove them once a real account is signed in.
-3. **Playback.** Prove the player on the PC (captions, audio track) and the
-   server players (Jellyfin, Emby, Plex) on both.
+1. **Clicks, by hand.** One person, one mouse, on the Sources page, server
+   discovery, the Plex link screen, Jellyfin Quick Connect and the provider page.
+2. **Subscriptions.** YouTube subscriptions, playlists and channel uploads once a
+   real account is signed in; Jellyfin favourites and Continue watching next.
+3. **Playback.** A real stream from Stremio, Jellyfin and Plex on the PC, a few
+   seconds each, then stop. Same on the PS4.
 4. Clean up the leftover "not run yet" lines in `docs/FEATURE_PARITY.md` as each
    one is proven.

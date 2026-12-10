@@ -23,6 +23,14 @@ public:
 private:
         int row_count() const;
         void finish(bool picked, const std::string &url, const std::string &name);
+#if !defined(STREMIO_PS4)
+        // The PC pointer: every row and every hint chip is a click target.
+        void mouse_hover(int target) override;
+        bool mouse_click(int target) override;
+        int hint_hover_ = -1;
+        uint32_t queued_ = 0;
+        static const int MOUSE_ROW = 14000; // + row index
+#endif
 
         Fonts &fonts_;
         Navigator &nav_;

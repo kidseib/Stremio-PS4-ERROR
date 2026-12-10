@@ -358,6 +358,7 @@ ProviderScreen::ProviderScreen(Fonts &fonts, Navigator &nav, std::string connect
 // The pointer picks a chip, a shelf card or a grid card; the wheel moves the
 // same selection the pad moves. The rail keeps its own targets.
 void ProviderScreen::mouse_hover(int target) {
+	hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
 	if (!standalone_ && target >= tabs::TabBar::MOUSE_BASE) {
 		focus_on_rail_ = true;
 		zone_ = RAIL;
@@ -397,6 +398,12 @@ void ProviderScreen::mouse_hover(int target) {
 }
 
 bool ProviderScreen::mouse_click(int target) {
+	if (target >= ui::MOUSE_HINTS) {
+		const uint32_t button = ui::pc_hint_button_at(target - ui::MOUSE_HINTS);
+		if (!button) return false;
+		queued_ = button;
+		return false;
+	}
 	if (!standalone_ && target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
 		return true; // Select opens the rail row
@@ -810,6 +817,12 @@ void ProviderScreen::rebuild_chip_layout() {
 }
 
 void ProviderScreen::update(double dt, uint32_t pressed) {
+#if !defined(STREMIO_PS4)
+	if (queued_) {
+		pressed |= queued_;
+		queued_ = 0;
+	}
+#endif
 	toast_.update(dt);
 	if (card_menu_.active()) {
 		const int choice = card_menu_.update(dt, pressed);
@@ -1047,7 +1060,7 @@ void ProviderScreen::draw(Renderer &r) {
 		r.text(fonts_.body, fonts_.body.ellipsize(error_, w), x, content_top() + S(40), theme::ERROR);
 		const std::vector<ui::Hint> hints = { { "\xE2\x96\xB3", auth_error_ ? "Sign in again" : "Retry" },
 			{ standalone_ ? "\xE2\x97\x8B" : "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" } };
-		ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+		ui::pc_hints(r, fonts_.small, hints, x, 1080 - S(46), ui::MOUSE_HINTS, hint_hover_);
 		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 		if (!standalone_) bar_.draw(r, fonts_);
 		return;
@@ -1125,7 +1138,7 @@ void ProviderScreen::draw(Renderer &r) {
 	}
 	if (libraries_.size() > 1) hints.push_back({ "L1/R1", "Library" });
 	hints.push_back({ "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" });
-	ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+	ui::pc_hints(r, fonts_.small, hints, x, 1080 - S(46), ui::MOUSE_HINTS, hint_hover_);
 	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 	if (!standalone_) bar_.draw(r, fonts_);
 	card_menu_.draw(r, fonts_);

@@ -3,9 +3,11 @@
 #include "../platform/platform.h"
 #include "components.h"
 #include "keyboard_screen.h"
+#include "qr_code.h"
 #include "theme.h"
 
 #include <algorithm>
+#include <cmath>
 
 using theme::S;
 
@@ -33,6 +35,16 @@ void PlexLinkScreen::start_account() {
                 status_ = "Waiting for approval\xE2\x80\xA6";
                 status_error_ = false;
         });
+}
+
+void PlexLinkScreen::build_qr() {
+        // Plex accepts the code in the link, so a scan is the same as typing it.
+        const std::string text = code_.empty() ? "https://plex.tv/link" : "https://plex.tv/link/?code=" + code_;
+        if (text == qr_text_) return;
+        qr_text_ = text;
+        qr_modules_.clear();
+        qr_size_ = 0;
+        if (!qr_encode(text, qr_modules_, qr_size_)) qr_text_.clear();
 }
 
 void PlexLinkScreen::poll() {
@@ -243,6 +255,24 @@ void PlexLinkScreen::draw(Renderer &r) {
                 draw_button(r, 0, "Sign in with Plex", "Shows a short code for plex.tv/link; no token hunting", y);
                 draw_button(r, 1, "Use a server token", "For a server that is not on this Plex account", y);
         } else if (phase_ == Phase::CODE) {
+                // The same code as a QR, drawn the way the YouTube screen draws its
+                // own: the link opens plex.tv/link with the code already filled in.
+                float qr_px = 0;
+                build_qr();
+                if (qr_size_ > 0) {
+                        const int total = qr_size_ + 8; // four-module quiet zone each side
+                        const float module = std::max(1.0f, (float)std::floor(S(300) / total));
+                        qr_px = module * total;
+                        const float qx = x + S(1240) - S(240) - qr_px, qy = S(170);
+                        r.rect(qx, qy, qr_px, qr_px, rgb(0xFFFFFF));
+                        for (int row = 0; row < qr_size_; ++row)
+                                for (int col = 0; col < qr_size_; ++col)
+                                        if (qr_modules_[(size_t)row * qr_size_ + col])
+                                                r.rect(qx + module * (col + 4), qy + module * (row + 4), module,
+                                                                module, rgb(0x000000));
+                        r.text(fonts_.small, "Scan with your phone", qx, qy + qr_px + S(24),
+                                        theme::BASE_CONTENT_MUTED);
+                }
                 r.text(fonts_.body, "Open plex.tv/link on your phone or computer and enter:", x, y,
                                 theme::BASE_CONTENT_MUTED);
                 y += S(96);

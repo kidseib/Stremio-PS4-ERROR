@@ -478,6 +478,13 @@ void ConnectedServicesScreen::remove_selected() {
 }
 
 void ConnectedServicesScreen::update(double dt, uint32_t pressed) {
+#if !defined(STREMIO_PS4)
+	// A click on a hint chip becomes the key it stands for.
+	if (queued_) {
+		pressed |= queued_;
+		queued_ = 0;
+	}
+#endif
 	if (remove_armed_ > 0) remove_armed_ -= (float)dt;
 	if (sign_out_armed_ > 0) sign_out_armed_ -= (float)dt;
 	if (pressed & platform::BUTTON_BACK) {
@@ -572,6 +579,9 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 		if (!add) ui::status(r, margin_x() + item_w() - S(30), y + item_h() / 2,
 				row.enabled ? theme::ACCENT : theme::BASE_300);
 		if (focused) ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, 1.0f);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(MOUSE_ROW + i, margin_x(), y, item_w(), item_h());
+#endif
 	}
 	if (first > 0) {
 		r.text(fonts_.small, "\xE2\x96\xB2  more above", margin_x() + item_w() - S(150), items_top() - S(30),
@@ -605,5 +615,35 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 	} else {
 		hints = { { "\xE2\x97\x8B", "Back" } };
 	}
+#if defined(STREMIO_PS4)
 	ui::hints(r, fonts_.small, hints, margin_x(), hint_baseline);
+#else
+	ui::pc_hints(r, fonts_.small, hints, margin_x(), hint_baseline, ui::MOUSE_HINTS, hint_hover_);
+#endif
 }
+
+#if !defined(STREMIO_PS4)
+void ConnectedServicesScreen::mouse_hover(int target) {
+	hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
+	if (target >= MOUSE_ROW && target < MOUSE_ROW + 256) {
+		const int row = target - MOUSE_ROW;
+		if (row >= 0 && row < (int)rows_.size()) {
+			index_ = row;
+			keep_visible();
+		}
+	}
+}
+
+bool ConnectedServicesScreen::mouse_click(int target) {
+	if (target >= MOUSE_ROW && target < MOUSE_ROW + 256) {
+		const int row = target - MOUSE_ROW;
+		if (row < 0 || row >= (int)rows_.size()) return false;
+		index_ = row;
+		return true; // the Accept path opens it
+	}
+	const uint32_t button = ui::pc_hint_button_at(target - ui::MOUSE_HINTS);
+	if (!button) return false;
+	queued_ = button;
+	return false;
+}
+#endif
