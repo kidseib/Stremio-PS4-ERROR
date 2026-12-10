@@ -740,6 +740,9 @@ Rules that hold for this work:
   code, the way the YouTube screen does. The QR holds
   `https://plex.tv/link/?code=<code>`.
 
+The build for this pass is run 367 (`feda08f`): desktop build, unit tests, both
+live HTTP tests, the developer-tools build and the PS4 package all passed.
+
 ### What the second pass did not prove
 
 - **No click and no pointer move reached the Prism window** in the test harness.
