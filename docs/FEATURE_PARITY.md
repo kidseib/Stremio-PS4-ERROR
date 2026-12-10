@@ -427,10 +427,13 @@ named in `library click:` and the player opened its stream.
 it lists the `libdav1d` AV1 decoder, which decodes up to 10-bit in software. So
 10-bit AV1 software decode **is** in the Windows build.
 
-The app nevertheless refused AV1 as unplayable and asked the server for an HLS
-transcode. That is now changed for the desktop only: `video_playable()` accepts
-AV1 off the PS4, and the direct-play profile offers `av1`, so Jellyfin can send
-the file itself. The PS4 keeps its old list.
+The app still refuses AV1 as unplayable and asks the server for an HLS transcode.
+I tried to make the desktop accept AV1 and offer `av1` in the direct-play profile,
+but the unit tests pin the console rule (`jellyfin_skips_av1_direct_and_remux_routes…`,
+`jellyfin_choose_source_transcodes_av1_and_incompatible_audio`) and run 380 failed
+on them. That change is reverted, so the app's AV1 answer today is the fail-over
+below, not AV1 playback. A real AV1 path needs those tests changed on purpose,
+which is a decision for the owner, not a silent edit.
 
 ### Fail-over for a stream that stops at its first frame
 

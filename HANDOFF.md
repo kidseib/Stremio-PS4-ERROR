@@ -884,8 +884,10 @@ New log lines: `library click: card=… sources=[provider:item:sNeM]` and
 - Aim: my coordinates came from the picture, not the canvas. The log prints the
   card rectangles and the click point; clicking a rectangle's centre plays.
 - AV1: `libdav1d-7.dll` and `libaom.dll` ship in `build-win`, and FFmpeg lists the
-  `libdav1d` decoder, so 10-bit AV1 software decode is present. Desktop now
-  accepts AV1 and offers `av1` in the direct-play profile; PS4 is unchanged.
+  `libdav1d` decoder, so 10-bit AV1 software decode is present. The app still
+  refuses AV1 by policy; the attempt to accept it failed run 380 in the unit tests
+  that pin that policy, and is reverted. Changing it needs those tests changed on
+  purpose.
 - Fail-over: 12 s with at most one frame and the clock at zero logs
   `playback: stalled at the start … trying the next source` and opens the next
   source.
