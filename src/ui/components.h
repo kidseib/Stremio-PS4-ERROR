@@ -71,6 +71,9 @@ void mouse_draw_back_pointer(Renderer &r, float x, float y);
 // words; Xbox and PlayStation show their face buttons.
 enum class Prompt {
 	Accept,
+	// The same action on the keyboard, for a player where Space is the natural
+	// pause key. The pad shows Accept's own glyph for it.
+	Space,
 	Back,
 	Backspace,
 	Triangle,
@@ -95,6 +98,14 @@ struct Hint {
 float hints_width(Font &font, const std::vector<Hint> &hints);
 // Draws the hints from x (left edge) with the text baseline at `baseline`.
 void hints(Renderer &r, Font &font, const std::vector<Hint> &hints, float x, float baseline);
+// The same hints as clickable chips for a mouse or trackpad: the key (or the
+// pad face) stays small on the left, and each chip is a real target that
+// highlights under the pointer. `base` is the first target id; a screen maps
+// target - base back to its hint index. Returns the width used.
+constexpr int MOUSE_HINTS = 910000;
+float hint_buttons_width(Font &font, const std::vector<Hint> &list);
+float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float x, float baseline, int base, int hovered);
+
 // A single prompt cap, e.g. the L1 / R1 marks around the tab bar. Returns its
 // width. The cap is drawn in the style chosen in Settings.
 float kbd_width(Font &font, Prompt prompt);

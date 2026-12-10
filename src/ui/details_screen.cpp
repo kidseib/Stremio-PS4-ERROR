@@ -171,6 +171,11 @@ const int DETAILS_MOUSE_STREAM_BASE = 2000;
 }
 
 void DetailsScreen::mouse_hover(int target) {
+	if (target >= ui::MOUSE_HINTS + 200 && target < ui::MOUSE_HINTS + 204) {
+		hint_hover_ = target - (ui::MOUSE_HINTS + 200);
+		return;
+	}
+	hint_hover_ = -1;
 	hover_filter_ = -1;
 	if (target >= 0 && target < action_count()) {
 		actions_focused_ = true;
@@ -206,6 +211,13 @@ void DetailsScreen::mouse_hover(int target) {
 }
 
 bool DetailsScreen::mouse_click(int target) {
+	// The footer chips are buttons: a click becomes the key it shows.
+	if (target >= ui::MOUSE_HINTS + 200 && target < ui::MOUSE_HINTS + 204) {
+		static const uint32_t keys[4] = { platform::BUTTON_ACCEPT, platform::BUTTON_SQUARE, platform::BUTTON_TRIANGLE,
+			platform::BUTTON_BACK };
+		hint_press_ |= keys[target - (ui::MOUSE_HINTS + 200)];
+		return false;
+	}
 	if (target >= 0 && target < action_count()) {
 		mouse_hover(target);
 		return true; // Select runs the action
@@ -356,6 +368,24 @@ void DetailsScreen::set_filter(int filter) {
 	refilter();
 }
 
+namespace {
+// True when every stream for this item is a torrent and this build has no
+// torrent engine, so none of them can be opened. The screen then says so in
+// words instead of letting FFmpeg report "Protocol not found".
+bool only_torrents(const std::vector<StreamItem> &streams) {
+#if defined(PRISM_NO_TORRENT)
+	if (streams.empty()) return false;
+	for (const StreamItem &s : streams) {
+		if (s.source != StreamItem::TORRENT) return false;
+	}
+	return true;
+#else
+	(void)streams;
+	return false;
+#endif
+}
+} // namespace
+
 void DetailsScreen::refilter() {
 	const int prior = stream_selection_moved_ && streams_list_.selected < static_cast<int>(visible_.size())
 			? visible_[streams_list_.selected] : -1;
@@ -425,7 +455,10 @@ void DetailsScreen::play_best() {
 		if (try_native()) return;
 	}
 	if (pick < 0) {
-		play_best_note_ = "No confidently compatible source. The list is ranked; choose one to try.";
+		play_best_note_ = only_torrents(streams_)
+				? std::string("These streams are torrents, and this build has no torrent engine yet, so it cannot open them.") +
+						" Pick another item, or add an add-on that gives a direct HTTP link."
+				: std::string("No confidently compatible source. The list is ranked; choose one to try.");
 		toast_.show(play_best_note_, true);
 		actions_focused_ = false;
 		filter_focused_ = false;
@@ -692,6 +725,8 @@ void DetailsScreen::toggle_collection(bool favorite) {
 }
 
 void DetailsScreen::update(double dt, uint32_t pressed) {
+	pressed |= hint_press_;
+	hint_press_ = 0;
 	if (pressed & platform::BUTTON_BACK) {
 		nav_.pop();
 		return;
@@ -1106,9 +1141,12 @@ void DetailsScreen::draw(Renderer &r) {
 		// can happen, and what to try next.
 		const float ph = S(200);
 		prism::glass(r, streams_x, streams_y, sw, ph, theme::radius_box(), 0.62f, 0.0f);
-		r.text(fonts_.section, "No playable sources",
-				streams_x + (sw - fonts_.section.measure("No playable sources")) / 2, streams_y + S(58), theme::BASE_CONTENT);
-		const std::string why = play_best_note_.empty() ? (streams_status_.empty() ? "Your add-ons returned nothing for this selection."
+		const std::string title = only_torrents(streams_) ? "Torrent streams only" : "No playable sources";
+		r.text(fonts_.section, title, streams_x + (sw - fonts_.section.measure(title)) / 2, streams_y + S(58),
+				theme::BASE_CONTENT);
+		const std::string why = only_torrents(streams_)
+				? std::string("This build cannot play torrents: the torrent engine is not built for Windows yet.")
+				: play_best_note_.empty() ? (streams_status_.empty() ? "Your add-ons returned nothing for this selection."
 				: clean(streams_status_)) : play_best_note_;
 		const std::string why_shown = fonts_.body.ellipsize(why, sw - S(48));
 		r.text(fonts_.body, why_shown, streams_x + (sw - fonts_.body.measure(why_shown)) / 2, streams_y + S(106),
@@ -1128,12 +1166,12 @@ void DetailsScreen::draw(Renderer &r) {
 	}
 
 	const bool saved = stremio().in_library(target_.meta_id);
-	ui::hints(r, fonts_.small,
+	ui::hint_buttons(r, fonts_.small,
 			{ { ui::Prompt::Accept, actions_focused_ ? action_label(action_) : column_ == 0 ? "Episode" : "Play" },
 				{ ui::Prompt::Square, show_unsupported_ ? "Hide unsupported" : "Show all" },
 				{ ui::Prompt::Triangle, saved ? "Remove from library" : "Add to library" },
 				{ ui::Prompt::Back, "Back" } },
-			margin_x(), H - S(36));
+			margin_x(), H - S(36), ui::MOUSE_HINTS + 200, hint_hover_);
 	toast_.draw(r, fonts_.body, W / 2, H - S(120));
 #if !defined(STREMIO_PS4)
 	ui::mouse_back_edge(margin_x());

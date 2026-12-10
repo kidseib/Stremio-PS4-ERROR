@@ -27,6 +27,10 @@ public:
 #endif
 
 private:
+	// A click on a footer chip runs the same action as its key. hint_press_
+	// carries it into update(), where that key is already handled.
+	int hint_hover_ = -1;
+	uint32_t hint_press_ = 0;
 	struct Hero {
 		MetaItem meta;
 		bool loaded = false, failed = false, pending = false;

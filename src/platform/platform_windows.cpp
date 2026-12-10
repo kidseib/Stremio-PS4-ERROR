@@ -496,15 +496,18 @@ bool poll(uint32_t &held) {
 	if (k[SDL_SCANCODE_RIGHT]) held |= BUTTON_RIGHT;
 	if (!g_text_active) {
 		if (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_SPACE]) held |= BUTTON_ACCEPT;
-		if (k[SDL_SCANCODE_Q] || k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
-		if (k[SDL_SCANCODE_E] || k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
+		if (k[SDL_SCANCODE_Q]) held |= BUTTON_L1;
+		if (k[SDL_SCANCODE_E]) held |= BUTTON_R1;
+		// Page Up / Page Down move a list by a page; Q / E still change tab.
+		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_PAGE_UP;
+		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_PAGE_DOWN;
 		if (k[SDL_SCANCODE_T]) held |= BUTTON_TRIANGLE;
 		if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
 	} else {
 		// In a text field, Enter submits and printable keys only type.
 		if (k[SDL_SCANCODE_RETURN]) held |= BUTTON_OPTIONS;
-		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
-		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
+		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_PAGE_UP;
+		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_PAGE_DOWN;
 	}
 	if (k[SDL_SCANCODE_ESCAPE] || (!g_text_active && k[SDL_SCANCODE_BACKSPACE])) held |= BUTTON_BACK;
 	if (k[SDL_SCANCODE_F10]) held |= BUTTON_OPTIONS;

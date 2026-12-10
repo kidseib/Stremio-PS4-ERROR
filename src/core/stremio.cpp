@@ -24,6 +24,8 @@ namespace {
 const char *API_URL = "https://api.strem.io/api/";
 const char *LINK_API_URL = "https://link.stremio.com/api/v2/";
 const char *LIBRARY_COLLECTION = "libraryItem";
+// Posters resolved for library entries that arrived without one.
+const char *POSTER_CACHE_FILE = "poster-cache.json";
 const size_t CATALOG_PREVIEW_SIZE = 100;
 const int NOTIFICATION_ITEMS_COUNT = 100;
 const size_t BOARD_ROW_SIZE = 30;
@@ -138,6 +140,7 @@ void Stremio::call_link_api(const std::string &method, const std::string &query,
 // --- session ----------------------------------------------------------------------
 
 void Stremio::init() {
+	load_poster_cache();
 	std::string text;
 	if (platform::read_file(session_path(), text)) {
 		Json s = Json::parse(text);
@@ -583,11 +586,64 @@ void Stremio::sync_library() {
 			library_.swap(next);
 			library_error_.clear();
 			platform::log("library: %zu items", library_.size());
+			resolve_missing_posters();
 		}
 		library_loaded_ = true;
 		library_rev++;
 		after_sync(false);
 	});
+}
+
+void Stremio::load_poster_cache() {
+	std::string text;
+	if (!platform::read_file(platform::data_dir() + POSTER_CACHE_FILE, text)) return;
+	const Json cached = Json::parse(text);
+	for (const auto &kv : cached.items()) {
+		if (kv.second.is_string()) poster_cache_[kv.first] = kv.second.as_string();
+	}
+}
+
+void Stremio::save_poster_cache() {
+	Json out = Json::object();
+	for (const auto &kv : poster_cache_) out.set(kv.first, kv.second);
+	platform::write_file(platform::data_dir() + POSTER_CACHE_FILE, out.dump());
+}
+
+std::string Stremio::poster_for(const std::string &id) const {
+	const auto item = library_.find(id);
+	if (item != library_.end() && !item->second.poster.empty()) return item->second.poster;
+	const auto cached = poster_cache_.find(id);
+	return cached == poster_cache_.end() ? std::string() : cached->second;
+}
+
+// A library entry can arrive without a poster (a YouTube item, or an add-on
+// that omits the field). The point is not to show a letter tile for that: ask
+// the meta add-ons once, remember the answer on disk, and only keep the letter
+// when the answer has no poster at all.
+void Stremio::resolve_missing_posters() {
+	for (auto &kv : library_) {
+		LibraryItem &item = kv.second;
+		if (!item.poster.empty()) continue;
+		const auto cached = poster_cache_.find(item.id);
+		if (cached != poster_cache_.end()) {
+			if (!cached->second.empty()) item.poster = cached->second;
+			continue;
+		}
+		if (!poster_requests_.insert(item.id).second) continue;
+		const std::string type = item.type.empty() ? "movie" : item.type;
+		const std::string id = item.id;
+		request_meta(type, id, [this, id](bool ok, const MetaItem &meta, const std::string &) {
+			const std::string url = ok ? meta.poster : std::string();
+			poster_cache_[id] = url;
+			save_poster_cache();
+			if (url.empty()) return;
+			auto it = library_.find(id);
+			if (it != library_.end() && it->second.poster.empty()) {
+				it->second.poster = url;
+				library_rev++;
+			}
+		});
+	}
 }
 
 void Stremio::sync_addons() {

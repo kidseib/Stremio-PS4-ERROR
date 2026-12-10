@@ -174,6 +174,11 @@ PromptStyle prompt_style() {
 		const platform::PadKind pad = platform::pad_kind();
 		if (pad == platform::PAD_PLAYSTATION) return PromptStyle::PlayStation;
 		if (pad == platform::PAD_XBOX) return PromptStyle::Xbox;
+#if defined(_WIN32)
+		// A PC with no pad is driven by a mouse and a keyboard: show the key
+		// names, not Xbox letters.
+		return PromptStyle::Off;
+#endif
 	}
 	return g_prompt_style;
 }
@@ -188,7 +193,7 @@ void load_prompt_style() {
 	// Missing or unreadable: use the platform default, not whatever the last
 	// run happened to leave in memory, and let the connected pad choose.
 #if defined(_WIN32)
-	g_prompt_style = PromptStyle::Xbox;
+	g_prompt_style = PromptStyle::Off; // keyboard and mouse first on a PC
 #else
 	g_prompt_style = PromptStyle::PlayStation;
 #endif

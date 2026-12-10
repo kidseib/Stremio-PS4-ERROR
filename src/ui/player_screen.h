@@ -55,6 +55,9 @@ public:
 	bool paused() const { return recovery_error_.empty() && player_ && player_->state() == VideoPlayer::PAUSED; }
 
 private:
+	// Footer chips are real buttons on Windows: the click becomes the key.
+	int hint_hover_ = -1;
+	uint32_t hint_press_ = 0;
 	// One row of the subtitles column.
 	struct SubtitleOption {
 		enum Kind { OFF, EMBEDDED, ADDON } kind = OFF;

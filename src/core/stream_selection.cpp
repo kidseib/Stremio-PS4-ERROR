@@ -179,6 +179,13 @@ Format advertised_format(const StreamItem &s) {
 
 Assessment assess_format(const StreamItem &s, bool hardware, const Format *observed) {
 	if (s.playable_url().empty()) return { Rating::Unsupported, s.unsupported_reason() };
+#if defined(PRISM_NO_TORRENT)
+	// This build has no torrent engine, so a magnet link is not a stream it can
+	// open. Rank it out instead of handing FFmpeg a protocol it does not have.
+	if (s.source == StreamItem::TORRENT) {
+		return { Rating::Unsupported, "Needs the torrent engine, which this build does not have yet" };
+	}
+#endif
 
 	const Format f = observed ? *observed : advertised_format(s);
 	const std::string evidence = observed ? "Detected " : "Advertised ";

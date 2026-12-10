@@ -60,6 +60,11 @@ DiscoverScreen::DiscoverScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), na
 
 #if !defined(STREMIO_PS4)
 void DiscoverScreen::mouse_hover(int target) {
+	if (target >= ui::MOUSE_HINTS + 300 && target < ui::MOUSE_HINTS + 302) {
+		hint_hover_ = target - (ui::MOUSE_HINTS + 300);
+		return;
+	}
+	hint_hover_ = -1;
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		menu_open_ = false;
 		zone_ = BAR;
@@ -87,6 +92,11 @@ void DiscoverScreen::mouse_hover(int target) {
 }
 
 bool DiscoverScreen::mouse_click(int target) {
+	if (target >= ui::MOUSE_HINTS + 300 && target < ui::MOUSE_HINTS + 302) {
+		static const uint32_t keys[2] = { platform::BUTTON_SQUARE, platform::BUTTON_TRIANGLE };
+		hint_press_ |= keys[target - (ui::MOUSE_HINTS + 300)];
+		return false;
+	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
 		return true; // Select opens the rail row
@@ -312,6 +322,8 @@ void DiscoverScreen::move(int dx, int dy) {
 }
 
 void DiscoverScreen::update(double dt, uint32_t pressed) {
+	pressed |= hint_press_;
+	hint_press_ = 0;
 	Stremio &s = stremio();
 	const profile_controls::Settings &rules = profile_controls::current();
 	if (access_policy::fingerprint(rules) != policy_signature_) {
@@ -347,6 +359,11 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 		if (pressed & platform::BUTTON_UP) move(0, -1);
 		if (pressed & platform::BUTTON_DOWN) move(0, 1);
 		if (pressed & platform::DIRECTIONS) user_moved_ = true;
+		// Page Up / Page Down: three rows of the grid at once.
+		if (pressed & (platform::BUTTON_PAGE_UP | platform::BUTTON_PAGE_DOWN)) {
+			move(0, (pressed & platform::BUTTON_PAGE_DOWN) ? 3 : -3);
+			user_moved_ = true;
+		}
 		if ((pressed & platform::BUTTON_ACCEPT) && zone_ == GRID && selected_ < (int)cards_.size()) {
 			Card c = cards_[selected_];
 			if (c.type == "all-sources") {
@@ -457,11 +474,12 @@ void DiscoverScreen::draw(Renderer &r) {
 	if (d.catalog < (int)d.catalogs.size()) shown += " \xC2\xB7 " + d.catalogs[d.catalog];
 	if (!d.filter.empty()) shown += " \xC2\xB7 " + d.filter;
 	const std::vector<ui::Hint> hints = { { ui::Prompt::Square, "Filters" }, { ui::Prompt::Triangle, "All sources" } };
-	const float hints_w = ui::hints_width(fonts_.small, hints);
+	const float hints_w = ui::hint_buttons_width(fonts_.small, hints);
 	const float shown_x = margin_x() + title_w + S(32);
 	r.text(fonts_.card_title, fonts_.card_title.ellipsize(shown, W - margin_x() - hints_w - S(32) - shown_x), shown_x,
 			title_baseline(), theme::BASE_CONTENT_MUTED);
-	ui::hints(r, fonts_.small, hints, W - margin_x() - hints_w, title_baseline() - S(4));
+	ui::hint_buttons(r, fonts_.small, hints, W - margin_x() - hints_w, title_baseline() - S(4),
+			ui::MOUSE_HINTS + 300, hint_hover_);
 	if (!status_.empty()) {
 		// Below the opaque band and above the first poster row: the grid now has
 		// provider-neutral tiles even when Stremio is blocked, so a status line
