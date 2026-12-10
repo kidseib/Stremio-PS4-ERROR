@@ -181,7 +181,7 @@ int main() {
 	int seen_switch_rev = s.profile_switch_rev;
 	Screen *shown = nullptr;
 	int frames = 0;
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 	// The target under the pointer last frame, so hover is sent only on change.
 	int mouse_over = -1;
 	const bool g_mouse_log_ui = getenv("PRISM_MOUSE_LOG") != nullptr;
@@ -253,7 +253,7 @@ int main() {
 #endif
 		Screen &top = *stack.screens.back();
 		uint32_t pressed = input.update(held, now, top.wants_back_repeat());
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 		// The pointer drives the same actions as the pad. The targets were
 		// collected during the last draw, so the hit test is one lookup; a click
 		// that means "Select" only adds the Accept bit, and the screen's own
@@ -334,12 +334,12 @@ int main() {
 			saver_preview = false;
 		}
 		renderer.begin_frame(theme::BASE_100);
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 		ui::mouse_begin_frame(); // this draw collects the click targets
 #endif
 		if (!player_open) prism::theme_backdrop(renderer);
 		top.draw(renderer);
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 		// The hover and press tints, then Prism's own arrow at the pointer.
 		ui::mouse_draw_states(renderer);
 		if (platform::mouse().visible) ui::mouse_draw_back_pointer(renderer, platform::mouse().x, platform::mouse().y);
