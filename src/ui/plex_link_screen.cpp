@@ -166,10 +166,12 @@ void PlexLinkScreen::fail(const std::string &message) {
 }
 
 void PlexLinkScreen::update(double dt, uint32_t pressed) {
+#if !defined(STREMIO_PS4)
         if (queued_) {
                 pressed |= queued_;
                 queued_ = 0;
         }
+#endif
         if (pressed & platform::BUTTON_BACK) {
                 nav_.pop();
                 return;
