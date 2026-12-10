@@ -26,6 +26,20 @@ if(WIN32)
     # -DPRISM_WINDOWS_FFMPEG=ON builds the existing FFmpeg player instead.
     option(PRISM_WINDOWS_FFMPEG "Windows: build the FFmpeg video player (software decode)" OFF)
     option(PRISM_WINDOWS_TORRENT "Windows: build the BitTorrent engine (stage 1, Winsock)" OFF)
+    # The torrent engine is played by the FFmpeg player, so asking for the
+    # engine also asks for the player. One supported combination avoids a
+    # build where the engine exists but nothing can play a magnet.
+    if(PRISM_WINDOWS_TORRENT AND NOT PRISM_WINDOWS_FFMPEG)
+        message(STATUS "PRISM_WINDOWS_TORRENT=ON also turns PRISM_WINDOWS_FFMPEG on")
+        set(PRISM_WINDOWS_FFMPEG ON)
+    endif()
+    # The engine sources the app and the torrent test share (bencode, magnet
+    # and sha1 are already in the app's base list).
+    set(PRISM_WINDOWS_TORRENT_SOURCES
+        src/torrent/dht.cpp
+        src/torrent/net_windows.cpp
+        src/torrent/torrent_stream.cpp
+        src/torrent/trackers.cpp)
     if(DEFINED ENV{MINGW_PREFIX})
         list(APPEND CMAKE_PREFIX_PATH "$ENV{MINGW_PREFIX}")
         list(APPEND CMAKE_INCLUDE_PATH "$ENV{MINGW_PREFIX}/include")
@@ -121,21 +135,14 @@ if(WIN32)
         target_compile_definitions(prism_win PRIVATE PRISM_WINDOWS_FFMPEG)
     endif()
     if(PRISM_WINDOWS_TORRENT)
-        if(NOT PRISM_WINDOWS_FFMPEG)
-            message(FATAL_ERROR "PRISM_WINDOWS_TORRENT=ON needs PRISM_WINDOWS_FFMPEG=ON: magnets are played by the FFmpeg player")
-        endif()
-        # The Winsock port of src/torrent (stage 1). bencode, magnet and sha1
-        # are already in the target list above; these are the rest of the
-        # engine, beside the HTTP byte source the FFmpeg block added.
-        target_sources(prism_win PRIVATE
-            src/torrent/dht.cpp
-            src/torrent/net_windows.cpp
-            src/torrent/torrent_stream.cpp
-            src/torrent/trackers.cpp)
+        # The Winsock port of src/torrent (stage 1), beside the HTTP byte
+        # source the FFmpeg block added.
+        target_sources(prism_win PRIVATE ${PRISM_WINDOWS_TORRENT_SOURCES})
         target_link_libraries(prism_win PRIVATE ws2_32)
         target_compile_definitions(prism_win PRIVATE PRISM_WINDOWS_TORRENT)
-    elseif(PRISM_WINDOWS_FFMPEG)
-        # No engine in this build: ByteSource keeps magnet links unsupported.
+    else()
+        # No engine in this build: ByteSource and stream_selection refuse
+        # magnet links instead of handing them to FFmpeg.
         target_compile_definitions(prism_win PRIVATE PRISM_NO_TORRENT)
     endif()
     target_compile_options(prism_win PRIVATE -Wall -Wno-unused-function)
@@ -240,12 +247,9 @@ if(WIN32)
         add_executable(prism_win_torrent_test
             tests/torrent_win_local.cpp
             src/torrent/bencode.cpp
-            src/torrent/dht.cpp
             src/torrent/magnet.cpp
-            src/torrent/net_windows.cpp
             src/torrent/sha1.cpp
-            src/torrent/torrent_stream.cpp
-            src/torrent/trackers.cpp
+            ${PRISM_WINDOWS_TORRENT_SOURCES}
             src/net/urls.cpp
         )
         set_target_properties(prism_win_torrent_test PROPERTIES OUTPUT_NAME prism_torrent_test)

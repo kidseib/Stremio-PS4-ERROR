@@ -121,18 +121,18 @@ What works in this build:
 
 Limits:
 
-- Magnet and torrent links are not supported on Windows yet.
+- Magnet and torrent links need the torrent option below. The FFmpeg-only
+  build does not play them.
 - Decode is software only; 4K HEVC can be slow. HDR is converted to 8-bit
   RGBA by the shared player.
-- Thumbnails stay on stb (PNG/JPEG) in both builds. WebP artwork remains
-  unavailable. This is deliberate: the image path does not change, and FFmpeg
-  is used only for playback.
+- Artwork uses stb (PNG/JPEG) when FFmpeg is absent. With FFmpeg, WebP posters
+decode through FFmpeg too (Metahub serves many newer posters as WebP).
 
 ## Torrent engine (optional, stage 1)
 
 `PRISM_WINDOWS_TORRENT=ON` adds `src/torrent` to the Windows target through a
-new Winsock layer, `src/torrent/net_windows.cpp`. It needs the FFmpeg player,
-because magnets are played by that player:
+new Winsock layer, `src/torrent/net_windows.cpp`. It also turns the FFmpeg
+player on, because magnets are played by that player:
 
 ```sh
 cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -141,8 +141,9 @@ cmake --build build-win
 ```
 
 With `ON`, `PRISM_NO_TORRENT` is not defined, so magnet links go to
-`TorrentStream` instead of failing as unsupported. With `OFF` (the default),
-the Windows build is unchanged.
+`TorrentStream` instead of failing as unsupported. Asking for the engine also
+sets `PRISM_WINDOWS_FFMPEG=ON`, so the FFmpeg packages above are required.
+With `OFF` (the default), the Windows build is unchanged.
 
 Stage 1 covers the network layer: socket create and close, non-blocking
 connect, send/recv, `WSAPoll`, DNS through `getaddrinfo`, and the Winsock error
@@ -227,7 +228,8 @@ A game controller works when Windows detects it.
   backspace and caret movement.
 - Keyboard and controller navigation.
 - Local files, settings, logs and the `%LOCALAPPDATA%\Prism` data folder.
-- PNG and JPEG artwork decoding with stb.
+- PNG and JPEG artwork decoding with stb; with FFmpeg, WebP posters decode
+  through the same image path.
 - Fonts load through the Windows UTF-8 path layer, so a user name with
   non-ASCII characters does not break font loading.
 - HTTP and HTTPS GET and POST through WinHTTP, with custom headers,
@@ -252,8 +254,9 @@ A game controller works when Windows detects it.
   `-DPRISM_WINDOWS_TORRENT=ON` (and FFmpeg) it is compiled and linked, but DHT,
   trackers and real peer transfers are not verified yet. Treat magnet playback
   as experimental.
-- **WebP artwork:** not decoded in either build; PNG and JPEG still load.
-  Thumbnails stay on stb on purpose.
+- **WebP artwork:** not decoded in the default build, which has no FFmpeg.
+  PNG and JPEG still load. With `-DPRISM_WINDOWS_FFMPEG=ON`, FFmpeg decodes
+  WebP posters through the existing image path.
 - **PS4-only features:** AvPlayer, the PS4 package, `/data`, suspend/close and
   the DualShock-specific code are not present.
 
@@ -272,12 +275,12 @@ optional FFmpeg build, and the torrent engine is in the stage-1 option.
   `prism_http_test.exe`.
 - `PRISM_WINDOWS_FFMPEG` is `OFF` by default. With `ON`, CMake requires the
   five FFmpeg pkg-config modules and copies their DLLs next to `prism.exe`.
-- `PRISM_WINDOWS_TORRENT` is `OFF` by default and needs
-  `PRISM_WINDOWS_FFMPEG=ON`. With `ON`, CMake links `ws2_32` and adds the four
+- `PRISM_WINDOWS_TORRENT` is `OFF` by default and turns
+  `PRISM_WINDOWS_FFMPEG` on. With `ON`, CMake links `ws2_32` and adds the four
   engine sources and their byte source. The test target is
   `prism_win_torrent_test`; the output file is `prism_torrent_test.exe`.
-- Thumbnails stay on stb in both builds (`STREMIO_NO_IMAGE_FFMPEG`). The
-  artwork path does not change and WebP stays unavailable.
+- `STREMIO_NO_IMAGE_FFMPEG` is defined only when FFmpeg is absent, so the
+  default build keeps stb and the FFmpeg build decodes WebP posters.
 - WinHTTP validates certificates against the Windows store. No certificate
   setting is changed and no check is skipped.
 - A proxy that is set to intercept `127.0.0.1` can make the local self-test
