@@ -25,6 +25,7 @@ if(WIN32)
     # Windows system library. Playback is a "not ready" seam by default;
     # -DPRISM_WINDOWS_FFMPEG=ON builds the existing FFmpeg player instead.
     option(PRISM_WINDOWS_FFMPEG "Windows: build the FFmpeg video player (software decode)" OFF)
+    option(PRISM_WINDOWS_TORRENT "Windows: build the BitTorrent engine (stage 1, Winsock)" OFF)
     if(DEFINED ENV{MINGW_PREFIX})
         list(APPEND CMAKE_PREFIX_PATH "$ENV{MINGW_PREFIX}")
         list(APPEND CMAKE_INCLUDE_PATH "$ENV{MINGW_PREFIX}/include")
@@ -117,9 +118,25 @@ if(WIN32)
             src/net/range_reader.cpp
             src/net/byte_source.cpp)
         target_link_libraries(prism_win PRIVATE PkgConfig::FFMPEG)
-        # The Windows target has no Winsock torrent engine yet; HTTP(S) and
-        # local files are enough for this player pass.
-        target_compile_definitions(prism_win PRIVATE PRISM_WINDOWS_FFMPEG PRISM_NO_TORRENT)
+        target_compile_definitions(prism_win PRIVATE PRISM_WINDOWS_FFMPEG)
+    endif()
+    if(PRISM_WINDOWS_TORRENT)
+        if(NOT PRISM_WINDOWS_FFMPEG)
+            message(FATAL_ERROR "PRISM_WINDOWS_TORRENT=ON needs PRISM_WINDOWS_FFMPEG=ON: magnets are played by the FFmpeg player")
+        endif()
+        # The Winsock port of src/torrent (stage 1). bencode, magnet and sha1
+        # are already in the target list above; these are the rest of the
+        # engine, beside the HTTP byte source the FFmpeg block added.
+        target_sources(prism_win PRIVATE
+            src/torrent/dht.cpp
+            src/torrent/net_windows.cpp
+            src/torrent/torrent_stream.cpp
+            src/torrent/trackers.cpp)
+        target_link_libraries(prism_win PRIVATE ws2_32)
+        target_compile_definitions(prism_win PRIVATE PRISM_WINDOWS_TORRENT)
+    elseif(PRISM_WINDOWS_FFMPEG)
+        # No engine in this build: ByteSource keeps magnet links unsupported.
+        target_compile_definitions(prism_win PRIVATE PRISM_NO_TORRENT)
     endif()
     target_compile_options(prism_win PRIVATE -Wall -Wno-unused-function)
     # Artwork deliberately stays on stb (PNG/JPEG): the FFmpeg player does not
@@ -210,6 +227,30 @@ if(WIN32)
     target_compile_options(prism_win_http_test PRIVATE -Wall -Wno-unused-function)
     target_compile_definitions(prism_win_http_test PRIVATE APP_VERSION="${APP_VERSION}")
     enable_testing()
+
+    # Stage-1 torrent test: no swarm and no internet. It checks a known
+    # magnet, the info-hash of a known .torrent, DNS, and a loopback TCP
+    # connection through src/torrent/net_windows.cpp.
+    if(PRISM_WINDOWS_TORRENT)
+        add_executable(prism_win_torrent_test
+            tests/torrent_win_local.cpp
+            src/torrent/bencode.cpp
+            src/torrent/dht.cpp
+            src/torrent/magnet.cpp
+            src/torrent/net_windows.cpp
+            src/torrent/sha1.cpp
+            src/torrent/torrent_stream.cpp
+            src/torrent/trackers.cpp
+            src/net/urls.cpp
+        )
+        set_target_properties(prism_win_torrent_test PROPERTIES OUTPUT_NAME prism_torrent_test)
+        target_link_libraries(prism_win_torrent_test PRIVATE ws2_32)
+        target_compile_options(prism_win_torrent_test PRIVATE -Wall -Wno-unused-function)
+        target_compile_definitions(prism_win_torrent_test PRIVATE APP_VERSION="${APP_VERSION}")
+        add_test(NAME torrent_win_local COMMAND $<TARGET_FILE:prism_win_torrent_test>)
+        set_tests_properties(torrent_win_local PROPERTIES TIMEOUT 30)
+    endif()
+
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_test(NAME http_win_local COMMAND ${Python3_EXECUTABLE}

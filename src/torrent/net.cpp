@@ -1,3 +1,4 @@
+// PS4 and Linux sockets. Windows builds use net_windows.cpp instead.
 #include "net.h"
 
 #include "../platform/platform.h"

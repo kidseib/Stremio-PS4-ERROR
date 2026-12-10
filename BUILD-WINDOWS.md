@@ -5,13 +5,14 @@ not made on Windows; see [BUILDING.md](BUILDING.md) for that.
 
 This build has the window, the UI, fonts, keyboard and controller input,
 fullscreen, the data folder and a WinHTTP network stack. Playback is a stub by
-default; an optional build uses the FFmpeg player this project already has.
-Torrents are not ported yet.
+default; an optional build uses the FFmpeg player this project already has. A
+second option adds the torrent engine through a new Winsock layer. That layer
+compiles and links, but a real swarm is not tested yet.
 
 The window and UI have been run on a Windows 10/11 machine. The network code
 has been cross-built but not yet run on Windows; the lists below describe what
-is wired, not a test report. The FFmpeg player has not been built or run from
-this environment.
+is wired, not a test report. The FFmpeg player and the torrent layer have not
+been run from this environment.
 
 ## Tools to install
 
@@ -57,7 +58,9 @@ What each part is for:
 - **FFmpeg** (optional) supplies the five libraries for the
   `PRISM_WINDOWS_FFMPEG=ON` player. The default build does not use it.
 
-The default build needs no FFmpeg or curl. WinHTTP is part of Windows.
+The default build needs no FFmpeg or curl. WinHTTP is part of Windows. The
+torrent engine needs no package either: it uses Winsock 2 (`ws2_32`), which is
+part of Windows.
 
 The local HTTP self-test needs Python 3 (the `python3` in the UCRT64 terminal):
 
@@ -82,7 +85,8 @@ The executable is:
 build-win/prism.exe
 ```
 
-The self-test executable is `build-win/prism_http_test.exe`.
+The self-test executable is `build-win/prism_http_test.exe`. With the torrent
+option, `build-win/prism_torrent_test.exe` is built too.
 
 Assets and the window icon are copied next to it automatically. CMake also
 copies `libEGL.dll`, `libGLESv2.dll`, `SDL2.dll` and `SDL3.dll` when it can
@@ -124,6 +128,36 @@ Limits:
   unavailable. This is deliberate: the image path does not change, and FFmpeg
   is used only for playback.
 
+## Torrent engine (optional, stage 1)
+
+`PRISM_WINDOWS_TORRENT=ON` adds `src/torrent` to the Windows target through a
+new Winsock layer, `src/torrent/net_windows.cpp`. It needs the FFmpeg player,
+because magnets are played by that player:
+
+```sh
+cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DPRISM_WINDOWS_FFMPEG=ON -DPRISM_WINDOWS_TORRENT=ON
+cmake --build build-win
+```
+
+With `ON`, `PRISM_NO_TORRENT` is not defined, so magnet links go to
+`TorrentStream` instead of failing as unsupported. With `OFF` (the default),
+the Windows build is unchanged.
+
+Stage 1 covers the network layer: socket create and close, non-blocking
+connect, send/recv, `WSAPoll`, DNS through `getaddrinfo`, and the Winsock error
+mapping. The engine's own logic is unchanged. DHT, tracker announces and a real
+peer transfer are not verified yet.
+
+The test needs no swarm and no internet:
+
+```sh
+ctest --test-dir build-win -R torrent_win_local --output-on-failure
+```
+
+It parses a known magnet, computes the info-hash of a known `.torrent`,
+resolves `localhost`, and sends bytes over a loopback TCP connection.
+
 ## Test
 
 ```sh
@@ -148,6 +182,9 @@ That extra check fetches `https://example.com/` and expects a 200 response.
 The FFmpeg player has no headless test in this pass. It uses the desktop player
 code, but it has not been run on Windows here; test it with a real stream and
 audio device in the app.
+
+The torrent test (`torrent_win_local`) runs only when `PRISM_WINDOWS_TORRENT`
+is `ON`. It needs no Python and no network.
 
 ## Run
 
@@ -201,6 +238,9 @@ A game controller works when Windows detects it.
 - With `-DPRISM_WINDOWS_FFMPEG=ON`, software playback through the shared FFmpeg
   player: HTTP(S) and local paths, SDL2 audio, seek/progress, tracks and
   embedded subtitles. The UI is unchanged.
+- With `-DPRISM_WINDOWS_TORRENT=ON` and the FFmpeg player, the torrent engine
+  is compiled and linked through Winsock. Only the local test exists; DHT,
+  trackers and peer transfers are not measured yet.
 
 ## What returns "not ready"
 
@@ -208,16 +248,17 @@ A game controller works when Windows detects it.
   reports "Video playback is not ready on Windows yet." Build with
   `-DPRISM_WINDOWS_FFMPEG=ON` to replace it with the FFmpeg player. The stub
   stays for builds without FFmpeg.
-- **Torrents:** the torrent engine is not in the Windows target. It needs a
-  Winsock port of `src/torrent` (sockets, DNS and the stream's read/write
-  path). Magnet links are not played by the FFmpeg build either.
+- **Torrents:** the default build leaves the engine out. With
+  `-DPRISM_WINDOWS_TORRENT=ON` (and FFmpeg) it is compiled and linked, but DHT,
+  trackers and real peer transfers are not verified yet. Treat magnet playback
+  as experimental.
 - **WebP artwork:** not decoded in either build; PNG and JPEG still load.
   Thumbnails stay on stb on purpose.
 - **PS4-only features:** AvPlayer, the PS4 package, `/data`, suspend/close and
   the DualShock-specific code are not present.
 
-These are honest failures, not hidden fallbacks. The remaining port is the
-torrent engine. Playback is available in the optional FFmpeg build.
+These are honest failures, not hidden fallbacks. Playback is available in the
+optional FFmpeg build, and the torrent engine is in the stage-1 option.
 
 ## Notes
 
@@ -231,6 +272,10 @@ torrent engine. Playback is available in the optional FFmpeg build.
   `prism_http_test.exe`.
 - `PRISM_WINDOWS_FFMPEG` is `OFF` by default. With `ON`, CMake requires the
   five FFmpeg pkg-config modules and copies their DLLs next to `prism.exe`.
+- `PRISM_WINDOWS_TORRENT` is `OFF` by default and needs
+  `PRISM_WINDOWS_FFMPEG=ON`. With `ON`, CMake links `ws2_32` and adds the four
+  engine sources and their byte source. The test target is
+  `prism_win_torrent_test`; the output file is `prism_torrent_test.exe`.
 - Thumbnails stay on stb in both builds (`STREMIO_NO_IMAGE_FFMPEG`). The
   artwork path does not change and WebP stays unavailable.
 - WinHTTP validates certificates against the Windows store. No certificate

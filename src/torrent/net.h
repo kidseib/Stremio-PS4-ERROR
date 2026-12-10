@@ -1,18 +1,72 @@
 // Sockets for the torrent engine: BSD sockets from libkernel on PS4, POSIX on
-// desktop. What the console needs (measured by the hardware probe):
+// Linux, Winsock on Windows (net_windows.cpp). What the console needs
+// (measured by the hardware probe):
 //   - fcntl(O_NONBLOCK) does nothing (the static libc's fcntl is a Linux
 //     wrapper); setsockopt(SO_NBIO) is the way to get non-blocking sockets.
 //   - getaddrinfo fails; DNS goes through sceNetResolver.
 //   - errno lives behind libkernel's __error().
 //   - 256 descriptors per process.
+// Windows keeps the socket in an int like the rest of the engine; see
+// net_windows.cpp.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0600 // WSAPoll (Windows Vista and later)
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#else
+#include <poll.h>
+#endif
+
 namespace torrent {
 namespace net {
+
+// The poll descriptor on this platform: struct pollfd on POSIX, WSAPOLLFD on
+// Windows. The flag names (POLLIN, POLLOUT, POLLERR, POLLHUP) are the same.
+#if defined(_WIN32)
+using PollFd = WSAPOLLFD;
+#else
+using PollFd = pollfd;
+#endif
+
+// poll() and WSAPoll, with the same result: 0 on timeout, -1 on error, the
+// ready count otherwise. A zero count sleeps for the timeout, so the engine's
+// loop keeps its pace when there is nothing to wait on.
+inline int poll_sockets(PollFd *fds, size_t count, int timeout_ms) {
+#if defined(_WIN32)
+	if (count == 0) {
+		Sleep((DWORD)timeout_ms);
+		return 0;
+	}
+	return WSAPoll(fds, (ULONG)count, timeout_ms);
+#else
+	return poll(fds, (nfds_t)count, timeout_ms);
+#endif
+}
+
+// One descriptor for poll_sockets(). The engine keeps a socket in an int on
+// every platform; Windows stores it in a SOCKET field, so the conversion lives
+// here instead of at every call site.
+inline PollFd poll_fd(int fd, short events) {
+	PollFd p;
+	p.fd = (decltype(p.fd))fd; // int on POSIX, SOCKET on Windows
+	p.events = events;
+	p.revents = 0;
+	return p;
+}
 
 struct Endpoint {
 	uint32_t ip = 0;   // network byte order

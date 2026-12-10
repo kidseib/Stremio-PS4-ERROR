@@ -17,9 +17,6 @@
 #include "../platform/platform.h"
 #include "../platform/threads.h"
 
-#include <poll.h>
-#include <unistd.h>
-
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -403,7 +400,7 @@ void Engine::run() {
 	dht_->search();
 	last_dht_ = platform::now();
 	std::vector<uint8_t> rbuf(64 * 1024);
-	std::vector<pollfd> pfs;
+	std::vector<net::PollFd> pfs;
 	std::vector<Peer *> polled;
 	std::vector<net::Endpoint> dht_peers;
 	while (!stopping_) {
@@ -416,17 +413,17 @@ void Engine::run() {
 		}
 		pfs.clear();
 		polled.clear();
-		if (dht_->fd() >= 0) pfs.push_back({ dht_->fd(), POLLIN, 0 });
+		if (dht_->fd() >= 0) pfs.push_back(net::poll_fd(dht_->fd(), POLLIN));
 		for (auto &up : peers_) {
 			Peer &p = *up;
 			if (p.state == Peer::DEAD) continue;
 			short ev = POLLIN;
 			if (p.state == Peer::CONNECTING || !p.out.empty()) ev |= POLLOUT;
-			pfs.push_back({ p.fd, ev, 0 });
+			pfs.push_back(net::poll_fd(p.fd, ev));
 			polled.push_back(&p);
 		}
 		dht_->tick(now);
-		if (poll(pfs.data(), pfs.size(), 50) <= 0) continue;
+		if (net::poll_sockets(pfs.data(), pfs.size(), 50) <= 0) continue;
 		const double t = platform::now();
 		size_t k = 0;
 		if (dht_->fd() >= 0) {
