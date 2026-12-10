@@ -156,6 +156,19 @@ void set(const std::string &dir, uint64_t max_bytes) {
 	if (!g_dir.empty()) ensure_dir(g_dir);
 }
 
+// A profile switch changes the cap without a restart: take it now and shrink
+// what is already on disk to it, oldest torrents first.
+void set_cap(uint64_t max_bytes) {
+	std::lock_guard<std::mutex> lock(g_mutex);
+	if (g_max == max_bytes) return;
+	g_max = max_bytes;
+	g_scanned = false;
+	g_full_logged = false;
+	if (g_dir.empty()) return;
+	platform::log("torrent: disk cache cap now %llu MiB (profile changed)", (unsigned long long)(max_bytes >> 20));
+	enforce_locked(std::string(), 0);
+}
+
 bool enabled() {
 	std::lock_guard<std::mutex> lock(g_mutex);
 	return !g_dir.empty() && g_max > 0;

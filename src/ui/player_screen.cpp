@@ -38,7 +38,7 @@ const double SEEK_STEP = 10.0;
 const double SEEK_APPLY_DELAY = 0.6; // wait for more presses before seeking
 const double OVERLAY_HIDE = 4.0;
 // A source that delivers no data at all for this long is not going to start.
-const double DATA_WAIT = 45.0;
+const double DATA_WAIT = 20.0;
 // An empty subtitle answer is often a dropped connection: retry once, briefly.
 const double SUBTITLE_RETRY_DELAY = 1.5;
 const double REPORT_EVERY = 1.0;

@@ -214,10 +214,21 @@ int main(int argc, char **argv) {
 #endif
 	double last = platform::now();
 	uint32_t held = 0;
+	// The torrent cache cap belongs to the profile, so a profile switch must not
+	// wait for a restart: look again every couple of seconds, which costs one
+	// cached settings read.
+	double next_cap_check = 0;
 	while (platform::poll(held) && !platform::should_quit()) {
 		const double now = platform::now();
 		const double dt = std::min(now - last, 0.1);
 		last = now;
+#if !defined(PRISM_NO_TORRENT)
+		if (now >= next_cap_check) {
+			next_cap_check = now + 2.0;
+			const uint64_t cap = (uint64_t)profile_controls::current().torrent_cache_mb << 20;
+			if (cap != torrent::cache::max_bytes()) torrent::cache::set_cap(cap);
+		}
+#endif
 
 		http::poll();
 		// images::update() owns the playback gate (images::g_playback), so the

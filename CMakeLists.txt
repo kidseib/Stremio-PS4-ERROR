@@ -25,7 +25,7 @@ if(WIN32)
     # Windows system library. Playback is a "not ready" seam by default;
     # -DPRISM_WINDOWS_FFMPEG=ON builds the existing FFmpeg player instead.
     option(PRISM_WINDOWS_FFMPEG "Windows: build the FFmpeg video player (software decode)" OFF)
-    option(PRISM_WINDOWS_TORRENT "Windows: build the BitTorrent engine (stage 1, Winsock)" OFF)
+    option(PRISM_WINDOWS_TORRENT "Windows: build the BitTorrent engine (stage 1, Winsock)" ON)
     # The torrent engine is played by the FFmpeg player, so asking for the
     # engine also asks for the player. One supported combination avoids a
     # build where the engine exists but nothing can play a magnet.

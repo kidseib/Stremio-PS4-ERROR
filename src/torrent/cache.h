@@ -23,6 +23,9 @@ namespace cache {
 // Called once at start with platform::data_dir() + "torrent-cache/" and the
 // profile's cap in bytes. An empty dir turns the cache off.
 void set(const std::string &dir, uint64_t max_bytes);
+// The same cap again after the profile changed: the cache shrinks to it at once
+// (oldest torrents first) instead of waiting for the next start.
+void set_cap(uint64_t max_bytes);
 
 bool enabled();
 std::string dir();
