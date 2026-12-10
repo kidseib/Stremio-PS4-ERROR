@@ -7,6 +7,7 @@
 #include "../core/diagnostics.h"
 #include "../core/media_resolver.h"
 #include "../core/profile_controls.h"
+#include "../core/system_profile.h"
 #include "../providers/connection_store.h"
 #include "../providers/provider.h"
 #include "provider_play.h"
@@ -16,6 +17,7 @@
 
 #include "../core/failure.h"
 #include "../core/stremio.h"
+#include "../net/http.h"
 #include "../net/images.h"
 #include "card.h"
 #include "../platform/platform.h"
@@ -311,6 +313,11 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 	streams_loading_ = true;
 	streams_done_ = false;
 	play_best_note_.clear();
+	probing_ = false;
+	probe_pending_ = 0;
+	probe_order_.clear();
+	probe_ok_.clear();
+	++probe_gen_; // a probe for the previous episode must not start playback
 	streams_status_ = "Finding streams\xE2\x80\xA6";
 	resolve_native();
 	std::weak_ptr<int> alive = alive_;
@@ -465,9 +472,97 @@ void DetailsScreen::play_best() {
 		column_ = 1;
 		return;
 	}
-	play(static_cast<size_t>(pick));
+	begin_probe_or_play();
 }
 
+// Play Best checks a few direct links before it starts one. Fast machines
+// check more (the profile's probe count); the PS4 checks none and keeps its
+// old behaviour. A link the format rules reject never enters this list, and a
+// link that cannot be reached never starts.
+void DetailsScreen::begin_probe_or_play() {
+	if (probing_) return;
+	const int pick = best_index();
+	if (pick < 0) return;
+	auto is_http = [](const std::string &url) {
+		return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
+	};
+	const int budget = std::max(0, system_profile::values().probe_streams);
+	if (budget == 0 || !is_http(streams_[pick].playable_url())) {
+		play(static_cast<size_t>(pick));
+		return;
+	}
+
+	std::vector<int> order{ pick };
+	std::vector<int> ranked = visible_;
+	if (smart_settings_.sorting) {
+		std::stable_sort(ranked.begin(), ranked.end(), [&](int a, int b) {
+			return smart::preferred(assessments_[a], assessments_[b], smart_settings_.preferred_height);
+		});
+	}
+	for (int index : ranked) {
+		if ((int)order.size() >= std::max(1, budget)) break;
+		if (index == pick) continue;
+		if (assessments_[index].rating == smart::Rating::Unsupported) continue;
+		if (!smart::credible(assessments_[index])) continue;
+		if (streams_[index].playable_url().empty()) continue;
+		if (std::find(order.begin(), order.end(), index) != order.end()) continue;
+		order.push_back(index);
+	}
+
+	probing_ = true;
+	probe_order_ = order;
+	probe_ok_.clear();
+	probe_pending_ = 0;
+	probe_deadline_ = platform::now() + 2.5;
+	const int gen = ++probe_gen_;
+	const std::weak_ptr<int> alive = alive_;
+	for (int index : order) {
+		if (!is_http(streams_[index].playable_url())) {
+			probe_ok_[index] = true; // a magnet is checked by the torrent engine
+			continue;
+		}
+		probe_pending_++;
+		http::Request request;
+		request.method = "HEAD";
+		request.url = streams_[index].playable_url();
+		request.headers = streams_[index].request_headers;
+		request.max_body = 1;
+		http::send(request, [this, alive, gen, index](http::Response &response) {
+			if (alive.expired() || gen != probe_gen_) return;
+			probe_pending_--;
+			const int status = response.status;
+			bool usable = false;
+			if (response.error.empty()) {
+				if (status >= 200 && status < 400) usable = true;
+				else if (status == 405 || status == 501) usable = true; // HEAD unsupported does not mean dead
+			}
+			probe_ok_[index] = usable;
+			const std::string why = usable ? "reachable"
+					: !response.error.empty() ? response.error : "HTTP " + std::to_string(status);
+			platform::log("play best: probe %d -> %s", index, why.c_str());
+			if (probe_pending_ <= 0) finish_probe();
+		});
+	}
+	if (probe_pending_ == 0) finish_probe(); // only magnets: the engine checks them
+}
+
+void DetailsScreen::finish_probe() {
+	if (!probing_) return;
+	probing_ = false;
+	++probe_gen_; // late answers for this batch are ignored
+	for (int index : probe_order_) {
+		const auto it = probe_ok_.find(index);
+		if (it != probe_ok_.end() && it->second) {
+			play(static_cast<size_t>(index));
+			return;
+		}
+	}
+	play_best_note_ = "No checked source answered. The list is ranked; choose one to try.";
+	toast_.show(play_best_note_, true);
+	actions_focused_ = false;
+	filter_focused_ = false;
+	column_ = 1;
+}
 
 void DetailsScreen::resolve_native() {
 	const int gen = ++native_gen_;
@@ -617,7 +712,7 @@ void DetailsScreen::maybe_autoplay() {
 	const int pick = best_index();
 	if (prefer_native(pick) && try_native()) return;
 	if (pick >= 0) {
-		play(static_cast<size_t>(pick));
+		begin_probe_or_play();
 		return;
 	}
 	if (try_native()) return;
@@ -641,6 +736,8 @@ void DetailsScreen::play(size_t index) {
 		toast_.show("Blocked by this profile's age rating limit.", true);
 		return;
 	}
+	probing_ = false;
+	++probe_gen_; // a late probe result must not pick a different source
 	const StreamItem &stream = streams_[index];
 	if (assessments_[index].rating == smart::Rating::Unsupported) {
 		toast_.show(assessments_[index].reason, true);
@@ -697,7 +794,7 @@ void DetailsScreen::toggle_library() {
 }
 
 const char *DetailsScreen::action_label(int index) const {
-	if (index == 0) return streams_loading_ ? "Finding best\xE2\x80\xA6" : "Play Best";
+	if (index == 0) return streams_loading_ ? "Finding best\xE2\x80\xA6" : probing_ ? "Checking sources\xE2\x80\xA6" : "Play Best";
 	if (index == 1) return "Sources";
 	if (index == 2) return saved_watch_later_ ? "In Watch later" : "Watch later";
 	if (index == 3) return saved_favorite_ ? "In Favorites" : "Favorite";
@@ -731,6 +828,7 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		nav_.pop();
 		return;
 	}
+	if (probing_ && platform::now() >= probe_deadline_) finish_probe();
 	{
 		const std::string policy = access_policy::fingerprint(profile_controls::current());
 		if (policy_signature_.empty()) {

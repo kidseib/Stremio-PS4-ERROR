@@ -78,6 +78,7 @@ if(WIN32)
         src/core/profile_controls.cpp
         src/core/access_policy.cpp
         src/core/diagnostics.cpp
+        src/core/system_profile.cpp
         src/core/data_migration.cpp
         src/core/stremio.cpp
         src/core/stream_selection.cpp
@@ -124,8 +125,10 @@ if(WIN32)
     target_include_directories(prism_win PRIVATE third_party/stb)
     # user32/gdi32: PRISM_GL_DEBUG window capture (PrintWindow, GetDIBits).
     # winhttp: the system HTTP stack with Schannel TLS and the Windows proxy.
+    # dxgi: the start-up profiler reads the GPU name and its memory.
+    # advapi32: the CPU speed and Windows version come from the registry.
     target_link_libraries(prism_win PRIVATE PkgConfig::SDL2 PkgConfig::FREETYPE PkgConfig::HARFBUZZ
-        PkgConfig::ICONV PkgConfig::ANGLE user32 gdi32 winhttp)
+        PkgConfig::ICONV PkgConfig::ANGLE user32 gdi32 winhttp dxgi advapi32)
     if(PRISM_WINDOWS_FFMPEG)
         target_sources(prism_win PRIVATE
             src/video/video_ffmpeg.cpp
@@ -251,14 +254,30 @@ if(WIN32)
             src/torrent/sha1.cpp
             ${PRISM_WINDOWS_TORRENT_SOURCES}
             src/net/urls.cpp
+            src/core/system_profile.cpp
+            src/core/json.cpp
         )
         set_target_properties(prism_win_torrent_test PROPERTIES OUTPUT_NAME prism_torrent_test)
-        target_link_libraries(prism_win_torrent_test PRIVATE ws2_32)
+        target_link_libraries(prism_win_torrent_test PRIVATE ws2_32 dxgi advapi32)
         target_compile_options(prism_win_torrent_test PRIVATE -Wall -Wno-unused-function)
         target_compile_definitions(prism_win_torrent_test PRIVATE APP_VERSION="${APP_VERSION}")
         add_test(NAME torrent_win_local COMMAND $<TARGET_FILE:prism_win_torrent_test>)
         set_tests_properties(torrent_win_local PROPERTIES TIMEOUT 30)
     endif()
+
+    # Start-up profile test: fake hardware numbers only, no machine, window or
+    # network. The same file runs on a Linux host for a quick check.
+    add_executable(prism_win_profile_test
+        tests/profile_win_local.cpp
+        src/core/system_profile.cpp
+        src/core/json.cpp
+    )
+    set_target_properties(prism_win_profile_test PROPERTIES OUTPUT_NAME prism_profile_test)
+    target_link_libraries(prism_win_profile_test PRIVATE dxgi advapi32)
+    target_compile_options(prism_win_profile_test PRIVATE -Wall -Wno-unused-function)
+    target_compile_definitions(prism_win_profile_test PRIVATE APP_VERSION="${APP_VERSION}")
+    add_test(NAME profile_win_local COMMAND $<TARGET_FILE:prism_win_profile_test>)
+    set_tests_properties(profile_win_local PROPERTIES TIMEOUT 30)
 
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
@@ -300,6 +319,7 @@ add_executable(stremio_ps4
     src/core/profile_controls.cpp
     src/core/access_policy.cpp
     src/core/diagnostics.cpp
+    src/core/system_profile.cpp
     src/core/data_migration.cpp
     src/core/stremio.cpp
     src/core/stream_selection.cpp
@@ -362,6 +382,8 @@ add_executable(torrent_fetch
     src/net/http.cpp
     src/net/http_curl.cpp
     src/net/urls.cpp
+    src/core/system_profile.cpp
+    src/core/json.cpp
     ${TORRENT_SOURCES}
 )
 target_link_libraries(torrent_fetch PRIVATE PkgConfig::DEPS)
@@ -410,6 +432,7 @@ if(STREMIO_TESTS)
         src/net/urls.cpp
         src/net/http_win_core.cpp
         src/net/range_reader.cpp
+        src/core/system_profile.cpp
         src/torrent/bencode.cpp
         src/torrent/magnet.cpp
         src/torrent/sha1.cpp

@@ -10,6 +10,7 @@
 #include "components.h"
 #include "screen.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -44,9 +45,18 @@ private:
 	void load_streams(const std::string &video_id);
 	void play(size_t index);
 	// Play Best: the highest-ranked credible source, or a ranked manual list
-	// with the reason when nothing is credible.
+	// with the reason when nothing is credible. Before it starts, it checks
+	// the best direct links in parallel (the profile's probe count).
 	void play_best();
 	void maybe_autoplay();
+	void begin_probe_or_play();
+	void finish_probe();
+	bool probing_ = false;
+	int probe_gen_ = 0;
+	int probe_pending_ = 0;
+	double probe_deadline_ = 0;
+	std::vector<int> probe_order_;
+	std::map<int, bool> probe_ok_;
 	// 1.8.1 Watch Later recovery: when this title is identified by IMDb, ask the
 	// permitted servers whether they already hold it, and offer those sources
 	// without changing the Stremio library entry.

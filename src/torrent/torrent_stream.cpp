@@ -14,6 +14,7 @@
 #include "sha1.h"
 #include "trackers.h"
 
+#include "../core/system_profile.h"
 #include "../platform/platform.h"
 #include "../platform/threads.h"
 
@@ -30,19 +31,11 @@ namespace torrent {
 namespace {
 
 const uint32_t BLOCK = 16384;
-const size_t MAX_PEERS = 50;     // with a completed handshake (the PS4 allows 256 fds)
-// Connecting or waiting for the handshake. Most swarm addresses never answer,
-// and NATs/VPNs may accept the TCP connection for a peer that's gone, so many
-// attempts run at once and a missing handshake counts as a failed connect.
-const size_t MAX_HALF_OPEN = 80;
 const size_t MAX_CANDIDATES = 2000; // bounded PEX/DHT discovery list
 // Downloaded ahead of the read position: ~90 s of the video at the rate the
-// player reads it, within these bounds (40 MiB is ~1 min of 1080p at 5 Mbit/s;
-// a 25 Mbit/s remux needs the upper end).
-const uint64_t READAHEAD_MIN = 40ull << 20, READAHEAD_MAX = 112ull << 20;
+// player reads it, within the start-up profile's bounds.
 const double READAHEAD_SECONDS = 90;
 const uint64_t KEEP_BEHIND = 8ull << 20; // kept behind it (small rewinds)
-const uint64_t CACHE_BYTES = 160ull << 20;
 const uint64_t ACTIVE_BYTES = 48ull << 20; // pieces being assembled
 const double CONNECT_TIMEOUT = 5, HANDSHAKE_TIMEOUT = 3;
 const double REQUEST_TIMEOUT = 10;     // a block not delivered by then is asked of someone else
@@ -190,6 +183,12 @@ private:
 	int announces_running_ = 0;
 
 	// set before ready_, read-only afterwards
+	// Start-up profile: peer slots, read-ahead and the piece cache differ by
+	// machine. PS4 gets its old measured values.
+	size_t max_peers_ = 50, max_half_open_ = 80;
+	uint64_t readahead_min_ = 40ull << 20, readahead_max_ = 112ull << 20;
+	uint64_t cache_limit_ = 160ull << 20;
+
 	std::atomic<uint64_t> file_len_{ 0 };
 	uint64_t file_off_ = 0;
 	int64_t piece_len_ = 0;
@@ -227,6 +226,15 @@ private:
 };
 
 Engine::Engine(const Magnet &m) : magnet_(m) {
+	// The start-up profile sizes the swarm work; PS4 keeps its fixed numbers.
+	{
+		const system_profile::Values &v = system_profile::values();
+		max_peers_ = (size_t)std::clamp(v.torrent_peers, 4, 200);
+		max_half_open_ = std::max<size_t>(8, max_peers_ * 8 / 5);
+		readahead_min_ = (uint64_t)std::clamp(v.torrent_readahead_min_mb, 8, 512) << 20;
+		readahead_max_ = (uint64_t)std::clamp(v.torrent_readahead_max_mb, (int)(readahead_min_ >> 20), 1024) << 20;
+		cache_limit_ = (uint64_t)std::clamp(v.torrent_cache_mb, 32, 2048) << 20;
+	}
 	// Peer id: Azureus style, client "SP" (Stremio PS4), random tail.
 	memcpy(peer_id_, "-SP1000-", 8);
 	uint8_t seed[28];
@@ -531,7 +539,7 @@ void Engine::track_play_rate(double now) {
 
 uint64_t Engine::readahead() const {
 	const uint64_t want = (uint64_t)(play_rate_ * READAHEAD_SECONDS);
-	return std::max<uint64_t>(std::min(std::max(want, READAHEAD_MIN), READAHEAD_MAX), 2 * (uint64_t)piece_len_);
+	return std::max<uint64_t>(std::min(std::max(want, readahead_min_), readahead_max_), 2 * (uint64_t)piece_len_);
 }
 
 void Engine::window(int &first, int &last) const {
@@ -555,7 +563,7 @@ void Engine::connect_more(double now) {
 		if (p->state == Peer::ACTIVE) active++;
 		if (p->state == Peer::CONNECTING || p->state == Peer::HANDSHAKE) half_open++;
 	}
-	while (active < MAX_PEERS && half_open < MAX_HALF_OPEN && !candidates_.empty()) {
+	while (active < max_peers_ && half_open < max_half_open_ && !candidates_.empty()) {
 		auto first = candidates_.begin();
 		const net::Endpoint e = *first;
 		candidates_.erase(first);
@@ -635,7 +643,7 @@ void Engine::maintain(double now) {
 		}
 		fill_requests(p, now);
 	}
-	if (rotate && active + 5 >= MAX_PEERS && !candidates_.empty()) kill(*rotate, "choked us for 45 s");
+	if (rotate && active + 5 >= max_peers_ && !candidates_.empty()) kill(*rotate, "choked us for 45 s");
 	connect_more(now);
 	if (!is_ready) request_metadata(now);
 	const bool starved = candidates_.empty() && unchoked < 5 && (is_ready || now - started_ > 15);
@@ -1111,13 +1119,13 @@ void Engine::piece_complete(int index) {
 	evict(first, last);
 }
 
-// Keeps the cache under CACHE_BYTES: drops the pieces farthest from the
-// window [first, last] (and KEEP_BEHIND before it) first.
+// Keeps the cache under the profile's limit: drops the pieces farthest from
+// the window [first, last] (and KEEP_BEHIND before it) first.
 void Engine::evict(int first, int last) {
 	const int behind = (int)(KEEP_BEHIND / piece_len_);
 	const int tail_first = (int)((file_off_ + (file_len_ > (2u << 20) ? file_len_ - (2u << 20) : 0)) / piece_len_);
 	threads::Lock lock(mutex_);
-	while (cache_bytes_ > CACHE_BYTES) {
+	while (cache_bytes_ > cache_limit_) {
 		auto victim = cache_.end();
 		long best = 0;
 		for (auto it = cache_.begin(); it != cache_.end(); ++it) {

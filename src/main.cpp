@@ -3,6 +3,7 @@
 
 #include "core/data_migration.h"
 #include "core/stremio.h"
+#include "core/system_profile.h"
 #include "providers/connection_store.h"
 #include "net/http.h"
 #include "net/images.h"
@@ -114,6 +115,10 @@ int main(int argc, char **argv) {
 	// The folder holds the Stremio session and Jellyfin tokens; tighten files an
 	// older build may have written with a default umask.
 	platform::harden_data_dir(platform::data_dir());
+	// Size the player to this machine before the renderer, fonts or network
+	// start. It is bounded to about 0.25 s, logs every reading, and never
+	// throws: an unreadable machine gets the balanced profile.
+	system_profile::initialize();
 	Renderer renderer;
 	static Fonts fonts; // large (glyph atlases); keep off the stack
 	bool ok = renderer.init(WIDTH, HEIGHT);

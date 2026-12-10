@@ -5,6 +5,7 @@
 
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../core/system_profile.h"
 #include "../providers/connection_store.h"
 #include "../platform/platform.h"
 #include "../video/video_player.h"
@@ -16,6 +17,7 @@
 #include "theme.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <iterator>
 
 namespace {
@@ -497,6 +499,163 @@ private:
 	std::string status_;
 	bool status_error_ = false;
 };
+
+// The start-up profile and the owner's own choices. Every row shows the value
+// that is in force; a change is saved as his override (the profile cannot take
+// it back at the next start), and Reset clears them all.
+class PerformanceScreen final : public Screen {
+public:
+	PerformanceScreen(Fonts &fonts, Navigator &nav)
+			: fonts_(fonts), nav_(nav), settings_(system_profile::overrides()) {}
+
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override {
+		if (target >= 0 && target < ROWS) selected_ = target;
+	}
+	bool mouse_click(int target) override {
+		if (target < 0 || target >= ROWS) return false;
+		mouse_hover(target);
+		if (target == RESET) apply_profile();
+		else step(1);
+		return true;
+	}
+	void mouse_wheel(float delta) override {
+		if (delta != 0) selected_ = std::clamp(selected_ + (delta > 0 ? -1 : 1), 0, ROWS - 1);
+	}
+#endif
+
+	void update(double dt, uint32_t pressed) override {
+		if (pressed & platform::BUTTON_BACK) {
+			nav_.pop();
+			return;
+		}
+		if (pressed & platform::BUTTON_UP) selected_ = std::max(0, selected_ - 1);
+		if (pressed & platform::BUTTON_DOWN) selected_ = std::min(ROWS - 1, selected_ + 1);
+		if (selected_ == RESET) {
+			if (pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_LEFT | platform::BUTTON_RIGHT)) apply_profile();
+		} else {
+			if (pressed & platform::BUTTON_LEFT) step(-1);
+			else if (pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_RIGHT)) step(1);
+		}
+		for (int i = 0; i < ROWS; i++) focus_[i] = ui::approach(focus_[i], i == selected_ ? 1.0f : 0.0f, dt);
+	}
+
+	void draw(Renderer &r) override {
+		const system_profile::Profile &profile = system_profile::current();
+		r.text(fonts_.page_header, "Performance", margin_x(), S(96), theme::BASE_CONTENT);
+		const std::string chosen = fonts_.small.ellipsize(profile.summary, item_w() - S(48));
+		r.text(fonts_.small, chosen, margin_x() + S(24), S(150), theme::ACCENT);
+		const std::string reason = fonts_.small.ellipsize(profile.reason, item_w() - S(48));
+		r.text(fonts_.small, reason, margin_x() + S(24), S(184), theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.small, "Your choices below always win over the profile.", margin_x() + S(24), S(218),
+				theme::BASE_CONTENT_MUTED);
+		const float list_top = S(260);
+		for (int i = 0; i < ROWS; i++) {
+			const float y = list_top + i * (item_h() + item_gap());
+			const Color bg = selected_ == i ? mix(theme::BASE_200, theme::PRIMARY, 0.28f) : theme::BASE_200;
+			ui::begin_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i], 1.0f);
+			r.rounded_rect(margin_x(), y, item_w(), item_h(), theme::radius_field(), bg);
+			r.text(fonts_.card_title, labels()[i], margin_x() + S(28), y + item_h() / 2 + S(9),
+					i == RESET ? theme::ACCENT : theme::BASE_CONTENT);
+			if (i != RESET) {
+				const std::string value = current_value(i);
+				r.text(fonts_.body, value, margin_x() + item_w() - S(28) - fonts_.body.measure(value),
+						y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
+			}
+			ui::end_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i]);
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(i, margin_x(), y, item_w(), item_h());
+#endif
+		}
+		if (!status_.empty())
+			r.text(fonts_.small, status_, margin_x(), S(880), status_error_ ? theme::ERROR : theme::ACCENT);
+		ui::hints(r, fonts_.small, { { ui::Prompt::LeftRight, "Change" }, { ui::Prompt::Back, "Back" } },
+				margin_x(), 1080 - S(46));
+#if !defined(STREMIO_PS4)
+		ui::mouse_back_edge(margin_x());
+#endif
+	}
+
+private:
+	enum Row { THREADS, READAHEAD, ART, PROBES, PEERS, RESET, ROWS };
+	static const int ROW_COUNT = 6;
+
+	static const char *const *labels() {
+		static const char *const values[] = { "Decode threads", "Read-ahead", "Art cache", "Streams probed",
+			"Torrent peers", "Use the profile again" };
+		return values;
+	}
+
+	static std::vector<int> choices_for(int row) {
+		switch (row) {
+		case THREADS: return { 1, 2, 4, 8, 0 }; // 0 = FFmpeg chooses
+		case READAHEAD: return { 12, 24, 36, 48 };
+		case ART: return { 64, 96, 160, 256 };
+		case PROBES: return { 0, 1, 2, 3, 4 };
+		case PEERS: return { 15, 30, 50, 80 };
+		default: return {};
+		}
+	}
+
+	static int value_for(int row) {
+		const system_profile::Values &v = system_profile::values();
+		switch (row) {
+		case THREADS: return v.decode_threads;
+		case READAHEAD: return v.range_ahead_mb;
+		case ART: return v.art_cache_mb;
+		case PROBES: return v.probe_streams;
+		case PEERS: return v.torrent_peers;
+		default: return 0;
+		}
+	}
+
+	static std::string current_value(int row) {
+		if (row == PROBES && value_for(row) == 0) return "Off (fastest start)";
+		if (row == THREADS && value_for(row) == 0) return "Auto";
+		std::string value = std::to_string(value_for(row));
+		if (row == READAHEAD) value += " MiB";
+		else if (row == ART) value += " MB";
+		else if (row == PEERS) value += " peers";
+		return value;
+	}
+
+	void step(int direction) {
+		const std::vector<int> choices = choices_for(selected_);
+		if (choices.empty()) return;
+		const int current = value_for(selected_);
+		int index = 0;
+		for (size_t i = 0; i < choices.size(); i++)
+			if (choices[i] == current) index = (int)i;
+		const int count = (int)choices.size();
+		index = ((index + (direction > 0 ? 1 : -1)) % count + count) % count;
+		const int value = choices[index];
+		switch (selected_) {
+		case THREADS: settings_.decode_threads = value; break;
+		case READAHEAD: settings_.range_ahead_mb = value; break;
+		case ART: settings_.art_cache_mb = value; break;
+		case PROBES: settings_.probe_streams = value; break;
+		case PEERS: settings_.torrent_peers = value; break;
+		default: return;
+		}
+		status_error_ = !system_profile::set_overrides(settings_);
+		if (status_error_) status_ = "Could not save the performance choices";
+		else status_.clear();
+	}
+
+	void apply_profile() {
+		status_error_ = !system_profile::use_profile();
+		settings_ = system_profile::overrides();
+		status_ = status_error_ ? "Could not save the performance choices" : "Profile applied";
+	}
+
+	Fonts &fonts_;
+	Navigator &nav_;
+	system_profile::Overrides settings_;
+	int selected_ = 0;
+	float focus_[ROW_COUNT] = {};
+	std::string status_;
+	bool status_error_ = false;
+};
 } // namespace
 
 SettingsScreen::SettingsScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
@@ -580,6 +739,14 @@ void SettingsScreen::refresh_items() {
 	items.push_back({ RAIL_MODE, "Navigation rail", std::string(tabs::rail_mode_name(tabs::rail_mode())) });
 	items.push_back({ PROFILE_CONTROLS, "This profile", "Shortcuts & restrictions" });
 	items.push_back({ DISPLAY, "Display & Screensaver", screensaver::mode_name(screensaver::load().mode) });
+#if !defined(STREMIO_PS4)
+	{
+		const system_profile::Profile &p = system_profile::current();
+		std::string value = p.summary;
+		if (system_profile::overrides().any()) value += "  \xC2\xB7  your settings";
+		items.push_back({ PERFORMANCE, "Performance", value });
+	}
+#endif
 #if defined(STREMIO_PS4)
 	items.push_back({ VIDEO_PLAYER, "Video player", avplayer_ ? "PS4 hardware (MP4 only)" : "FFmpeg (plays everything)" });
 #endif
@@ -630,6 +797,10 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<ProfileControlsScreen>(fonts_, navigator_));
 	} else if (action == DISPLAY) {
 		navigator_.push(std::make_unique<DisplaySettingsScreen>(fonts_, navigator_));
+#if !defined(STREMIO_PS4)
+	} else if (action == PERFORMANCE) {
+		navigator_.push(std::make_unique<PerformanceScreen>(fonts_, navigator_));
+#endif
 	} else if (action == ABOUT) {
 		navigator_.push(std::make_unique<AboutScreen>(fonts_, navigator_));
 	} else if (action == CATALOG_SETTINGS) {
@@ -722,7 +893,8 @@ void SettingsScreen::draw(Renderer &r) {
 		r.rounded_rect(margin_x(), y, item_w(), item_h(), R, item.danger ? mix(theme::BASE_200, theme::ERROR, 0.2f) : theme::BASE_200);
 		// Both halves are bounded: a long value at 130% scale used to run under
 		// the label instead of clipping, and a long label could reach the value.
-		const float value_max = item_w() * 0.46f;
+		// The Performance row carries the whole profile line (cores, RAM, GPU).
+		const float value_max = item_w() * (item.action == PERFORMANCE ? 0.65f : 0.46f);
 		const std::string value = fonts_.body.ellipsize(item.value, value_max);
 		const float vw = fonts_.body.measure(value);
 		const float label_max = item_w() - S(56) - vw - S(20);

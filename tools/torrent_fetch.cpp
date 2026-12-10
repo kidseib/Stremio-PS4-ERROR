@@ -21,6 +21,14 @@
 
 namespace platform {
 
+// The start-up profile is linked in for TorrentStream's buffer sizes; this
+// tool never calls initialize(), so these only satisfy the linker.
+std::string data_dir() { return "/tmp/prism-torrent-fetch/"; }
+bool read_file(const std::string &, std::string &) { return false; }
+bool write_file(const std::string &, const std::string &) { return false; }
+bool replace_file(const std::string &, const std::string &) { return false; }
+bool remove_file(const std::string &) { return false; }
+
 double now() {
 	timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);

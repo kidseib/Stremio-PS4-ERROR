@@ -7,6 +7,7 @@
 
 #include "profile_controls.h"
 #include "diagnostics.h"
+#include "system_profile.h"
 
 #include "../net/http.h"
 #include "../net/urls.h"
@@ -26,6 +27,11 @@ const char *LINK_API_URL = "https://link.stremio.com/api/v2/";
 const char *LIBRARY_COLLECTION = "libraryItem";
 // Posters resolved for library entries that arrived without one.
 const char *POSTER_CACHE_FILE = "poster-cache.json";
+
+size_t poster_cache_limit() {
+	const int entries = system_profile::values().metadata_entries;
+	return entries <= 0 ? (size_t)-1 : (size_t)entries;
+}
 const size_t CATALOG_PREVIEW_SIZE = 100;
 const int NOTIFICATION_ITEMS_COUNT = 100;
 const size_t BOARD_ROW_SIZE = 30;
@@ -598,7 +604,9 @@ void Stremio::load_poster_cache() {
 	std::string text;
 	if (!platform::read_file(platform::data_dir() + POSTER_CACHE_FILE, text)) return;
 	const Json cached = Json::parse(text);
+	const size_t limit = poster_cache_limit();
 	for (const auto &kv : cached.items()) {
+		if (poster_cache_.size() >= limit) break;
 		if (kv.second.is_string()) poster_cache_[kv.first] = kv.second.as_string();
 	}
 }
@@ -634,7 +642,9 @@ void Stremio::resolve_missing_posters() {
 		const std::string id = item.id;
 		request_meta(type, id, [this, id](bool ok, const MetaItem &meta, const std::string &) {
 			const std::string url = ok ? meta.poster : std::string();
-			poster_cache_[id] = url;
+			// The start-up profile bounds this metadata cache; an entry already
+			// known is updated, a new one only fits while there is room.
+			if (poster_cache_.count(id) || poster_cache_.size() < poster_cache_limit()) poster_cache_[id] = url;
 			save_poster_cache();
 			if (url.empty()) return;
 			auto it = library_.find(id);

@@ -159,10 +159,57 @@ ctest --test-dir build-win -R torrent_win_local --output-on-failure
 It parses a known magnet, computes the info-hash of a known `.torrent`,
 resolves `localhost`, and sends bytes over a loopback TCP connection.
 
+## Start-up profile
+
+At start Prism reads the machine and picks `low`, `balanced`, `high` or `max`
+(`system_profile::choose`, `src/core/system_profile.cpp`). The values size the
+FFmpeg player, the HTTP range reader, the torrent engine and the caches.
+
+| Profile | Decode threads | AVIO buffer | Range workers / ahead | Torrent peers | Torrent read-ahead | Torrent cache | Art cache | Metadata entries | Probes |
+|---|---|---|---|---|---|---|---|---|---|
+| low | 1 | 128 KiB | 2 / 12 MiB | 15 | 24-64 MiB | 96 MiB | 64 MiB | 256 | 1 |
+| balanced | 2 | 256 KiB | 4 / 24 MiB | 30 | 40-112 MiB | 160 MiB | 96 MiB | 512 | 2 |
+| high | 4 | 512 KiB | 6 / 36 MiB | 50 | 64-160 MiB | 256 MiB | 160 MiB | 1024 | 3 |
+| max | 0 (FFmpeg) | 1024 KiB | 8 / 48 MiB | 80 | 96-224 MiB | 384 MiB | 256 MiB | 2048 | 4 |
+| PS4 (fixed) | 5 | 256 KiB | 4 / 24 MiB | 50 | 40-112 MiB | 160 MiB | 96 MiB | unlimited | 0 |
+
+`low` is 2 cores or less, or under 4 GB of RAM. `max` needs 12 or more cores,
+32 GB or more and an SSD. `high` needs 8 or more cores and 16 GB. Anything
+else is `balanced`. The PS4 skips detection and keeps the values it measured.
+
+Readings, each with its cost in the log:
+
+- **CPU**: `GetNativeSystemInfo` for logical cores, registry `~MHz` for speed.
+- **RAM**: `GlobalMemoryStatusEx` for total and free.
+- **GPU**: DXGI adapter name and dedicated memory; no extra process or file.
+- **Disk**: volume seek-penalty query (`IOCTL_STORAGE_QUERY_PROPERTY`), with a
+  physical-drive fallback, on a worker thread capped at 120 ms.
+- **Windows**: registry product name, display version and build; build 22000
+  and later is shown as Windows 11.
+
+The disk wait is the only slow part; the whole check is logged as
+`profiler: total <ms> -> <profile>` and normally finishes in a few tens of
+milliseconds. An unreadable machine gets `balanced` and a log line; it never
+crashes.
+
+Play Best checks up to the profile's probe count of direct HTTP links with a
+HEAD request (2.5 s cap). A link that fails never starts; if every checked
+link fails, the ranked list appears instead. HTTP 405/501 (HEAD unsupported)
+is not a failure. The PS4 probes nothing, as before.
+
+Settings → **Performance** shows the chosen line, e.g.
+`balanced: 6 cores, 32 GB, NVIDIA GeForce RTX 3080`, with the reason. Its five
+choices (decode threads, read-ahead, art cache, probes, torrent peers) are
+saved in `performance.json` and override the profile at every start. **Use the
+profile again** clears them. The PS4 does not show the row.
+
 ## Test
 
+The profile test (`profile_win_local`) feeds fake hardware numbers and needs no
+machine or network:
+
 ```sh
-ctest --test-dir build-win --output-on-failure
+ctest --test-dir build-win -R profile_win_local --output-on-failure
 ```
 
 This is a headless self-test: it starts local Python servers, then checks

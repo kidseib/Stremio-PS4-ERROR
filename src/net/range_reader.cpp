@@ -1,6 +1,7 @@
 #include "range_reader.h"
 
 #include "../core/diagnostics.h"
+#include "../core/system_profile.h"
 
 #include "../platform/platform.h"
 #include "urls.h"
@@ -10,7 +11,6 @@
 
 namespace {
 const uint64_t BLOCK = 1024 * 1024;
-const uint64_t AHEAD = 24;  // blocks downloaded ahead of the read position
 const uint64_t BEHIND = 2;  // blocks kept behind it (small backward seeks)
 const int RETRIES = 3;
 // A short outage (Wi-Fi hiccup, CDN reconnect, an add-on restarting) should
@@ -28,7 +28,10 @@ bool retryable_connection_error(const std::string &error) {
 
 RangeReader::RangeReader(const std::string &url, const std::vector<std::string> &headers)
 	: url_(url), headers_(headers) {
-	for (int i = 0; i < WORKERS; i++) workers_[i].index = i;
+	const system_profile::Values &v = system_profile::values();
+	worker_count_ = std::clamp(v.range_workers, 1, MAX_WORKERS);
+	ahead_blocks_ = (uint64_t)std::clamp(v.range_ahead_mb, 4, 128);
+	for (int i = 0; i < worker_count_; i++) workers_[i].index = i;
 }
 
 RangeReader::~RangeReader() {
@@ -59,7 +62,7 @@ bool RangeReader::open() {
 		while (!opened_ && error_.empty() && !abort_) arrived_.wait(mutex_);
 		if (!opened_) return false;
 	}
-	for (int i = 1; i < WORKERS; i++) {
+	for (int i = 1; i < worker_count_; i++) {
 		running_++;
 		ThreadArg *arg = new ThreadArg{ self, &workers_[i] };
 		if (!threads::start(thread_entry, arg, 1024 * 1024, "stremio_range")) {
@@ -93,7 +96,7 @@ void RangeReader::fail(const std::string &message) {
 }
 
 bool RangeReader::in_window(uint64_t block) const {
-	return block + BEHIND >= want_ && block < want_ + AHEAD;
+	return block + BEHIND >= want_ && block < want_ + ahead_blocks_;
 }
 
 bool RangeReader::taken(uint64_t block) const {
@@ -179,7 +182,7 @@ void RangeReader::download_loop(Worker &w) {
 		headers_ = urls::redirect_headers(url_, conn->url(), headers_); // before the other workers start
 		url_ = conn->url(); // the other workers skip the redirects
 		platform::log("range: %llu bytes (HTTP %d), %d connections", (unsigned long long)total, status,
-				WORKERS);
+				worker_count_);
 		opened_ = true;
 		arrived_.notify_all();
 	}
@@ -194,7 +197,7 @@ void RangeReader::download_loop(Worker &w) {
 			for (auto it = blocks_.begin(); it != blocks_.end();) {
 				it = in_window(it->first) ? std::next(it) : blocks_.erase(it);
 			}
-			for (uint64_t b = want_; b < want_ + AHEAD && b < blocks_total; b++) {
+			for (uint64_t b = want_; b < want_ + ahead_blocks_ && b < blocks_total; b++) {
 				if (!blocks_.count(b) && !taken(b)) {
 					next = b;
 					break;

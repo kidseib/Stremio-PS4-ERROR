@@ -33,6 +33,13 @@
 // test links the whole engine, so it supplies those two functions itself.
 namespace platform {
 void log(const char *, ...) {}
+// The start-up profile is linked in for TorrentStream's buffer sizes; this
+// test never calls initialize(), so these only satisfy the linker.
+std::string data_dir() { return "/tmp/prism-torrent-test/"; }
+bool read_file(const std::string &, std::string &) { return false; }
+bool write_file(const std::string &, const std::string &) { return false; }
+bool replace_file(const std::string &, const std::string &) { return false; }
+bool remove_file(const std::string &) { return false; }
 double now() {
 	using clock = std::chrono::steady_clock;
 	static const clock::time_point start = clock::now();

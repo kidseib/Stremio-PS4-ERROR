@@ -15,6 +15,7 @@
 
 #include "../core/diagnostics.h"
 #include "../core/languages.h"
+#include "../core/system_profile.h"
 #include "../net/byte_source.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
@@ -50,7 +51,10 @@ const size_t MAX_FRAMES = 6;
 const double MAX_QUEUED_AUDIO = 1.0; // seconds
 const int RATE = 48000, CHANNELS = 2;
 const size_t THREAD_STACK = 1024 * 1024;
-const int AVIO_BUFFER = 256 * 1024;
+// The profile sets the read buffer; this floor keeps a hand-edited override sane.
+int avio_buffer() {
+	return std::max(64, system_profile::values().avio_kb) * 1024;
+}
 
 std::string av_error(int err) {
 	char buf[AV_ERROR_MAX_STRING_SIZE] = {};
@@ -599,8 +603,9 @@ private:
 				return;
 			}
 			io_pos_ = 0;
-			uint8_t *buffer = (uint8_t *)av_malloc(AVIO_BUFFER);
-			io = avio_alloc_context(buffer, AVIO_BUFFER, 0, this, avio_read, nullptr, avio_seek);
+			const int avio_bytes = avio_buffer();
+			uint8_t *buffer = (uint8_t *)av_malloc(avio_bytes);
+			io = avio_alloc_context(buffer, avio_bytes, 0, this, avio_read, nullptr, avio_seek);
 			// The demuxer only honours timestamp seeks when the custom IO says it
 			// can seek; without this it silently reads from the start after a
 			// resume point and the player drops everything before that point.
@@ -637,11 +642,9 @@ private:
 			ctx = avcodec_alloc_context3(codec);
 			avcodec_parameters_to_context(ctx, fmt->streams[index]->codecpar);
 			ctx->pkt_timebase = fmt->streams[index]->time_base;
-#if defined(STREMIO_PS4)
-			ctx->thread_count = 5; // 6 usable cores; the rest of the app is light
-#else
-			ctx->thread_count = 0;
-#endif
+			// The start-up profile sizes this to the machine; 0 lets FFmpeg
+			// choose. PS4 keeps its fixed 5 threads (6 usable cores).
+			ctx->thread_count = system_profile::values().decode_threads;
 			return avcodec_open2(ctx, codec, nullptr) >= 0;
 		};
 		auto pts_of = [&](int index) {

@@ -1,6 +1,7 @@
 #include "images.h"
 
 #include "../core/diagnostics.h"
+#include "../core/system_profile.h"
 #include "../platform/platform.h"
 #include "http.h"
 
@@ -29,9 +30,12 @@ const size_t MAX_TEXTURES = 160;
 // shared with the UI and any video frame texture. A 640 x 960 poster is 2.4 MB
 // as RGBA, so the old "160 textures" cap could claim ~390 MB and make the
 // player's 1920 x 1088 frame upload fail with no GL error check (1.8.5). Cap
-// the cache by bytes as well: 96 MB leaves room for the UI on PS4, and the
-// player releases it entirely before opening a stream.
-const size_t MAX_TEXTURE_BYTES = 96u * 1024 * 1024;
+// the cache by bytes as well: the start-up profile picks the limit (96 MB on
+// the PS4), and the player releases it entirely before opening a stream.
+size_t texture_limit() {
+	const int mb = system_profile::values().art_cache_mb;
+	return (size_t)std::max(32, mb) * 1024 * 1024;
+}
 const size_t MAX_FAILED = 160;
 const size_t MAX_LOADING = 8;      // includes decoded images waiting for upload
 const int UPLOADS_PER_FRAME = 2;    // avoid frame hitches
@@ -258,7 +262,7 @@ void update() {
 		const size_t limit = state == State::READY ? MAX_TEXTURES : MAX_FAILED;
 		size_t count = 0;
 		for (const auto &kv : g_entries) count += kv.second.state == state;
-		while (count > limit || (state == State::READY && g_bytes > MAX_TEXTURE_BYTES)) {
+		while (count > limit || (state == State::READY && g_bytes > texture_limit())) {
 			auto oldest = g_entries.end();
 			for (auto it = g_entries.begin(); it != g_entries.end(); ++it) {
 				if (it->second.state == state && (oldest == g_entries.end() || it->second.last_used < oldest->second.last_used)) {
