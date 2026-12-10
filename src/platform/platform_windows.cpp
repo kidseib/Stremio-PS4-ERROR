@@ -747,6 +747,33 @@ void viewport(int &x, int &y, int &w, int &h) {
 	y = (dh - h) / 2;
 }
 
+void window_pixels(int &w, int &h) {
+	int dw = 0, dh = 0;
+	if (!g_window) {
+		w = g_logical_w;
+		h = g_logical_h;
+		return;
+	}
+#if SDL_VERSION_ATLEAST(2, 26, 0)
+	SDL_GetWindowSizeInPixels(g_window, &dw, &dh);
+#else
+	SDL_GetWindowSize(g_window, &dw, &dh);
+#endif
+	if (dw <= 0 || dh <= 0) {
+		w = g_logical_w;
+		h = g_logical_h;
+		return;
+	}
+	w = dw;
+	h = dh;
+}
+
+void set_logical_size(int w, int h) {
+	if (w <= 0 || h <= 0) return;
+	g_logical_w = w;
+	g_logical_h = h;
+}
+
 void log(const char *fmt, ...) {
 	char text[1024];
 	va_list ap;

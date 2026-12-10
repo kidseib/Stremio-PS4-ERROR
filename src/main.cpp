@@ -351,6 +351,24 @@ int main() {
 			saver_active = false;
 			saver_preview = false;
 		}
+#if defined(_WIN32)
+		// Draw at the window's own pixel size. The canvas, the projection and the
+		// pointer all become the client area in device pixels, so the layout is
+		// computed for the room that is really there: no stretch, no letterbox,
+		// no black strip, and text drawn at 4K is 4K text.
+		static int canvas_px_w = 0, canvas_px_h = 0;
+		int win_w = 0, win_h = 0;
+		platform::window_pixels(win_w, win_h);
+		if (win_w != canvas_px_w || win_h != canvas_px_h) {
+			canvas_px_w = win_w;
+			canvas_px_h = win_h;
+			theme::set_canvas((float)win_w, (float)win_h);
+			platform::set_logical_size(win_w, win_h);
+			renderer.set_logical_size(win_w, win_h);
+			fonts.resize(); // glyphs at the new pixel size
+			platform::log("canvas %dx%d (window pixels)", win_w, win_h);
+		}
+#endif
 		renderer.begin_frame(theme::BASE_100);
 #if defined(_WIN32)
 		ui::mouse_begin_frame(); // this draw collects the click targets

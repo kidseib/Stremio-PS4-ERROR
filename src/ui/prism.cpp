@@ -9,7 +9,10 @@
 namespace prism {
 
 namespace {
-const float W = 1920, H = 1080;
+// Layout is computed for the canvas the app is drawing into (the window's own
+// pixel size), not a fixed 1920x1080, so the page fills the window at any size.
+#define W (theme::canvas_w())
+#define H (theme::canvas_h())
 
 // Triangle inset about its centroid: a cheap outline without line primitives.
 void inset(float &x0, float &y0, float &x1, float &y1, float &x2, float &y2, float amount) {

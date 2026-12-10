@@ -405,7 +405,7 @@ void draw_row(Renderer &r, Fonts &fonts, const CardRow &row, const CardRowLayout
 				row.status_is_error ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 		return;
 	}
-	const float screen_w = 1920, margin = S(40); // the focused card grows past its bounds
+	const float screen_w = theme::canvas_w(), margin = S(40); // the focused card grows past its bounds
 	for (int pass = 0; pass < 2; pass++) {
 		for (int i = 0; i < (int)row.cards.size(); i++) {
 			if ((pass == 0) == (row.cards[i].focus > 0.5f)) continue;

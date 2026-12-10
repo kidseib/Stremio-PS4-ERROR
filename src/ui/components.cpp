@@ -252,7 +252,7 @@ void mouse_draw_states(Renderer &r) {
 	tint(g_hovered, 0.05f);             // under the pointer
 }
 
-void mouse_back_edge(float width) { g_mouse_targets.add(MOUSE_BACK, 0, 0, width, 1080); }
+void mouse_back_edge(float width) { g_mouse_targets.add(MOUSE_BACK, 0, 0, width, theme::canvas_h()); }
 
 void mouse_draw_back_pointer(Renderer &r, float x, float y) {
 	const float s = theme::S(24);
@@ -652,8 +652,8 @@ void TextMenu::open(float x, float y, bool has_selection, bool password, bool cl
 	h_ = S(MENU_ROW) * ACT_COUNT + S(12);
 	// Open inside the window, with the pointer at the top-left corner of the
 	// first row, as a Windows context menu does.
-	x_ = std::clamp(x, S(8), 1920 - w_ - S(8));
-	y_ = std::clamp(y, S(8), 1080 - h_ - S(8));
+	x_ = std::clamp(x, S(8), theme::canvas_w() - w_ - S(8));
+	y_ = std::clamp(y, S(8), theme::canvas_h() - h_ - S(8));
 }
 
 bool TextMenu::hit(float x, float y) const {
@@ -752,7 +752,7 @@ void QuickMenu::draw(Renderer &r, Fonts &fonts) const {
         for (const Item &item : items_) widest = std::max(widest, fonts.body.measure(item.label) + S(150));
         const float w = std::min(S(560), widest);
         const float h = header + (float)items_.size() * (item_h + gap) + pad;
-        const float screen_w = 1920, screen_h = 1080;
+        const float screen_w = theme::canvas_w(), screen_h = theme::canvas_h();
         const float x = screen_w - w - S(56), y = (screen_h - h) / 2;
         r.push(screen_w / 2, screen_h / 2, 1.0f, anim_);
         r.rounded_rect(x - 2, y - 2, w + 4, h + 4, theme::radius_box() + 2,

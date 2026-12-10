@@ -72,7 +72,7 @@ void LoginScreen::mouse_wheel(float delta) {
 
 void LoginScreen::draw(Renderer &r) {
 	const LinkLogin &link = stremio().link();
-	const float W = 1920, H = 1080;
+	const float W = theme::canvas_w(), H = theme::canvas_h();
 
 	// QR code on a white panel (QR codes need a light quiet zone). Drawn at
 	// its native pixel size so the modules stay crisp.
@@ -128,5 +128,5 @@ void LoginScreen::draw(Renderer &r) {
 	}
 
 	const std::vector<ui::Hint> hints = { { "\xE2\x96\xBC \xE2\x96\xB2", "Choose" }, { "\xC3\x97", "Select" } };
-	ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+	ui::hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46));
 }

@@ -105,7 +105,7 @@ void DisplaySettingsScreen::update(double dt, uint32_t pressed) {
 }
 
 void DisplaySettingsScreen::draw(Renderer &r) {
-	r.rect(0, 0, 1920, 1080, theme::BASE_100);
+	r.rect(0, 0, theme::canvas_w(), theme::canvas_h(), theme::BASE_100);
 #if defined(STREMIO_PS4)
 	const float x = S(96), w = S(900);
 #else

@@ -326,6 +326,17 @@ void viewport(int &x, int &y, int &w, int &h) {
 	h = g_height;
 }
 
+// The console draws on its own display at a fixed size; these keep it that way.
+void window_pixels(int &w, int &h) {
+	w = g_width;
+	h = g_height;
+}
+
+void set_logical_size(int w, int h) {
+	(void)w;
+	(void)h;
+}
+
 // Formats into a static buffer under a lock: callers include threads with
 // small stacks (system library callbacks).
 void log(const char *fmt, ...) {

@@ -418,6 +418,6 @@ void ProfileControlsScreen::draw(Renderer &r) {
 			? std::vector<ui::Hint>{ { ui::Prompt::Accept, "Enter PIN" }, { ui::Prompt::Back, "Back" } }
 			: std::vector<ui::Hint>{ { ui::Prompt::Accept, "Toggle" }, { ui::Prompt::Triangle, "Set PIN" },
 					  { ui::Prompt::Square, "Clear PIN" }, { ui::Prompt::Back, "Back" } };
-	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
+	ui::hints(r, fonts_.small, hints, margin_x(), theme::canvas_h() - S(46));
 	bar_.draw(r, fonts_);
 }

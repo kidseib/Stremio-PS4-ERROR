@@ -46,8 +46,8 @@ void load_rail_mode();
 void save_rail_mode();
 
 inline float content_left() { return rail_width() + theme::S(58); }
-inline float content_right() { return 1920 - theme::S(52); }
-inline float content_bottom() { return 1080 - theme::S(52); }
+inline float content_right() { return theme::canvas_w() - theme::S(52); }
+inline float content_bottom() { return theme::canvas_h() - theme::S(52); }
 inline float item_h() { return theme::S(62); }
 
 // Shows `tab` as the bottom screen.

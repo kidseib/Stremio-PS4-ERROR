@@ -14,6 +14,9 @@
 #include "keyboard_screen.h"
 #include "nav_policy.h"
 #include "theme.h"
+#if !defined(STREMIO_PS4)
+#include "text_input.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +37,11 @@ float results_top() { return hints_y() + S(74); }
 float view_w() { return tabs::content_right() - margin_x(); }
 CardRowLayout layout() { return { S(330), S(186), S(22), S(56), S(290), S(100) }; }
 const float SEARCH_DELAY = 0.6f;
+#if !defined(STREMIO_PS4)
+// The field and the source chips are clickable; cards keep their own ids.
+const int MOUSE_FIELD_ID = 810000;
+const int MOUSE_CHIP_BASE = 810100;
+#endif
 const int SERVICE_RESULTS = 60;
 
 Card card_for(const providers::Connection &connection, const jellyfin::Item &item) {
@@ -537,12 +545,28 @@ void SearchScreen::mouse_hover(int target) {
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		area_ = BAR;
 		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+	} else if (target >= MOUSE_FIELD_ID) {
+		area_ = FIELD; // the field and its source chips
 	} else if (target >= 0) {
 		area_ = RESULTS;
 	}
 }
 
 bool SearchScreen::mouse_click(int target) {
+	if (target == MOUSE_FIELD_ID) {
+		area_ = FIELD;
+		return true;
+	}
+	if (target >= MOUSE_CHIP_BASE && target < MOUSE_CHIP_BASE + 200) {
+		const int chip = target - MOUSE_CHIP_BASE;
+		if (chip != filter_) {
+			filter_ = chip;
+			search_delay_ = -1;
+			rebuild_rows();
+		}
+		area_ = FIELD;
+		return true;
+	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
 		return true; // Select opens the rail row
@@ -551,9 +575,52 @@ bool SearchScreen::mouse_click(int target) {
 }
 #endif
 
+#if !defined(STREMIO_PS4)
+SearchScreen::~SearchScreen() { platform::set_text_input_active(false); }
+#endif
+
 void SearchScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
 	if (youtube_only_ && !youtube_allowed()) { navigator_.pop(); return; }
+#if !defined(STREMIO_PS4)
+	// A physical keyboard types straight into the query field. The platform only
+	// queues text while its text mode is on, so it is switched on here for every
+	// frame this page is on top; the console keeps the shared on-screen keyboard.
+	platform::set_text_input_active(true);
+	if (!menu_.active()) {
+		bool changed = false;
+		std::string typed;
+		while (platform::take_text_input(typed)) {
+			std::string clean;
+			for (char c : typed) {
+				// Carriage return, line feed and tab are not part of a title.
+				if (c == 13 || c == 10 || c == 9) continue;
+				clean.push_back(c);
+			}
+			if (!clean.empty()) {
+				ui::text_append(query_, clean);
+				changed = true;
+			}
+		}
+		platform::EditKeyEvent key;
+		while (platform::take_edit_key(key)) {
+			if (key.key == platform::EditKey::Backspace) {
+				ui::text_backspace(query_);
+				changed = true;
+			} else if (key.key == platform::EditKey::Paste) {
+				std::string clip;
+				if (platform::read_text(clip)) {
+					ui::text_append(query_, clip);
+					changed = true;
+				}
+			}
+		}
+		if (changed) {
+			area_ = FIELD;
+			search_delay_ = SEARCH_DELAY; // search as the user stops typing
+		}
+	}
+#endif
 	if (menu_.active()) {
 		const int choice = menu_.update(dt, pressed);
 		if (choice >= 0 && choice < (int)menu_items_.size()) {
@@ -603,6 +670,15 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
 	} else if (area_ == FIELD) {
 		if (pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_OPTIONS)) {
+#if !defined(STREMIO_PS4)
+			// Enter searches what was typed. An empty field still opens the
+			// keyboard, which is how a user finds the on-screen keys.
+			if (!query_.empty()) {
+				area_ = RESULTS;
+				search_delay_ = 0.01f;
+				return;
+			}
+#endif
 			open_editor();
 			return;
 		}
@@ -708,12 +784,20 @@ void SearchScreen::draw(Renderer &r) {
 	r.text(fonts_.page_header, youtube_only_ ? "YouTube search" : "Search", margin_x(), S(96), theme::BASE_CONTENT);
 
 	const float ring = area_ == FIELD ? 1.0f : 0.0f;
+#if !defined(STREMIO_PS4)
+	ui::mouse_target(MOUSE_FIELD_ID, margin_x(), content_top(), view_w(), query_h());
+#endif
 	ui::begin_focus(r, margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
 	r.rounded_rect(margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), theme::BASE_200);
 	r.pop();
 	const float qx = margin_x() + S(20), qy = content_top() + query_h() / 2 + S(10);
 	if (query_.empty()) {
+#if defined(_WIN32)
+		// The PC has a keyboard: no need to describe a controller button.
+		r.text(fonts_.card_title, "Type to search", qx, qy, theme::BASE_CONTENT_MUTED);
+#else
 		r.text(fonts_.card_title, "Press \xC3\x97 to type", qx, qy, theme::BASE_CONTENT_MUTED);
+#endif
 	} else {
 		const std::string shown = fonts_.card_title.ellipsize(query_, view_w() - S(48));
 		r.text(fonts_.card_title, shown, qx, qy, theme::BASE_CONTENT);
@@ -731,6 +815,9 @@ void SearchScreen::draw(Renderer &r) {
 		const bool on = youtube_only_ || i == filter_;
 		const float cw = fonts_.small.measure(labels[i]) + S(30);
 		if (cx + cw > tabs::content_right()) break;
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(MOUSE_CHIP_BASE + i, cx, cy, cw, filter_h());
+#endif
 		r.rounded_rect(cx, cy, cw, filter_h(), filter_h() / 2,
 				on ? theme::PRIMARY.with_alpha(0.22f) : theme::BASE_200.with_alpha(0.75f));
 		r.text(fonts_.small, labels[i], cx + S(15), cy + S(26), on ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);

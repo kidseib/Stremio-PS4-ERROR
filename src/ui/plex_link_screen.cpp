@@ -348,7 +348,7 @@ void PlexLinkScreen::draw(Renderer &r) {
                         hints = { { "\xE2\x97\x8B", "Back" } };
                         break;
         }
-        ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+        ui::hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46));
 #else
         // Named by the Settings prompt style and clickable with the pointer.
         std::vector<ui::Hint> hints;
@@ -382,7 +382,7 @@ void PlexLinkScreen::draw(Renderer &r) {
                         add(ui::Prompt::Back, "Back", platform::BUTTON_BACK);
                         break;
         }
-        ui::hint_buttons(r, fonts_.small, hints, x, 1080 - S(46), ui::MOUSE_HINTS, hint_hover_);
+        ui::hint_buttons(r, fonts_.small, hints, x, theme::canvas_h() - S(46), ui::MOUSE_HINTS, hint_hover_);
 #endif
 }
 

@@ -554,7 +554,7 @@ void ConnectedServicesScreen::sign_out_stremio() {
 }
 
 void ConnectedServicesScreen::draw(Renderer &r) {
-	r.vertical_fade(0, 0, 1920, 1080, theme::BASE_100, 0.0f, 0.45f);
+	r.vertical_fade(0, 0, theme::canvas_w(), theme::canvas_h(), theme::BASE_100, 0.0f, 0.45f);
 	r.text(fonts_.page_header, "Connected services", margin_x(), S(96), theme::BASE_CONTENT);
 	r.text(fonts_.small, "Stremio, YouTube, Jellyfin, Emby and Plex, side by side. Each is independent; any one of them is enough to use Prism.",
 			margin_x(), S(150), theme::BASE_CONTENT_MUTED);
@@ -592,7 +592,7 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 					items_top() + (last - first) * (item_h() + item_gap()) + S(6), theme::BASE_CONTENT_MUTED);
 	}
 
-	const float hint_baseline = 1080 - S(46);
+	const float hint_baseline = theme::canvas_h() - S(46);
 	if (!status_.empty()) {
 		r.text(fonts_.small, fonts_.small.ellipsize(status_, 1400), margin_x(), hint_baseline - S(64),
 				status_is_error_ ? theme::ERROR : theme::PRIMARY);

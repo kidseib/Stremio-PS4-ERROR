@@ -28,7 +28,10 @@ const char *LABELS[COUNT] = { "Home", "Discover", "Search", "Library", "Settings
 const int ICON_HOME = 0, ICON_DISCOVER = 1, ICON_SEARCH = 2, ICON_LIBRARY = 3, ICON_SETTINGS = 4, ICON_SERVER = 5,
 		  ICON_ADD = 6, ICON_STREMIO = 7, ICON_YOUTUBE = 8;
 
-const float W = 1920, H = 1080;
+// The rail is laid out on the canvas the window is actually drawing, so it keeps
+// its share of the width and its full height at any window size.
+float W() { return theme::canvas_w(); }
+float H() { return theme::canvas_h(); }
 
 float S(float v) { return theme::S(v); }
 
@@ -52,7 +55,7 @@ float rail_target() {
 // The page's own top offset is S(148); the rail starts below the brand block.
 float items_top() { return S(178); }
 float item_pitch() { return item_h() + S(4); }
-float profile_top() { return H - S(44) - S(86); }
+float profile_top() { return H() - S(44) - S(86); }
 
 // A small geometric glyph per tab, drawn from rectangles and triangles so the
 // rail reads at a glance without an icon font (or a texture).
@@ -431,10 +434,10 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 	const float w = rail_width();
 	const float expand_ = std::clamp((w - rail_collapsed_w()) / (rail_expanded_w() - rail_collapsed_w()), 0.0f, 1.0f);
 	const bool compact = w < S(150);
-	r.horizontal_fade(0, 0, w + S(150), H, theme::BASE_100, 0.90f + 0.05f * expand_, 0.0f);
+	r.horizontal_fade(0, 0, w + S(150), H(), theme::BASE_100, 0.90f + 0.05f * expand_, 0.0f);
 	r.vertical_fade(0, 0, w + S(40), S(170), theme::BASE_100, 0.60f, 0.0f);
-	r.vertical_fade(0, H - S(150), w + S(40), S(150), theme::BASE_100, 0.0f, 0.55f);
-	r.rect(w - S(1), 0, S(1), H, theme::HIGHLIGHT.with_alpha(0.05f));
+	r.vertical_fade(0, H() - S(150), w + S(40), S(150), theme::BASE_100, 0.0f, 0.55f);
+	r.rect(w - S(1), 0, S(1), H(), theme::HIGHLIGHT.with_alpha(0.05f));
 
 	// Brand: the Prism mark and wordmark, with the app's nature under it. In the
 	// collapsed rail only the mark remains, centred like the glyphs.
@@ -501,7 +504,7 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 	ui::mouse_target(MOUSE_BASE + profile, px, py, pw, S(86));
 #endif
 
-	toast_.draw(r, fonts.body, W / 2, H - S(120));
+	toast_.draw(r, fonts.body, W() / 2, H() - S(120));
 }
 
 } // namespace tabs

@@ -27,7 +27,7 @@ float field_top() { return S(196); }
 float field_h() { return S(86); }
 float field_pad() { return S(26); }
 float keys_top() { return field_top() + field_h() + S(44); }
-float hints_y() { return 1080 - S(46); }
+float hints_y() { return theme::canvas_h() - S(46); }
 // Six rows (five character rows plus the controls) must fit above the hints at
 // every UI scale, including 130%.
 float key_h() {
@@ -373,7 +373,7 @@ void TextEntryScreen::update(double dt, uint32_t pressed) {
 }
 
 void TextEntryScreen::draw(Renderer &r) {
-	r.vertical_fade(0, 0, 1920, 1080, theme::BASE_100, 0.0f, 0.35f);
+	r.vertical_fade(0, 0, theme::canvas_w(), theme::canvas_h(), theme::BASE_100, 0.0f, 0.35f);
 	r.text(fonts_.page_header, title_, margin_x(), S(96), theme::BASE_CONTENT);
 	r.text(fonts_.body, fonts_.body.ellipsize(prompt_, grid_w()), margin_x(), S(152), theme::BASE_CONTENT_MUTED);
 

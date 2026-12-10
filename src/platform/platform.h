@@ -96,6 +96,15 @@ bool read_text(std::string &out);
 // The UI always draws in a logical `width` x `height` space.
 bool init(int width, int height);
 
+// Pixel size of the window's client area, in device pixels. The PC lays its
+// interface out at this size; the console reports its fixed 1920x1080.
+void window_pixels(int &w, int &h);
+
+// Tells the platform which logical space the UI draws in, so the viewport and the
+// pointer use it too (both are 1:1 with the window on the PC). The console keeps
+// 1920x1080 and never calls this.
+void set_logical_size(int w, int h);
+
 // Pumps events. Returns false when the app should quit (desktop only).
 // `held` receives the buttons currently held down.
 bool poll(uint32_t &held);

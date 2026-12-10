@@ -34,7 +34,7 @@ float speed_factor(const Settings &s) {
 
 void overlay_dark(Renderer &r, const Settings &s, float extra) {
 	const float alpha = std::clamp(1.0f - s.brightness / 100.0f + extra, 0.0f, 1.0f);
-	if (alpha > 0.001f) r.rect(0, 0, 1920, 1080, rgb(0x000000, alpha));
+	if (alpha > 0.001f) r.rect(0, 0, theme::canvas_w(), theme::canvas_h(), rgb(0x000000, alpha));
 }
 
 void poster_at(Renderer &r, const Art &art, float x, float y, float w, float h) {
@@ -178,7 +178,7 @@ void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, f
 	r.push(0, 0, 1.0f, fade);
 	switch (mode) {
 		case Mode::PosterDrift: {
-			r.rect(0, 0, 1920, 1080, theme::BASE_100);
+			r.rect(0, 0, theme::canvas_w(), theme::canvas_h(), theme::BASE_100);
 			if (art.empty()) {
 				const float t = (float)elapsed * speed;
 				for (int i = 0; i < 3; i++) {
@@ -199,9 +199,9 @@ void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, f
 			break;
 		}
 		case Mode::Cinema: {
-			r.rect(0, 0, 1920, 1080, theme::BASE_100);
+			r.rect(0, 0, theme::canvas_w(), theme::canvas_h(), theme::BASE_100);
 			if (art.empty()) {
-				r.rounded_rect(0, 0, 1920, 1080, 0, theme::BASE_200);
+				r.rounded_rect(0, 0, theme::canvas_w(), theme::canvas_h(), 0, theme::BASE_200);
 			} else {
 				const double slot = 14.0 / std::max(0.2f, speed);
 				const size_t current = (size_t)(elapsed / slot) % art.size();
@@ -220,24 +220,24 @@ void draw(Renderer &r, Fonts &fonts, const Settings &settings, double elapsed, f
 			break;
 		}
 		case Mode::Minimal: {
-			r.rect(0, 0, 1920, 1080, theme::BASE_100);
+			r.rect(0, 0, theme::canvas_w(), theme::canvas_h(), theme::BASE_100);
 			overlay_dark(r, settings, 0.0f);
 			if (settings.clock) {
 				const std::string time = clock_label();
 				if (!time.empty()) {
 					const float w = fonts.page_header.measure(time);
-					r.text(fonts.page_header, time, (1920 - w) / 2, 540 + fonts.page_header.size() * 0.36f,
+					r.text(fonts.page_header, time, (theme::canvas_w() - w) / 2, theme::canvas_h() / 2 + fonts.page_header.size() * 0.36f,
 							theme::BASE_CONTENT.with_alpha(0.86f));
 				}
 			}
 			break;
 		}
 		case Mode::Dim: {
-			r.rect(0, 0, 1920, 1080, rgb(0x000000, std::clamp(settings.dim + (1.0f - settings.brightness / 100.0f) * 0.2f, 0.0f, 0.98f)));
+			r.rect(0, 0, theme::canvas_w(), theme::canvas_h(), rgb(0x000000, std::clamp(settings.dim + (1.0f - settings.brightness / 100.0f) * 0.2f, 0.0f, 0.98f)));
 			break;
 		}
 		case Mode::Black: {
-			r.rect(0, 0, 1920, 1080, rgb(0x000000));
+			r.rect(0, 0, theme::canvas_w(), theme::canvas_h(), rgb(0x000000));
 			break;
 		}
 		default: break;

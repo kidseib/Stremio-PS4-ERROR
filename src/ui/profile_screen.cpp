@@ -14,7 +14,10 @@ namespace {
 
 using theme::S;
 
-const float W = 1920, H = 1080;
+// Layout is computed for the canvas the app is drawing into (the window's own
+// pixel size), not a fixed 1920x1080, so the page fills the window at any size.
+#define W (theme::canvas_w())
+#define H (theme::canvas_h())
 float title_baseline() { return S(212); }
 float grid_top() { return S(300); }
 float tile_w() { return S(300); }

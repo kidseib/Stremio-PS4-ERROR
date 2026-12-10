@@ -326,6 +326,17 @@ void viewport(int &x, int &y, int &w, int &h) {
 	y = (dh - h) / 2;
 }
 
+// The desktop build keeps the fixed 1920x1080 canvas and its letterbox.
+void window_pixels(int &w, int &h) {
+	w = g_logical_w;
+	h = g_logical_h;
+}
+
+void set_logical_size(int w, int h) {
+	(void)w;
+	(void)h;
+}
+
 void log(const char *fmt, ...) {
 	va_list ap;
 	va_start(ap, fmt);

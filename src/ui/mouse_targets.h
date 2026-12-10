@@ -48,4 +48,37 @@ private:
 	int count_ = 0;
 };
 
+// Places a run of chips left to right from their measured widths and registers
+// each one in the same registry the cards and rail rows use, so a click reports
+// the chip that is drawn there and the screen can run the same code path the
+// keyboard takes. The gap shrinks before any chip may cross `right`, so chips
+// never overlap and never run off the page. Each placed box is written back to
+// `out_x` / `out_w` for the caller to draw. Returns how many were placed.
+inline int place_chips(MouseTargets &targets, const int *ids, const float *widths, int n,
+                       float x, float y, float h, float gap, float right,
+                       float *out_x, float *out_w) {
+	if (n <= 0) return 0;
+	float total = 0;
+	for (int i = 0; i < n; i++) {
+		total += widths[i];
+		if (i + 1 < n) total += gap;
+	}
+	const float room = right - x;
+	if (total > room && n > 1) {
+		const float text = total - gap * (n - 1);
+		gap = (room - text) / (float)(n - 1);
+		if (gap < 0) gap = 0;
+	}
+	float cx = x;
+	int placed = 0;
+	for (int i = 0; i < n; i++) {
+		if (out_x) out_x[i] = cx;
+		if (out_w) out_w[i] = widths[i];
+		if (ids) targets.add(ids[i], cx, y, widths[i], h);
+		cx += widths[i] + gap;
+		placed++;
+	}
+	return placed;
+}
+
 } // namespace ui

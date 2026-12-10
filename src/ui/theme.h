@@ -61,7 +61,22 @@ inline Color fade(const Color &c, float amount) { return mix(BASE_100, c, amount
 constexpr float BASE_SCALE = 1.15f;
 constexpr int UI_SCALE_MIN = 80, UI_SCALE_MAX = 130, UI_SCALE_STEP = 5; // percent of the default
 inline float ui_scale_value = BASE_SCALE; // set by set_ui_scale()
-inline float S(float v) { return v * ui_scale_value; }
+// The canvas is the space the interface is laid out in. The PC sets it to the
+// window's own pixel size every time that changes, so the layout is computed for
+// the room that is really there instead of a 1920x1080 picture that is stretched.
+// The console never calls set_canvas(), so it keeps 1920x1080 exactly as before.
+inline float canvas_w_value = 1920.0f, canvas_h_value = 1080.0f;
+inline float canvas_w() { return canvas_w_value; }
+inline float canvas_h() { return canvas_h_value; }
+inline void set_canvas(float w, float h) {
+	if (w < 320.0f || h < 240.0f) return; // ignore minimised frames
+	canvas_w_value = w;
+	canvas_h_value = h;
+}
+// Sizes are written for a 1080-high canvas; scale with the canvas height so the
+// proportions stay the same and the glyphs are drawn at the window's own pixel
+// size (sharp at 4K) instead of being stretched up from 1080.
+inline float S(float v) { return v * ui_scale_value * (canvas_h_value / 1080.0f); }
 int ui_scale_percent();
 // Saved in <data dir>/ui_scale.txt; load_ui_scale() reads it at start-up.
 void set_ui_scale(int percent);

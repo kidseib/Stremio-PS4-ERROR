@@ -16,7 +16,10 @@
 namespace {
 
 using theme::S;
-const float W = 1920, H = 1080;
+// Layout is computed for the canvas the app is drawing into (the window's own
+// pixel size), not a fixed 1920x1080, so the page fills the window at any size.
+#define W (theme::canvas_w())
+#define H (theme::canvas_h())
 
 float margin_x(bool standalone) { return standalone ? S(96) : tabs::content_left(); }
 float view_w(bool standalone) { return standalone ? W - S(96) - S(52) : tabs::content_right() - tabs::content_left(); }

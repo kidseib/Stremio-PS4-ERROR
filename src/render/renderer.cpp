@@ -75,6 +75,12 @@ bool Renderer::init(int logical_width, int logical_height) {
 	return true;
 }
 
+void Renderer::set_logical_size(int logical_width, int logical_height) {
+	if (logical_width <= 0 || logical_height <= 0) return;
+	width_ = logical_width;
+	height_ = logical_height;
+}
+
 void Renderer::begin_frame(const Color &clear) {
 	backdrop_ = clear;
 	int vx, vy, vw, vh;

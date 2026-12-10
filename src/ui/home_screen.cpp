@@ -26,7 +26,7 @@ namespace {
 
 using theme::S;
 
-const float W = 1920;
+#define W (theme::canvas_w())
 const float HERO_EXPANDED = 460; // base px, scaled with S()
 const float HERO_COLLAPSED = 96;
 const float HERO_DELAY = 0.22f; // seconds before fetching the focused title's meta
@@ -41,7 +41,7 @@ std::string hero_key(const Card &c) {
 }
 
 float left() { return tabs::content_left(); }
-float footer_top() { return 1080 - S(56); }
+float footer_top() { return theme::canvas_h() - S(56); }
 float view_w() { return tabs::content_right() - left(); }
 float gap() { return S(22); }
 // Seven posters at 100% with the rail open; the count follows the real content
@@ -1075,7 +1075,7 @@ void HomeScreen::draw(Renderer &r) {
 	}
 	// A quiet veil over the rows, anchored to the panel height rather than the
 	// scroll offset, so row titles keep contrast however far the page moves.
-	r.vertical_fade(0, hero_h_, W, 1080 - hero_h_, theme::BASE_100, 0.12f, 0.80f);
+	r.vertical_fade(0, hero_h_, W, theme::canvas_h() - hero_h_, theme::BASE_100, 0.12f, 0.80f);
 
 	// The hero text block is only drawn while the panel is open. Text cannot be
 	// faded on this renderer (the PS4 fill colour ignores alpha), so a fading
@@ -1187,19 +1187,19 @@ void HomeScreen::draw(Renderer &r) {
 
 	// Footer: a glass strip with the controller hints.
 	r.vertical_fade(0, footer_top() - S(18), W, S(74), theme::BASE_100, 0.0f, 0.86f);
-	r.rect(0, footer_top(), W, 1080 - footer_top(), theme::BASE_100.with_alpha(0.80f));
+	r.rect(0, footer_top(), W, theme::canvas_h() - footer_top(), theme::BASE_100.with_alpha(0.80f));
 	r.rect(0, footer_top(), W, S(1), theme::HIGHLIGHT.with_alpha(0.07f));
 	const std::vector<ui::Hint> hints = { { "\xC3\x97", "Details" }, { "\xE2\x96\xB3", "Actions" },
 		{ "\xE2\x96\xA1", "Refresh catalogs" } };
 	ui::hints(r, fonts_.small, hints, x, footer_top() + S(36));
 
 	card_menu_.draw(r, fonts_);
-	toast_.draw(r, fonts_.body, W / 2, 1080 - S(110));
+	toast_.draw(r, fonts_.body, W / 2, theme::canvas_h() - S(110));
 	bar_.draw(r, fonts_);
 
 #if defined(STREMIO_DEV)
 	char stats[64];
 	snprintf(stats, sizeof(stats), "%d fps \xC2\xB7 %d draw calls", fps_, r.draw_calls());
-	r.text(fonts_.small, stats, tabs::content_right() - fonts_.small.measure(stats), 1080 - S(16), theme::BASE_CONTENT_MUTED);
+	r.text(fonts_.small, stats, tabs::content_right() - fonts_.small.measure(stats), theme::canvas_h() - S(16), theme::BASE_CONTENT_MUTED);
 #endif
 }

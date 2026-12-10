@@ -25,7 +25,10 @@ namespace {
 
 using theme::S;
 
-const float W = 1920, H = 1080;
+// Layout is computed for the canvas the app is drawing into (the window's own
+// pixel size), not a fixed 1920x1080, so the page fills the window at any size.
+#define W (theme::canvas_w())
+#define H (theme::canvas_h())
 const double SEEK_STEP = 10.0;
 const double SEEK_APPLY_DELAY = 0.6; // wait for more presses before seeking
 const double OVERLAY_HIDE = 4.0;

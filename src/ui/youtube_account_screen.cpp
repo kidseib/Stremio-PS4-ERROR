@@ -12,6 +12,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
+#include <vector>
 
 using namespace youtube_account;
 using theme::S;
@@ -284,7 +286,7 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
 void YouTubeAccountScreen::draw(Renderer &r) {
     const float x = standalone_ ? S(160) : tabs::content_left();
     const float room = tabs::content_right() - x;
-    r.rect(0, 0, 1920, 1080, theme::BASE_100);
+    r.rect(0, 0, theme::canvas_w(), theme::canvas_h(), theme::BASE_100);
     r.text(fonts_.page_header, "YouTube", x, S(112), theme::BASE_CONTENT);
     auto line = [&](const std::string &text, float y) {
         r.text(fonts_.small, fonts_.small.ellipsize(text, room), x, S(y), theme::BASE_CONTENT_MUTED);
@@ -292,8 +294,43 @@ void YouTubeAccountScreen::draw(Renderer &r) {
     auto line_at = [&](const std::string &text, float y) {
         r.text(fonts_.small, fonts_.small.ellipsize(text, room), x, y, theme::BASE_CONTENT_MUTED);
     };
-    const float status_y = 1080 - S(170);
-    const float footer_y = 1080 - S(100);
+    // A hint chip is a key glyph and its words. The old footer put all of them in
+    // one string with fixed spaces, so on a small window the chips ran into each
+    // other and the last one was cut. Here every chip is measured first: the gap
+    // shrinks when the run is too wide, and only then does it wrap to a second
+    // row above, so nothing overlaps and nothing leaves the page.
+    auto hint_row = [&](const std::vector<std::pair<std::string, std::string>> &chips, float y) {
+        if (chips.empty()) return y;
+        float gap = S(30);
+        auto chip_text = [](const std::pair<std::string, std::string> &c) {
+            return c.second.empty() ? c.first : c.first + " " + c.second;
+        };
+        float total = 0;
+        for (size_t i = 0; i < chips.size(); i++) {
+            total += fonts_.small.measure(chip_text(chips[i]));
+            if (i + 1 < chips.size()) total += gap;
+        }
+        const float room_x = std::max(S(40), room);
+        if (total > room_x && chips.size() > 1) {
+            // Squeeze the gaps before giving up a row: down to 8 units, never 0.
+            const float text = total - gap * (chips.size() - 1);
+            gap = std::max(S(8), (room_x - text) / (float)(chips.size() - 1));
+        }
+        float cx = x, cy = y;
+        for (const auto &c : chips) {
+            const std::string text = chip_text(c);
+            const float w = fonts_.small.measure(text);
+            if (cx > x && cx + w > x + room_x) {
+                cx = x;
+                cy -= S(46); // a second row above, still inside the page
+            }
+            r.text(fonts_.small, text, cx, cy, theme::BASE_CONTENT_MUTED);
+            cx += w + gap;
+        }
+        return cy;
+    };
+    const float status_y = theme::canvas_h() - S(170);
+    const float footer_y = theme::canvas_h() - S(100);
     // The same words the rest of the app uses for a key. On the console these
     // are the pad glyphs it always printed; on the PC they follow the prompt
     // style chosen in Settings, so a keyboard never reads "Cross".
@@ -367,7 +404,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
 #endif
         }
         line_at(std::string(page_.previous.empty() ? "" : "Left Previous page    ") + (page_.next.empty() ? "" : "Right Next page"), status_y - S(28));
-        line_at(kTriangle + " Sign out    " + kAccept + " Open / retry    " + kBack + " Back", footer_y);
+        hint_row({{kTriangle, "Sign out"}, {kAccept, "Open / retry"}, {kBack, "Back"}}, footer_y);
     } else {
         r.rounded_rect(x, S(200), room, S(112), theme::radius_field(), theme::BASE_200);
         r.text(fonts_.section, "Search YouTube", x+S(24), S(248), theme::BASE_CONTENT);
@@ -398,10 +435,14 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         r.text(fonts_.small, fonts_.small.ellipsize(retry ? status_ + "  Press " + kAccept + " to try again." : status_, room),
                x, status_y, failed_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
     }
-    std::string footer = account_permitted() && token_.access.empty() ? kAccept + " Link account    " + kOptions + " Client    " : "";
-    footer += standalone_ ? kSquare + " Guest search    " + kBack + " Back"
-                          : kSquare + " Guest search    " + kBack + " / Left Sidebar";
-    line_at(footer, footer_y);
+    std::vector<std::pair<std::string, std::string>> footer;
+    if (account_permitted() && token_.access.empty()) {
+        footer.push_back({kAccept, "Link account"});
+        footer.push_back({kOptions, "Client"});
+    }
+    footer.push_back({kSquare, "Guest search"});
+    footer.push_back({kBack, standalone_ ? "Back" : "Back / Left Sidebar"});
+    hint_row(footer, footer_y);
     if (!standalone_) bar_.draw(r, fonts_);
 }
 

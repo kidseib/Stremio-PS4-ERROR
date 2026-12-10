@@ -27,7 +27,7 @@ namespace {
 using theme::S;
 using namespace poster_grid;
 
-const float W = 1920;
+#define W (theme::canvas_w())
 float margin_x() { return tabs::content_left(); }
 float view_w() { return tabs::content_right() - margin_x(); }
 float title_baseline() { return S(72); }
@@ -666,6 +666,6 @@ void DiscoverScreen::draw(Renderer &r) {
 
 	if (menu_ > 0.01f) draw_menu(r);
 	card_menu_.draw(r, fonts_);
-	toast_.draw(r, fonts_.body, W / 2, 1080 - S(96));
+	toast_.draw(r, fonts_.body, W / 2, theme::canvas_h() - S(96));
 	bar_.draw(r, fonts_);
 }

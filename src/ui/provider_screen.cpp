@@ -27,14 +27,15 @@ const int HOME_ROW_ITEMS = 12;
 const int HOME_MAX_LIBRARY_ROWS = 4;
 using namespace poster_grid;
 
-const float W = 1920;
+#define W (theme::canvas_w())
+#define H (theme::canvas_h())
 #if !defined(STREMIO_PS4)
 const int PROVIDER_MOUSE_CHIP_BASE = 100;
 const int PROVIDER_MOUSE_HOME_BASE = 10000; // + row * 1000 + card
 const int PROVIDER_MOUSE_GRID_BASE = 20000;
 #endif
 float margin_x(bool standalone) { return standalone ? theme::S(96) : tabs::content_left(); }
-float view_w(bool standalone) { return standalone ? 1920 - theme::S(96) - theme::S(52) : tabs::content_right() - tabs::content_left(); }
+float view_w(bool standalone) { return standalone ? theme::canvas_w() - theme::S(96) - theme::S(52) : tabs::content_right() - tabs::content_left(); }
 float title_y() { return S(56); }
 float count_y() { return S(98); }
 float chips_y() { return S(124); }
@@ -249,7 +250,7 @@ public:
 	}
 
 	void draw(Renderer &r) override {
-		r.vertical_fade(0, 0, W, 1080, theme::BASE_100, 0.0f, 0.42f);
+		r.vertical_fade(0, 0, W, H, theme::BASE_100, 0.0f, 0.42f);
 		r.text(fonts_.page_header, fonts_.page_header.ellipsize(series_.name, view_w(standalone_)), margin_x(standalone_), S(82),
 				theme::BASE_CONTENT);
 		r.text(fonts_.small, completion(), margin_x(standalone_), S(122), theme::BASE_CONTENT_MUTED);
@@ -278,8 +279,8 @@ public:
 		}
 		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play" }, { "\xE2\x96\xB3", "Actions" },
 			{ "\xE2\x96\xA1", "Refresh" }, { "\xE2\x97\x8B", "Back" } };
-		ui::hints(r, fonts_.small, hints, margin_x(standalone_), 1080 - S(46));
-		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
+		ui::hints(r, fonts_.small, hints, margin_x(standalone_), theme::canvas_h() - S(46));
+		toast_.draw(r, fonts_.body, W / 2, theme::canvas_h() - S(120));
 		if (!standalone_) bar_.draw(r, fonts_);
 		menu_.draw(r, fonts_);
 	}
@@ -1077,11 +1078,11 @@ void ProviderScreen::draw(Renderer &r) {
 		const std::vector<ui::Hint> hints = { { "\xE2\x96\xB3", auth_error_ ? "Sign in again" : "Retry" },
 			{ standalone_ ? "\xE2\x97\x8B" : "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" } };
 #if defined(STREMIO_PS4)
-		ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+		ui::hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46));
 #else
-		ui::pc_hints(r, fonts_.small, hints, x, 1080 - S(46), ui::MOUSE_HINTS, hint_hover_);
+		ui::pc_hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46), ui::MOUSE_HINTS, hint_hover_);
 #endif
-		toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
+		toast_.draw(r, fonts_.body, W / 2, theme::canvas_h() - S(120));
 		if (!standalone_) bar_.draw(r, fonts_);
 		return;
 	}
@@ -1159,11 +1160,11 @@ void ProviderScreen::draw(Renderer &r) {
 	if (libraries_.size() > 1) hints.push_back({ "L1/R1", "Library" });
 	hints.push_back({ "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" });
 #if defined(STREMIO_PS4)
-	ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+	ui::hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46));
 #else
-	ui::pc_hints(r, fonts_.small, hints, x, 1080 - S(46), ui::MOUSE_HINTS, hint_hover_);
+	ui::pc_hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46), ui::MOUSE_HINTS, hint_hover_);
 #endif
-	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
+	toast_.draw(r, fonts_.body, W / 2, theme::canvas_h() - S(120));
 	if (!standalone_) bar_.draw(r, fonts_);
 	card_menu_.draw(r, fonts_);
 }
