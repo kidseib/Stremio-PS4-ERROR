@@ -27,6 +27,19 @@
 
 namespace jellyfin {
 
+// AV1 is a platform rule, not one shared answer. The console's player has no AV1
+// decoder, so it skips AV1 routes and asks the server for a transcode. The PC
+// build ships FFmpeg with dav1d, which decodes AV1 up to 10-bit in software, so it
+// takes the file as it is. Everything that asks about AV1 asks this.
+constexpr bool av1_decode_available() {
+#if defined(STREMIO_PS4)
+	return false;
+#else
+	return true;
+#endif
+}
+
+
 using providers::Connection;
 
 struct Auth {

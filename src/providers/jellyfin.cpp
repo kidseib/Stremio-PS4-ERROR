@@ -307,7 +307,7 @@ bool parse_playback(const std::string &body, std::vector<MediaSource> &out) {
 		// container/protocol (still ordinary HTTP bytes, still seekable). A
 		// Transcode URL is HLS, which the byte reader cannot read, so it is
 		// labelled honestly rather than treated as a playable route.
-		if (has_av1_video(s)) {
+		if (has_av1_video(s) && !av1_decode_available()) {
 			m.play_method = "UnsupportedAV1";
 			m.direct_url.clear();
 			m.supports_direct_play = false;
@@ -824,6 +824,16 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	body.set("StartTimeTicks", 0);
 	body.set("IsPlayback", true);
 	body.set("AutoOpenLiveStream", true);
+	// Ask for the file itself before a transcode. Without these the server answers
+	// with "VideoCodecNotSupported" and a re-encode for files this PC can read.
+	body.set("EnableDirectPlay", true);
+	body.set("EnableDirectStream", true);
+	body.set("EnableTranscoding", true);
+	// Never ask the server to burn a subtitle into the picture: burn-in forces a
+	// full re-encode of the video, and this server's re-encode of 10-bit sources
+	// stops after one frame. Prism draws its own subtitles instead.
+	body.set("SubtitleStreamIndex", -1);
+	body.set("SubtitleMethod", "External");
 	// Switchfin's PS4 profile is the closest published evidence for what a
 	// console can sustain: 1080p and 8 Mbps. Prism keeps a little more headroom
 	// for high-quality 1080p copies, but never advertises 4K as a preferred
@@ -834,7 +844,9 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	Json direct = Json::object();
 	direct.set("Type", "Video");
 	direct.set("Container", "mp4,m4v,mov,mkv,webm,avi,ts,m2ts,mpegts,flv,ogg");
-	direct.set("VideoCodec", "h264,hevc,mpeg4,mpeg2video,vp8,vp9");
+	direct.set("VideoCodec", av1_decode_available()
+			? "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1"
+			: "h264,hevc,mpeg4,mpeg2video,vp8,vp9");
 	direct.set("AudioCodec", "aac,aac_latm,ac3,eac3,mp3,mp2,opus,vorbis,flac,dts,truehd,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le");
 	Json profile = Json::object();
 	// HLS/H.264/AAC is the only transcode target the console can read. Without
@@ -894,7 +906,7 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 						s.transcoding_url = connection.base_url + s.transcoding_url;
 					}
 				}
-				if (!sources.empty() && std::all_of(sources.begin(), sources.end(),
+				if (!av1_decode_available() && !sources.empty() && std::all_of(sources.begin(), sources.end(),
 						[](const MediaSource &s) {
 							return s.play_method == "UnsupportedAV1" && s.transcoding_url.empty();
 						})) {
@@ -1113,7 +1125,8 @@ bool MediaSource::video_playable() const {
         if (play_method == "UnsupportedAV1") return false;
         const std::string c = folded(video_codec);
         if (c.empty()) return true;
-        return c != "av1" && c != "av01";
+        if (c == "av1" || c == "av01") return av1_decode_available();
+        return true;
 }
 
 bool MediaSource::video_playable_hardware() const {

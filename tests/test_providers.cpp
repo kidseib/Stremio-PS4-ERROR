@@ -560,11 +560,29 @@ TEST(jellyfin_skips_av1_direct_and_remux_routes_and_can_use_another_copy) {
 		const Json body = Json::parse(r.body);
 		const auto codecs = body["DeviceProfile"]["DirectPlayProfiles"][size_t(0)]["VideoCodec"].as_string();
 		CHECK(codecs.find("h264") != std::string::npos);
-		CHECK(codecs.find("av1") == std::string::npos);
+		// The AV1 answer is a platform rule: the console skips it, the PC decodes it.
+		if (jellyfin::av1_decode_available()) CHECK(codecs.find("av1") != std::string::npos);
+		else CHECK(codecs.find("av1") == std::string::npos);
 		std::string list = R"({"Id":"av","SupportsDirectPlay":true,"SupportsDirectStream":true,"DirectStreamUrl":"/video","MediaStreams":[{"Type":"Video","Codec":"AV1"}]})";
 		if (with_h264) list += R"(,{"Id":"ok","SupportsDirectPlay":true,"MediaStreams":[{"Type":"Video","Codec":"h264"}]})";
 		return fake::json("{\"MediaSources\":[" + list + "]}");
 	};
+	if (jellyfin::av1_decode_available()) {
+		// PC rule: an AV1 copy is taken as it is, with no transcode.
+		with_h264 = false;
+		bool called = false;
+		jellyfin::fetch_playback(jellyfin_connection(), "i1",
+				[&](bool ok, std::vector<jellyfin::MediaSource> &sources, const std::string &) {
+					called = true;
+					CHECK(ok);
+					CHECK(sources.size() == 1 && sources.front().id == "av");
+					CHECK(sources.front().video_playable());
+					CHECK(sources.front().has_direct_url());
+				});
+		fake::settle();
+		CHECK(called);
+		return;
+	}
 	for (bool alternate : {true, false}) {
 		with_h264 = alternate;
 		bool called = false;
@@ -1116,14 +1134,17 @@ TEST(jellyfin_choose_source_transcodes_av1_and_incompatible_audio) {
         using jellyfin::MediaSource;
         MediaSource av1;
         av1.id = "av1";
-        av1.play_method = "UnsupportedAV1";
+        // On the PC the AV1 file is direct play: dav1d decodes it in software.
+        av1.play_method = jellyfin::av1_decode_available() ? "DirectPlay" : "UnsupportedAV1";
+        av1.direct_url = "http://server/Videos/i1/stream";
         av1.video_codec = "av1";
         av1.audio_codec = "aac";
         av1.transcoding_url = "http://server/videos/i1/master.m3u8";
         std::vector<MediaSource> sources{ av1 };
         auto choice = jellyfin::choose_source(sources, false);
         CHECK(choice.source != nullptr);
-        CHECK(choice.transcode);
+        if (jellyfin::av1_decode_available()) CHECK(!choice.transcode); // the file itself
+        else CHECK(choice.transcode);                                   // the console's transcode
 
         MediaSource dts;
         dts.id = "dts";
