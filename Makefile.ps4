@@ -32,7 +32,7 @@ SRCS        := src/main.cpp src/platform/platform_ps4.cpp src/render/renderer.cp
                src/core/charset.cpp src/core/data_migration.cpp src/core/diagnostics.cpp src/core/system_profile.cpp src/core/failure.cpp src/core/json.cpp src/core/media_resolver.cpp src/core/confirmed_matches.cpp src/core/collections.cpp src/core/models.cpp src/core/profile_controls.cpp src/core/access_policy.cpp src/core/sha256.cpp src/core/unified.cpp src/core/stremio.cpp src/core/stream_selection.cpp src/core/subtitles.cpp \
                src/providers/connection_store.cpp src/providers/jellyfin.cpp \
                src/net/http.cpp src/net/http_ps4.cpp src/net/artwork.cpp src/net/images.cpp src/net/range_reader.cpp src/net/byte_source.cpp src/net/urls.cpp \
-               src/torrent/bencode.cpp src/torrent/dht.cpp src/torrent/magnet.cpp src/torrent/net.cpp src/torrent/sha1.cpp \
+               src/torrent/bencode.cpp src/torrent/cache.cpp src/torrent/dht.cpp src/torrent/magnet.cpp src/torrent/net.cpp src/torrent/sha1.cpp \
                src/torrent/torrent_stream.cpp src/torrent/trackers.cpp \
                src/ui/home_screen.cpp src/ui/discover_screen.cpp src/ui/login_screen.cpp src/ui/details_screen.cpp src/ui/player_screen.cpp \
                src/ui/about_screen.cpp \

@@ -39,6 +39,7 @@ PLATFORM_ONLY = {
 WINDOWS_OMIT = {
     "src/net/byte_source.cpp",
     "src/net/range_reader.cpp",
+    "src/torrent/cache.cpp",
     "src/torrent/dht.cpp",
     "src/torrent/net.cpp",
     "src/torrent/torrent_stream.cpp",
