@@ -260,6 +260,7 @@ Assessment History::assess(const StreamItem &stream, bool hardware) const {
 		}
 	}
 	result.availability = availability;
+	result.seeders = stream.seeders;
 	if (result.availability == -1) result.reason += " | only one seeder";
 	else if (result.availability == -2) result.reason += " | no seeders reported";
 	return result;
@@ -283,6 +284,10 @@ bool preferred(const Assessment &a, const Assessment &b, int height) {
 	// one-seeder swarm. Unknown availability sits between them, not at zero.
 	if (a.availability != b.availability) return a.availability > b.availability;
 	if (a.history != b.history) return a.history > b.history;
+	// Both alive and equally compatible: the swarm with more seeders wins, so
+	// Play Best takes the busiest copy. An unreported count (-1) never wins over
+	// a reported one, and never loses to it either.
+	if (a.seeders >= 0 && b.seeders >= 0 && a.seeders != b.seeders) return a.seeders > b.seeders;
 	if (height == 0 || a.height == b.height) return false;
 	if (a.height == 0 || b.height == 0) return a.height > b.height;
 	return std::abs(a.height - height) < std::abs(b.height - height);

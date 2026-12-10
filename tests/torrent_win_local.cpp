@@ -6,6 +6,7 @@
 #include "../src/net/http.h"
 #include "../src/platform/platform.h"
 #include "../src/torrent/bencode.h"
+#include "../src/torrent/cache.h"
 #include "../src/torrent/magnet.h"
 #include "../src/torrent/net.h"
 #include "../src/torrent/sha1.h"
@@ -108,6 +109,58 @@ void check_info_hash() {
 	REQUIRE(std::memcmp(m.info_hash, hash, 20) == 0);
 }
 
+// The disk cache: a verified piece saved here is what a seek far ahead or a
+// rewatch reads, so the round trip and the cap rule must hold without any
+// network at all.
+void check_disk_cache() {
+	const uint64_t piece = 40 * 1024;
+	torrent::cache::set("torrent-cache-test/", 2 * piece);
+	REQUIRE(torrent::cache::enabled());
+
+	// Fresh hashes per run: nothing left by an earlier run can answer for them.
+	uint8_t a[20], b[20];
+	torrent::sha1((const uint8_t *)"cache-test-a", 12, a);
+	torrent::sha1((const uint8_t *)"cache-test-b", 12, b);
+
+	std::vector<uint8_t> first(piece), second(piece);
+	for (size_t i = 0; i < piece; i++) {
+		first[i] = (uint8_t)(i * 7 + 1);
+		second[i] = (uint8_t)(i * 13 + 5);
+	}
+
+	REQUIRE(!torrent::cache::has(a, 3));
+	REQUIRE(torrent::cache::cached(a).empty());
+	REQUIRE(torrent::cache::store(a, 3, first));
+	REQUIRE(torrent::cache::has(a, 3));
+	REQUIRE(torrent::cache::cached(a).size() == 1 && torrent::cache::cached(a)[0] == 3);
+
+	std::vector<uint8_t> read_back;
+	REQUIRE(torrent::cache::load(a, 3, read_back));
+	REQUIRE(read_back.size() == first.size());
+	REQUIRE(std::memcmp(read_back.data(), first.data(), first.size()) == 0);
+
+	// The cap is two pieces: a third piece for another torrent fits only by
+	// dropping the older torrent's folder.
+	REQUIRE(torrent::cache::store(a, 4, second));
+	REQUIRE(torrent::cache::total_bytes() == 2 * piece);
+	REQUIRE(torrent::cache::store(b, 0, first));
+	REQUIRE(torrent::cache::total_bytes() <= 2 * piece);
+	REQUIRE(torrent::cache::has(b, 0));
+	REQUIRE(!torrent::cache::has(a, 3));
+	REQUIRE(!torrent::cache::has(a, 4));
+
+	// The torrent playing now is never evicted.
+	REQUIRE(torrent::cache::enforce(b) == 0);
+	REQUIRE(torrent::cache::has(b, 0));
+
+	// A cap with no room left keeps playback on the network instead of failing.
+	torrent::cache::set("torrent-cache-test/", piece);
+	REQUIRE(torrent::cache::store(b, 0, first)); // already there, no growth
+	torrent::cache::set("torrent-cache-test/", 0);
+	REQUIRE(!torrent::cache::enabled());
+	REQUIRE(!torrent::cache::store(b, 1, first));
+}
+
 void check_resolve() {
 	uint32_t ip = 0;
 	REQUIRE(torrent::net::resolve("127.0.0.1", ip));
@@ -191,6 +244,7 @@ void check_loopback() {
 int main() {
 	check_magnet();
 	check_info_hash();
+	check_disk_cache();
 	check_resolve();
 	check_loopback();
 	std::printf("torrent_win_local: ok\n");

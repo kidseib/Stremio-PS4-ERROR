@@ -8,6 +8,7 @@
 #include "torrent_stream.h"
 
 #include "bencode.h"
+#include "cache.h"
 #include "dht.h"
 #include "magnet.h"
 #include "net.h"
@@ -353,12 +354,22 @@ int Engine::read(uint64_t pos, uint8_t *buf, int len) {
 	const uint64_t abs = file_off_ + pos;
 	const int index = (int)(abs / piece_len_);
 	const uint64_t in_piece = abs % piece_len_;
+	// The disk cache answers first, so a seek into saved pieces and a rewatch
+	// start at once. No lock is held while the file is read.
+	std::vector<uint8_t> from_disk;
+	const bool disk_hit = cache::load(magnet_.info_hash, index, from_disk) && from_disk.size() > in_piece;
 	threads::Lock lock(mutex_);
 	if (want_pos_ != pos) {
 		want_pos_ = pos;
 		want_changed_ = true;
 	}
 	auto it = cache_.find(index);
+	if (it == cache_.end() && disk_hit) {
+		// Held in memory from now on; evict() trims it with the rest of the
+		// cache on the engine thread, so the read path stays one memcpy.
+		cache_bytes_ += from_disk.size();
+		it = cache_.emplace(index, std::move(from_disk)).first;
+	}
 	while (it == cache_.end()) {
 		if (aborted_ || stopping_ || !error_.empty()) return -1;
 		piece_cv_.wait(mutex_);
@@ -948,6 +959,18 @@ bool Engine::got_info(const std::string &raw) {
 	file_off_ = f.offset;
 	file_len_ = f.length;
 	have_.assign(num_pieces, false);
+	// Pieces an earlier session saved to disk count as have: the swarm is not
+	// asked again for data that is already here.
+	{
+		int from_cache = 0;
+		for (int i : cache::cached(magnet_.info_hash)) {
+			if (i >= 0 && i < num_pieces && !have_[i]) {
+				have_[i] = true;
+				++from_cache;
+			}
+		}
+		if (from_cache) platform::log("torrent: %d pieces from the disk cache", from_cache);
+	}
 	{
 		threads::Lock lock(mutex_);
 		ready_ = true;
@@ -1104,6 +1127,9 @@ void Engine::piece_complete(int index) {
 	active_.erase(it);
 	have_[index] = true;
 	priority_.erase(std::remove(priority_.begin(), priority_.end(), index), priority_.end());
+	// Keep it on disk too, so a seek far ahead or a rewatch comes from here
+	// instead of from the swarm.
+	cache::store(magnet_.info_hash, index, data);
 	{
 		threads::Lock lock(mutex_);
 		cache_bytes_ += data.size();

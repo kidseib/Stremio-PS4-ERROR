@@ -25,7 +25,7 @@ if(WIN32)
     # Windows system library. Playback is a "not ready" seam by default;
     # -DPRISM_WINDOWS_FFMPEG=ON builds the existing FFmpeg player instead.
     option(PRISM_WINDOWS_FFMPEG "Windows: build the FFmpeg video player (software decode)" OFF)
-    option(PRISM_WINDOWS_TORRENT "Windows: build the BitTorrent engine (stage 1, Winsock)" OFF)
+    option(PRISM_WINDOWS_TORRENT "Windows: build the BitTorrent engine (stage 1, Winsock)" ON)
     # The torrent engine is played by the FFmpeg player, so asking for the
     # engine also asks for the player. One supported combination avoids a
     # build where the engine exists but nothing can play a magnet.
@@ -36,6 +36,7 @@ if(WIN32)
     # The engine sources the app and the torrent test share (bencode, magnet
     # and sha1 are already in the app's base list).
     set(PRISM_WINDOWS_TORRENT_SOURCES
+        src/torrent/cache.cpp
         src/torrent/dht.cpp
         src/torrent/net_windows.cpp
         src/torrent/torrent_stream.cpp
@@ -282,6 +283,29 @@ if(WIN32)
 
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
+        # The live Jellyfin client over WinHTTP, against tools/mock_jellyfin.py:
+        # sign-in, libraries, items, details, artwork, playback negotiation and
+        # the film bytes. Same test source as the desktop jellyfin_live target,
+        # so the Windows build keeps proving this path with no live server and
+        # no account. The mock is the only Jellyfin server needed.
+        add_executable(prism_win_jellyfin_test
+            tests/jellyfin_live.cpp
+            tests/live_platform_windows.cpp
+            src/providers/connection_store.cpp
+            src/providers/jellyfin.cpp
+            src/net/http.cpp
+            src/net/http_windows.cpp
+            src/net/http_win_core.cpp
+            src/net/urls.cpp
+            src/core/json.cpp
+        )
+        set_target_properties(prism_win_jellyfin_test PROPERTIES OUTPUT_NAME jellyfin_win_local)
+        target_link_libraries(prism_win_jellyfin_test PRIVATE winhttp ws2_32)
+        target_compile_options(prism_win_jellyfin_test PRIVATE -Wall -Wno-unused-function)
+        target_compile_definitions(prism_win_jellyfin_test PRIVATE APP_VERSION="${APP_VERSION}")
+        add_test(NAME jellyfin_win_local COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/jellyfin_win_fixture.py $<TARGET_FILE:prism_win_jellyfin_test>)
+        set_tests_properties(jellyfin_win_local PROPERTIES TIMEOUT 180)
         add_test(NAME http_win_local COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/http_win_fixture.py $<TARGET_FILE:prism_win_http_test>)
         set_tests_properties(http_win_local PROPERTIES TIMEOUT 90)
@@ -294,6 +318,7 @@ pkg_check_modules(DEPS REQUIRED IMPORTED_TARGET sdl2 glesv2 freetype2 harfbuzz l
 # The torrent engine (src/torrent), shared by the app and tools/torrent_fetch.
 set(TORRENT_SOURCES
     src/torrent/bencode.cpp
+    src/torrent/cache.cpp
     src/torrent/dht.cpp
     src/torrent/magnet.cpp
     src/torrent/net.cpp
@@ -510,6 +535,7 @@ target_compile_definitions(jellyfin_live PRIVATE APP_VERSION="${APP_VERSION}")
         add_test(NAME http_win_local COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/http_win_fixture.py $<TARGET_FILE:http_win_local>)
         set_tests_properties(http_win_local PROPERTIES TIMEOUT 30)
+
     endif()
 endif()
 
