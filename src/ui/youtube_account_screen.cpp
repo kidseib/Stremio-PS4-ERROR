@@ -4,6 +4,7 @@
 #include "../net/urls.h"
 #include "../platform/platform.h"
 #include "card.h"
+#include "components.h"
 #include "keyboard_screen.h"
 #include "qr_code.h"
 #include "search_screen.h"
@@ -21,7 +22,11 @@ YouTubeAccountScreen::YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool st
     if (!account_permitted()) { status_ = "Guest search only for this profile."; return; }
     token_ = session(profile_);
     if (!token_.access.empty()) load();
+#if defined(STREMIO_PS4)
     else status_ = "Cross: sign in with Google and scan the QR code.";
+#else
+    else status_ = "Sign in with Google and scan the QR code.";
+#endif
 #ifdef STREMIO_DEV
     if (std::getenv("STREMIO_PS4_FAKE_YOUTUBE_ACCOUNT")) {
         token_.access = "dev";
@@ -52,6 +57,7 @@ bool YouTubeAccountScreen::account_permitted() const {
 }
 void YouTubeAccountScreen::fail(const std::string &message) {
     busy_ = false;
+    failed_ = true;
     code_ = {};
     qr_text_.clear();
     qr_modules_.clear();
@@ -90,6 +96,7 @@ void YouTubeAccountScreen::ask_client_secret(std::string id) {
 void YouTubeAccountScreen::start_link() {
     if (!account_permitted() || !client_.configured() || busy_) return;
     busy_ = true;
+    failed_ = false;
     status_ = "Requesting Google's device code...";
     std::weak_ptr<int> guard = alive_;
     start(client_, [this, guard](bool ok, Code code, std::string message) {
@@ -97,6 +104,7 @@ void YouTubeAccountScreen::start_link() {
         busy_ = false;
         if (!ok) { fail(message); return; }
         code_ = std::move(code);
+        failed_ = false;
         interval_ = code_.interval;
         expires_ = platform::now() + code_.expires;
         next_poll_ = platform::now() + interval_;
@@ -126,8 +134,10 @@ void YouTubeAccountScreen::check_code() {
             if (platform::now() >= expires_) { fail("Device code expired. Try again."); return; }
             token_ = std::move(token);
             remember(profile_, token_);
+            failed_ = false;
             code_ = {};
             qr_text_.clear(); qr_modules_.clear(); qr_size_ = 0;
+            status_ = "Signed in to YouTube. Loading your subscriptions...";
             load();
         } else if (result == Poll::Pending || result == Poll::SlowDown || result == Poll::Retry) {
             if (result != Poll::Pending) interval_ = interval_ + 5;
@@ -271,6 +281,21 @@ void YouTubeAccountScreen::draw(Renderer &r) {
     };
     const float status_y = 1080 - S(170);
     const float footer_y = 1080 - S(100);
+    // The same words the rest of the app uses for a key. On the console these
+    // are the pad glyphs it always printed; on the PC they follow the prompt
+    // style chosen in Settings, so a keyboard never reads "Cross".
+#if defined(STREMIO_PS4)
+    const std::string kAccept = "Cross", kBack = "Circle", kSquare = "Square";
+    const std::string kOptions = "Options", kTriangle = "Triangle", kL1 = "L1", kR1 = "R1";
+#else
+    const std::string kAccept = ui::prompt_name(ui::Prompt::Accept);
+    const std::string kBack = ui::prompt_name(ui::Prompt::Back);
+    const std::string kSquare = ui::prompt_name(ui::Prompt::Square);
+    const std::string kOptions = ui::prompt_name(ui::Prompt::Options);
+    const std::string kTriangle = ui::prompt_name(ui::Prompt::Triangle);
+    const std::string kL1 = ui::prompt_name(ui::Prompt::L1);
+    const std::string kR1 = ui::prompt_name(ui::Prompt::R1);
+#endif
     if (!permitted()) {
         line("YouTube is unavailable for this profile.", 216);
     } else if (account_permitted() && !code_.device.empty()) {
@@ -292,7 +317,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         r.text(fonts_.page_header, code_.user, x, S(340), theme::PRIMARY);
         r.text(fonts_.small, "Expires in " + std::to_string(std::max(0, (int)(expires_ - platform::now()))) + " seconds", x, S(408), theme::BASE_CONTENT_MUTED);
     } else if (account_permitted() && !token_.access.empty()) {
-        line("Signed in  |  L1 Subscriptions    R1 Playlists    Options My channel", 156);
+        line("Signed in  |  " + kL1 + " Subscriptions    " + kR1 + " Playlists    " + kOptions + " My channel", 156);
         const char *title = list_ == List::Subscriptions ? "Subscriptions" :
             list_ == List::Playlists ? "Playlists" : list_ == List::Channel ? "Your channel" :
             list_ == List::ChannelUploads ? "Channel uploads" : "Playlist videos";
@@ -305,21 +330,77 @@ void YouTubeAccountScreen::draw(Renderer &r) {
             const float y = list_top + (i-first)*row_step;
             r.rounded_rect(x, y, room, S(66), theme::radius_field(), i == index_ && !rail_focus_ ? theme::BASE_300 : theme::BASE_200);
             r.text(fonts_.body, fonts_.body.ellipsize(page_.items[i].title, room-S(40)), x+S(20), y+S(43), theme::BASE_CONTENT);
+#if !defined(STREMIO_PS4)
+            // A click on a row opens it, the same as Accept.
+            ui::mouse_target(MOUSE_ROW + i, x, y, room, S(66));
+#endif
         }
         line_at(std::string(page_.previous.empty() ? "" : "Left Previous page    ") + (page_.next.empty() ? "" : "Right Next page"), status_y - S(28));
-        line_at("Triangle Sign out    Cross Open / retry    Circle Back", footer_y);
+        line_at(kTriangle + " Sign out    " + kAccept + " Open / retry    " + kBack + " Back", footer_y);
     } else {
         r.rounded_rect(x, S(200), room, S(112), theme::radius_field(), theme::BASE_200);
         r.text(fonts_.section, "Search YouTube", x+S(24), S(248), theme::BASE_CONTENT);
-        r.text(fonts_.small, "Square: search and play available public videos", x+S(24), S(287), theme::BASE_CONTENT_MUTED);
+        r.text(fonts_.small, kSquare + ": search and play available public videos", x+S(24), S(287), theme::BASE_CONTENT_MUTED);
         r.rounded_rect(x, S(332), room, S(150), theme::radius_field(), theme::BASE_200);
         r.text(fonts_.section, "Link your Google account", x+S(24), S(380), theme::BASE_CONTENT);
-        r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? "Cross: show a QR code and sign in on your phone" : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
-        r.text(fonts_.small, fonts_.small.ellipsize("No Google Cloud setup needed; Options can use a custom client", room-S(48)), x+S(24), S(455), theme::BASE_CONTENT_MUTED);
+        r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? kAccept + ": show a QR code and sign in on your phone" : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
+        r.text(fonts_.small, fonts_.small.ellipsize("No Google Cloud setup needed; " + kOptions + " for a custom client", room-S(48)), x+S(24), S(455), theme::BASE_CONTENT_MUTED);
+#if !defined(STREMIO_PS4)
+        // Both cards are click targets: the whole card, not just its text.
+        ui::mouse_target(MOUSE_SEARCH, x, S(200), room, S(112));
+        ui::mouse_target(MOUSE_LINK, x, S(332), room, S(150));
+        if (hover_ == MOUSE_LINK) {
+            r.rounded_rect(x, S(332), room, S(150), theme::radius_field(), theme::BASE_300.with_alpha(0.7f));
+            r.text(fonts_.section, "Link your Google account", x+S(24), S(380), theme::BASE_CONTENT);
+            r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? kAccept + ": show a QR code and sign in on your phone" : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
+        } else if (hover_ == MOUSE_SEARCH) {
+            r.rounded_rect(x, S(200), room, S(112), theme::radius_field(), theme::BASE_300.with_alpha(0.7f));
+            r.text(fonts_.section, "Search YouTube", x+S(24), S(248), theme::BASE_CONTENT);
+            r.text(fonts_.small, kSquare + ": search and play available public videos", x+S(24), S(287), theme::BASE_CONTENT_MUTED);
+        }
+#endif
     }
-    if (permitted()) line_at(status_, status_y);
-    std::string footer = account_permitted() && token_.access.empty() ? "Cross Link account    Options Client    " : "";
-    footer += standalone_ ? "Square Guest search    Circle Back" : "Square Guest search    Circle / Left Sidebar";
+    if (permitted()) {
+        // A failure is drawn in the error colour and says what to do next, so a
+        // refused or expired code is never just one quiet line at the bottom.
+        const bool retry = failed_ && code_.device.empty() && !busy_;
+        r.text(fonts_.small, fonts_.small.ellipsize(retry ? status_ + "  Press " + kAccept + " to try again." : status_, room),
+               x, status_y, failed_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+    }
+    std::string footer = account_permitted() && token_.access.empty() ? kAccept + " Link account    " + kOptions + " Client    " : "";
+    footer += standalone_ ? kSquare + " Guest search    " + kBack + " Back"
+                          : kSquare + " Guest search    " + kBack + " / Left Sidebar";
     line_at(footer, footer_y);
     if (!standalone_) bar_.draw(r, fonts_);
 }
+
+#if !defined(STREMIO_PS4)
+// The PC pointer: the two cards, the rows and the hint chips are clickable, so
+// signing in needs no key at all. Hover moves the screen's own selection and a
+// click returns true, which the main loop turns into its Accept press.
+void YouTubeAccountScreen::mouse_hover(int target) {
+    hover_ = target;
+    if (target >= MOUSE_ROW && target < MOUSE_ROW + 64) {
+        const int row = target - MOUSE_ROW;
+        if (row >= 0 && row < (int)page_.items.size()) index_ = row;
+    }
+}
+
+bool YouTubeAccountScreen::mouse_click(int target) {
+    if (target == MOUSE_SEARCH) {
+        guest_search();
+        return false; // handled here, nothing for the Accept path to do
+    }
+    if (target == MOUSE_LINK) {
+        if (account_permitted() && token_.access.empty() && code_.device.empty() && !busy_) begin_setup();
+        return false;
+    }
+    if (target >= MOUSE_ROW && target < MOUSE_ROW + 64) {
+        const int row = target - MOUSE_ROW;
+        if (row < 0 || row >= (int)page_.items.size()) return false;
+        index_ = row;
+        return true;
+    }
+    return false;
+}
+#endif

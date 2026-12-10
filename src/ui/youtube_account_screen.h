@@ -8,6 +8,16 @@ public:
     YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool standalone = true);
     void update(double dt, uint32_t pressed) override;
     void draw(Renderer &r) override;
+#if !defined(STREMIO_PS4)
+    // The two cards and the rows are clickable on the PC, so signing in is one
+    // click on "Link your Google account" and no key is needed at all.
+    void mouse_hover(int target) override;
+    bool mouse_click(int target) override;
+    static const int MOUSE_SEARCH = 12000;
+    static const int MOUSE_LINK = 12001;
+    static const int MOUSE_ROW = 12010; // + row index
+    int hover_ = -1;
+#endif
 private:
     bool permitted() const;
     bool account_permitted() const;
@@ -39,4 +49,7 @@ private:
     double expires_ = 0, next_poll_ = 0;
     int index_ = 0, interval_ = 5;
     bool busy_ = false;
+    // True after a failure, so the status line is drawn as an error and offers
+    // the way back instead of leaving one quiet sentence at the bottom.
+    bool failed_ = false;
 };

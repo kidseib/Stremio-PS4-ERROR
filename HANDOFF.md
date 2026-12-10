@@ -690,3 +690,46 @@ fix below has been confirmed on a PS4; treat the issue as open.
 | `docs/releases/README.md` | Release-notes index and immutable-record policy |
 | `docs/MAINTENANCE.md` | The maintenance pass: removed files, sizes, recommendations |
 | `docs/PREVIEW_2.md`, `docs/BOARD_SYNC.md`, `docs/PROVIDER_PORT_MAP.md` | Historical and provenance records |
+
+## PC and PS4 parity (10 December 2026)
+
+The owner's top priority from now on: **the PC version matches the PS4 version,
+feature for feature, and the things that need an account (sign-in, subscriptions)
+work on both.** Full list in [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md),
+one line per feature.
+
+Rules that hold for this work:
+
+- One source file per screen, used by both builds. Never a PC copy of a console
+  screen.
+- Where the two behave differently, the PS4 behaviour is the base and the PC
+  behaviour sits on top inside `#if !defined(STREMIO_PS4)`, so no console flow
+  and no PC work is lost.
+- Signing in must be one press where possible, with the code readable on screen
+  (QR plus typed code) and a clear message for success and failure. No client
+  files, no keys and no setup steps for the owner: the built-in 1.2.17 client
+  is the default.
+
+### Done
+
+- `docs/FEATURE_PARITY.md`: the audit, 26 features.
+- YouTube account screen on the PC: Settings prompt words (Enter / F10 / F / Esc)
+  instead of Cross / Square / Options, clickable cards and rows, and a failure
+  line in the error colour that says what to do next.
+- Proof on this PC: a real device code and QR code were shown, the waiting screen
+  held, and the error path was shown with a wrong client.
+
+### Next (in the owner's order)
+
+1. **Sign-in, the remaining screens.** `plex_link_screen.cpp`,
+   `jellyfin_quick_connect_screen.cpp`, `server_discovery_screen.cpp`,
+   `provider_screen.cpp` and `connected_services_screen.cpp` still print console
+   words and take no mouse click. Same treatment as the YouTube screen. Plex and
+   Jellyfin code screens also need the QR drawn large and the code readable.
+2. **Subscriptions.** YouTube subscriptions, playlists and channel uploads are
+   built but unproven on the PC; they are read-only lists that open a video.
+   Prove them once a real account is signed in.
+3. **Playback.** Prove the player on the PC (captions, audio track) and the
+   server players (Jellyfin, Emby, Plex) on both.
+4. Clean up the leftover "not run yet" lines in `docs/FEATURE_PARITY.md` as each
+   one is proven.
