@@ -11,7 +11,7 @@ public class P3 {
 $p = Get-Process prism | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 $h = $p.MainWindowHandle
 [P3]::ShowWindow($h,9) | Out-Null
-[P3]::SetWindowPos($h,[IntPtr](-1),-1900,60,0,0,0x0041) | Out-Null   # NOSIZE + SHOWWINDOW
+[P3]::SetWindowPos($h,[IntPtr](-2),-1900,60,0,0,0x0041) | Out-Null   # NOSIZE + SHOWWINDOW
 [P3]::SetForegroundWindow($h) | Out-Null
 Start-Sleep -Milliseconds 400
 $r = New-Object P3+RECT; [P3]::GetWindowRect($h,[ref]$r) | Out-Null
