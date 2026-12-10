@@ -31,6 +31,10 @@ enum Button : uint32_t {
 	// sets these, so the pad bindings are unchanged.
 	BUTTON_PAGE_UP = 1u << 11,
 	BUTTON_PAGE_DOWN = 1u << 12,
+	// Keyboard Tab / Shift+Tab: the next or previous group of controls. No pad
+	// sets these, so the pad bindings are unchanged.
+	BUTTON_TAB = 1u << 13,
+	BUTTON_SHIFT_TAB = 1u << 14,
 	DIRECTIONS = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT,
 };
 
@@ -46,15 +50,44 @@ struct Mouse {
 	bool left_clicked = false; // pressed this frame
 	bool left_held = false;
 	bool left_up = false;      // released this frame
+	bool right_clicked = false; // right button pressed this frame (context menu)
+	int clicks = 0;            // 1 for a click, 2 for a double-click
+	bool ctrl = false;         // Ctrl held at the last click or key
+	bool shift = false;
 	float wheel = 0;           // positive is up / previous
 	bool visible = false;     // draw the arrow
 };
 
 const Mouse &mouse();
 
-// Physical Backspace while a text field is active. Separate from
-// BUTTON_BACK so direct typing can edit without leaving the field.
-bool take_text_backspace();
+// An editing key pressed while a text field is active. The field applies it;
+// it never also becomes a menu action, so Backspace edits and Escape leaves.
+enum class EditKey {
+	Backspace,
+	Delete,
+	Left,
+	Right,
+	WordLeft,
+	WordRight,
+	Home,
+	End,
+	SelectAll,
+	Copy,
+	Cut,
+	Paste,
+};
+
+struct EditKeyEvent {
+	EditKey key = EditKey::Backspace;
+	bool shift = false; // Shift held: movement extends the selection
+};
+
+// The next editing key since the last call. False when the queue is empty.
+bool take_edit_key(EditKeyEvent &event);
+
+// Reads the system clipboard as UTF-8. False when it holds no text or another
+// program has it locked.
+bool read_text(std::string &out);
 #endif
 
 // Creates the window / display and a current OpenGL ES 2 context.
@@ -92,6 +125,11 @@ bool open_url(const std::string &url);
 // Puts plain UTF-8 text on the system clipboard, so a long address never has
 // to be typed by hand.
 bool copy_text(const std::string &text);
+
+// Full-screen on the monitor the window is on (F11 / Alt+Enter), or back to the
+// window size it had.
+void set_fullscreen(bool on);
+bool fullscreen();
 
 // Writable folder for the session and settings (ends with '/').
 // PS4: /data/prism_ps4/   Desktop: $XDG_DATA_HOME/prism_ps4/ (~/.local/share)

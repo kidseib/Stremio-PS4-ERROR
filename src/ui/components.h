@@ -4,6 +4,7 @@
 #pragma once
 
 #include "screen.h"
+#include "text_field.h"
 #include "text_input.h"
 #include "theme.h"
 
@@ -58,6 +59,15 @@ void avatar(Renderer &r, Font &font, const std::string &name, float x, float y, 
 void mouse_begin_frame();
 void mouse_target(int id, float x, float y, float w, float h);
 int mouse_hit(float x, float y);
+// The control under the pointer and the one it is held on. The main loop sets
+// them; mouse_draw_states then tints those rectangles, so every button in the
+// app reacts to the pointer without each screen drawing its own states.
+void mouse_set_state(int hovered, int pressed, bool held);
+void mouse_draw_states(Renderer &r);
+// Clicks in the current press (2 for a double-click) and whether Shift is held,
+// so a text field can place the caret, select a word or extend a selection.
+int mouse_clicks();
+bool mouse_shift();
 void mouse_draw_pointer(Renderer &r, float x, float y);
 // A left arrow shown over the rail strip on a pushed page, where a click
 // goes Back. The target id is reserved below the rail's own ids.
@@ -113,6 +123,53 @@ float kbd(Renderer &r, Font &font, Prompt prompt, float x, float baseline);
 // The prompt's name for a sentence, e.g. "Press X to retry", in the chosen
 // style. Use this instead of spelling a pad button in status text.
 std::string prompt_name(Prompt prompt);
+
+// An editable text field drawn in the app's style: fill, selection highlight,
+// the caret, and the horizontal scroll that keeps the caret inside the box.
+// `scroll` belongs to the screen and is updated here. Every text field in the
+// app goes through this, so they all look and behave the same.
+struct TextFieldPaint {
+	bool focused = false;
+	bool caret = true;      // draw the caret at all
+	double time = 0;        // blink phase, in seconds
+	std::string placeholder;
+};
+void text_field(Renderer &r, Font &font, TextField &field, float &scroll, float x, float y, float w, float h,
+		float pad, const TextFieldPaint &paint);
+
+#if !defined(STREMIO_PS4)
+// The right-click menu of a text field: Cut, Copy, Paste, Select all. A screen
+// opens it at the pointer, closes it on a click outside, and forwards the ids
+// this class owns. Ids sit above every screen's own target ids.
+constexpr int MOUSE_TEXT_MENU = 940000;
+class TextMenu {
+public:
+	enum Action { ACT_CUT = 0, ACT_COPY, ACT_PASTE, ACT_SELECT_ALL, ACT_COUNT };
+
+	// `clipboard_has_text` decides whether Paste is offered at all.
+	void open(float x, float y, bool has_selection, bool password, bool clipboard_has_text);
+	void close() { open_ = false; }
+	bool is_open() const { return open_; }
+	static bool owns(int target) { return target >= MOUSE_TEXT_MENU && target < MOUSE_TEXT_MENU + ACT_COUNT; }
+	static Action action_of(int target) { return (Action)(target - MOUSE_TEXT_MENU); }
+	// True when the pointer is inside the popup.
+	bool hit(float x, float y) const;
+	// Keyboard: a menu opens on the first action it can offer, and Up/Down step
+	// through the enabled rows, so a menu works without a mouse too.
+	int selected() const { return selected_; }
+	void select(int index);
+	void move(int delta);
+	Action action() const { return (Action)selected_; }
+	// Draws the popup last, over the screen, and registers its targets.
+	void draw(Renderer &r, Font &font, int hovered) const;
+
+private:
+	bool open_ = false;
+	float x_ = 0, y_ = 0, w_ = 0, h_ = 0;
+	int selected_ = 0;
+	bool enabled_[ACT_COUNT] = {};
+};
+#endif
 
 // A short message that fades out by itself (alert style).
 class Toast {

@@ -12,6 +12,7 @@
 #include "../providers/provider.h"
 #include "components.h"
 #include "keyboard_screen.h"
+#include "text_platform.h"
 #include "nav_policy.h"
 #include "provider_play.h"
 #include "source_picker.h"
@@ -75,41 +76,19 @@ Card card_for(const providers::Connection &connection, const jellyfin::Item &ite
 } // namespace
 
 SearchScreen::SearchScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), navigator_(nav) {
+	field_.set_measure([this](const std::string &text) { return fonts_.card_title.measure(text); });
 	// Come back to the last search (e.g. after opening a result).
-	query_ = stremio().search_query();
-	caret_ = anchor_ = query_.size();
+	field_.set_text(stremio().search_query());
 	refresh_filters();
 	rebuild_rows();
 }
 
-float SearchScreen::text_advance(size_t bytes) {
-	if (bytes > query_.size()) bytes = query_.size();
-	while (bytes > 0 && bytes < query_.size() && (((unsigned char)query_[bytes]) & 0xC0) == 0x80) bytes--;
-	return fonts_.card_title.measure(query_.substr(0, bytes));
-}
-
-size_t SearchScreen::caret_at(float x) {
-	const float qx = margin_x() + S(20);
-	if (query_.empty()) return 0;
-	size_t first = 0;
-	while (first < query_.size()) {
-		const size_t next = ui::text_next(query_, first);
-		if (text_advance(next) > text_shift_) break;
-		first = next;
-	}
-	if (x <= qx) return first;
-	size_t pos = first;
-	while (pos < query_.size()) {
-		const size_t next = ui::text_next(query_, pos);
-		const float mid = qx + (text_advance(pos) + text_advance(next)) * 0.5f - text_shift_;
-		if (x < mid) return pos;
-		pos = next;
-	}
-	return query_.size();
-}
-
 #if !defined(STREMIO_PS4)
 void SearchScreen::mouse_hover(int target) {
+	if (menu_.is_open()) {
+		menu_hover_ = ui::TextMenu::owns(target) ? (int)ui::TextMenu::action_of(target) : -1;
+		if (target >= 0 && !ui::TextMenu::owns(target) && target != MOUSE_FIELD) menu_.close();
+	}
 	if (dragging_text_) return; // keep selecting while the pointer leaves the field
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		area_ = BAR;
@@ -132,6 +111,10 @@ void SearchScreen::mouse_hover(int target) {
 }
 
 bool SearchScreen::mouse_click(int target) {
+	if (ui::TextMenu::owns(target)) {
+		apply_menu(ui::TextMenu::action_of(target));
+		return false;
+	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		area_ = BAR;
 		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
@@ -158,11 +141,14 @@ bool SearchScreen::mouse_click(int target) {
 
 void SearchScreen::mouse_down(int target, float x, float y) {
 	(void)y;
+	if (!ui::TextMenu::owns(target)) menu_.close();
 	if (target != MOUSE_FIELD) return;
 	area_ = FIELD;
 	dragging_text_ = true;
-	caret_ = caret_at(x);
-	anchor_ = caret_;
+	const size_t at = field_.caret_at(x - (margin_x() + S(20)) + field_scroll_);
+	if (ui::mouse_clicks() >= 2) field_.select_word(at); // double-click: one word
+	else if (ui::mouse_shift()) field_.move_to(at, true); // Shift+click: extend
+	else field_.move_to(at, false);                       // place the caret
 	cursor_time_ = 0;
 }
 
@@ -170,8 +156,40 @@ void SearchScreen::mouse_drag(int target, float x, float y) {
 	(void)target;
 	(void)y;
 	if (!dragging_text_) return;
-	caret_ = caret_at(x);
+	field_.move_to(field_.caret_at(x - (margin_x() + S(20)) + field_scroll_), true);
 	cursor_time_ = 0;
+}
+
+void SearchScreen::mouse_right_click(int target, float x, float y) {
+	if (target != MOUSE_FIELD) {
+		menu_.close();
+		return;
+	}
+	area_ = FIELD;
+	menu_hover_ = -1;
+	menu_.open(x, y, field_.has_selection(), false, ui::clipboard_has_text());
+}
+
+void SearchScreen::apply_menu(ui::TextMenu::Action action) {
+	menu_.close();
+	ui::TextResult result;
+	switch (action) {
+		case ui::TextMenu::ACT_CUT: result = field_.handle(ui::TextKey::Cut, false); break;
+		case ui::TextMenu::ACT_COPY: result = field_.handle(ui::TextKey::Copy, false); break;
+		case ui::TextMenu::ACT_PASTE: {
+			std::string clip;
+			platform::read_text(clip);
+			result = field_.handle(ui::TextKey::Paste, false, clip);
+			break;
+		}
+		case ui::TextMenu::ACT_SELECT_ALL: field_.select_all(); break;
+		default: return;
+	}
+	if (result.copied) platform::copy_text(result.clipboard);
+	if (result.changed) {
+		search_delay_ = SEARCH_DELAY;
+		cursor_time_ = 0;
+	}
 }
 
 void SearchScreen::mouse_up(int, float, float) { dragging_text_ = false; }
@@ -228,19 +246,19 @@ void SearchScreen::open_editor() {
 	std::weak_ptr<int> alive = alive_;
 	navigator_.push(std::make_unique<TextEntryScreen>(fonts_, navigator_, "Search",
 			std::string("Type a title, or part of one. ") + ui::prompt_name(ui::Prompt::Square) +
-					" on this screen switches source.", query_, false,
+					" on this screen switches source.", field_.text(), false,
 			[this, alive](bool accepted, const std::string &text) {
 				if (!accepted || alive.expired()) return; // Cancel keeps the previous query
-				query_ = text;
-				caret_ = anchor_ = query_.size();
-				text_shift_ = 0;
+				field_.set_text(text);
+				field_scroll_ = 0;
 				search_delay_ = 0.01f; // search as soon as the keyboard closes
 			}, true));
 }
 
 void SearchScreen::run_search() {
 	refresh_filters();
-	searched_query_ = query_;
+	const std::string query = field_.text();
+	searched_query_ = query;
 	const int gen = ++service_gen_;
 	service_rows_.clear();
 	service_loading_ = 0;
@@ -251,11 +269,11 @@ void SearchScreen::run_search() {
 	// covers the catalogs of the signed-in account.
 	const bool want_stremio = stremio_offered() && filter_ <= 1;
 	if (want_stremio) {
-		if (query_ != stremio().search_query()) stremio().search(query_);
+		if (query != stremio().search_query()) stremio().search(query);
 	} else {
 		stremio().search(std::string()); // clear rows this filter must not show
 	}
-	if (query_.empty()) {
+	if (query.empty()) {
 		rebuild_rows();
 		return;
 	}
@@ -279,7 +297,7 @@ void SearchScreen::run_search() {
 	std::weak_ptr<int> alive = alive_;
 	auto pump = std::make_shared<std::function<void()>>();
 	std::weak_ptr<std::function<void()>> weak_pump = pump;
-	*pump = [this, alive, gen, queue, weak_pump]() {
+	*pump = [this, alive, gen, queue, weak_pump, query]() {
 		if (alive.expired() || gen != service_gen_) return;
 		auto again = weak_pump.lock();
 		if (!again) return;
@@ -290,7 +308,7 @@ void SearchScreen::run_search() {
 			const providers::Connection copy = *connection;
 			queue->active++;
 			service_loading_++;
-			jellyfin::search(copy, query_, SERVICE_RESULTS,
+			jellyfin::search(copy, query, SERVICE_RESULTS,
 					[this, alive, gen, copy, queue, again](bool ok, std::vector<jellyfin::Item> &items,
 							const std::string &error) {
 						queue->active = std::max(0, queue->active - 1);
@@ -359,7 +377,7 @@ void SearchScreen::load_more(const std::string &service_id) {
 	}
 	rebuild_rows();
 	std::weak_ptr<int> alive = alive_;
-	jellyfin::search_page(copy, query_, start, SERVICE_RESULTS,
+	jellyfin::search_page(copy, field_.text(), start, SERVICE_RESULTS,
 			[this, alive, gen, service_id, start, copy](bool ok, std::vector<jellyfin::Item> &items,
 					const std::string &error) {
 				if (alive.expired() || gen != service_gen_) return;
@@ -583,20 +601,32 @@ void SearchScreen::move_results(int dx, int dy) {
 void SearchScreen::update(double dt, uint32_t pressed) {
 #if defined(_WIN32)
 	// Real typing: the field owns the physical keyboard while it has focus.
-	if (area_ == FIELD) {
-		std::string typed;
-		bool changed = false;
-		while (platform::take_text_input(typed)) {
-			ui::text_insert(query_, caret_, anchor_, typed);
-			changed = true;
+	// Typed characters, Ctrl+V, Select all, Home/End and word motion all land
+	// here, and a copied selection goes to the real Windows clipboard.
+	if (area_ == FIELD && ui::pump_text_input(field_)) {
+		search_delay_ = SEARCH_DELAY;
+		cursor_time_ = 0;
+	}
+#endif
+#if !defined(STREMIO_PS4)
+	// While the right-click menu is open it owns the keys: arrows pick a row,
+	// Enter applies it and Escape closes it, as a Windows menu does.
+	if (menu_.is_open()) {
+		if (pressed & platform::BUTTON_BACK) {
+			menu_.close();
+			return;
 		}
-		while (platform::take_text_backspace()) {
-			ui::text_backspace_at(query_, caret_, anchor_);
-			changed = true;
+		if (pressed & platform::BUTTON_UP) {
+			menu_.move(-1);
+			return;
 		}
-		if (changed) {
-			search_delay_ = SEARCH_DELAY;
-			cursor_time_ = 0;
+		if (pressed & platform::BUTTON_DOWN) {
+			menu_.move(1);
+			return;
+		}
+		if (pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_OPTIONS)) {
+			apply_menu(menu_.action());
+			return;
 		}
 	}
 #endif
@@ -607,6 +637,24 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 	if (policy != policy_signature_) rebuild_rows();
 	if (stremio().search_rev != seen_search_rev_) rebuild_rows();
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
+	// Tab moves the focus to the next group of controls, as on a PC: field, then
+	// results, then the rail. Shift+Tab goes back.
+	if (pressed & (platform::BUTTON_TAB | platform::BUTTON_SHIFT_TAB)) {
+		const int index = area_ == FIELD ? 0 : area_ == RESULTS ? 1 : 2;
+		const int next = (index + ((pressed & platform::BUTTON_SHIFT_TAB) ? 2 : 1)) % 3;
+		if (next == 0) {
+			area_ = FIELD;
+		} else if (next == 1) {
+			const int first = next_row_with_cards(rows_, -1, 1);
+			if (first >= 0) {
+				area_ = RESULTS;
+				if (row_ >= (int)rows_.size() || rows_[row_].cards.empty()) row_ = first;
+			}
+		} else {
+			area_ = BAR;
+		}
+		return;
+	}
 
 	// Square cycles which sources a search covers, matching the chips.
 	if (pressed & platform::BUTTON_SQUARE) {
@@ -633,7 +681,7 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 			return;
 		}
 		if (pressed & platform::BUTTON_OPTIONS) {
-			if (!query_.empty()) run_search();
+			if (!field_.empty()) run_search();
 			return;
 		}
 #else
@@ -719,7 +767,7 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 	const float x = margin_x() + (view_w() - w) / 2;
 	const float y = results_top() + std::max(0.0f, (tabs::content_bottom() - results_top() - h) / 2) - S(30);
 	std::string title, lead, hint;
-	if (query_.empty()) {
+	if (field_.empty()) {
 		title = "Search everything you can watch";
 		lead = "Press " + ui::prompt_name(ui::Prompt::Accept) +
 				" on the field above to type with the on-screen keyboard.";
@@ -728,11 +776,11 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 				: ui::prompt_name(ui::Prompt::Square) + " switches between a service and all sources.";
 	} else if (searching) {
 		title = "Searching" + std::string(1 + (int)(cursor_time_ * 2.0f) % 3, '.');
-		lead = "Asking the selected sources for \"" + query_ + "\".";
+		lead = "Asking the selected sources for \"" + field_.text() + "\".";
 		hint = "Results appear row by row as each add-on and server answers.";
 	} else {
 		title = "No results";
-		lead = "Nothing matched \"" + query_ + "\".";
+		lead = "Nothing matched \"" + field_.text() + "\".";
 		hint = "Check the spelling, or press " + ui::prompt_name(ui::Prompt::Square) +
 				" to search a different source.";
 	}
@@ -745,7 +793,7 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 }
 
 void SearchScreen::draw(Renderer &r) {
-	const bool searching = search_delay_ > 0 || (filter_ <= 1 && query_ != stremio().search_query()) ||
+	const bool searching = search_delay_ > 0 || (filter_ <= 1 && field_.text() != stremio().search_query()) ||
 			(service_loading_ > 0);
 	if (rows_.empty()) draw_empty(r, searching);
 	float y = results_top() - content_scroll_ - wheel_scroll_;
@@ -773,55 +821,19 @@ void SearchScreen::draw(Renderer &r) {
 	r.rect(0, 0, W, results_top() - S(12), theme::BASE_100);
 	r.text(fonts_.page_header, "Search", margin_x(), S(96), theme::BASE_CONTENT);
 
-	const float ring = area_ == FIELD ? 1.0f : 0.0f;
-	ui::begin_focus(r, margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
-	r.rounded_rect(margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), theme::BASE_200);
-	r.pop();
+	// The query field: one shared widget, so its caret, selection, scrolling and
+	// right-click menu are the same as every other field in the app.
+	ui::TextFieldPaint paint;
+	paint.focused = area_ == FIELD;
+	paint.time = cursor_time_;
+#if defined(_WIN32)
+	paint.placeholder = "Type to search";
+#else
+	paint.placeholder = "Press " + ui::prompt_name(ui::Prompt::Accept) + " to type";
+#endif
+	ui::text_field(r, fonts_.card_title, field_, field_scroll_, margin_x(), content_top(), view_w(), query_h(), S(20), paint);
 #if !defined(STREMIO_PS4)
 	ui::mouse_target(MOUSE_FIELD, margin_x(), content_top(), view_w(), query_h());
-#endif
-	const float qx = margin_x() + S(20), qy = content_top() + query_h() / 2 + S(10);
-	if (query_.empty()) {
-#if defined(_WIN32)
-		text_shift_ = 0;
-		r.text(fonts_.card_title, "Type to search", qx, qy, theme::BASE_CONTENT_MUTED);
-#else
-		r.text(fonts_.card_title, "Press " + ui::prompt_name(ui::Prompt::Accept) + " to type", qx, qy,
-				theme::BASE_CONTENT_MUTED);
-#endif
-	} else {
-#if defined(_WIN32)
-		// Keep the caret inside the field. A long query scrolls horizontally;
-		// the same shift maps a click back to a byte.
-		const float text_w = view_w() - S(48);
-		text_shift_ = 0;
-		const float caret_px = text_advance(caret_);
-		if (caret_px > text_w) text_shift_ = caret_px - text_w;
-		size_t first = 0;
-		while (first < query_.size()) {
-			const size_t next = ui::text_next(query_, first);
-			if (text_advance(next) > text_shift_) break;
-			first = next;
-		}
-		const size_t start = std::min(caret_, anchor_);
-		const size_t end = std::max(caret_, anchor_);
-		if (end > start) {
-			const float sx = std::max(qx, qx + text_advance(start) - text_shift_);
-			const float ex = std::min(qx + text_w, qx + text_advance(end) - text_shift_);
-			if (ex > sx)
-				r.rect(sx, content_top() + S(16), ex - sx, query_h() - S(32), theme::PRIMARY.with_alpha(0.30f));
-		}
-		const std::string visible = fonts_.card_title.ellipsize(query_.substr(first), text_w + S(8));
-		r.text(fonts_.card_title, visible, qx + text_advance(first) - text_shift_, qy, theme::BASE_CONTENT);
-#else
-		r.text(fonts_.card_title, query_, qx, qy, theme::BASE_CONTENT);
-#endif
-	}
-#if defined(_WIN32)
-	if (area_ == FIELD && (dragging_text_ || std::fmod(cursor_time_, 1.0f) < 0.55f)) {
-		const float cx = std::clamp(qx + text_advance(caret_) - text_shift_, qx, qx + view_w() - S(48));
-		r.rect(cx, content_top() + S(17), S(2), query_h() - S(34), theme::PRIMARY);
-	}
 #endif
 
 	// Source chips. The selected one is clear; the rest are quiet.
@@ -850,4 +862,7 @@ void SearchScreen::draw(Renderer &r) {
 
 	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
 	bar_.draw(r, fonts_);
+#if !defined(STREMIO_PS4)
+	menu_.draw(r, fonts_.body, menu_hover_);
+#endif
 }

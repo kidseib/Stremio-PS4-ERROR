@@ -73,6 +73,13 @@ public:
 		(void)y;
 	}
 	virtual void mouse_wheel(float delta) { (void)delta; }
+	// Right-click on a target: a context menu where one makes sense (text
+	// fields, cards). `x` and `y` are in canvas pixels.
+	virtual void mouse_right_click(int target, float x, float y) {
+		(void)target;
+		(void)x;
+		(void)y;
+	}
 #endif
 };
 

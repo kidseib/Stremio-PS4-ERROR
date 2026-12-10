@@ -1,6 +1,7 @@
 #include "components.h"
 
 #if !defined(STREMIO_PS4)
+#include "../platform/platform.h"
 #include "mouse_targets.h"
 #endif
 
@@ -197,6 +198,49 @@ void mouse_begin_frame() { g_mouse_targets.begin(); }
 void mouse_target(int id, float x, float y, float w, float h) { g_mouse_targets.add(id, x, y, w, h); }
 
 int mouse_hit(float x, float y) { return g_mouse_targets.hit(x, y); }
+
+namespace {
+int g_hovered = -1;   // the control under the pointer
+int g_pressed = -1;   // the control the left button went down on
+bool g_held = false;  // ... and the button is still down
+} // namespace
+
+void mouse_set_state(int hovered, int pressed, bool held) {
+	g_hovered = hovered;
+	if (held) {
+		if (pressed != g_pressed && pressed >= 0) g_pressed = pressed;
+	} else {
+		g_pressed = -1;
+	}
+	g_held = held;
+}
+
+int mouse_clicks() {
+#if defined(_WIN32)
+	return platform::mouse().clicks >= 2 ? 2 : 1;
+#else
+	return 1;
+#endif
+}
+
+bool mouse_shift() {
+#if defined(_WIN32)
+	return platform::mouse().shift;
+#else
+	return false;
+#endif
+}
+
+void mouse_draw_states(Renderer &r) {
+	auto tint = [&](int id, float alpha) {
+		if (id < 0 || id == MOUSE_BACK) return;
+		const MouseRect *rect = g_mouse_targets.find(id);
+		if (!rect) return;
+		r.rounded_rect(rect->x, rect->y, rect->w, rect->h, S(10), rgb(0xFFFFFF).with_alpha(alpha));
+	};
+	if (g_held) tint(g_pressed, 0.16f); // pushed in
+	tint(g_hovered, 0.05f);             // under the pointer
+}
 
 void mouse_back_edge(float width) { g_mouse_targets.add(MOUSE_BACK, 0, 0, width, 1080); }
 
@@ -418,6 +462,159 @@ float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float
 	}
 	return list.empty() ? 0 : cx - gap - x;
 }
+
+namespace {
+
+size_t utf8_length(unsigned char c) {
+	if (c < 0x80) return 1;
+	if ((c >> 5) == 0x6) return 2;
+	if ((c >> 4) == 0xE) return 3;
+	if ((c >> 3) == 0x1E) return 4;
+	return 1;
+}
+
+// The byte start of character `index` in a UTF-8 string.
+size_t byte_of_char(const std::string &utf8, size_t index) {
+	size_t at = 0;
+	for (size_t n = 0; n < index && at < utf8.size(); n++) at += utf8_length((unsigned char)utf8[at]);
+	return std::min(at, utf8.size());
+}
+
+// How many whole characters come before `bytes`.
+size_t chars_before(const std::string &utf8, size_t bytes) {
+	size_t count = 0, at = 0;
+	while (at < utf8.size() && at < bytes) {
+		at += utf8_length((unsigned char)utf8[at]);
+		count++;
+	}
+	return count;
+}
+
+size_t char_count(const std::string &utf8) { return chars_before(utf8, utf8.size()); }
+
+// The pixel start of every character, plus the end of the last one.
+std::vector<float> char_offsets(Font &font, const std::string &utf8) {
+	std::vector<float> offsets;
+	const size_t count = char_count(utf8);
+	offsets.reserve(count + 1);
+	offsets.push_back(0.0f);
+	for (size_t i = 0; i < count; i++) {
+		offsets.push_back(font.measure(utf8.substr(0, byte_of_char(utf8, i + 1))));
+	}
+	return offsets;
+}
+
+} // namespace
+
+void text_field(Renderer &r, Font &font, TextField &field, float &scroll, float x, float y, float w, float h,
+		float pad, const TextFieldPaint &paint) {
+	const float R = theme::radius_field();
+	if (paint.focused) {
+		const float t = theme::focus_ring();
+		r.rounded_rect(x - t, y - t, w + 2 * t, h + 2 * t, R + t, theme::PRIMARY);
+	}
+	r.rounded_rect(x, y, w, h, R, paint.focused ? theme::BASE_200 : mix(theme::BASE_200, theme::BASE_300, 0.35f));
+
+	const float room = std::max(S(24), w - pad * 2);
+	const float baseline = y + h / 2 + font.size() * 0.36f;
+	const float tx = x + pad;
+	const std::string shown = field.shown();
+	const std::vector<float> offsets = char_offsets(font, shown);
+	const size_t total = offsets.size() - 1;
+	const size_t caret_char = std::min(chars_before(field.text(), field.caret()), total);
+	const size_t anchor_char = std::min(chars_before(field.text(), field.anchor()), total);
+
+	if (field.empty() && !paint.placeholder.empty()) {
+		scroll = 0;
+		r.text(font, font.ellipsize(paint.placeholder, room), tx, baseline, theme::BASE_CONTENT_MUTED);
+		return;
+	}
+
+	// Keep the caret inside the box; long values scroll instead of running on.
+	if (offsets[caret_char] - scroll > room) scroll = offsets[caret_char] - room;
+	if (offsets[caret_char] - scroll < 0) scroll = offsets[caret_char];
+	scroll = std::max(0.0f, scroll);
+
+	size_t first = 0;
+	while (first < total && offsets[first + 1] - scroll <= 0) first++;
+	size_t last = first;
+	while (last < total && offsets[last + 1] - scroll <= room) last++;
+
+	// Selection behind the text, so the glyphs stay readable on top.
+	if (field.has_selection() && paint.focused) {
+		const size_t from = std::min(caret_char, anchor_char), to = std::max(caret_char, anchor_char);
+		const float sx = std::max(0.0f, offsets[from] - scroll);
+		const float ex = std::min(room, offsets[to] - scroll);
+		if (ex > sx)
+			r.rect(tx + sx, baseline - font.size() * 0.95f, ex - sx, font.size() * 1.25f, theme::PRIMARY.with_alpha(0.30f));
+	}
+
+	const std::string visible = shown.substr(byte_of_char(shown, first), byte_of_char(shown, last) - byte_of_char(shown, first));
+	if (!visible.empty()) r.text(font, visible, tx + offsets[first] - scroll, baseline, theme::BASE_CONTENT);
+
+	if (paint.caret && paint.focused && std::fmod(paint.time, 1.0) < 0.55) {
+		const float cx = std::clamp(tx + offsets[caret_char] - scroll, tx, tx + room);
+		r.rect(cx, baseline - font.size() * 0.85f, std::max(S(2), S(2)), font.size() * 1.1f, theme::PRIMARY);
+	}
+}
+
+#if !defined(STREMIO_PS4)
+namespace {
+const float MENU_ROW = 44.0f; // at 100% UI scale
+const char *MENU_LABEL[ui::TextMenu::ACT_COUNT] = { "Cut", "Copy", "Paste", "Select all" };
+} // namespace
+
+void TextMenu::open(float x, float y, bool has_selection, bool password, bool clipboard_has_text) {
+	enabled_[ACT_CUT] = has_selection && !password;
+	enabled_[ACT_COPY] = has_selection && !password;
+	enabled_[ACT_PASTE] = clipboard_has_text;
+	enabled_[ACT_SELECT_ALL] = true;
+	open_ = true;
+	selected_ = enabled_[ACT_CUT] ? ACT_CUT : enabled_[ACT_PASTE] ? ACT_PASTE : ACT_SELECT_ALL;
+	w_ = S(196);
+	h_ = S(MENU_ROW) * ACT_COUNT + S(12);
+	// Open inside the window, with the pointer at the top-left corner of the
+	// first row, as a Windows context menu does.
+	x_ = std::clamp(x, S(8), 1920 - w_ - S(8));
+	y_ = std::clamp(y, S(8), 1080 - h_ - S(8));
+}
+
+bool TextMenu::hit(float x, float y) const {
+	return open_ && x >= x_ && x < x_ + w_ && y >= y_ && y < y_ + h_;
+}
+
+void TextMenu::select(int index) {
+	if (index >= 0 && index < ACT_COUNT) selected_ = index;
+}
+
+// Steps to the next row a menu can offer, wrapping, so Up and Down skip the
+// rows this moment cannot use.
+void TextMenu::move(int delta) {
+	if (delta == 0) return;
+	for (int step = 1; step <= ACT_COUNT; step++) {
+		const int candidate = ((selected_ + delta * step) % ACT_COUNT + ACT_COUNT) % ACT_COUNT;
+		if (enabled_[candidate]) {
+			selected_ = candidate;
+			return;
+		}
+	}
+}
+
+void TextMenu::draw(Renderer &r, Font &font, int hovered) const {
+	if (!open_) return;
+	r.rounded_rect(x_ - S(3), y_ - S(3), w_ + S(6), h_ + S(6), theme::radius_field() + S(3), rgb(0x000000).with_alpha(0.45f));
+	r.rounded_rect(x_, y_, w_, h_, theme::radius_field(), mix(theme::BASE_200, theme::BASE_300, 0.55f));
+	const float row_h = S(MENU_ROW);
+	for (int i = 0; i < ACT_COUNT; i++) {
+		const float ry = y_ + S(6) + i * row_h;
+		const bool hot = enabled_[i] && (hovered == i || (hovered < 0 && i == selected_));
+		if (hot) r.rounded_rect(x_ + S(6), ry, w_ - S(12), row_h, S(8), theme::PRIMARY.with_alpha(0.28f));
+		r.text(font, MENU_LABEL[i], x_ + S(16), ry + row_h / 2 + font.size() * 0.36f,
+				enabled_[i] ? theme::BASE_CONTENT : theme::BASE_CONTENT.with_alpha(0.35f));
+		if (enabled_[i]) mouse_target(MOUSE_TEXT_MENU + i, x_ + S(6), ry, w_ - S(12), row_h);
+	}
+}
+#endif
 
 void Toast::show(const std::string &text, bool error) {
 	text_ = text;

@@ -74,8 +74,8 @@ std::mutex g_log_mutex;
 int g_logical_w = 1920, g_logical_h = 1080;
 std::string g_base_path;
 std::string g_typed;
+std::vector<platform::EditKeyEvent> g_edit_keys;
 bool g_text_active = false;
-bool g_text_backspace = false;
 platform::Mouse g_mouse;
 bool g_fullscreen = false;
 bool g_quit = false;
@@ -111,8 +111,7 @@ void update_mouse_position(int mx, int my) {
 	g_mouse.inside = true;
 }
 
-std::wstring widen(const std::string &text) {
-	if (text.empty()) return std::wstring();
+std::wstring widen(const std::string &text) {	if (text.empty()) return std::wstring();
 	const int n = MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0);
 	std::wstring out((size_t)n, L'\0');
 	MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), out.data(), n);
@@ -370,6 +369,38 @@ void debug_before_swap() {
 	debug_read_strip("back_before_swap");
 }
 
+// Decodes one key press into the field action a PC user expects. False for a
+// key the field does not own, so it still reaches the menu bindings.
+bool edit_key_of(const SDL_Event &e, std::vector<platform::EditKeyEvent> &queue) {
+	const SDL_Keymod mod = (SDL_Keymod)e.key.keysym.mod;
+	const bool ctrl = (mod & KMOD_CTRL) != 0;
+	const bool shift = (mod & KMOD_SHIFT) != 0;
+	if (mod & KMOD_ALT) return false;
+	platform::EditKeyEvent event;
+	event.shift = shift;
+	switch (e.key.keysym.sym) {
+		case SDLK_a: if (!ctrl) return false; event.key = platform::EditKey::SelectAll; break;
+		case SDLK_c: if (!ctrl) return false; event.key = platform::EditKey::Copy; break;
+		case SDLK_x: if (!ctrl) return false; event.key = platform::EditKey::Cut; break;
+		case SDLK_v: if (!ctrl) return false; event.key = platform::EditKey::Paste; break;
+		case SDLK_INSERT:
+			// Shift+Insert pastes and Ctrl+Insert copies, as in every Windows field.
+			if (ctrl) event.key = platform::EditKey::Copy;
+			else if (shift) event.key = platform::EditKey::Paste;
+			else return false;
+			break;
+		case SDLK_BACKSPACE: event.key = platform::EditKey::Backspace; break;
+		case SDLK_DELETE: event.key = platform::EditKey::Delete; break;
+		case SDLK_HOME: event.key = platform::EditKey::Home; break;
+		case SDLK_END: event.key = platform::EditKey::End; break;
+		case SDLK_LEFT: event.key = ctrl ? platform::EditKey::WordLeft : platform::EditKey::Left; break;
+		case SDLK_RIGHT: event.key = ctrl ? platform::EditKey::WordRight : platform::EditKey::Right; break;
+		default: return false;
+	}
+	queue.push_back(event);
+	return true;
+}
+
 } // namespace
 
 namespace platform {
@@ -400,6 +431,8 @@ bool init(int width, int height) {
 		log("SDL_CreateWindow failed: %s", SDL_GetError());
 		return false;
 	}
+	// A PC window that cannot be dragged smaller than its content still reads.
+	SDL_SetWindowMinimumSize(g_window, 800, 450);
 	// Prism draws its own arrow, so the OS pointer must not sit on top of it.
 	SDL_ShowCursor(SDL_DISABLE);
 	SDL_SysWMinfo info;
@@ -432,10 +465,15 @@ bool init(int width, int height) {
 
 bool poll(uint32_t &held) {
 	const bool was_held = g_mouse.left_held;
-	g_mouse.moved = false;
+		g_mouse.moved = false;
 	g_mouse.left_clicked = false;
 	g_mouse.left_up = false;
+	g_mouse.right_clicked = false;
+	g_mouse.clicks = 0;
 	g_mouse.wheel = 0;
+	const SDL_Keymod mods = SDL_GetModState();
+	g_mouse.ctrl = (mods & KMOD_CTRL) != 0;
+	g_mouse.shift = (mods & KMOD_SHIFT) != 0;
 	SDL_Event e;
 	while (SDL_PollEvent(&e)) {
 		if (e.type == SDL_QUIT) {
@@ -451,6 +489,12 @@ bool poll(uint32_t &held) {
 			if (e.button.button == SDL_BUTTON_LEFT) {
 				g_mouse.left_clicked = true;
 				g_mouse.left_held = true;
+				// SDL counts a double-click itself, so a word select needs no
+				// timing code in the UI.
+				g_mouse.clicks = e.button.clicks > 0 ? e.button.clicks : 1;
+				g_mouse.visible = g_mouse.inside;
+			} else if (e.button.button == SDL_BUTTON_RIGHT) {
+				g_mouse.right_clicked = true;
 				g_mouse.visible = g_mouse.inside;
 			}
 		} else if (e.type == SDL_MOUSEBUTTONUP) {
@@ -468,10 +512,10 @@ bool poll(uint32_t &held) {
 		} else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_ENTER) {
 			g_mouse.inside = true;
 		} else if (e.type == SDL_TEXTINPUT && g_text_active) {
-			g_typed += e.text.text;
-		} else if (e.type == SDL_KEYDOWN && g_text_active && e.key.keysym.sym == SDLK_BACKSPACE) {
-			// Physical Backspace edits the field; it must not also become Back.
-			g_text_backspace = true;
+			// Ctrl+V and the other shortcuts must not also type their letter.
+			if ((SDL_GetModState() & KMOD_CTRL) == 0) g_typed += e.text.text;
+		} else if (e.type == SDL_KEYDOWN && g_text_active && edit_key_of(e, g_edit_keys)) {
+			// An editing key edits the field; it never becomes Back or a menu key.
 			g_mouse.visible = false;
 		} else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
 			const bool alt = (e.key.keysym.mod & KMOD_ALT) != 0;
@@ -503,9 +547,12 @@ bool poll(uint32_t &held) {
 		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_PAGE_DOWN;
 		if (k[SDL_SCANCODE_T]) held |= BUTTON_TRIANGLE;
 		if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
+		if (k[SDL_SCANCODE_TAB]) held |= (mods & KMOD_SHIFT) ? BUTTON_SHIFT_TAB : BUTTON_TAB;
 	} else {
 		// In a text field, Enter submits and printable keys only type.
 		if (k[SDL_SCANCODE_RETURN]) held |= BUTTON_OPTIONS;
+		// Tab leaves the field for the next group of controls.
+		if (k[SDL_SCANCODE_TAB]) held |= (mods & KMOD_SHIFT) ? BUTTON_SHIFT_TAB : BUTTON_TAB;
 		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_PAGE_UP;
 		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_PAGE_DOWN;
 	}
@@ -546,10 +593,39 @@ bool poll(uint32_t &held) {
 
 const Mouse &mouse() { return g_mouse; }
 
-bool take_text_backspace() {
-	const bool value = g_text_backspace;
-	g_text_backspace = false;
-	return value;
+bool take_edit_key(EditKeyEvent &event) {
+	if (g_edit_keys.empty()) return false;
+	event = g_edit_keys.front();
+	g_edit_keys.erase(g_edit_keys.begin());
+	return true;
+}
+
+bool read_text(std::string &out) {
+	out.clear();
+	if (!OpenClipboard(g_hwnd)) return false;
+	bool ok = false;
+	if (HANDLE handle = GetClipboardData(CF_UNICODETEXT)) {
+		if (const wchar_t *text = (const wchar_t *)GlobalLock(handle)) {
+			out = narrow(text);
+			GlobalUnlock(handle);
+			ok = true;
+		}
+	} else if (HANDLE ansi = GetClipboardData(CF_TEXT)) {
+		// An old program put bytes on the clipboard: read them as the ANSI code
+		// page, which is what they are.
+		if (const char *text = (const char *)GlobalLock(ansi)) {
+			const int n = MultiByteToWideChar(CP_ACP, 0, text, -1, nullptr, 0);
+			std::wstring wide((size_t)(n > 0 ? n - 1 : 0), L'\0');
+			if (n > 1) MultiByteToWideChar(CP_ACP, 0, text, -1, wide.data(), n);
+			GlobalUnlock(ansi);
+			out = narrow(wide);
+			ok = true;
+		}
+	}
+	CloseClipboard();
+	// A trailing line break is not part of the value the user meant to paste.
+	while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+	return ok && !out.empty();
 }
 
 void present() {
@@ -764,7 +840,7 @@ void set_text_input_active(bool active) {
 	if (active == g_text_active) return;
 	g_text_active = active;
 	g_typed.clear();
-	g_text_backspace = false; // a stale Backspace must not edit the next field
+	g_edit_keys.clear(); // a stale key must not edit the next field
 	if (active) SDL_StartTextInput();
 	else SDL_StopTextInput();
 }

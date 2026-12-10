@@ -38,6 +38,7 @@ public:
 	void mouse_drag(int target, float x, float y) override;
 	void mouse_up(int target, float x, float y) override;
 	void mouse_wheel(float delta) override;
+	void mouse_right_click(int target, float x, float y) override;
 #endif
 
 private:
@@ -58,14 +59,16 @@ private:
 	bool stremio_offered() const; // Stremio is not hidden or blocked for this profile
 	int service_base() const { return stremio_offered() ? 2 : 1; }
 	CardRow row_for_service(const Service &service) const;
-	size_t caret_at(float x);
-	float text_advance(size_t bytes);
+#if !defined(STREMIO_PS4)
+	void apply_menu(ui::TextMenu::Action action);
+#endif
 
 	Fonts &fonts_;
 	Navigator &navigator_;
 	tabs::TabBar bar_{ tabs::SEARCH };
 	Area area_ = FIELD;
-	std::string query_;
+	// The query is one real text field: caret, selection, clipboard, word motion.
+	ui::TextField field_;
 	float search_delay_ = -1; // seconds until the typed query is searched
 	std::vector<CardRow> rows_;      // assembled view (Stremio + services)
 	std::vector<CardRow> service_rows_; // one row per asked server
@@ -84,10 +87,12 @@ private:
 	int row_ = 0;
 	float content_scroll_ = 0;
 	float wheel_scroll_ = 0; // pixel scroll under the pointer; pad movement clears it
-	float text_shift_ = 0;   // horizontal scroll that keeps the caret inside the field
-	size_t caret_ = 0;       // byte offset in query_
-	size_t anchor_ = 0;      // selection anchor; equal to caret_ when collapsed
+	float field_scroll_ = 0; // horizontal scroll of the query field
 	bool dragging_text_ = false;
+#if !defined(STREMIO_PS4)
+	ui::TextMenu menu_;
+	int menu_hover_ = -1;
+#endif
 	int seen_search_rev_ = -1;
 	float cursor_time_ = 0;
 	ui::Toast toast_;

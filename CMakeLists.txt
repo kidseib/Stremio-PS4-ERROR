@@ -103,6 +103,7 @@ if(WIN32)
         src/ui/display_settings_screen.cpp
         src/ui/card.cpp
         src/ui/components.cpp
+        src/ui/text_field.cpp
         src/ui/tab_bar.cpp
         src/ui/prism.cpp
         src/ui/theme.cpp
@@ -368,6 +369,7 @@ add_executable(stremio_ps4
     src/ui/display_settings_screen.cpp
   src/ui/card.cpp
     src/ui/components.cpp
+    src/ui/text_field.cpp
     src/ui/tab_bar.cpp
     src/ui/prism.cpp
     src/ui/theme.cpp
@@ -433,6 +435,8 @@ if(STREMIO_TESTS)
         tests/test_theme.cpp
         tests/test_ui_mouse.cpp
         tests/test_chip_window.cpp
+        tests/test_text_field.cpp
+        src/ui/text_field.cpp
         tests/test_models.cpp
         tests/test_artwork.cpp
         tests/test_nav_policy.cpp

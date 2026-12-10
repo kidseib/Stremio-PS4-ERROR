@@ -22,6 +22,15 @@ public:
 		items_[count_++] = { id, x, y, w, h };
 	}
 
+	// The rectangle of one id, for drawing its hover or pressed state.
+	const MouseRect *find(int id) const {
+		if (id < 0) return nullptr;
+		for (int i = count_ - 1; i >= 0; i--) {
+			if (items_[i].id == id) return &items_[i];
+		}
+		return nullptr;
+	}
+
 	int hit(float x, float y) const {
 		for (int i = count_ - 1; i >= 0; i--) {
 			const MouseRect &t = items_[i];

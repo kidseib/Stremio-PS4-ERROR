@@ -363,6 +363,10 @@ int main(int argc, char **argv) {
 			if (m.left_held && m.moved) top.mouse_drag(hit, m.x, m.y);
 			if (m.left_up) top.mouse_up(hit, m.x, m.y);
 			if (m.wheel != 0) top.mouse_wheel(m.wheel);
+			// A right-click opens the context menu of whatever is under it.
+			if (m.right_clicked) top.mouse_right_click(hit, m.x, m.y);
+			// Hover and pressed tints, drawn after the screen below.
+			ui::mouse_set_state(hit, hit, m.left_held);
 		}
 		if (injected_select) pressed |= platform::BUTTON_ACCEPT;
 #endif
@@ -374,6 +378,9 @@ int main(int argc, char **argv) {
 		ui::mouse_begin_frame();
 #endif
 		top.draw(renderer);
+#if defined(_WIN32)
+		ui::mouse_draw_states(renderer);
+#endif
 		if (saver_active) {
 			const float fade = (float)std::min(1.0, (now - saver_since) / 0.6);
 			screensaver::draw(renderer, fonts, saver, now - saver_since, fade);
