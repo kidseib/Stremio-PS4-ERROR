@@ -1,13 +1,13 @@
 #include "cache.h"
 
 #include "../platform/platform.h"
+#include "../platform/threads.h"
 #include "sha1.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <mutex>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -22,7 +22,9 @@ namespace cache {
 
 namespace {
 
-std::mutex g_mutex;
+// The console's mutex type, like the rest of the engine (platform/threads.h);
+// the standard one pulls in another threading dependency for the PS4 build.
+threads::Mutex g_mutex;
 std::string g_dir;
 uint64_t g_max = 0;
 uint64_t g_used = 0;
@@ -147,7 +149,7 @@ uint64_t enforce_locked(const std::string &keep, uint64_t needed) {
 } // namespace
 
 void set(const std::string &dir, uint64_t max_bytes) {
-	std::lock_guard<std::mutex> lock(g_mutex);
+	threads::Lock lock(g_mutex);
 	g_dir = dir;
 	if (!g_dir.empty() && g_dir.back() != '/' && g_dir.back() != '\\') g_dir += '/';
 	g_max = max_bytes;
@@ -159,7 +161,7 @@ void set(const std::string &dir, uint64_t max_bytes) {
 // A profile switch changes the cap without a restart: take it now and shrink
 // what is already on disk to it, oldest torrents first.
 void set_cap(uint64_t max_bytes) {
-	std::lock_guard<std::mutex> lock(g_mutex);
+	threads::Lock lock(g_mutex);
 	if (g_max == max_bytes) return;
 	g_max = max_bytes;
 	g_scanned = false;
@@ -170,22 +172,22 @@ void set_cap(uint64_t max_bytes) {
 }
 
 bool enabled() {
-	std::lock_guard<std::mutex> lock(g_mutex);
+	threads::Lock lock(g_mutex);
 	return !g_dir.empty() && g_max > 0;
 }
 
 std::string dir() {
-	std::lock_guard<std::mutex> lock(g_mutex);
+	threads::Lock lock(g_mutex);
 	return g_dir;
 }
 
 uint64_t max_bytes() {
-	std::lock_guard<std::mutex> lock(g_mutex);
+	threads::Lock lock(g_mutex);
 	return g_max;
 }
 
 std::string folder_for(const uint8_t info_hash[20]) {
-	std::lock_guard<std::mutex> lock(g_mutex);
+	threads::Lock lock(g_mutex);
 	if (g_dir.empty()) return std::string();
 	return g_dir + hex_of(info_hash) + "/";
 }
@@ -216,7 +218,7 @@ bool load(const uint8_t info_hash[20], int index, std::vector<uint8_t> &out) {
 }
 
 bool store(const uint8_t info_hash[20], int index, const std::vector<uint8_t> &data) {
-	std::lock_guard<std::mutex> lock(g_mutex);
+	threads::Lock lock(g_mutex);
 	if (g_dir.empty() || g_max == 0 || data.empty()) return false;
 	const std::string keep = hex_of(info_hash);
 	const std::string folder = g_dir + keep + "/";
@@ -272,7 +274,7 @@ std::vector<int> cached(const uint8_t info_hash[20]) {
 }
 
 uint64_t total_bytes() {
-	std::lock_guard<std::mutex> lock(g_mutex);
+	threads::Lock lock(g_mutex);
 	uint64_t total = 0;
 	for (const Folder &folder : folders()) total += folder.bytes;
 	g_used = total;
@@ -281,7 +283,7 @@ uint64_t total_bytes() {
 }
 
 uint64_t enforce(const uint8_t keep_hash[20]) {
-	std::lock_guard<std::mutex> lock(g_mutex);
+	threads::Lock lock(g_mutex);
 	return enforce_locked(hex_of(keep_hash), 0);
 }
 
