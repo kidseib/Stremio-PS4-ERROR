@@ -1,7 +1,9 @@
 #include "components.h"
 
-#if !defined(STREMIO_PS4)
+// Button bits are shared with the console (the quick-action menu reads them),
+// so this header is needed by every build.
 #include "../platform/platform.h"
+#if !defined(STREMIO_PS4)
 #include "mouse_targets.h"
 #endif
 
@@ -336,7 +338,7 @@ float draw_face_cap(Renderer &r, Font &font, Prompt prompt, float x, float basel
 	const float g = h * 0.58f;
 	auto bar = [&](float x1, float y1, float x2, float y2, float thickness, const Color &color) {
 		const float dx = x2 - x1, dy = y2 - y1;
-		const float len = std::max(S(1), std::sqrt(dx * dx + dy * dy));
+		const float len = std::max(1.0f, (float)std::sqrt(dx * dx + dy * dy));
 		const float nx = -dy / len * thickness / 2, ny = dx / len * thickness / 2;
 		r.triangle(x1 + nx, y1 + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, color);
 		r.triangle(x1 + nx, y1 + ny, x2 - nx, y2 - ny, x1 - nx, y1 - ny, color);
