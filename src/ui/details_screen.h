@@ -40,6 +40,7 @@ private:
 	struct ListState {
 		int selected = 0;
 		float scroll = 0;
+		float wheel = 0; // pixel scroll under the pointer; pad movement clears it
 		std::vector<float> focus; // animated per row
 	};
 	void on_meta(const MetaItem &meta);
@@ -93,7 +94,12 @@ private:
 		Color tag_bg, tag_fg;
 	};
 	void draw_list(Renderer &r, ListState &list, const std::vector<ListRow> &rows, int active, float x, float y, float w,
-			float h);
+			float h, int mouse_base);
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
+#endif
 	// 1.9.0 source filters: resolution is the primary row (All, 4K, 1080p,
 	// 720p, 480p, Other), always present. The add-on/provider filter is
 	// secondary: L1/R1 cycles it, and the current choice is named beside the
@@ -130,6 +136,7 @@ private:
 	bool filter_focused_ = false;
 	std::vector<float> filter_focus_;
 	float filter_scroll_ = 0;
+	int hover_filter_ = -1; // the filter chip under the pointer, -1 when none
 	bool streams_loading_ = false, streams_done_ = false;
 	std::string streams_status_;
 

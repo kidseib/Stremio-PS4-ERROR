@@ -32,6 +32,10 @@
 #include <map>
 
 namespace {
+// Mouse target ranges on this page. The action row uses 0..action_count-1.
+constexpr int DETAILS_MOUSE_FILTER_BASE = 3000;
+constexpr int DETAILS_MOUSE_EPISODE_BASE = 4000;
+constexpr int DETAILS_MOUSE_STREAM_BASE = 6000;
 
 using theme::S;
 
@@ -155,6 +159,79 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 		streams_status_ = "Loading episodes\xE2\x80\xA6";
 	}
 }
+
+#if !defined(STREMIO_PS4)
+void DetailsScreen::mouse_hover(int target) {
+	hover_filter_ = -1;
+	if (target >= 0 && target < action_count()) {
+		actions_focused_ = true;
+		filter_focused_ = false;
+		action_ = target;
+		return;
+	}
+	if (target >= DETAILS_MOUSE_FILTER_BASE && target < DETAILS_MOUSE_FILTER_BASE + 6) {
+		actions_focused_ = false;
+		filter_focused_ = true;
+		hover_filter_ = target - DETAILS_MOUSE_FILTER_BASE;
+		return;
+	}
+	if (target >= DETAILS_MOUSE_EPISODE_BASE && target < DETAILS_MOUSE_STREAM_BASE) {
+		const int i = target - DETAILS_MOUSE_EPISODE_BASE;
+		if (i >= 0 && i < (int)meta_.videos.size()) {
+			actions_focused_ = false;
+			filter_focused_ = false;
+			column_ = 0;
+			episodes_list_.selected = i;
+		}
+		return;
+	}
+	if (target >= DETAILS_MOUSE_STREAM_BASE) {
+		const int i = target - DETAILS_MOUSE_STREAM_BASE;
+		if (i >= 0 && i < source_row_count()) {
+			actions_focused_ = false;
+			filter_focused_ = false;
+			column_ = 1;
+			streams_list_.selected = i;
+		}
+	}
+}
+
+bool DetailsScreen::mouse_click(int target) {
+	if (target >= 0 && target < action_count()) {
+		mouse_hover(target);
+		return true; // Select runs the action
+	}
+	if (target >= DETAILS_MOUSE_FILTER_BASE && target < DETAILS_MOUSE_FILTER_BASE + 6) {
+		mouse_hover(target);
+		set_filter(target - DETAILS_MOUSE_FILTER_BASE);
+		return false; // the filter is applied directly, not through Select
+	}
+	if (target >= DETAILS_MOUSE_EPISODE_BASE) {
+		mouse_hover(target);
+		return (column_ == 0 && !meta_.videos.empty()) || (column_ == 1 && source_row_count() > 0);
+	}
+	return false;
+}
+
+void DetailsScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	const int step = delta > 0 ? -1 : 1;
+	if (actions_focused_) {
+		action_ = std::clamp(action_ + step, 0, action_count() - 1);
+	} else if (filter_focused_) {
+		set_filter(std::clamp(filter_ + step, 0, 5));
+	} else {
+		ListState &list = column_ == 0 ? episodes_list_ : streams_list_;
+		const int count = column_ == 0 ? (int)meta_.videos.size() : source_row_count();
+		if (count <= 0) return;
+		const float view = column_ == 1 && has_filter() ? list_h() - filter_space() : list_h();
+		const float content_h = count * (row_h() + row_gap()) - row_gap();
+		const float max_scroll = std::max(0.0f, content_h - view);
+		const float total = std::clamp(list.scroll + list.wheel - delta * S(90), 0.0f, max_scroll);
+		list.wheel = total - list.scroll;
+	}
+}
+#endif
 
 void DetailsScreen::on_meta(const MetaItem &meta) {
 	has_meta_ = true;
@@ -1077,6 +1154,8 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 			}
 		}
 		const int count = column_ == 0 ? (int)meta_.videos.size() : source_row_count();
+		// A pad press takes the list back from the pointer.
+		if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) list.wheel = 0;
 		if (pressed & platform::BUTTON_UP) {
 			if (column_ == 1 && list.selected == 0 && has_filter()) filter_focused_ = true;
 			else if (list.selected == 0) actions_focused_ = true;
@@ -1113,6 +1192,13 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		}
 		const float view = c == 1 && has_filter() ? list_h() - filter_space() : list_h();
 		l.scroll = ui::follow(l.scroll, l.selected * (row_h() + row_gap()), row_h(), view, dt);
+		// The pointer offset is a position in the list, not a bonus on top of the
+		// selected row. Clamped at 0 it could only travel below that row and was
+		// pinned at 0 once the selection reached the end, so the list scrolled
+		// down and then would not scroll back up.
+		const int rows = c == 0 ? (int)meta_.videos.size() : source_row_count();
+		const float content_h = rows * (row_h() + row_gap()) - row_gap();
+		l.wheel = std::clamp(l.scroll + l.wheel, 0.0f, std::max(0.0f, content_h - view)) - l.scroll;
 	}
 	for (int i = 0; i < action_count(); i++) {
 		action_focus_[i] = ui::approach(action_focus_[i], actions_focused_ && i == action_ ? 1.0f : 0.0f, dt);
@@ -1133,11 +1219,14 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 }
 
 void DetailsScreen::draw_list(Renderer &r, ListState &list, const std::vector<ListRow> &rows, int active, float x,
-		float y, float w, float h) {
+		float y, float w, float h, int mouse_base) {
 	const float R = theme::radius_field(), pad = S(22);
 	for (size_t i = 0; i < rows.size(); i++) {
-		const float ry = y + i * (row_h() + row_gap()) - list.scroll;
+		const float ry = y + i * (row_h() + row_gap()) - list.scroll - list.wheel;
 		if (ry < y - S(6) || ry + row_h() > y + h + S(6)) continue; // only whole rows (the hint line is below)
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(mouse_base + (int)i, x, ry, w, row_h());
+#endif
 		const ListRow &row = rows[i];
 		const float f = i < list.focus.size() ? list.focus[i] : 0.0f;
 		ui::begin_focus(r, x, ry, w, row_h(), R, f, 1.02f);
@@ -1196,6 +1285,9 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 			if (inside && (pass == 0) != (f > 0.5f)) {
 				ui::chip(r, fonts_.body, RESOLUTION_LABELS[i], cx, y + box_pad(), widths[i], chip_h(),
 						(int)i == filter_, f, theme::BASE_200);
+#if !defined(STREMIO_PS4)
+				ui::mouse_target(DETAILS_MOUSE_FILTER_BASE + (int)i, cx, y + box_pad(), widths[i], chip_h());
+#endif
 			}
 			cx += widths[i];
 		}
@@ -1268,6 +1360,9 @@ void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 					y + h / 2 + fonts_.card_title.size() * 0.36f, theme::BASE_CONTENT);
 		}
 		ui::end_focus(r, bx, y, bw, h, R, f);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(i, bx, y, bw, h);
+#endif
 		bx += bw + gap;
 	}
 }
@@ -1317,7 +1412,7 @@ void DetailsScreen::draw(Renderer &r) {
 			rows.push_back({ clean(MetaItem::video_label(meta_.videos[i])) });
 			if (meta_.videos[i].id == video_id_) active = (int)i;
 		}
-		draw_list(r, episodes_list_, rows, active, MARGIN, list_y(), ew, list_h());
+		draw_list(r, episodes_list_, rows, active, MARGIN, list_y(), ew, list_h(), DETAILS_MOUSE_EPISODE_BASE);
 		streams_x = MARGIN + ew + S(48);
 	}
 
@@ -1328,7 +1423,12 @@ void DetailsScreen::draw(Renderer &r) {
 			(hidden > 0 && !show_unsupported_ ? " shown, " + std::to_string(hidden) + " unsupported hidden" : " sources");
 	const float sw = W - MARGIN - streams_x;
 	r.text(fonts_.section, fonts_.section.ellipsize(sources_title, sw), streams_x, lists_top(), theme::BASE_CONTENT);
-	const std::string ranked = "Ranked for this PS4";
+	const std::string ranked = 
+#if defined(STREMIO_PS4)
+			"Ranked for this PS4";
+#else
+			"Ranked for this PC";
+#endif
 	r.text(fonts_.small, ranked, streams_x + sw - fonts_.small.measure(ranked), lists_top(),
 			theme::BASE_CONTENT_MUTED);
 	// Anything printed under the "Sources" title takes room from the list: the
@@ -1416,7 +1516,7 @@ void DetailsScreen::draw(Renderer &r) {
 		r.text(fonts_.small, next, streams_x + (sw - fonts_.small.measure(next)) / 2, streams_y + S(150),
 				theme::BASE_CONTENT_MUTED);
 	} else {
-		draw_list(r, streams_list_, rows, -1, streams_x, streams_y, sw, streams_h);
+		draw_list(r, streams_list_, rows, -1, streams_x, streams_y, sw, streams_h, DETAILS_MOUSE_STREAM_BASE);
 	}
 
 	ui::hints(r, fonts_.small,
