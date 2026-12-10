@@ -831,6 +831,22 @@ New log lines: `library click: card=… sources=[provider:item:sNeM]` and
 - **Open bug:** on the YouTube page a click on "Link your Google account"
   (`target 12000`) starts nothing, and Enter opens the search box.
 
+### Seventh pass: the wrong picture came from a title match
+
+- `play: name='Ah! My Goddess' provider='c092…' item='a652…' url=magnet:…` shows a
+  server card starting a torrent picked by title. That is the wrong programme.
+- Fixed: `pinned_native()` makes `maybe_autoplay()` start the card's own server
+  copy first.
+- After the fix: Ah! My Goddess -> HLS 1451 s, anime title card; Akudama Drive ->
+  HLS 1423 s but **black**, one frame then no uploads; Ah! My Goddess again ->
+  HLS 1451 s, neon opening credits.
+- **Open:** the Akudama Drive HLS stream presents one frame and then stalls
+  (`playback: upload 0 … texture ready`, no further uploads). Check the playlist
+  and the decoder for this item.
+- **Not reached:** YouTube link row and its browser/clipboard, and the four
+  remaining card tests (multi-season, odd Stremio title, title in two libraries,
+  unopenable card).
+
 ### Next (in the owner's order)
 
 1. **Clicks, by hand.** One person, one mouse, on the Sources page, server

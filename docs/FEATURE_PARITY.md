@@ -270,3 +270,44 @@ Not done this pass: the multi-season card, the odd Stremio title, a title in two
 libraries, the card the source cannot open, and the browser link and clipboard.
 On the YouTube page a click on "Link your Google account" (`target 12000 accept 0`)
 started nothing, and Enter on that page opened the search box instead.
+
+## Seventh pass, 10 December 2026
+
+### The cause of the wrong picture
+
+Not the player, the texture or a stacked screen. It was the source choice in
+`DetailsScreen::play()`. "Play Best" on a card from a server considered the
+title-matched add-on streams first, and a Jellyfin item started a **torrent**:
+
+```
+play: name='Ah! My Goddess' provider='c092cbf02d93b4bb' item='a652ff5b...'
+      video='tt0872301:0:10' url=magnet:?xt=urn:btih:1a6d0d6e...
+```
+
+The name is the server item, the URL is a BitTorrent magnet chosen by title. A
+title match can be another programme, and the picture then does not match the
+card. The old picture could also stay on screen because that stream gave one
+frame and then stopped (`playback: upload 0 … texture ready` and no further
+uploads), so the viewer saw the last frame that had been drawn.
+
+Fix: `DetailsScreen::pinned_native()` returns the copy whose provider id and item
+id are the card's, and `maybe_autoplay()` starts that copy first. Fallbacks still
+follow when the server copy fails.
+
+### After the fix, three plays in a row
+
+| Card | Stream | Picture |
+|---|---|---|
+| Ah! My Goddess | HLS, 1920x1080, 1451 s | anime title card, Japanese credits "企画 源生哲雄 / 河野 聡" |
+| Akudama Drive | HLS, 1920x1080, 1423 s | **black** at 20 s, 30 s and after a seek; one frame decoded, then no more |
+| Ah! My Goddess (again) | HLS, 1920x1080, 1451 s | neon "oVoVoVo" opening credits |
+
+No magnet is chosen for a server card any more. The Akudama Drive stream does not
+present frames on this PC, so its picture is still not shown; that is a separate
+fault in the stream or the decoder.
+
+### Not done this pass
+
+The YouTube link row, the browser link, the clipboard, the multi-season card, the
+odd Stremio title, the title in two libraries, and the card the source cannot
+open.
