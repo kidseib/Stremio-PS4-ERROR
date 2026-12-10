@@ -534,6 +534,23 @@ bool list_dir(const std::string &path, std::vector<std::string> &names) {
 	return true;
 }
 
+PadKind pad_kind() {
+	if (!g_pad) return PAD_NONE;
+	const SDL_GameControllerType type = SDL_GameControllerGetType(g_pad);
+	const bool sony = type == SDL_CONTROLLER_TYPE_PS3 || type == SDL_CONTROLLER_TYPE_PS4 ||
+			type == SDL_CONTROLLER_TYPE_PS5;
+	return sony ? PAD_PLAYSTATION : PAD_XBOX;
+}
+
+bool open_url(const std::string &url) {
+	if (url.empty()) return false;
+	return SDL_OpenURL(url.c_str()) == 0;
+}
+
+bool copy_text(const std::string &text) {
+	return SDL_SetClipboardText(text.c_str()) == 0;
+}
+
 int64_t unix_time() {
 	return (int64_t)time(nullptr);
 }

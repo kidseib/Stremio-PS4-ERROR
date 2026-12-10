@@ -75,6 +75,20 @@ void viewport(int &x, int &y, int &w, int &h);
 
 void log(const char *fmt, ...);
 
+// Which kind of pad is connected now. It only decides the button glyphs on a
+// first run, before the owner has chosen a style in Settings.
+enum PadKind { PAD_NONE = 0, PAD_XBOX, PAD_PLAYSTATION };
+PadKind pad_kind();
+
+// Opens a web address in the owner's default browser, the way a link in any
+// other program does. False when there is no browser, or the system refused.
+// It never types into the browser or drives it.
+bool open_url(const std::string &url);
+
+// Puts plain UTF-8 text on the system clipboard, so a long address never has
+// to be typed by hand.
+bool copy_text(const std::string &text);
+
 // Writable folder for the session and settings (ends with '/').
 // PS4: /data/prism_ps4/   Desktop: $XDG_DATA_HOME/prism_ps4/ (~/.local/share)
 // Windows: %LOCALAPPDATA%\Prism\ (or PRISM_DATA_DIR)

@@ -21,6 +21,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <chrono>
@@ -50,6 +51,24 @@ HWND g_hwnd = nullptr;
 bool g_debug_done = false;
 bool gl_debug_enabled();
 SDL_GameController *g_pad = nullptr;
+platform::PadKind g_pad_kind = platform::PAD_NONE;
+
+// Opens one pad and records its family, so the prompts can follow it on a first
+// run. SDL's built-in controller database supplies the mapping, so no file and
+// no setup step is needed.
+void open_controller(int index) {
+	if (g_pad) return;
+	g_pad = SDL_GameControllerOpen(index);
+	if (!g_pad) {
+		platform::log("controller: open failed: %s", SDL_GetError());
+		return;
+	}
+	const SDL_GameControllerType type = SDL_GameControllerGetType(g_pad);
+	const bool sony = type == SDL_CONTROLLER_TYPE_PS3 || type == SDL_CONTROLLER_TYPE_PS4 ||
+			type == SDL_CONTROLLER_TYPE_PS5;
+	g_pad_kind = sony ? platform::PAD_PLAYSTATION : platform::PAD_XBOX;
+	platform::log("controller: %s (%s glyphs)", SDL_GameControllerName(g_pad), sony ? "PlayStation" : "Xbox");
+}
 FILE *g_log = nullptr;
 std::mutex g_log_mutex;
 int g_logical_w = 1920, g_logical_h = 1080;
@@ -366,6 +385,12 @@ bool init(int width, int height) {
 		log("SDL_Init failed: %s", SDL_GetError());
 		return false;
 	}
+	// A pad that is already plugged in must work out of the box: the device-added
+	// event alone is not sent by every driver for a device present at start.
+	for (int i = 0; i < SDL_NumJoysticks(); i++) {
+		if (SDL_IsGameController(i)) open_controller(i);
+	}
+	if (!g_pad) log("controller: none connected (plug one in at any time)");
 	const char *size = getenv("PRISM_WINDOW");
 	int ww = 1280, wh = 720;
 	if (size) sscanf(size, "%dx%d", &ww, &wh);
@@ -454,11 +479,13 @@ bool poll(uint32_t &held) {
 					(alt && (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER))) {
 				set_fullscreen(!g_fullscreen);
 			}
-		} else if (e.type == SDL_CONTROLLERDEVICEADDED && !g_pad) {
-			g_pad = SDL_GameControllerOpen(e.cdevice.which);
+		} else if (e.type == SDL_CONTROLLERDEVICEADDED) {
+			open_controller(e.cdevice.which); // hot-plug, also after start
 		} else if (e.type == SDL_CONTROLLERDEVICEREMOVED && g_pad) {
 			SDL_GameControllerClose(g_pad);
 			g_pad = nullptr;
+			g_pad_kind = PAD_NONE;
+			log("controller: removed");
 		}
 	}
 	const Uint8 *k = SDL_GetKeyboardState(nullptr);
@@ -494,6 +521,16 @@ bool poll(uint32_t &held) {
 		if (b(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) held |= BUTTON_R1;
 		if (b(SDL_CONTROLLER_BUTTON_Y)) held |= BUTTON_TRIANGLE;
 		if (b(SDL_CONTROLLER_BUTTON_X)) held |= BUTTON_SQUARE;
+		// The left stick drives the same directions as the d-pad. The deadzone is
+		// half the axis range: a resting stick must not scroll a list by itself.
+		// Holding a direction repeats through the normal held-button repeat.
+		const int deadzone = 16384;
+		const int stick_x = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTX);
+		const int stick_y = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTY);
+		if (stick_x <= -deadzone) held |= BUTTON_LEFT;
+		if (stick_x >= deadzone) held |= BUTTON_RIGHT;
+		if (stick_y <= -deadzone) held |= BUTTON_UP;
+		if (stick_y >= deadzone) held |= BUTTON_DOWN;
 	}
 	int mx = 0, my = 0;
 	const Uint32 buttons = SDL_GetMouseState(&mx, &my);
@@ -638,6 +675,41 @@ bool list_dir(const std::string &path, std::vector<std::string> &names) {
 		names.push_back(narrow(entry.path().filename().wstring()));
 	}
 	return true;
+}
+
+PadKind pad_kind() {
+	return g_pad_kind;
+}
+
+bool open_url(const std::string &url) {
+	if (url.empty()) return false;
+	// The default browser, exactly as Explorer opens a link: no automation and
+	// no bundled browser.
+	const HINSTANCE result = ShellExecuteW(g_hwnd, L"open", widen(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+	const bool ok = reinterpret_cast<INT_PTR>(result) > 32;
+	if (!ok) platform::log("open_url failed (%lld): %s", (long long)reinterpret_cast<INT_PTR>(result), url.c_str());
+	return ok;
+}
+
+bool copy_text(const std::string &text) {
+	const std::wstring wide = widen(text);
+	if (!OpenClipboard(g_hwnd)) return false;
+	EmptyClipboard();
+	const size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
+	HGLOBAL block = GlobalAlloc(GMEM_MOVEABLE, bytes);
+	bool ok = false;
+	if (block) {
+		void *dst = GlobalLock(block);
+		if (dst) {
+			memcpy(dst, wide.c_str(), bytes);
+			GlobalUnlock(block);
+			ok = SetClipboardData(CF_UNICODETEXT, block) != nullptr;
+		}
+		if (!ok) GlobalFree(block);
+	}
+	CloseClipboard();
+	if (!ok) platform::log("copy_text failed (%zu bytes)", text.size());
+	return ok;
 }
 
 int64_t unix_time() {

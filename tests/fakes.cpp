@@ -60,6 +60,18 @@ double now() {
 	return fake::now;
 }
 
+PadKind pad_kind() {
+	return PAD_NONE;
+}
+
+bool open_url(const std::string &) {
+	return false;
+}
+
+bool copy_text(const std::string &) {
+	return false;
+}
+
 int64_t unix_time() {
 	return fake::unix_time;
 }

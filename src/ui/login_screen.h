@@ -1,7 +1,9 @@
 // Sign-in with a QR code / short link (no typing on a TV): stremio-core's
-// link flow. Approving on another device signs the PS4 in.
+// link flow. Approving on another device signs this PC in. On Windows the link
+// can also be opened in the browser or copied, so it never has to be typed.
 #pragma once
 
+#include "components.h"
 #include "screen.h"
 
 class LoginScreen : public Screen {
@@ -17,14 +19,21 @@ public:
 #endif
 
 private:
+	// One row the owner can choose. Open and Copy need a link; Retry replaces
+	// them while there is none.
+	enum Action { ACT_OPEN = 1, ACT_COPY, ACT_SERVER, ACT_CONTINUE, ACT_RETRY };
+
+	bool available(int action) const;
+	int next(int from, int dir) const;
+	void perform(int action);
+	void note(const std::string &text, bool error);
+
 	// True once at least one enabled native connection exists: Prism can then be
 	// entered without Stremio, and adding a server must not trap the user here.
 	bool can_continue() const;
 
 	Fonts &fonts_;
 	Navigator &nav_;
-	// 0: the Stremio QR flow (passive). 1: connect a media server instead, which
-	// is the way in for someone who has no Stremio account at all. 2 (when a
-	// server exists): continue into Home without Stremio.
-	int choice_ = 0;
+	ui::Toast toast_;
+	int choice_ = ACT_OPEN;
 };
