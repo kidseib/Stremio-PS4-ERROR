@@ -513,12 +513,14 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 
 // --- drawing --------------------------------------------------------------------------
 
-#if !defined(STREMIO_PS4)
 namespace {
+#if !defined(STREMIO_PS4)
 const int DISCOVER_MOUSE_CARD_BASE = 1000;
 const int DISCOVER_MOUSE_MENU_BASE = 10000; // + column * 1000 + row
+#endif
 } // namespace
 
+// The filter menu is drawn by both builds; only its mouse targets are PC-only.
 void DiscoverScreen::draw_menu(Renderer &r) {
 	const Discover &d = stremio().discover();
 	const char *titles[COLUMNS] = { "Type", "Catalog", all_years(d.filter_options) ? "Year" : "Genre" };
@@ -557,6 +559,7 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 	r.pop();
 }
 
+#if !defined(STREMIO_PS4)
 void DiscoverScreen::mouse_hover(int target) {
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		menu_open_ = false;

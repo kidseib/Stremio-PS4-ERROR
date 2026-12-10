@@ -64,6 +64,7 @@ add_executable(stremio_ps4
     src/providers/connection_store.cpp
     src/providers/jellyfin.cpp
     src/providers/plex.cpp
+    src/providers/provider_client.cpp
     src/providers/server_discovery.cpp
     src/providers/youtube.cpp
     src/providers/youtube_account.cpp

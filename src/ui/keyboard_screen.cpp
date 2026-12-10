@@ -100,7 +100,13 @@ void TextEntryScreen::mouse_right_click(int target, float x, float y) {
 		return;
 	}
 	menu_hover_ = -1;
-	menu_.open(x, y, field_.has_selection(), field_.password(), ui::clipboard_has_text());
+	// The system clipboard exists on Windows only; elsewhere Paste is not
+	// offered, so the menu never promises something it cannot do.
+	bool clipboard = false;
+#if defined(_WIN32)
+	clipboard = ui::clipboard_has_text();
+#endif
+	menu_.open(x, y, field_.has_selection(), field_.password(), clipboard);
 }
 
 void TextEntryScreen::apply_menu(int action) {
@@ -111,7 +117,9 @@ void TextEntryScreen::apply_menu(int action) {
 		case ui::TextMenu::ACT_COPY: result = field_.handle(ui::TextKey::Copy, false); break;
 		case ui::TextMenu::ACT_PASTE: {
 			std::string clip;
+#if defined(_WIN32)
 			platform::read_text(clip);
+#endif
 			result = field_.handle(ui::TextKey::Paste, false, clip);
 			break;
 		}
