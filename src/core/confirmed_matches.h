@@ -34,10 +34,17 @@ struct Match {
 	std::string profile_id;
 };
 
-// Records (or replaces) the match for one meta id on one connection.
+// Records (or replaces) the match for one meta id, one connection and the same
+// episode slot. Playing another episode of the same show adds a second entry
+// instead of overwriting the first.
 bool remember(const std::string &meta_id, const Match &match);
-// The remembered match for that title on that connection, or nullptr.
-const Match *find(const std::string &meta_id, const std::string &connection_id);
+// The remembered match for that request on that connection, or nullptr.
+//
+// A mapping answers only the thing it was confirmed for: an episode mapping
+// answers that season and episode (1.8.5 — it used to answer every episode of
+// the show, so picking S1E2 played the S1E8 copy), and a title-level mapping
+// (a movie) answers only a request without a season.
+const Match *find(const std::string &meta_id, const std::string &connection_id, int season = -1, int episode = -1);
 // Every remembered match for one title (bounded by what was confirmed).
 std::vector<Match> all(const std::string &meta_id);
 // Forgets one title on one connection; the rest of the store is untouched.

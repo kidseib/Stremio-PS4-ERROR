@@ -23,9 +23,17 @@ float content_bottom() { return tabs::content_bottom() - S(10); }
 
 AboutScreen::AboutScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav) {
 	rows_ = {
+#if defined(STREMIO_PS4)
 		{ "Prism for PlayStation 4", "", true },
 		{ "Version", APP_VERSION },
 		{ "Package", std::string("prism-ps4-") + APP_VERSION + ".pkg · title PRSM00001 · APP_VER 01.08" },
+#else
+		// The same page on a PC says PC: the package and title rows below only
+		// exist for the console.
+		{ "Prism for Windows", "", true },
+		{ "Version", APP_VERSION },
+		{ "Built for", "Windows x64 · SDL2 window, ANGLE (Direct3D 11) drawing" },
+#endif
 		{ "Build", std::string(__DATE__) + " " + __TIME__ },
 		{ "Maintainer", "kidseib · github.com/kidseib" },
 		{ "Original upstream developer", "Navinas3460 (Catalog Stream, the project Prism grew from)" },
@@ -34,9 +42,13 @@ AboutScreen::AboutScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav
 		{ "Built with", "", true },
 		{ "Stremio", "stremio-core protocol and catalogs (MIT); Prism's own UI and player" },
 		{ "SDL2 / OpenGL ES", "window, input and rendering (zlib licence)" },
-		{ "FFmpeg 7.1", "decoding, demuxing and scaling (LGPL, static, only the parts used)" },
-		{ "HarfBuzz 14.6 / FreeType", "text shaping and rasterisation (MIT / FreeType licence)" },
+		{ "FFmpeg", "decoding, demuxing and scaling (LGPL, only the parts used)" },
+		{ "HarfBuzz / FreeType", "text shaping and rasterisation (MIT / FreeType licence)" },
+#if defined(_WIN32)
+		{ "WinHTTP", "HTTP(S) transport and TLS (Windows)" },
+#else
 		{ "libcurl", "HTTP(S) transport (curl licence)" },
+#endif
 		{ "stb", "single-header image helpers (MIT / public domain)" },
 		{ "Source and help", "", true },
 		{ "GitHub", "github.com/kidseib/Stremio-PS4-ERROR" },

@@ -230,6 +230,38 @@ if(WIN32)
                 $<TARGET_FILE_DIR:prism_win>)
     endif()
 
+    # Everything the program loads at run time, beside it, after every build.
+    # The list comes from the import tables (tools/copy_runtime_dlls.py), so a
+    # new dependency ships without anyone editing a list, and an import that
+    # cannot be satisfied fails the build instead of failing later on the
+    # owner's PC with "libfoo.dll was not found".
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        set(PRISM_RUNTIME_BIN_DIRS)
+        if(DEFINED ENV{MINGW_PREFIX})
+            list(APPEND PRISM_RUNTIME_BIN_DIRS "$ENV{MINGW_PREFIX}/bin")
+        endif()
+        foreach(module SDL2 ANGLE FREETYPE HARFBUZZ ICONV)
+            foreach(dir ${${module}_LIBRARY_DIRS})
+                get_filename_component(prefix "${dir}/.." ABSOLUTE)
+                list(APPEND PRISM_RUNTIME_BIN_DIRS "${prefix}/bin")
+            endforeach()
+        endforeach()
+        find_file(PRISM_SDL2_DLL NAMES SDL2.dll)
+        if(PRISM_SDL2_DLL)
+            get_filename_component(sdl2_bin "${PRISM_SDL2_DLL}" DIRECTORY)
+            list(APPEND PRISM_RUNTIME_BIN_DIRS "${sdl2_bin}")
+        endif()
+        list(REMOVE_DUPLICATES PRISM_RUNTIME_BIN_DIRS)
+        add_custom_command(TARGET prism_win POST_BUILD
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/copy_runtime_dlls.py
+                $<TARGET_FILE:prism_win> ${PRISM_RUNTIME_BIN_DIRS}
+            COMMENT "Copying every runtime DLL the program imports"
+            VERBATIM)
+    else()
+        message(WARNING "Python 3 not found: the output folder will not get all its runtime DLLs")
+    endif()
+
     # Headless HTTP self-test: a local Python server drives the real WinHTTP
     # backend (GET, POST, headers, redirects, ranges, failures). The fixed
     # self-signed certificate in tests/fixtures exercises the certificate

@@ -209,7 +209,11 @@ Assessment assess_format(const StreamItem &s, bool hardware, const Format *obser
 		if (f.ten_bit) reason += "10-bit, ";
 		if (f.video == "av1") reason += "AV1, ";
 		reason.resize(reason.size() - 2);
+#if defined(STREMIO_PS4)
 		return result(Rating::MayStutter, evidence + reason + " can strain PS4 playback");
+#else
+		return result(Rating::MayStutter, evidence + reason + " can strain playback on this PC");
+#endif
 	}
 	if (f.video.empty() || f.height == 0 || f.container.empty()) {
 		return result(Rating::Unknown, evidence + "metadata does not specify video codec, resolution and container");

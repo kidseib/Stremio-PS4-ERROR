@@ -102,12 +102,24 @@ bool save() {
 
 } // namespace
 
+namespace {
+
+// An episode mapping is one that names a season, an episode or the episode kind.
+bool episode_level(const Match &m) {
+	return m.season >= 0 || m.episode >= 0 || m.type == "episode" || m.type == "Episode";
+}
+
+} // namespace
+
 bool remember(const std::string &meta_id, const Match &match) {
 	if (meta_id.empty() || match.connection_id.empty() || match.item_id.empty()) return false;
 	load();
 	std::vector<Match> &list = store().by_meta[meta_id];
 	for (Match &existing : list) {
-		if (existing.connection_id == match.connection_id) {
+		// One entry per service and episode slot: a second episode of the same
+		// show must not replace the first one's answer.
+		if (existing.connection_id == match.connection_id && existing.season == match.season &&
+				existing.episode == match.episode) {
 			existing = match;
 			return save();
 		}
@@ -116,12 +128,18 @@ bool remember(const std::string &meta_id, const Match &match) {
 	return save();
 }
 
-const Match *find(const std::string &meta_id, const std::string &connection_id) {
+const Match *find(const std::string &meta_id, const std::string &connection_id, int season, int episode) {
 	load();
 	auto it = store().by_meta.find(meta_id);
 	if (it == store().by_meta.end()) return nullptr;
 	for (const Match &m : it->second) {
-		if (m.connection_id == connection_id) return &m;
+		if (m.connection_id != connection_id) continue;
+		if (season < 0) {
+			// A movie or a series page: never answered by a stored episode.
+			if (!episode_level(m)) return &m;
+			continue;
+		}
+		if (episode_level(m) && m.season == season && m.episode == episode) return &m;
 	}
 	return nullptr;
 }

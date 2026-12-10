@@ -283,8 +283,11 @@ void PlayerScreen::mouse_wheel(float delta) {
 	const float top = menu_column_ == 0 ? sub_list_top() : list_top();
 	const float view = list_bottom() - top;
 	const float content_h = count * (row_h() + row_gap()) - row_gap();
-	const float max_extra = std::max(0.0f, content_h - view - col.scroll);
-	col.wheel = std::clamp(col.wheel - delta * S(90), 0.0f, max_extra);
+	// Same rule as the show page: the offset is a position in the list, so the
+	// wheel can travel the whole list in both directions.
+	const float max_scroll = std::max(0.0f, content_h - view);
+	const float total = std::clamp(col.scroll + col.wheel - delta * S(90), 0.0f, max_scroll);
+	col.wheel = total - col.scroll;
 }
 #endif
 
@@ -859,7 +862,8 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		const float view = list_bottom() - top;
 		columns_[i].scroll = ui::follow(columns_[i].scroll, columns_[i].selected * (row_h() + row_gap()), row_h(), view, dt);
 		const float content_h = count > 0 ? count * (row_h() + row_gap()) - row_gap() : 0;
-		columns_[i].wheel = std::clamp(columns_[i].wheel, 0.0f, std::max(0.0f, content_h - view - columns_[i].scroll));
+		columns_[i].wheel = std::clamp(columns_[i].scroll + columns_[i].wheel, 0.0f, std::max(0.0f, content_h - view)) -
+				columns_[i].scroll;
 	}
 	toast_.update(dt);
 }

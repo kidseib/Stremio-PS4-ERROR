@@ -166,7 +166,11 @@ void splash(Renderer &r, Fonts &fonts, float alpha, float progress) {
 		r.text(font, one, cx, H / 2 + theme::S(62), theme::BASE_CONTENT);
 		cx += font.measure(one) + font.size() * 0.18f;
 	}
+#if defined(STREMIO_PS4)
 	const std::string tag = "An independent media hub for PS4";
+#else
+	const std::string tag = "An independent media hub for your PC";
+#endif
 	r.text(fonts.body, tag, (W - fonts.body.measure(tag)) / 2, H / 2 + theme::S(104), theme::BASE_CONTENT_MUTED);
 	const float bar_w = theme::S(240), bar_x = (W - bar_w) / 2, bar_y = H / 2 + theme::S(152);
 	r.rounded_rect(bar_x, bar_y, bar_w, theme::S(4), theme::S(2), theme::BASE_300);

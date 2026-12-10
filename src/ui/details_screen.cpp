@@ -272,8 +272,13 @@ void DetailsScreen::mouse_wheel(float delta) {
 		if (count <= 0) return;
 		const float view = column_ == 1 && has_filter() ? list_h() - filter_space() : list_h();
 		const float content_h = count * (row_h() + row_gap()) - row_gap();
-		const float max_extra = std::max(0.0f, content_h - view - list.scroll);
-		list.wheel = std::clamp(list.wheel - delta * S(90), 0.0f, max_extra);
+		// The pointer offset is a position in the list, not a bonus on top of the
+		// selected row. Clamped at 0 it could only travel below that row and was
+		// pinned at 0 once the selection reached the end, so the list scrolled
+		// down and then would not scroll back up.
+		const float max_scroll = std::max(0.0f, content_h - view);
+		const float total = std::clamp(list.scroll + list.wheel - delta * S(90), 0.0f, max_scroll);
+		list.wheel = total - list.scroll;
 	}
 }
 #endif
@@ -977,7 +982,7 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		l.scroll = ui::follow(l.scroll, l.selected * (row_h() + row_gap()), row_h(), view, dt);
 		const int count = c == 0 ? (int)meta_.videos.size() : source_row_count();
 		const float content_h = count > 0 ? count * (row_h() + row_gap()) - row_gap() : 0;
-		l.wheel = std::clamp(l.wheel, 0.0f, std::max(0.0f, content_h - view - l.scroll));
+		l.wheel = std::clamp(l.scroll + l.wheel, 0.0f, std::max(0.0f, content_h - view)) - l.scroll;
 	}
 	for (int i = 0; i < action_count(); i++) {
 		action_focus_[i] = ui::approach(action_focus_[i], actions_focused_ && i == action_ ? 1.0f : 0.0f, dt);
@@ -1193,11 +1198,23 @@ void DetailsScreen::draw(Renderer &r) {
 	for (const auto &a : assessments_) hidden += a.rating == smart::Rating::Unsupported;
 	const std::string sources_title = "Sources  \xC2\xB7  " + std::to_string(source_row_count()) +
 			(hidden > 0 && !show_unsupported_ ? " shown, " + std::to_string(hidden) + " unsupported hidden" : " sources");
+	// The short form is used when the long one would have to be cut off.
+	const std::string sources_short = "Sources  \xC2\xB7  " + std::to_string(source_row_count()) +
+			(hidden > 0 && !show_unsupported_ ? " \xC2\xB7  " + std::to_string(hidden) + " hidden" : " sources");
 	const float sw = W - margin_x() - streams_x;
-	r.text(fonts_.section, fonts_.section.ellipsize(sources_title, sw), streams_x, lists_top(), theme::BASE_CONTENT);
+	// The ranking note sits at the right end of the same line, so the title is
+	// measured against the space that is left. Without this the two printed on
+	// top of each other whenever the title was long.
+#if defined(STREMIO_PS4)
 	const std::string ranked = "Ranked for this PS4";
-	r.text(fonts_.small, ranked, streams_x + sw - fonts_.small.measure(ranked), lists_top(),
-			theme::BASE_CONTENT_MUTED);
+#else
+	const std::string ranked = "Ranked for this PC";
+#endif
+	const float ranked_w = fonts_.small.measure(ranked);
+	const float title_room = std::max(S(120), sw - ranked_w - S(18));
+	const std::string shown_title = fonts_.section.measure(sources_title) > title_room ? sources_short : sources_title;
+	r.text(fonts_.section, fonts_.section.ellipsize(shown_title, title_room), streams_x, lists_top(), theme::BASE_CONTENT);
+	r.text(fonts_.small, ranked, streams_x + sw - ranked_w, lists_top(), theme::BASE_CONTENT_MUTED);
 	// Anything printed under the "Sources" title takes room from the list: the
 	// rows used to start at a fixed y and print over the episode line.
 	float header_extra = 0.0f;

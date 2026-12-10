@@ -193,6 +193,14 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 			finish();
 			return;
 		}
+		// Only the requested episode may answer an episode request. A remembered
+		// or re-fetched copy of a different season or episode is refused here, so
+		// the list can never offer another episode as this one's source.
+		if (is_episode_type(target.type) && item.is_episode() &&
+				(item.season != target.season || item.episode != target.episode)) {
+			finish();
+			return;
+		}
 		// A saved position travels only to the same episode, never to a different
 		// cut or a neighbouring episode.
 		const bool same_episode = is_episode_type(target.type)
@@ -260,7 +268,8 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 			}
 			accept(connection, *item, "imdb", Confidence::IDENTIFIED);
 		};
-		const confirmed_matches::Match *confirmed = confirmed_matches::find(target.meta_id, connection.id);
+		const confirmed_matches::Match *confirmed =
+				confirmed_matches::find(target.meta_id, connection.id, target.season, target.episode);
 		// A mapping belongs to the profile that confirmed it: never substitute it
 		// for another profile (a Kids profile in particular).
 		const std::string viewer = profile_controls::current().profile_id;
