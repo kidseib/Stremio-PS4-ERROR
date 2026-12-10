@@ -73,6 +73,7 @@ private:
 	bool try_native(); // true when it played one, or told the owner to choose
 	void remember_native(const CardSource &source); // explicit confirmation, persisted
 	// Provider-neutral Play Best: native and add-on candidates use one score.
+	int pinned_native() const; // the card's own server copy, -1 when none
 	int native_best() const;
 	smart::Assessment native_assessment(int index) const;
 	int action_count() const { return 7; } // play best, sources, watch later, favorite, library, watched, remove progress

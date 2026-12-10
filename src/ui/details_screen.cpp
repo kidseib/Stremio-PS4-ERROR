@@ -448,6 +448,18 @@ smart::Assessment DetailsScreen::native_assessment(int index) const {
 	return a;
 }
 
+int DetailsScreen::pinned_native() const {
+	// A card that came from a server names its own item. That copy wins over a
+	// title match from another server or an add-on, even when the other one
+	// scores better: the owner asked for the show on the card.
+	if (target_.provider_id.empty() || target_.provider_id == "youtube") return -1;
+	for (int i = 0; i < (int)native_sources_.size(); i++) {
+		if (native_sources_[i].provider_id == target_.provider_id && native_sources_[i].item_id == target_.item_id)
+			return i;
+	}
+	return -1;
+}
+
 int DetailsScreen::native_best() const {
 	std::vector<smart::Assessment> candidates;
 	std::vector<int> indices;
@@ -838,6 +850,10 @@ bool DetailsScreen::maybe_autoplay() {
 	play_best_pending_ = false;
 	if (!playable_rating()) {
 		toast_.show("Blocked by this profile's age rating limit.", true);
+		return true;
+	}
+	if (const int pinned = pinned_native(); pinned >= 0) {
+		play_native_source(pinned, true); // the card's own copy first, add-ons after
 		return true;
 	}
 	const int native = native_best();
