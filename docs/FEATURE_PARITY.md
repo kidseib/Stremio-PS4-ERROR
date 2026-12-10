@@ -163,3 +163,36 @@ What is still unproven:
   pinned-item fix is a build and a code path, not a watched click.
 - The click on the address and code on the YouTube and Plex screens.
 - Playback from Jellyfin and Plex.
+
+## Fourth pass, 10 December 2026
+
+What changed:
+
+- **A card opens its own item, on every path.** `open_details` in
+  `src/ui/card.cpp` now picks the first server source of the card and passes its
+  provider id and item id. The details page loads that id and refuses any other,
+  so the Library, search and provider pages all open the item the card holds.
+  Cards without a server source keep the old behaviour.
+- **A card the server cannot open says so.** When the server does not return the
+  pinned item, the details page logs it and shows "This server could not open
+  that title." instead of showing another item.
+- The log names the pair: `open card: card='…' meta_id='…' pinned=… item='…'`
+  and `details: opened '<name>' id='<id>' from '<server>'`.
+
+What was seen on the PC in this pass:
+
+- **A hint chip click works.** A real click on the "Play Best" chip of a details
+  footer (target 0, accepted) started playback exactly as Enter does: the player
+  opened on "Taskmaster NZ", S7 E10, and loaded the stream (`play: name='Taskmaster
+  NZ' meta_id='tt13544772' item='tt13544772:7:10'`).
+- One card pair, both names equal: card `Taskmaster NZ` →
+  `open card: card='Taskmaster NZ' meta_id='tt13544772' pinned=none`.
+
+Not proved in this pass:
+
+- The three Jellyfin card tests (odd title, repeated title, unopenable card). The
+  clicks I landed were on Stremio-backed cards; no Jellyfin card was clicked, so
+  the new pin is a build and a code path only.
+- A click on the YouTube or Plex address opening the browser, and the clipboard
+  after a click on the code.
+- Jellyfin playback: the details page offered Stremio add-on sources only.

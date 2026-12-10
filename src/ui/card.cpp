@@ -7,6 +7,7 @@
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
 #include "../net/images.h"
+#include "../platform/platform.h"
 #include "components.h"
 #include "details_screen.h"
 
@@ -318,12 +319,30 @@ void open_details(const Card &c, Fonts &fonts, Navigator &nav, bool play_best) {
 		t.image_headers = c.image_headers;
 	}
 	t.play_best = play_best;
-	if (!c.sources.empty()) {
+	// A card that comes from a server opens that server's own item, never a
+	// lookup by title: the details page then loads this id and refuses any
+	// other, so a title with the same name cannot open in its place. The first
+	// server source is the one the card was built from.
+	const CardSource *pinned = nullptr;
+	for (const CardSource &source : c.sources) {
+		if (!source.provider_id.empty() && !source.item_id.empty()) {
+			pinned = &source;
+			break;
+		}
+	}
+	if (pinned) {
+		t.season = pinned->season;
+		t.episode = pinned->episode;
+		t.provider_id = pinned->provider_id;
+		t.item_id = pinned->item_id;
+	} else if (!c.sources.empty()) {
 		t.season = c.sources.front().season;
 		t.episode = c.sources.front().episode;
 		t.provider_id = c.sources.front().provider_id;
 		t.item_id = c.sources.front().item_id;
 	}
+	platform::log("open card: card='%s' meta_id='%s' pinned=%s item='%s'", c.title.c_str(), t.meta_id.c_str(),
+			pinned ? pinned->provider_id.c_str() : "none", t.item_id.c_str());
 	nav.push(std::unique_ptr<Screen>(new DetailsScreen(fonts, nav, t)));
 }
 

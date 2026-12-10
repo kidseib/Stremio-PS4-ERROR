@@ -536,7 +536,15 @@ void DetailsScreen::resolve_native() {
 					[this, gen, alive, target, connection = *connection](bool ok, jellyfin::Item &item, const std::string &) {
 						if (alive.expired() || gen != native_gen_) return;
 						native_direct_loading_ = false;
-						if (!ok || item.id != target_.item_id) { finish_native_resolution(); return; }
+						if (!ok || item.id != target_.item_id) {
+							// Never show a different title in place of the card's item: say
+							// plainly that this server cannot open it.
+							platform::log("details: server item '%s' could not be loaded (%s)", target_.item_id.c_str(), ok ? "id mismatch" : "not found");
+							toast_.show("This server could not open that title.", true);
+							finish_native_resolution();
+							return;
+						}
+						platform::log("details: opened '%s' id='%s' from '%s'", item.name.c_str(), item.id.c_str(), connection.id.c_str());
 						const profile_controls::Settings &rules = profile_controls::current();
 						if (!rules.can_open_service(connection.id) || !access_policy::rating_allowed(rules, item.official_rating) ||
 										!access_policy::library_id_allowed(rules, connection.id, item.library_id)) {

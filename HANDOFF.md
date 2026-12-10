@@ -784,6 +784,22 @@ the pointer; "Trackmaster NZ" details started `tt13544772:7:10` and a video fram
 played, then the app was closed. Not seen: a Jellyfin card click, the address
 click, Jellyfin or Plex playback.
 
+### Done in the fourth pass
+
+- `open_details` pins the first server source of a card, so every path (Library,
+  search, provider page) opens the item the card holds; a server item that cannot
+  be loaded now shows "This server could not open that title." and logs it.
+- Two log lines name the pair: `open card: card=… pinned=… item=…` and
+  `details: opened 'name' id='id' from 'server'`.
+
+Seen with real input: a click on the "Play Best" footer chip started the player
+on Taskmaster NZ S7 E10 (same as Enter). One card pair matched by name. Not seen:
+the three Jellyfin card tests, the browser-address click and the clipboard copy,
+and Jellyfin or Plex playback.
+
+The one action left for YouTube: approve the code shown in the app at
+`google.com/device`.
+
 ### Next (in the owner's order)
 
 1. **Clicks, by hand.** One person, one mouse, on the Sources page, server
