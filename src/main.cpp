@@ -5,6 +5,7 @@
 #include "core/stremio.h"
 #include "core/system_profile.h"
 #include "providers/connection_store.h"
+#include "net/artwork.h"
 #include "net/http.h"
 #include "net/images.h"
 #if defined(_WIN32)
@@ -119,6 +120,9 @@ int main(int argc, char **argv) {
 	// start. It is bounded to about 0.25 s, logs every reading, and never
 	// throws: an unreadable machine gets the balanced profile.
 	system_profile::initialize();
+	// The picture cache on disk: its index and its size come from the same
+	// profile, so a small machine keeps a smaller folder.
+	artwork::init();
 	Renderer renderer;
 	static Fonts fonts; // large (glyph atlases); keep off the stack
 	bool ok = renderer.init(WIDTH, HEIGHT);

@@ -17,6 +17,7 @@
 
 #include "../core/failure.h"
 #include "../core/stremio.h"
+#include "../net/artwork.h"
 #include "../net/http.h"
 #include "../net/images.h"
 #include "card.h"
@@ -158,11 +159,33 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 		if (ok) on_meta(meta);
 		else meta_error_ = error;
 	});
+	rebuild_art();
 	if (!video_id_.empty()) {
 		load_streams(video_id_);
 	} else {
 		streams_status_ = "Loading episodes\xE2\x80\xA6";
 	}
+}
+
+void DetailsScreen::rebuild_art() {
+	artwork::Item item;
+	item.id = target_.meta_id;
+	item.type = target_.type;
+	item.title = target_.name;
+	if (has_meta_) {
+		item.posters = meta_.poster_images();
+		item.wide = meta_.landscape_images();
+		item.logos = meta_.logo_images();
+		if (item.id.empty()) item.id = meta_.id;
+		if (item.title.empty()) item.title = meta_.name;
+	} else if (!target_.poster.empty()) {
+		item.posters.push_back(target_.poster);
+	}
+	for (const std::string &url : target_.images) {
+		if (std::find(item.wide.begin(), item.wide.end(), url) == item.wide.end()) item.wide.push_back(url);
+	}
+	art_ = artwork::chain(item);
+	artwork::remember(item);
 }
 
 #if !defined(STREMIO_PS4)
@@ -265,6 +288,8 @@ void DetailsScreen::on_meta(const MetaItem &meta) {
 	if (!meta.name.empty()) target_.name = meta.name;
 	if (!meta.release_info.empty()) target_.release_info = meta.release_info;
 	if (!meta.landscape_images().empty()) target_.images = meta.landscape_images();
+	if (!meta.poster.empty()) target_.poster = meta.poster;
+	rebuild_art();
 	episodes_list_.focus.assign(meta_.videos.size(), 0.0f);
 	if (video_id_.empty()) {
 		video_id_ = meta_.direct_video_id();
@@ -1103,8 +1128,15 @@ void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 }
 
 void DetailsScreen::draw(Renderer &r) {
-	// The title's own artwork, edge to edge, under the cinematic scrims.
-	prism::backdrop(r, target_.images, margin_x(), 1.0f);
+	// The title's own artwork, edge to edge, under the cinematic scrims. When
+	// there is none at all, the title's generated tile stands in for it: never
+	// a black screen, never a broken picture.
+	if (!prism::backdrop(r, art_, margin_x(), 1.0f)) {
+		// No art anywhere: the themed wash stays, and a poster-shaped generated
+		// tile sits beside the text where the backdrop would have been.
+		const float tile_w = S(400), tile_h = tile_w * 1.5f;
+		draw_title_tile(r, fonts_, target_.name, W - tile_w - S(120), S(120), tile_w, tile_h);
+	}
 	r.rect(0, 0, W, H, theme::BASE_100.with_alpha(0.16f));
 
 	// Rating badge above the title, as on the Home hero.

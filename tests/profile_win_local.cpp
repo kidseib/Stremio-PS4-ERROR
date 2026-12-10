@@ -55,6 +55,7 @@ void check_low() {
 	REQUIRE(p.values.art_cache_mb == 64);
 	REQUIRE(p.values.metadata_entries == 256);
 	REQUIRE(p.values.probe_streams == 1);
+	REQUIRE(p.values.art_disk_mb == 48);
 }
 
 void check_balanced() {
@@ -68,6 +69,7 @@ void check_balanced() {
 	REQUIRE(p.values.torrent_readahead_min_mb == 40);
 	REQUIRE(p.values.torrent_readahead_max_mb == 112);
 	REQUIRE(p.values.art_cache_mb == 96);
+	REQUIRE(p.values.art_disk_mb == 96);
 	REQUIRE(p.values.probe_streams == 2);
 	REQUIRE(p.summary == "balanced: 6 cores, 8.0 GB, Test GPU");
 }

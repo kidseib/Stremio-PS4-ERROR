@@ -5,6 +5,7 @@
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../core/unified.h"
+#include "../net/artwork.h"
 #include "../providers/jellyfin.h"
 #include "../platform/platform.h"
 #include "../providers/provider.h"
@@ -404,12 +405,6 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 	} else {
 		card.badge = std::to_string(group.sources.size()) + " sources";
 	}
-	if (!group.primary.image_url.empty()) {
-		card.images.push_back(group.primary.image_url);
-		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
-			card.image_headers = jellyfin::auth_headers(*c);
-		}
-	}
 	card.meta_id = group.primary.meta_id;
 	std::string backdrop_url = group.primary.backdrop_url, overview = group.primary.overview;
 	std::string art_connection = group.primary.connection_id;
@@ -425,6 +420,18 @@ Card ViewAllScreen::card_for(const unified::Group &group) const {
 		card.backdrop.push_back(backdrop_url);
 		if (const providers::Connection *c = providers::store().find(art_connection)) {
 			card.backdrop_headers = jellyfin::auth_headers(*c);
+		}
+	}
+	// One fallback chain for the grid: its own poster, the wide picture, then
+	// the id and on-disk fallbacks (net/artwork.h).
+	std::vector<std::string> posters;
+	if (!group.primary.image_url.empty()) posters.push_back(group.primary.image_url);
+	const std::string art_id = group.primary.imdb_id.empty() ? group.primary.meta_id : group.primary.imdb_id;
+	card.images = artwork::chain(art_id, group.primary.type, group.primary.title, posters,
+			backdrop_url.empty() ? std::vector<std::string>() : std::vector<std::string>{ backdrop_url });
+	if (!group.primary.image_url.empty()) {
+		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
+			card.image_headers = jellyfin::auth_headers(*c);
 		}
 	}
 	card.overview = overview;

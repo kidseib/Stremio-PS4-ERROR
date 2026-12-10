@@ -5,6 +5,7 @@
 #include "../core/profile_controls.h"
 #include "../core/unified.h"
 #include "../core/stremio.h"
+#include "../net/artwork.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
 #include "../providers/connection_store.h"
@@ -52,10 +53,15 @@ Card card_for(const providers::Connection &connection, const jellyfin::Item &ite
 	card.imdb_id = item.imdb_id;
 	card.age_rating = item.official_rating;
 	card.library_id = item.library_id;
+	std::vector<std::string> posters;
 	if (!item.image_tag.empty()) {
-		card.images.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id));
+		// The server returns the original at any maxWidth up to it, so ask for
+		// the large size first and the card size second.
+		posters.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 960, false, connection.id));
+		posters.push_back(jellyfin::artwork_url(connection.base_url, item.id, item.image_tag, 480, false, connection.id));
 		card.image_headers = jellyfin::auth_headers(connection);
 	}
+	card.images = artwork::chain(item.imdb_id.empty() ? item.id : item.imdb_id, card.type, item.name, posters);
 	CardSource source;
 	source.provider_id = connection.id;
 	source.item_id = item.id;

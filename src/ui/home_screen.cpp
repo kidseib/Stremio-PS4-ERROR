@@ -4,6 +4,7 @@
 #include "../core/access_policy.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../net/artwork.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
 #include "../providers/jellyfin.h"
@@ -226,7 +227,9 @@ void HomeScreen::rebuild_rows() {
 		if (!CardRow::from_board(b, "Loading\xE2\x80\xA6", "Couldn't load this catalog: ", row)) continue;
 		filter_row_age(row, profile_controls::current());
 		// Rows use portrait posters; the wide artwork is kept for the backdrop.
-		for (Card &c : row.cards) c.images = poster_artwork(c.meta_id, c.poster);
+		for (Card &c : row.cards) {
+			c.images = artwork::chain(c.meta_id, c.type, c.title, poster_artwork(c.meta_id, c.poster), c.backdrop);
+		}
 		if (old != previous.end()) carry_over(row, *old->second);
 		rows.push_back(std::move(row));
 	}
@@ -272,8 +275,11 @@ void HomeScreen::rebuild_stremio_rows() {
 			card.subtitle = item->episode_label();
 			card.progress = item->progress();
 			card.poster = item->poster;
-			card.images = item->poster_images();
 			card.backdrop = item->landscape_images();
+			card.images = artwork::chain(item->id, item->type, item->name, item->poster_images(),
+					item->landscape_images(), item->logo_images());
+			artwork::remember(artwork::Item{ item->id, item->type, item->name, item->poster_images(),
+					item->landscape_images(), item->logo_images() });
 			card.age_rating = access_policy::effective_certification(item->id, item->certification);
 			if (s.notification_count(item->id) > 0) card.badge = "New";
 			watching.cards.push_back(std::move(card));
@@ -310,7 +316,9 @@ void HomeScreen::rebuild_stremio_rows() {
 		CardRow row;
 		if (!CardRow::from_board(b, "Loading\xE2\x80\xA6", "Couldn't load this catalog: ", row)) continue;
 		filter_row_age(row, profile_controls::current());
-		for (Card &c : row.cards) c.images = poster_artwork(c.meta_id, c.poster);
+		for (Card &c : row.cards) {
+			c.images = artwork::chain(c.meta_id, c.type, c.title, poster_artwork(c.meta_id, c.poster), c.backdrop);
+		}
 		if (old != previous.end()) carry_over(row, *old->second);
 		rows.push_back(std::move(row));
 	}
@@ -476,12 +484,6 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 	} else {
 		card.badge = std::to_string(group.sources.size()) + " sources";
 	}
-	if (!group.primary.image_url.empty()) {
-		card.images.push_back(group.primary.image_url);
-		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
-			card.image_headers = jellyfin::auth_headers(*c);
-		}
-	}
 	// A merged title can list a server first. Its Stremio id (if any) is still
 	// the shared routing id, and the first real wide artwork/synopsis wins, so
 	// the entry point never decides whether details or the hero are available.
@@ -500,6 +502,18 @@ Card HomeScreen::prism_card(const unified::Group &group) const {
 		card.backdrop.push_back(backdrop_url);
 		if (const providers::Connection *c = providers::store().find(art_connection)) {
 			card.backdrop_headers = jellyfin::auth_headers(*c);
+		}
+	}
+	// The poster first, then the wide picture, then the id and on-disk
+	// fallbacks: a native card with no poster of its own still gets a picture.
+	std::vector<std::string> posters;
+	if (!group.primary.image_url.empty()) posters.push_back(group.primary.image_url);
+	const std::string art_id = group.primary.imdb_id.empty() ? group.primary.meta_id : group.primary.imdb_id;
+	card.images = artwork::chain(art_id, group.primary.type, group.primary.title, posters,
+			backdrop_url.empty() ? std::vector<std::string>() : std::vector<std::string>{ backdrop_url });
+	if (!group.primary.image_url.empty()) {
+		if (const providers::Connection *c = providers::store().find(group.primary.connection_id)) {
+			card.image_headers = jellyfin::auth_headers(*c);
 		}
 	}
 	card.overview = overview;
@@ -1059,6 +1073,9 @@ void HomeScreen::draw(Renderer &r) {
 		prism::backdrop(r, card->backdrop, x, 0.78f + 0.22f * collapse, card->backdrop_headers);
 	} else {
 		prism::empty_backdrop(r);
+		// No backdrop at all: a poster-shaped generated tile on the right of
+		// the hero, so the page still has a picture and the title reads.
+		if (card) draw_title_tile(r, fonts_, card->title, W * 0.64f, S(28), W * 0.28f, hero_h_ - S(56));
 	}
 	// A quiet veil over the rows, anchored to the panel height rather than the
 	// scroll offset, so row titles keep contrast however far the page moves.

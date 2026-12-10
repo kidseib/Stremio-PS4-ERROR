@@ -1,6 +1,7 @@
 #include "card.h"
 
 #include "../core/stremio.h"
+#include "../net/artwork.h"
 #include "../net/images.h"
 #include "components.h"
 #include "details_screen.h"
@@ -14,13 +15,17 @@ Card Card::from_meta(const MetaItem &m) {
 	Card c;
 	c.title = m.name;
 	c.subtitle = m.release_info;
-	c.images = m.landscape_images();
 	c.backdrop = m.landscape_images();
 	c.meta_id = m.id;
 	c.type = m.type;
 	c.poster = m.poster;
 	c.release_info = m.release_info;
 	c.age_rating = m.certification;
+	// Poster, then logo and background, then what another add-on said about
+	// the same id, then a saved file with this name; the tile is the UI's last
+	// resort (draw_title_tile).
+	c.images = artwork::chain(m.id, m.type, m.name, m.poster_images(), m.landscape_images(), m.logo_images());
+	artwork::remember(artwork::Item{ m.id, m.type, m.name, m.poster_images(), m.landscape_images(), m.logo_images() });
 	return c;
 }
 
@@ -34,19 +39,35 @@ std::string type_label(const std::string &type) {
 	return label;
 }
 
+void draw_title_tile(Renderer &r, Fonts &fonts, const std::string &title, float x, float y, float w, float h) {
+	const Color base = rgb(artwork::tile_color(title));
+	r.rect(x, y, w, h, base);
+	// A deeper foot and a light wash from the top left give the flat colour
+	// some depth, so a tile reads as a picture and not as a missing texture.
+	r.vertical_fade(x, y + h * 0.45f, w, h * 0.55f, mix(base, theme::BASE_100, 0.65f), 0.0f, 0.55f);
+	r.horizontal_fade(x, y, w, h, mix(base, theme::HIGHLIGHT, 0.55f), 0.14f, 0.0f);
+	const std::string initials = artwork::tile_initials(title);
+	if (initials.empty()) return;
+	const float text_w = fonts.page_header.measure(initials);
+	if (text_w <= 0) return;
+	// Scale the same text to the box with the renderer transform: a 120 px
+	// thumbnail and a full-screen backdrop both get readable initials.
+	const float scale = std::clamp(std::min(w, h) * 0.42f / text_w, 0.5f, 8.0f);
+	const float cx = x + w / 2, cy = y + h / 2;
+	r.push(cx, cy, scale, 1.0f);
+	r.text(fonts.page_header, initials, cx - text_w / 2, cy + fonts.page_header.size() * 0.36f,
+			Color{ 1.0f, 1.0f, 1.0f, 0.92f });
+	r.pop();
+}
+
 namespace {
-// Artwork (or the title's initial) in a rounded w x h box.
+// Artwork (or the title's generated tile) in a w x h box.
 void draw_artwork(Renderer &r, Fonts &fonts, const Card &c, float x, float y, float w, float h) {
-	r.rounded_rect(x, y, w, h, theme::radius_field(), theme::BASE_300);
-	const Texture &art = images::first(c.images, c.image_headers);
+	const Texture &art = images::first(c.images, c.image_headers, c.title);
 	if (art.valid()) {
 		r.image_cover(art, x, y, w, h);
 	} else {
-		size_t first = 0; // whole UTF-8 character (e.g. "Ж", "千")
-		if (!c.title.empty()) next_codepoint(c.title, first);
-		const std::string initial = c.title.substr(0, first);
-		const float iw = fonts.page_header.measure(initial);
-		r.text(fonts.page_header, initial, x + (w - iw) / 2, y + h / 2 + S(16), theme::BASE_CONTENT_MUTED);
+		draw_title_tile(r, fonts, c.title, x, y, w, h);
 	}
 }
 

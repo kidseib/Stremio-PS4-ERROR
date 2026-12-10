@@ -88,6 +88,7 @@ if(WIN32)
         src/net/http.cpp
         src/net/http_windows.cpp
         src/net/http_win_core.cpp
+        src/net/artwork.cpp
         src/net/images.cpp
         src/net/urls.cpp
         src/torrent/bencode.cpp
@@ -328,6 +329,7 @@ add_executable(stremio_ps4
     src/providers/jellyfin.cpp
     src/net/http.cpp
     src/net/http_curl.cpp
+    src/net/artwork.cpp
     src/net/images.cpp
     src/net/range_reader.cpp
     src/net/byte_source.cpp
@@ -407,6 +409,7 @@ if(STREMIO_TESTS)
         tests/test_ui_mouse.cpp
         tests/test_chip_window.cpp
         tests/test_models.cpp
+        tests/test_artwork.cpp
         tests/test_nav_policy.cpp
         tests/test_nv12.cpp
         tests/test_video_watchdog.cpp
@@ -432,6 +435,7 @@ if(STREMIO_TESTS)
         src/net/urls.cpp
         src/net/http_win_core.cpp
         src/net/range_reader.cpp
+        src/net/artwork.cpp
         src/core/system_profile.cpp
         src/torrent/bencode.cpp
         src/torrent/magnet.cpp

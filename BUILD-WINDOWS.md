@@ -165,13 +165,13 @@ At start Prism reads the machine and picks `low`, `balanced`, `high` or `max`
 (`system_profile::choose`, `src/core/system_profile.cpp`). The values size the
 FFmpeg player, the HTTP range reader, the torrent engine and the caches.
 
-| Profile | Decode threads | AVIO buffer | Range workers / ahead | Torrent peers | Torrent read-ahead | Torrent cache | Art cache | Metadata entries | Probes |
-|---|---|---|---|---|---|---|---|---|---|
-| low | 1 | 128 KiB | 2 / 12 MiB | 15 | 24-64 MiB | 96 MiB | 64 MiB | 256 | 1 |
-| balanced | 2 | 256 KiB | 4 / 24 MiB | 30 | 40-112 MiB | 160 MiB | 96 MiB | 512 | 2 |
-| high | 4 | 512 KiB | 6 / 36 MiB | 50 | 64-160 MiB | 256 MiB | 160 MiB | 1024 | 3 |
-| max | 0 (FFmpeg) | 1024 KiB | 8 / 48 MiB | 80 | 96-224 MiB | 384 MiB | 256 MiB | 2048 | 4 |
-| PS4 (fixed) | 5 | 256 KiB | 4 / 24 MiB | 50 | 40-112 MiB | 160 MiB | 96 MiB | unlimited | 0 |
+| Profile | Decode threads | AVIO buffer | Range workers / ahead | Torrent peers | Torrent read-ahead | Torrent cache | Art cache | Metadata entries | Probes | Art on disk |
+|---|---|---|---|---|---|---|---|---|---|---|
+| low | 1 | 128 KiB | 2 / 12 MiB | 15 | 24-64 MiB | 96 MiB | 64 MiB | 256 | 1 | 48 MiB |
+| balanced | 2 | 256 KiB | 4 / 24 MiB | 30 | 40-112 MiB | 160 MiB | 96 MiB | 512 | 2 | 96 MiB |
+| high | 4 | 512 KiB | 6 / 36 MiB | 50 | 64-160 MiB | 256 MiB | 160 MiB | 1024 | 3 | 192 MiB |
+| max | 0 (FFmpeg) | 1024 KiB | 8 / 48 MiB | 80 | 96-224 MiB | 384 MiB | 256 MiB | 2048 | 4 | 384 MiB |
+| PS4 (fixed) | 5 | 256 KiB | 4 / 24 MiB | 50 | 40-112 MiB | 160 MiB | 96 MiB | unlimited | 0 | 64 MiB |
 
 `low` is 2 cores or less, or under 4 GB of RAM. `max` needs 12 or more cores,
 32 GB or more and an SSD. `high` needs 8 or more cores and 16 GB. Anything
@@ -203,13 +203,43 @@ choices (decode threads, read-ahead, art cache, probes, torrent peers) are
 saved in `performance.json` and override the profile at every start. **Use the
 profile again** clears them. The PS4 does not show the row.
 
+## Missing artwork
+
+Every screen resolves a picture through one shared module,
+`src/net/artwork.cpp`, which both the PC and the PS4 build compile. A missing
+picture falls back in this order:
+
+1. the item's own poster, at the sizes the source offers, largest first
+   (Jellyfin `maxWidth` 960 then 480; Metahub large, medium, small);
+2. its logo, then its background, when there is no usable poster;
+3. the same id, as another add-on answered it (every meta answer is filed by
+   id, so an item whose own add-on has no art can use another add-on's);
+4. a saved picture file whose name matches the title;
+5. a generated tile: up to two initials on a colour that is stable for the
+   title. Never a black box, never a broken image.
+
+Pictures load off the main loop: HTTP workers decode and shrink them, and the
+main thread uploads at most two textures per frame, so a list keeps scrolling
+while its art arrives. Every downloaded picture is saved in the app's data
+folder as `art-<hash>.<ext>` with an index in `artwork-index.json`; the folder
+is capped by the profile's art-on-disk value, oldest files removed first. A
+picture found on disk is read on one small worker thread and is never
+requested again. The log reports the numbers:
+
+```
+art: first picture 0.42 s after the first request
+art: 22 pictures ready (22 from disk, 2 downloaded), 2 failed, 39 saved on disk
+```
+
 ## Test
 
 The profile test (`profile_win_local`) feeds fake hardware numbers and needs no
-machine or network:
+machine or network. The artwork fallbacks, the id memory and the disk cache
+have their own unit tests (`artwork_*`) in the shared test runner:
 
 ```sh
 ctest --test-dir build-win -R profile_win_local --output-on-failure
+ctest --test-dir build-win --output-on-failure      # includes artwork_*
 ```
 
 This is a headless self-test: it starts local Python servers, then checks

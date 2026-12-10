@@ -42,6 +42,10 @@ private:
 		std::vector<float> focus; // animated per row
 	};
 	void on_meta(const MetaItem &meta);
+	// The title's own art, then every fallback (net/artwork.h). Rebuilt when a
+	// meta answer arrives or the library item changes, not per frame.
+	void rebuild_art();
+	std::vector<std::string> art_;
 	void load_streams(const std::string &video_id);
 	void play(size_t index);
 	// Play Best: the highest-ranked credible source, or a ranked manual list

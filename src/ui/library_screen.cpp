@@ -6,6 +6,7 @@
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
 #include "../core/unified.h"
+#include "../net/artwork.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
@@ -201,7 +202,8 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			c.type = e.type;
 			c.meta_id = e.meta_id;
 			c.subtitle = e.year > 0 ? std::to_string(e.year) : "";
-			if (!e.poster.empty()) c.images.push_back(e.poster);
+			c.images = artwork::chain(e.meta_id, e.type, e.title,
+					e.poster.empty() ? std::vector<std::string>() : std::vector<std::string>{ e.poster });
 			for (const std::string &header : e.poster_headers) c.image_headers.push_back(header);
 			if (!e.provider_id.empty()) {
 				CardSource source;
@@ -240,7 +242,10 @@ void LibraryScreen::rebuild(bool keep_selection) {
 			if (item->is_in_continue_watching()) c.progress = item->progress();
 			const int n = s.notification_count(item->id);
 			if (n > 0) c.badge = std::to_string(n) + " new";
-			c.images = item->poster_images();
+			c.images = artwork::chain(item->id, item->type, item->name, item->poster_images(),
+					item->landscape_images(), item->logo_images());
+			artwork::remember(artwork::Item{ item->id, item->type, item->name, item->poster_images(),
+					item->landscape_images(), item->logo_images() });
 			c.meta_id = item->id;
 			c.type = item->type;
 			c.poster = item->poster;
@@ -391,8 +396,11 @@ void LibraryScreen::build_continue() {
 			source.video_id = member.video_id;
 			source.resume_ticks = member.position_ticks;
 			card.sources.push_back(std::move(source));
-			if (card.images.empty() && !member.image_url.empty()) {
-				card.images.push_back(member.image_url);
+			if (card.images.empty() && (!member.image_url.empty() || !member.imdb_id.empty())) {
+				const std::string art_id = member.imdb_id.empty() ? member.meta_id : member.imdb_id;
+				card.images = artwork::chain(art_id, member.type, member.title,
+						member.image_url.empty() ? std::vector<std::string>() : std::vector<std::string>{ member.image_url },
+						member.backdrop_url.empty() ? std::vector<std::string>() : std::vector<std::string>{ member.backdrop_url });
 				if (const auto *connection = providers::store().find(member.connection_id))
 					card.image_headers = jellyfin::auth_headers(*connection);
 			}

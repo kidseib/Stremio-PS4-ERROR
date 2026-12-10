@@ -9,6 +9,7 @@
 #include "diagnostics.h"
 #include "system_profile.h"
 
+#include "../net/artwork.h"
 #include "../net/http.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
@@ -642,6 +643,10 @@ void Stremio::resolve_missing_posters() {
 		const std::string id = item.id;
 		request_meta(type, id, [this, id](bool ok, const MetaItem &meta, const std::string &) {
 			const std::string url = ok ? meta.poster : std::string();
+			if (ok) {
+				artwork::remember(artwork::Item{ meta.id, meta.type, meta.name, meta.poster_images(),
+						meta.landscape_images(), meta.logo_images() });
+			}
 			// The start-up profile bounds this metadata cache; an entry already
 			// known is updated, a new one only fits while there is room.
 			if (poster_cache_.count(id) || poster_cache_.size() < poster_cache_limit()) poster_cache_[id] = url;
@@ -1487,7 +1492,12 @@ void Stremio::request_meta(const std::string &type, const std::string &id, MetaC
 					const std::string &error) {
 			if (gen != gen_) return;
 			if (ok && json["meta"].is_object()) {
-				cb(true, MetaItem::from_json(json["meta"]), "");
+				const MetaItem meta = MetaItem::from_json(json["meta"]);
+				// File this answer by id: a title whose own add-on has no poster
+				// can then use what another add-on said about the same id.
+				artwork::remember(artwork::Item{ meta.id, meta.type, meta.name, meta.poster_images(),
+						meta.landscape_images(), meta.logo_images() });
+				cb(true, meta, "");
 			} else if (keeper) {
 				(*keeper)(i + 1, ok ? "unexpected meta response" : error);
 			}

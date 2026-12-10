@@ -132,15 +132,28 @@ std::string uri_encode(const std::string &s) { return urls::encode_component(s);
 std::vector<std::string> wide_artwork(const std::string &id, const std::string &background, const std::string &poster) {
 	std::vector<std::string> urls;
 	if (!background.empty()) urls.push_back(background);
-	if (id.compare(0, 2, "tt") == 0) urls.push_back(std::string(METAHUB) + "/background/medium/" + id + "/img");
+	// Metahub's own sizes, largest first, so a missing backdrop still finds
+	// one: an add-on answer is prefered, but a title known by IMDb has a
+	// picture even when its meta did not carry one.
+	if (id.compare(0, 2, "tt") == 0) {
+		urls.push_back(std::string(METAHUB) + "/background/large/" + id + "/img");
+		urls.push_back(std::string(METAHUB) + "/background/medium/" + id + "/img");
+	}
 	if (!poster.empty()) urls.push_back(poster);
+	if (id.compare(0, 2, "tt") == 0) urls.push_back(std::string(METAHUB) + "/poster/large/" + id + "/img");
 	return urls;
 }
 
 std::vector<std::string> poster_artwork(const std::string &id, const std::string &poster) {
 	std::vector<std::string> urls;
 	if (!poster.empty()) urls.push_back(poster);
-	if (id.compare(0, 2, "tt") == 0) urls.push_back(std::string(METAHUB) + "/poster/medium/" + id + "/img");
+	// The poster as the add-on offered it first, then Metahub's sizes. A saved
+	// file is found after these (see net/artwork.h).
+	if (id.compare(0, 2, "tt") == 0) {
+		urls.push_back(std::string(METAHUB) + "/poster/large/" + id + "/img");
+		urls.push_back(std::string(METAHUB) + "/poster/medium/" + id + "/img");
+		urls.push_back(std::string(METAHUB) + "/poster/small/" + id + "/img");
+	}
 	return urls;
 }
 
@@ -153,6 +166,10 @@ LibraryItem LibraryItem::from_json(const Json &j) {
 	item.name = str(j["name"]);
 	item.type = str(j["type"]);
 	item.poster = str(j["poster"]);
+	// A library entry carries its own background and logo on some accounts;
+	// they are the same fallbacks a catalog title has.
+	item.background = str(j["background"]);
+	item.logo = str(j["logo"]);
 	item.certification = str(j["certification"]);
 	item.removed = j["removed"].as_bool();
 	item.temp = j["temp"].as_bool();
@@ -249,6 +266,8 @@ MetaItem MetaItem::from_json(const Json &j) {
 	m.type = str(j["type"]);
 	m.name = str(j["name"]);
 	m.poster = str(j["poster"]);
+	m.background = str(j["background"]);
+	m.logo = str(j["logo"]);
 	m.certification = str(j["certification"]);
 	m.background = str(j["background"]);
 	m.release_info = str(j["releaseInfo"]);

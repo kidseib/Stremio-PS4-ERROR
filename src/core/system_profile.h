@@ -34,6 +34,7 @@ struct Values {
 	int art_cache_mb = 96;      // poster textures
 	int metadata_entries = 512; // poster cache entries on disk; 0 = no limit
 	int probe_streams = 2;      // Play Best candidates checked at once; 0 = off
+	int art_disk_mb = 96;       // saved pictures on disk (see net/artwork); 0 = none
 };
 
 struct Profile {

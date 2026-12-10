@@ -3,6 +3,7 @@
 #include "chip_window.h"
 
 #include "../core/profile_controls.h"
+#include "../net/artwork.h"
 #include "../platform/platform.h"
 #include "../providers/provider.h"
 #include "../core/access_policy.h"
@@ -96,11 +97,15 @@ Card card_for(const providers::Connection &c, const jellyfin::Item &item) {
 	} else if (item.year > 0) {
 		card.subtitle = std::to_string(item.year);
 	}
-	const std::string url = poster_url(c, item);
-	if (!url.empty()) {
-		card.images.push_back(url);
+	std::vector<std::string> posters;
+	if (!item.image_tag.empty()) {
+		// Largest first: the server answers with its original when it is
+		// smaller than the requested width, so the big request is safe.
+		posters.push_back(jellyfin::artwork_url(c.base_url, item.id, item.image_tag, 960, false, c.id));
+		posters.push_back(poster_url(c, item));
 		card.image_headers = jellyfin::auth_headers(c);
 	}
+	card.images = artwork::chain(item.imdb_id.empty() ? item.id : item.imdb_id, card.type, item.name, posters);
 	if (!item.backdrop_tag.empty()) {
 		card.backdrop.push_back(jellyfin::artwork_url(c.base_url, item.id, item.backdrop_tag, 1280, true, c.id));
 		card.backdrop_headers = jellyfin::auth_headers(c);

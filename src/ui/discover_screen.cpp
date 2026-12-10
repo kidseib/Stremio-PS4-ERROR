@@ -3,6 +3,7 @@
 #include "../core/access_policy.h"
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../net/artwork.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../platform/platform.h"
@@ -175,7 +176,8 @@ void DiscoverScreen::rebuild() {
 		for (const MetaItem &m : d.items) {
 			if (!access_policy::rating_allowed(rules, access_policy::effective_certification(m.id, m.certification))) continue;
 			Card c = Card::from_meta(m);
-			c.images = m.poster_images();
+			c.images = artwork::chain(m.id, m.type, m.name, m.poster_images(), m.landscape_images(), m.logo_images());
+			artwork::remember(artwork::Item{ m.id, m.type, m.name, m.poster_images(), m.landscape_images(), m.logo_images() });
 			if (const LibraryItem *item = s.library_item(m.id)) {
 				if (item->is_in_continue_watching()) c.progress = item->progress();
 				const int n = s.notification_count(item->id);

@@ -22,7 +22,7 @@ std::vector<std::string> poster_artwork(const std::string &id, const std::string
 
 // stremio-core types::library::LibraryItem
 struct LibraryItem {
-	std::string id, name, type, poster;
+	std::string id, name, type, poster, background, logo;
 	std::string certification; // "" when the account's metadata has none
 	bool removed = false, temp = false;
 	int64_t mtime = 0;
@@ -52,8 +52,9 @@ struct LibraryItem {
 	float progress() const;          // 0..1
 	int minutes_left() const;        // -1 if unknown
 	std::string episode_label() const; // "S1 · E3" for series
-	std::vector<std::string> landscape_images() const { return wide_artwork(id, "", poster); }
+	std::vector<std::string> landscape_images() const { return wide_artwork(id, background, poster); }
 	std::vector<std::string> poster_images() const { return poster_artwork(id, poster); }
+	std::vector<std::string> logo_images() const { return logo.empty() ? std::vector<std::string>() : std::vector<std::string>{ logo }; }
 };
 
 struct Video {
@@ -72,7 +73,7 @@ struct MetaItem {
 	std::string direct_video_id() const;
 	static std::string video_label(const Video &v); // "S1 · E3  Title"
 
-	std::string id, type, name, poster, background, release_info, description, default_video_id;
+	std::string id, type, name, poster, background, logo, release_info, description, default_video_id;
 	std::string certification;
 	std::string released;            // "2024-05-01", "" if missing
 	std::vector<std::string> genres;
@@ -86,6 +87,7 @@ struct MetaItem {
 	std::string info_line() const;
 	std::vector<std::string> landscape_images() const { return wide_artwork(id, background, poster); }
 	std::vector<std::string> poster_images() const { return poster_artwork(id, poster); }
+	std::vector<std::string> logo_images() const { return logo.empty() ? std::vector<std::string>() : std::vector<std::string>{ logo }; }
 };
 
 // Items of a catalog ResourceResponse: {"metas": [...]} or {"metasDetailed": [...]}.

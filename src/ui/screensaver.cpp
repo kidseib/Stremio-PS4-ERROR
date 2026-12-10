@@ -8,6 +8,7 @@
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
 #include "../core/unified.h"
+#include "../net/artwork.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
 #include "../render/font.h"
@@ -118,7 +119,8 @@ const std::vector<Art> &posters() {
 	if (s.logged_in() && access_policy::stremio_allowed(policy)) {
 		for (const LibraryItem *item : s.library("", Stremio::LibrarySort::LAST_WATCHED)) {
 			if (!access_policy::rating_allowed(policy, access_policy::effective_certification(item->id, item->certification))) continue;
-			const std::vector<std::string> images = item->poster_images();
+			const std::vector<std::string> images = artwork::chain(item->id, item->type, item->name,
+					item->poster_images(), item->landscape_images(), item->logo_images());
 			if (images.empty()) continue;
 			list.push_back({ images.front(), {} });
 			// Leave room for every provider's artwork: the Stremio library alone

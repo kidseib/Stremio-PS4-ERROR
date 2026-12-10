@@ -80,17 +80,17 @@ Profile choose(const Inputs &in) {
 	if (in.cores <= 2 || in.ram_mb < 4096) {
 		tier = Tier::Low;
 		label = "low";
-		v = Values{ 1, 128, 2, 12, 15, 24, 64, 96, 64, 256, 1 };
+		v = Values{ 1, 128, 2, 12, 15, 24, 64, 96, 64, 256, 1, 48 };
 		reason = "2 cores or less, or less than 4 GB of RAM: small buffers and few peers keep playback smooth.";
 	} else if (in.cores >= 12 && in.ram_mb >= 32768 && in.ssd == 1) {
 		tier = Tier::Max;
 		label = "max";
-		v = Values{ 0, 1024, 8, 48, 80, 96, 224, 384, 256, 2048, 4 };
+		v = Values{ 0, 1024, 8, 48, 80, 96, 224, 384, 256, 2048, 4, 384 };
 		reason = "12 or more cores, 32 GB or more and an SSD: FFmpeg chooses its threads and the caches grow.";
 	} else if (in.cores >= 8 && in.ram_mb >= 16384) {
 		tier = Tier::High;
 		label = "high";
-		v = Values{ 4, 512, 6, 36, 50, 64, 160, 256, 160, 1024, 3 };
+		v = Values{ 4, 512, 6, 36, 50, 64, 160, 256, 160, 1024, 3, 192 };
 		reason = "8 or more cores and 16 GB or more: more threads, read-ahead and probes.";
 	} else {
 		tier = Tier::Balanced;
@@ -127,7 +127,7 @@ Overrides g_overrides;
 
 Profile fixed_ps4() {
 	Profile p = make(Tier::Balanced, "PS4",
-			Values{ 5, 256, 4, 24, 50, 40, 112, 160, 96, 0, 0 },
+			Values{ 5, 256, 4, 24, 50, 40, 112, 160, 96, 0, 0, 64 },
 			"PS4: fixed profile (8 cores, 8 GB)",
 			"The console keeps its measured profile; nothing is probed at start.");
 	p.cores = 8;

@@ -1,5 +1,6 @@
 #include "provider_details_screen.h"
 
+#include "../net/artwork.h"
 #include "../net/images.h"
 #include "../platform/platform.h"
 #include "../core/collections.h"
@@ -214,12 +215,26 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 	// Full-bleed artwork under the rail, then the same cool wash and scrims the
 	// rest of the app uses so text stays readable on any poster.
 	r.rect(0, 0, W, H, theme::BASE_100);
-	const Texture &art = images::get(backdrop_url(connection_, item_), jellyfin::auth_headers(connection_));
+	std::vector<std::string> posters;
+	if (!item_.image_tag.empty()) {
+		posters.push_back(jellyfin::artwork_url(connection_.base_url, item_.id, item_.image_tag, 1280, false, connection_.id));
+	}
+	const std::vector<std::string> art_urls = artwork::chain(item_.imdb_id.empty() ? item_.id : item_.imdb_id,
+			item_.type, item_.name, posters,
+			backdrop_url(connection_, item_).empty() ? std::vector<std::string>()
+													 : std::vector<std::string>{ backdrop_url(connection_, item_) });
+	const Texture &art = images::first(art_urls, jellyfin::auth_headers(connection_), item_.name);
 	if (art.valid()) {
 		r.image_cover(art, 0, 0, W, H, 0.92f);
 		r.rect(0, 0, W, H, mix(theme::BASE_100, theme::SECONDARY, 0.55f).with_alpha(0.10f));
 		r.horizontal_fade(0, 0, W * 0.82f, H, theme::BASE_100, 0.88f, 0.10f);
 		r.vertical_fade(0, H * 0.42f, W, H * 0.58f, theme::BASE_100, 0.0f, 0.94f);
+	} else {
+		// Nothing on the server and nothing found by id: a poster-shaped
+		// generated tile beside the text, over the themed wash.
+		prism::empty_backdrop(r);
+		const float tile_w = S(360), tile_h = tile_w * 1.5f;
+		draw_title_tile(r, fonts_, item_.name, W - tile_w - S(120), S(140), tile_w, tile_h);
 	}
 
 	const float x = margin_x(standalone_);
