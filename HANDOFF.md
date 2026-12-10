@@ -879,6 +879,23 @@ New log lines: `library click: card=… sources=[provider:item:sNeM]` and
 - Not done: the three plays (card clicks landed below the grid; cards are at
   canvas y 238..478) and the second source for Akudama.
 
+### Tenth pass: AV1 accepted, stall fail-over, aim settled
+
+- Aim: my coordinates came from the picture, not the canvas. The log prints the
+  card rectangles and the click point; clicking a rectangle's centre plays.
+- AV1: `libdav1d-7.dll` and `libaom.dll` ship in `build-win`, and FFmpeg lists the
+  `libdav1d` decoder, so 10-bit AV1 software decode is present. Desktop now
+  accepts AV1 and offers `av1` in the direct-play profile; PS4 is unchanged.
+- Fail-over: 12 s with at most one frame and the clock at zero logs
+  `playback: stalled at the start … trying the next source` and opens the next
+  source.
+- Plays: Mario Bros. 3 (720x480) showed the show; Gumball (1920x1080) was black
+  twice and the fail-over fired once without a picture.
+- **Open:** many Jellyfin HLS transcodes still give one frame and stop, so the
+  next job is to make the app take the direct file (DirectPlay) instead of the
+  transcode, and to check Akudama Drive with the AV1 path.
+- `PRISM_DEVICE_CODE_TTL` is now behind `STREMIO_DEV`.
+
 ### Next (in the owner's order)
 
 1. **Clicks, by hand.** One person, one mouse, on the Sources page, server

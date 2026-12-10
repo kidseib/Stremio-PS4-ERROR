@@ -107,12 +107,14 @@ void YouTubeAccountScreen::start_link() {
         failed_ = false;
         interval_ = code_.interval;
         expires_ = platform::now() + code_.expires;
-        // A code lasts about fifteen minutes. A test run can shorten that with
-        // PRISM_DEVICE_CODE_TTL so the expiry words can be seen.
+#if defined(STREMIO_DEV)
+        // Developer tools only: a test can shorten the code's life so the expiry
+        // words can be seen in one sitting. A release build never reads this.
         if (const char *ttl = getenv("PRISM_DEVICE_CODE_TTL")) {
             const double seconds = atof(ttl);
             if (seconds > 0) expires_ = platform::now() + seconds;
         }
+#endif
         next_poll_ = platform::now() + interval_;
         build_qr();
         status_ = "Waiting for approval on your phone.";

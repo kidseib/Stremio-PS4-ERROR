@@ -834,7 +834,12 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	Json direct = Json::object();
 	direct.set("Type", "Video");
 	direct.set("Container", "mp4,m4v,mov,mkv,webm,avi,ts,m2ts,mpegts,flv,ogg");
+#if defined(STREMIO_PS4)
 	direct.set("VideoCodec", "h264,hevc,mpeg4,mpeg2video,vp8,vp9");
+#else
+	// Desktop: dav1d makes AV1 direct play realistic, so ask for the file.
+	direct.set("VideoCodec", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1");
+#endif
 	direct.set("AudioCodec", "aac,aac_latm,ac3,eac3,mp3,mp2,opus,vorbis,flac,dts,truehd,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le");
 	Json profile = Json::object();
 	// HLS/H.264/AAC is the only transcode target the console can read. Without
@@ -1110,10 +1115,18 @@ bool MediaSource::audio_playable() const { return audio_codec_playable(audio_cod
 bool MediaSource::audio_playable_hardware() const { return audio_codec_playable_hardware(audio_codec); }
 
 bool MediaSource::video_playable() const {
-        if (play_method == "UnsupportedAV1") return false;
         const std::string c = folded(video_codec);
         if (c.empty()) return true;
+#if defined(STREMIO_PS4)
+        if (play_method == "UnsupportedAV1") return false;
         return c != "av1" && c != "av01";
+#else
+        // The desktop build links FFmpeg with dav1d, which decodes AV1 in software
+        // up to 10-bit, so the file is played as it is instead of being sent to a
+        // server transcode that can stop after one frame.
+        (void)play_method;
+        return true;
+#endif
 }
 
 bool MediaSource::video_playable_hardware() const {

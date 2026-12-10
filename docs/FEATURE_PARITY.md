@@ -409,3 +409,53 @@ the wrong header. No sign-in is needed.
 
 The three plays with the fixed aim: this pass's card clicks landed below the grid
 (cards sit at canvas y 238..478) and started nothing.
+
+## Tenth pass, 10 December 2026
+
+### The aim error was mine, not the hit test
+
+The grid registers each card at its drawn rectangle with the scroll offset already
+applied. A miss prints those rectangles and the point that was clicked, and the
+two now line up: cards sat at canvas y 238..478 (first row) and 632..906 (second
+row), and my clicks at y 900 and 907 were outside the second row. Reading the
+rectangle from the log and clicking its centre works: the click opened the card
+named in `library click:` and the player opened its stream.
+
+### AV1 in the build
+
+`build-win` ships `libdav1d-7.dll` and `libaom.dll`, and the FFmpeg that comes with
+it lists the `libdav1d` AV1 decoder, which decodes up to 10-bit in software. So
+10-bit AV1 software decode **is** in the Windows build.
+
+The app nevertheless refused AV1 as unplayable and asked the server for an HLS
+transcode. That is now changed for the desktop only: `video_playable()` accepts
+AV1 off the PS4, and the direct-play profile offers `av1`, so Jellyfin can send
+the file itself. The PS4 keeps its old list.
+
+### Fail-over for a stream that stops at its first frame
+
+A transcode can deliver one frame and then nothing while the clock stays at zero.
+The audio-only watchdog cannot see this because it waits for the clock to move.
+The player now counts that wait and, after 12 s with at most one frame and the
+clock still at the start, logs
+
+```
+playback: stalled at the start (1 frame(s), position 0.00, source 0), trying the next source
+```
+
+and moves to the next source for the same item.
+
+### Three plays, aim fixed
+
+| Card | Stream | Picture |
+|---|---|---|
+| The Adventures of Super Mario Bros. 3 | hls h264 720x480, 1375 s | the show, with English subtitles ("Everyone thought King Koopa had left the mushroom kingdom.") |
+| The Amazing World of Gumball | hls h264 1920x1080, 1407 s | **black** at 32 s |
+| The Amazing World of Gumball (again) | hls h264 1920x1080, 1407 s | black; the fail-over fired and opened the next source, which also gave no picture |
+
+Akudama Drive was not reached, so the AV1 fail-over is not proved on it.
+
+### The short-code hook
+
+`PRISM_DEVICE_CODE_TTL` is now compiled only when `STREMIO_DEV` is defined, so a
+release build never reads it.

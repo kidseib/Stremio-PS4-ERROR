@@ -131,6 +131,9 @@ private:
 	double buffering_seconds_ = 0, buffering_started_ = 0;
 	bool buffering_active_ = false;
 	double overlay_timer_ = 0;
+	// Seconds a stream has been playing with at most one frame and a stopped
+	// clock: the shape a stalled server transcode makes.
+	double stall_at_start_ = 0;
 	bool session_ = false;
 	double state_since_ = 0, resume_ = 0;
 	size_t next_fallback_ = 0;

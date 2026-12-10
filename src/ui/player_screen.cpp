@@ -696,6 +696,26 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 	// ranked source if there is one. BUFFERING is included because a backend
 	// can keep its audio clock moving in that state; the watchdog itself waits
 	// for the clock to progress and resets if it stops.
+	// A server transcode can deliver one frame and then nothing while the clock
+	// never leaves the start. The audio-only watchdog waits for the clock to
+	// move, so it cannot see this shape; count the wait here instead.
+	if (recovery_error_.empty() && state == VideoPlayer::PLAYING &&
+			player_->presented_frames() <= 1 && player_->position() < 0.5) {
+		stall_at_start_ += dt;
+		if (stall_at_start_ >= 12.0) {
+			stall_at_start_ = 0;
+			platform::log("playback: stalled at the start (%llu frame(s), position %.2f, source %d), trying the next source",
+					(unsigned long long)player_->presented_frames(), player_->position(),
+					static_cast<int>(args_.stream.source));
+			player_->pause();
+			if (try_fallback(true)) return;
+			if (exhaust_provider()) return;
+			recovery_error_ = "This stream stopped after its first frame. Audio was stopped.";
+		}
+	} else {
+		stall_at_start_ = 0;
+	}
+
 	if (recovery_error_.empty() && (state == VideoPlayer::PLAYING || state == VideoPlayer::BUFFERING)) {
 		if (!playback_format_known_ || (playback_format_.video.empty() && platform::now() >= format_probe_at_)) {
 			const smart::Format detected = player_->detected_format();
