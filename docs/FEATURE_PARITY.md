@@ -196,3 +196,36 @@ Not proved in this pass:
 - A click on the YouTube or Plex address opening the browser, and the clipboard
   after a click on the code.
 - Jellyfin playback: the details page offered Stremio add-on sources only.
+
+## Fifth pass, 10 December 2026
+
+The owner's report: a show opened from Jellyfin played a different show; the
+Stremio cards behaved. The first job was to reach a Jellyfin card at all.
+
+Seen on the PC, with the pointer log on:
+
+- The Library grid does hold Jellyfin cards: in the pass-4 screenshot the grid
+  has cards captioned `jelly.girsociety.com` (Backrooms, Disclosure Day, F1,
+  Godzilla, Jurassic World, Mission: Impossible, The Odyssey, Resident Evil,
+  Spider-Man). So the server is signed in and its items do load.
+- No click reached a grid card. Every click in the grid area logged
+  `mouse click target -1 accept 0`. The one card that did open all pass was a
+  Stremio card (`open card: card='Taskmaster NZ' … pinned=none`).
+- The rail is the blocker. On the Search page a click on the Search row logged
+  `target 900002 accept 1` and opened Search, but a click on the Jellyfin row
+  logged `target 900004 accept 0` and only moved the highlight; the screen stayed
+  on Search. A click on the Home row logged `target 900000 accept 0` with the
+  same result. Pressing Enter on the selected Jellyfin row at that point opened
+  the on-screen keyboard, not the server page.
+
+So the answer to "why no Jellyfin card appeared" is the fourth option: the card
+click never lands, and the rail click that should lead to the Jellyfin page only
+selects the row.
+
+Log lines added this pass, so the next attempt can read the truth from the log:
+`library click: card='…' type='…' meta_id='…' sub='…' sources=[provider:item:sNeM]`
+and `details: opened '<name>' id='…' from '<server>' sN eM`.
+
+Not proved, and not fixed: the wrong-show case on a Jellyfin card, the three
+Jellyfin card tests, the three Stremio card tests, the browser link and the
+clipboard.

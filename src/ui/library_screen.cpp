@@ -776,6 +776,16 @@ bool LibraryScreen::mouse_click(int target) {
 	}
 	if (target >= LIBRARY_MOUSE_CARD_BASE) {
 		mouse_hover(target);
+		const int i = target - LIBRARY_MOUSE_CARD_BASE;
+		if (i >= 0 && i < (int)cards_.size()) {
+			const Card &card = cards_[i];
+			std::string sources;
+			for (const CardSource &source : card.sources)
+				sources += (sources.empty() ? "" : ",") + (source.provider_id.empty() ? "stremio" : source.provider_id) +
+					":" + source.item_id + ":s" + std::to_string(source.season) + "e" + std::to_string(source.episode);
+			platform::log("library click: card='%s' type='%s' meta_id='%s' sub='%s' sources=[%s]",
+					card.title.c_str(), card.type.c_str(), card.meta_id.c_str(), card.subtitle.c_str(), sources.c_str());
+		}
 		return zone_ == GRID; // Select opens the card
 	}
 	return false;

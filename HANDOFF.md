@@ -800,6 +800,21 @@ and Jellyfin or Plex playback.
 The one action left for YouTube: approve the code shown in the app at
 `google.com/device`.
 
+### Fifth pass: the Jellyfin path cannot be opened by click
+
+- Jellyfin cards are in the Library grid (subtitles `jelly.girsociety.com`), but
+  every grid click logged `mouse click target -1 accept 0`, so no click ever
+  landed on a card.
+- A rail click only selects the row: `target 900004 accept 0` (Jellyfin) and
+  `target 900000 accept 0` (Home) left the screen on Search, while
+  `target 900002 accept 1` did open Search. Enter on the selected Jellyfin row
+  opened the on-screen keyboard instead of the server page.
+- Fix this first: a rail click must open the row, and a grid click must land.
+  Then the Jellyfin wrong-show test can run.
+
+New log lines: `library click: card=… sources=[provider:item:sNeM]` and
+`details: opened 'name' id='…' from 'server' sN eM`.
+
 ### Next (in the owner's order)
 
 1. **Clicks, by hand.** One person, one mouse, on the Sources page, server

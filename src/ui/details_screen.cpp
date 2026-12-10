@@ -544,7 +544,7 @@ void DetailsScreen::resolve_native() {
 							finish_native_resolution();
 							return;
 						}
-						platform::log("details: opened '%s' id='%s' from '%s'", item.name.c_str(), item.id.c_str(), connection.id.c_str());
+						platform::log("details: opened '%s' id='%s' from '%s' s%d e%d", item.name.c_str(), item.id.c_str(), connection.id.c_str(), item.season, item.episode);
 						const profile_controls::Settings &rules = profile_controls::current();
 						if (!rules.can_open_service(connection.id) || !access_policy::rating_allowed(rules, item.official_rating) ||
 										!access_policy::library_id_allowed(rules, connection.id, item.library_id)) {
