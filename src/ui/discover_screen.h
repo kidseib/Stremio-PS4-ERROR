@@ -23,6 +23,9 @@ public:
 #endif
 
 private:
+	// Header chips are real buttons on Windows: the click becomes the key.
+	int hint_hover_ = -1;
+	uint32_t hint_press_ = 0;
 	enum Zone { GRID, BAR };
 	// The filter drop-down's columns: type, catalog, genre / year.
 	enum { TYPE, CATALOG, FILTER, COLUMNS };

@@ -27,6 +27,9 @@ PromptStyle g_prompt_style = PromptStyle::Xbox;
 #else
 PromptStyle g_prompt_style = PromptStyle::PlayStation;
 #endif
+// True while the owner has not saved a choice: the connected pad then picks
+// the glyphs. A saved choice always wins.
+bool g_prompt_auto = true;
 
 struct Look {
 	uint32_t base_100, base_200, base_300, content, muted;
@@ -167,22 +170,34 @@ const char *prompt_style_name(PromptStyle style) {
 }
 
 PromptStyle prompt_style() {
+	if (g_prompt_auto) {
+		const platform::PadKind pad = platform::pad_kind();
+		if (pad == platform::PAD_PLAYSTATION) return PromptStyle::PlayStation;
+		if (pad == platform::PAD_XBOX) return PromptStyle::Xbox;
+#if defined(_WIN32)
+		// A PC with no pad is driven by a mouse and a keyboard: show the key
+		// names, not Xbox letters.
+		return PromptStyle::Off;
+#endif
+	}
 	return g_prompt_style;
 }
 
 bool set_prompt_style(PromptStyle style) {
+	g_prompt_auto = false;
 	g_prompt_style = style;
 	return platform::write_file(platform::data_dir() + PROMPT_FILE, std::string(prompt_style_name(style)) + "\n");
 }
 
 void load_prompt_style() {
 	// Missing or unreadable: use the platform default, not whatever the last
-	// run happened to leave in memory.
+	// run happened to leave in memory, and let the connected pad choose.
 #if defined(_WIN32)
-	g_prompt_style = PromptStyle::Xbox;
+	g_prompt_style = PromptStyle::Off; // keyboard and mouse first on a PC
 #else
 	g_prompt_style = PromptStyle::PlayStation;
 #endif
+	g_prompt_auto = true;
 	std::string text;
 	if (!platform::read_file(platform::data_dir() + PROMPT_FILE, text)) return;
 	const std::string name = lower(text);
@@ -190,6 +205,8 @@ void load_prompt_style() {
 	else if (name.find("xbox") != std::string::npos) g_prompt_style = PromptStyle::Xbox;
 	else if (name.find("playstation") != std::string::npos || name.find("ps") != std::string::npos)
 		g_prompt_style = PromptStyle::PlayStation;
+	else return; // unreadable content: still automatic
+	g_prompt_auto = false;
 }
 
 } // namespace theme

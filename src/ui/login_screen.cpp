@@ -9,7 +9,7 @@
 #include "../platform/platform.h"
 #include "theme.h"
 
-#include <cstring>
+#include <vector>
 
 using theme::S;
 
@@ -28,42 +28,112 @@ bool LoginScreen::can_continue() const {
 	return false;
 }
 
+bool LoginScreen::available(int action) const {
+	const LinkLogin &link = stremio().link();
+	const bool ready = !link.link.empty();
+	switch (action) {
+		case ACT_OPEN:
+		case ACT_COPY:
+#if defined(STREMIO_PS4)
+			return false; // no browser and no clipboard on the console
+#else
+			return ready;
+#endif
+		case ACT_SERVER: return true;
+		case ACT_CONTINUE: return can_continue();
+		case ACT_RETRY: return !ready;
+	}
+	return false;
+}
+
+int LoginScreen::next(int from, int dir) const {
+	const int all[] = { ACT_OPEN, ACT_COPY, ACT_SERVER, ACT_CONTINUE, ACT_RETRY };
+	const int count = (int)(sizeof(all) / sizeof(all[0]));
+	int at = 0;
+	for (int i = 0; i < count; i++) {
+		if (all[i] == from) at = i;
+	}
+	for (int step = 1; step <= count; step++) {
+		const int index = ((at + dir * step) % count + count) % count;
+		if (available(all[index])) return all[index];
+	}
+	return from;
+}
+
+void LoginScreen::note(const std::string &text, bool error) {
+	toast_.show(text, error);
+	platform::log("login: %s", text.c_str());
+}
+
+void LoginScreen::perform(int action) {
+	const LinkLogin &link = stremio().link();
+	switch (action) {
+		case ACT_OPEN:
+			// The default browser, the same way any other program opens a link.
+			if (platform::open_url(link.link)) {
+				note("Opened the sign-in page in your browser. Approve the code there.", false);
+			} else {
+				note("The browser did not start. Use Copy link, then paste the address into a browser.", true);
+			}
+			break;
+		case ACT_COPY:
+			if (platform::copy_text(link.link)) {
+				note("Link copied. Paste it into any browser on any device.", false);
+			} else {
+				note("Could not copy the link. The address is on screen; type it into a browser.", true);
+			}
+			break;
+		case ACT_SERVER:
+			nav_.push(std::unique_ptr<Screen>(new ConnectedServicesScreen(fonts_, nav_)));
+			break;
+		case ACT_CONTINUE:
+			if (can_continue()) nav_.replace_root(std::unique_ptr<Screen>(new HomeScreen(fonts_, nav_)));
+			break;
+		case ACT_RETRY:
+			stremio().start_link_login();
+			note("Asking Stremio for a new sign-in link\xE2\x80\xA6", false);
+			break;
+	}
+}
+
 #if !defined(STREMIO_PS4)
 void LoginScreen::mouse_hover(int target) {
-	if (target == 1 || (target == 2 && can_continue())) choice_ = target;
+	if (available(target)) choice_ = target;
 }
 
 bool LoginScreen::mouse_click(int target) {
-	if (target != 1 && !(target == 2 && can_continue())) return false;
+	if (!available(target)) return false;
 	choice_ = target;
-	return true; // Select: connect a server, or continue to Home
+	perform(target);
+	return false; // the action already ran; do not also send Select
 }
 
 void LoginScreen::mouse_wheel(float delta) {
 	if (delta == 0) return;
-	const int last = can_continue() ? 2 : 1;
-	choice_ = (choice_ + (delta > 0 ? last : 1)) % (last + 1);
+	choice_ = next(choice_, delta > 0 ? -1 : 1);
 }
 #endif
 
-void LoginScreen::update(double, uint32_t pressed) {
-	const int last = can_continue() ? 2 : 1;
-	if (choice_ > last) choice_ = 0;
+void LoginScreen::update(double dt, uint32_t pressed) {
+	toast_.update(dt);
+	if (!available(choice_)) choice_ = next(choice_, 1);
 	if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) {
-		const int step = (pressed & platform::BUTTON_DOWN) ? 1 : last;
-		choice_ = (choice_ + step) % (last + 1);
+		choice_ = next(choice_, (pressed & platform::BUTTON_DOWN) ? 1 : -1);
 	}
-	if (pressed & platform::BUTTON_ACCEPT) {
-		if (choice_ == 1) {
-			nav_.push(std::unique_ptr<Screen>(new ConnectedServicesScreen(fonts_, nav_)));
-		} else if (choice_ == 2 && can_continue()) {
-			nav_.replace_root(std::unique_ptr<Screen>(new HomeScreen(fonts_, nav_)));
+	if (pressed & platform::BUTTON_SQUARE) {
+		// Square copies the link from anywhere on this screen: the fastest way
+		// to move a long address to another device.
+		if (available(ACT_COPY)) {
+			choice_ = ACT_COPY;
+			perform(ACT_COPY);
 		}
 	}
+	if (pressed & platform::BUTTON_ACCEPT) perform(choice_);
 }
 
 void LoginScreen::draw(Renderer &r) {
 	const LinkLogin &link = stremio().link();
+	const bool ready = !link.link.empty();
 	const float W = 1920, H = 1080;
 
 	// QR code on a white panel (QR codes need a light quiet zone). Drawn at
@@ -83,42 +153,68 @@ void LoginScreen::draw(Renderer &r) {
 
 	// Instructions on the left.
 	const float x = 240;
-	float y = panel_y + S(60);
+	const float bw = S(880), bh = S(76), gap = S(14);
+	float y = panel_y + S(56);
 	r.text(fonts_.page_header, "Stremio", x, y, theme::BASE_CONTENT);
-	y += S(70);
+	y += S(64);
 	r.text(fonts_.section, "Sign in with your phone", x, y, theme::BASE_CONTENT);
-	y += S(56);
+	y += S(44);
 	r.text(fonts_.body, "Scan the QR code, or open this link on any device:", x, y, theme::BASE_CONTENT_MUTED);
-	y += S(64);
-	std::string shown = link.link;
-	for (const char *scheme : { "https://", "http://" }) {
-		if (shown.rfind(scheme, 0) == 0) shown = shown.substr(strlen(scheme));
+	y += S(34);
+
+	auto button = [&](int action, const std::string &title, const std::string &subtitle) {
+		if (choice_ == action) ui::begin_focus(r, x, y, bw, bh, theme::radius_field(), 1.0f, 1.03f);
+		r.rounded_rect(x, y, bw, bh, theme::radius_field(),
+				choice_ == action ? mix(theme::BASE_200, theme::PRIMARY, 0.22f) : theme::BASE_200);
+		r.text(fonts_.card_title, title, x + S(28), y + bh / 2 + S(9), theme::BASE_CONTENT);
+		r.text(fonts_.small, subtitle, x + S(28), y + bh / 2 - S(20), theme::BASE_CONTENT_MUTED);
+		if (choice_ == action) ui::end_focus(r, x, y, bw, bh, theme::radius_field(), 1.0f);
+#if !defined(STREMIO_PS4)
+		ui::mouse_target(action, x, y, bw, bh);
+#endif
+		y += bh + gap;
+	};
+
+	if (ready) {
+#if defined(STREMIO_PS4)
+		// The console has neither a browser nor a clipboard: show the short
+		// address, which is typed into the Stremio app on a phone.
+		r.text(fonts_.card_title, link.link, x, y + S(24), theme::BASE_CONTENT);
+		y += S(60) + gap;
+		r.text(fonts_.body, link.status, x, y + S(6), link.error ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+		y += S(46);
+#else
+		// The address is the button itself: a click opens it, and the Copy row
+		// puts it on the clipboard so nobody has to type it by hand.
+		button(ACT_OPEN, link.link, "Open in your default browser");
+		button(ACT_COPY, "Copy link", "Put the address on the clipboard");
+		r.text(fonts_.body, link.status, x, y + S(6), link.error ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+		y += S(46);
+#endif
+	} else {
+		// No address yet: say what happened and what to do, instead of a blank
+		// space where the link should be.
+		button(ACT_RETRY, link.error ? "Try again" : "Getting a link\xE2\x80\xA6",
+				link.error ? "Ask Stremio for a new sign-in link" : "Waiting for Stremio");
+		const std::string why = link.error
+				? (link.status.empty() ? std::string("The Stremio sign-in server did not answer.") : link.status)
+				: std::string("No sign-in link yet. This page fills in when Stremio answers.");
+		r.text(fonts_.body, why, x, y + S(6), link.error ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.small, "Check the internet connection, then choose Try again. A media server below works without Stremio.",
+				x, y + S(38), theme::BASE_CONTENT_MUTED);
+		y += S(76);
 	}
-	r.text(fonts_.page_header, shown.empty() ? "\xE2\x80\xA6" : shown, x, y, theme::BASE_CONTENT);
-	y += S(64);
-	r.text(fonts_.body, link.status, x, y, link.error ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 
 	// A way in without Stremio: Prism can browse a Jellyfin server on its own.
-	const float bw = S(620), bh = S(84);
-	const float gap = S(16);
-	float by = panel_y + panel + S(54);
-	auto button = [&](int choice, const char *title, const char *subtitle) {
-		if (choice_ == choice) ui::begin_focus(r, x, by, bw, bh, theme::radius_field(), 1.0f, 1.03f);
-		r.rounded_rect(x, by, bw, bh, theme::radius_field(),
-				choice_ == choice ? mix(theme::BASE_200, theme::PRIMARY, 0.22f) : theme::BASE_200);
-		r.text(fonts_.card_title, title, x + S(28), by + bh / 2 + S(9), theme::BASE_CONTENT);
-		r.text(fonts_.small, subtitle, x + S(28), by + bh / 2 - S(20), theme::BASE_CONTENT_MUTED);
-		if (choice_ == choice) ui::end_focus(r, x, by, bw, bh, theme::radius_field(), 1.0f);
-#if !defined(STREMIO_PS4)
-		ui::mouse_target(choice, x, by, bw, bh);
-#endif
-		by += bh + gap;
-	};
-	button(1, "Connect a media server", "Jellyfin, without a Stremio account");
+	button(ACT_SERVER, "Connect a media server", "Jellyfin, without a Stremio account");
 	if (can_continue()) {
-		button(2, "Continue to Prism", "Your connected services are ready");
+		button(ACT_CONTINUE, "Continue to Prism", "Your connected services are ready");
 	}
 
-	const std::vector<ui::Hint> hints = { { ui::Prompt::UpDown, "Choose" }, { ui::Prompt::Accept, "Select" } };
+	std::vector<ui::Hint> hints = { { ui::Prompt::UpDown, "Choose" }, { ui::Prompt::Accept, "Select" } };
+#if !defined(STREMIO_PS4)
+	if (ready) hints.push_back({ ui::Prompt::Square, "Copy link" });
+#endif
 	ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+	if (toast_.visible()) toast_.draw(r, fonts_.small, W / 2, H - S(150));
 }

@@ -27,6 +27,10 @@ enum Button : uint32_t {
 	BUTTON_R1 = 1u << 8,     // next tab (keyboard: E / Page Down)
 	BUTTON_TRIANGLE = 1u << 9, // secondary action (keyboard: T)
 	BUTTON_SQUARE = 1u << 10,  // menus such as Discover's filters (keyboard: F)
+	// Keyboard Page Up / Page Down: a list moves by a page, not one row. No pad
+	// sets these, so the pad bindings are unchanged.
+	BUTTON_PAGE_UP = 1u << 11,
+	BUTTON_PAGE_DOWN = 1u << 12,
 	DIRECTIONS = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT,
 };
 
@@ -74,6 +78,20 @@ std::string asset_path(const std::string &relative);
 void viewport(int &x, int &y, int &w, int &h);
 
 void log(const char *fmt, ...);
+
+// Which kind of pad is connected now. It only decides the button glyphs on a
+// first run, before the owner has chosen a style in Settings.
+enum PadKind { PAD_NONE = 0, PAD_XBOX, PAD_PLAYSTATION };
+PadKind pad_kind();
+
+// Opens a web address in the owner's default browser, the way a link in any
+// other program does. False when there is no browser, or the system refused.
+// It never types into the browser or drives it.
+bool open_url(const std::string &url);
+
+// Puts plain UTF-8 text on the system clipboard, so a long address never has
+// to be typed by hand.
+bool copy_text(const std::string &text);
 
 // Writable folder for the session and settings (ends with '/').
 // PS4: /data/prism_ps4/   Desktop: $XDG_DATA_HOME/prism_ps4/ (~/.local/share)

@@ -86,6 +86,11 @@ const int HOME_MOUSE_CARD_BASE = 10000; // + row * 1000 + card
 }
 
 void HomeScreen::mouse_hover(int target) {
+	if (target >= ui::MOUSE_HINTS && target < ui::MOUSE_HINTS + 3) {
+		hint_hover_ = target - ui::MOUSE_HINTS;
+		return;
+	}
+	hint_hover_ = -1;
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		focus_row_ = -1;
 		user_moved_ = true;
@@ -102,6 +107,13 @@ void HomeScreen::mouse_hover(int target) {
 }
 
 bool HomeScreen::mouse_click(int target) {
+	// The footer: Details, Play best, Refresh catalogs. Each click takes the
+	// same path as its key, so the two can never drift apart.
+	if (target >= ui::MOUSE_HINTS && target < ui::MOUSE_HINTS + 3) {
+		static const uint32_t keys[3] = { platform::BUTTON_ACCEPT, platform::BUTTON_TRIANGLE, platform::BUTTON_SQUARE };
+		hint_press_ |= keys[target - ui::MOUSE_HINTS];
+		return false;
+	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
 		return true; // Select opens the rail row
@@ -860,6 +872,8 @@ void HomeScreen::move(int dx, int dy) {
 }
 
 void HomeScreen::update(double dt, uint32_t pressed) {
+	pressed |= hint_press_;
+	hint_press_ = 0;
 	Stremio &s = stremio();
 	if (s.library_rev != seen_library_rev_ || s.board_rev != seen_board_rev_ ||
 			s.notifications_rev != seen_notifications_rev_) {
@@ -917,6 +931,13 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 			move((pressed & platform::BUTTON_LEFT) ? -1 : (pressed & platform::BUTTON_RIGHT) ? 1 : 0,
 					(pressed & platform::BUTTON_UP) ? -1 : (pressed & platform::BUTTON_DOWN) ? 1 : 0);
 			user_moved_ = true;
+		}
+		// Page Up / Page Down: a screenful of rows on a PC keyboard.
+		if (pressed & (platform::BUTTON_PAGE_UP | platform::BUTTON_PAGE_DOWN)) {
+			const int step = (pressed & platform::BUTTON_PAGE_DOWN) ? 1 : -1;
+			for (int i = 0; i < 4; i++) move(0, step);
+			user_moved_ = true;
+			pressed &= ~(platform::BUTTON_PAGE_UP | platform::BUTTON_PAGE_DOWN);
 		}
 		if ((pressed & platform::BUTTON_ACCEPT) && focused_card()) {
 			Card c = *focused_card();
@@ -1155,7 +1176,7 @@ void HomeScreen::draw(Renderer &r) {
 	r.rect(0, footer_top(), W, S(1), theme::HIGHLIGHT.with_alpha(0.07f));
 	const std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Details" },
 		{ ui::Prompt::Triangle, "Play best" }, { ui::Prompt::Square, "Refresh catalogs" } };
-	ui::hints(r, fonts_.small, hints, x, footer_top() + S(36));
+	ui::hint_buttons(r, fonts_.small, hints, x, footer_top() + S(36), ui::MOUSE_HINTS, hint_hover_);
 
 	bar_.draw(r, fonts_);
 

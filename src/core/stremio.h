@@ -168,6 +168,12 @@ public:
 	// Meta details from the first add-on that provides them.
 	using MetaCallback = std::function<void(bool ok, const MetaItem &meta, const std::string &error)>;
 	void request_meta(const std::string &type, const std::string &id, MetaCallback cb);
+
+	// Poster for a library item that arrived without one. Asked from the same
+	// meta add-ons the details page uses, then kept in poster-cache.json, so a
+	// card falls back to its letter tile only when the answer really has none.
+	std::string poster_for(const std::string &id) const;
+	void resolve_missing_posters();
 	// Streams for one video from every add-on that provides them:
 	// `on_addon` once per add-on, then `on_done`.
 	using StreamsCallback = std::function<void(const std::string &addon, std::vector<StreamItem> &streams, const std::string &error)>;
@@ -271,6 +277,10 @@ private:
 	int gen_ = 0; // bumped on logout: responses for the old session are dropped
 
 	std::map<std::string, LibraryItem> library_;
+	std::map<std::string, std::string> poster_cache_; // id -> poster URL ("" = asked, none)
+	std::set<std::string> poster_requests_;            // ids asked in this session
+	void load_poster_cache();
+	void save_poster_cache();
 	std::set<std::string> certification_requests_; // ids already asked about this session
 	bool library_loaded_ = false;
 	std::string library_error_;

@@ -327,15 +327,17 @@ bool poll(uint32_t &held) {
 	if (k[SDL_SCANCODE_RIGHT]) held |= BUTTON_RIGHT;
 	if (!g_text_active) {
 		if (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_SPACE]) held |= BUTTON_ACCEPT;
-		if (k[SDL_SCANCODE_Q] || k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
-		if (k[SDL_SCANCODE_E] || k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
+		if (k[SDL_SCANCODE_Q]) held |= BUTTON_L1;
+		if (k[SDL_SCANCODE_E]) held |= BUTTON_R1;
+		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_PAGE_UP;
+		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_PAGE_DOWN;
 		if (k[SDL_SCANCODE_T]) held |= BUTTON_TRIANGLE;
 		if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
 	} else {
 		// In a text field, Enter submits and printable keys only type.
 		if (k[SDL_SCANCODE_RETURN]) held |= BUTTON_OPTIONS;
-		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_L1;
-		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_R1;
+		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_PAGE_UP;
+		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_PAGE_DOWN;
 	}
 	if (k[SDL_SCANCODE_ESCAPE] || k[SDL_SCANCODE_BACKSPACE]) held |= BUTTON_BACK;
 	// Options has no desktop key of its own otherwise; F10 lets Test connection
@@ -532,6 +534,23 @@ bool list_dir(const std::string &path, std::vector<std::string> &names) {
 	}
 	closedir(dir);
 	return true;
+}
+
+PadKind pad_kind() {
+	if (!g_pad) return PAD_NONE;
+	const SDL_GameControllerType type = SDL_GameControllerGetType(g_pad);
+	const bool sony = type == SDL_CONTROLLER_TYPE_PS3 || type == SDL_CONTROLLER_TYPE_PS4 ||
+			type == SDL_CONTROLLER_TYPE_PS5;
+	return sony ? PAD_PLAYSTATION : PAD_XBOX;
+}
+
+bool open_url(const std::string &url) {
+	if (url.empty()) return false;
+	return SDL_OpenURL(url.c_str()) == 0;
+}
+
+bool copy_text(const std::string &text) {
+	return SDL_SetClipboardText(text.c_str()) == 0;
 }
 
 int64_t unix_time() {

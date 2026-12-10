@@ -139,9 +139,14 @@ if(WIN32)
         target_compile_definitions(prism_win PRIVATE PRISM_NO_TORRENT)
     endif()
     target_compile_options(prism_win PRIVATE -Wall -Wno-unused-function)
-    # Artwork deliberately stays on stb (PNG/JPEG): the FFmpeg player does not
-    # change the image path. WebP remains unavailable on Windows.
-    target_compile_definitions(prism_win PRIVATE APP_VERSION="${APP_VERSION}" STREMIO_NO_IMAGE_FFMPEG)
+    target_compile_definitions(prism_win PRIVATE APP_VERSION="${APP_VERSION}")
+    # Artwork stays on stb (PNG/JPEG) only when FFmpeg is absent. Metahub serves
+    # many newer posters as WebP, and stb cannot decode it, so an FFmpeg build
+    # must keep the WebP path: without it those cards show a letter instead of
+    # the poster.
+    if(NOT PRISM_WINDOWS_FFMPEG)
+        target_compile_definitions(prism_win PRIVATE STREMIO_NO_IMAGE_FFMPEG)
+    endif()
     if(STREMIO_DEV)
         target_compile_definitions(prism_win PRIVATE STREMIO_DEV)
     endif()

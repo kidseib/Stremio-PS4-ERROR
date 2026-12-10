@@ -364,6 +364,20 @@ bool list_dir(const std::string &path, std::vector<std::string> &names) {
 	return true;
 }
 
+PadKind pad_kind() {
+	return PAD_PLAYSTATION;
+}
+
+// The console has no browser to hand a link to, and no clipboard to share it
+// with: the QR code and the typed-in code are the way in there.
+bool open_url(const std::string &) {
+	return false;
+}
+
+bool copy_text(const std::string &) {
+	return false;
+}
+
 int64_t unix_time() {
 	OrbisKernelTimeval tv;
 	if (sceKernelGettimeofday(&tv) != 0) {

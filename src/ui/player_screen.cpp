@@ -171,6 +171,11 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 #if !defined(STREMIO_PS4)
 void PlayerScreen::mouse_hover(int target) {
 	if (target >= 0) show_overlay(); // moving the pointer wakes the controls, as on desktop players
+	if (target >= ui::MOUSE_HINTS + 100 && target < ui::MOUSE_HINTS + 105) {
+		hint_hover_ = target - (ui::MOUSE_HINTS + 100);
+		return;
+	}
+	hint_hover_ = -1;
 	hover_tab_ = -1;
 	if (target >= 2000) {
 		const int i = target - 2000;
@@ -194,6 +199,14 @@ void PlayerScreen::mouse_hover(int target) {
 }
 
 bool PlayerScreen::mouse_click(int target) {
+	// The controls row: Play / Pause, Seek, Audio & subtitles, Aspect ratio,
+	// Back. A click is the same key press, so the pad path stays untouched.
+	if (target >= ui::MOUSE_HINTS + 100 && target < ui::MOUSE_HINTS + 105) {
+		static const uint32_t keys[5] = { platform::BUTTON_ACCEPT, platform::BUTTON_RIGHT, platform::BUTTON_UP,
+			platform::BUTTON_DOWN, platform::BUTTON_BACK };
+		hint_press_ |= keys[target - (ui::MOUSE_HINTS + 100)];
+		return false;
+	}
 	if (target == MOUSE_PROGRESS) return false; // the press starts a scrub, not play/pause
 	if (target == MOUSE_PICTURE) return !menu_open_; // Select: play / pause (not while the panel is open)
 	if (target >= 1000) {
@@ -272,6 +285,18 @@ void PlayerScreen::open_source(double resume) {
 	outcome_recorded_ = false;
 	video_watchdog_.reset();
 	recovery_error_.clear();
+#if defined(PRISM_NO_TORRENT)
+	// A magnet link or a bare info-hash is not a file FFmpeg can open. Say so
+	// in words, and move to the next ranked stream if there is one, instead of
+	// showing FFmpeg's "Protocol not found".
+	if (args_.stream.source == StreamItem::TORRENT) {
+		platform::log("player: torrent stream refused (no torrent engine in this build)");
+		if (try_fallback(true)) return;
+		recovery_error_ = "This stream needs the torrent engine, which the Windows build does not have yet. " +
+				(std::string("Press ") + ui::prompt_name(ui::Prompt::Back) + " to choose another stream.");
+		return;
+	}
+#endif
 	playback_format_ = {};
 	playback_format_known_ = false;
 	format_probe_at_ = 0;
@@ -596,6 +621,8 @@ void PlayerScreen::update_menu(uint32_t pressed) {
 // --- Frame ---------------------------------------------------------------------------
 
 void PlayerScreen::update(double dt, uint32_t pressed) {
+	pressed |= hint_press_;
+	hint_press_ = 0;
 	player_->update();
 	const VideoPlayer::State state = player_->state();
 	if (pressed & platform::BUTTON_SQUARE && !menu_open_) {
@@ -979,10 +1006,13 @@ void PlayerScreen::draw(Renderer &r) {
 		r.text(fonts_.body, format_time(position), x, ty, theme::BASE_CONTENT);
 		const std::string total = format_time(duration);
 		r.text(fonts_.body, total, right - fonts_.body.measure(total), ty, theme::BASE_CONTENT);
-		const std::vector<ui::Hint> hints = { { ui::Prompt::Accept, "Play / Pause" },
+		// Space is the pause key a PC user reaches for; the pad shows A / Cross
+		// for the same action, and a click on the chip does it too.
+		const std::vector<ui::Hint> hints = { { ui::Prompt::Space, "Play / Pause" },
 			{ ui::Prompt::LeftRight, "Seek" }, { ui::Prompt::Up, "Audio & subtitles" },
 			{ ui::Prompt::Down, "Aspect ratio" }, { ui::Prompt::Back, "Back" } };
-		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, ty);
+		ui::hint_buttons(r, fonts_.small, hints, (W - ui::hint_buttons_width(fonts_.small, hints)) / 2, ty,
+				ui::MOUSE_HINTS + 100, hint_hover_);
 		r.pop();
 	}
 

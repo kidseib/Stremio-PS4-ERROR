@@ -34,7 +34,7 @@ float cap_width(Font &font, const std::string &key) {
 }
 
 bool face_prompt(Prompt prompt) {
-	return prompt == Prompt::Accept || prompt == Prompt::Back || prompt == Prompt::Backspace ||
+	return prompt == Prompt::Accept || prompt == Prompt::Space || prompt == Prompt::Back || prompt == Prompt::Backspace ||
 			prompt == Prompt::Triangle || prompt == Prompt::Square;
 }
 
@@ -54,6 +54,7 @@ std::string prompt_name(Prompt prompt) {
 	if (style == theme::PromptStyle::Off) {
 		switch (prompt) {
 			case Prompt::Accept: return "Enter";
+			case Prompt::Space: return "Space";
 			case Prompt::Back: return "Esc";
 			case Prompt::Backspace: return "Backspace";
 			case Prompt::Triangle: return "T";
@@ -74,6 +75,7 @@ std::string prompt_name(Prompt prompt) {
 	if (style == theme::PromptStyle::Xbox) {
 		switch (prompt) {
 			case Prompt::Accept: return "A";
+			case Prompt::Space: return "A";
 			case Prompt::Back: return "B";
 			case Prompt::Backspace: return "B";
 			case Prompt::Triangle: return "Y";
@@ -93,6 +95,7 @@ std::string prompt_name(Prompt prompt) {
 	}
 	switch (prompt) {
 		case Prompt::Accept: return "\xC3\x97";
+		case Prompt::Space: return "\xC3\x97";
 		case Prompt::Back: return "\xE2\x97\x8B";
 		case Prompt::Backspace: return "\xE2\x97\x8B";
 		case Prompt::Triangle: return "\xE2\x96\xB3";
@@ -268,7 +271,8 @@ float draw_face_cap(Renderer &r, Font &font, Prompt prompt, float x, float basel
 		const char *glyph = "";
 		Color bg = rgb(0x1A2233), fg = theme::BASE_CONTENT;
 		switch (prompt) {
-			case Prompt::Accept: glyph = "A"; bg = rgb(0x107C10); fg = rgb(0xFFFFFF); break;
+			case Prompt::Accept:
+			case Prompt::Space: glyph = "A"; bg = rgb(0x107C10); fg = rgb(0xFFFFFF); break;
 			case Prompt::Back:
 			case Prompt::Backspace: glyph = "B"; bg = rgb(0xD13438); fg = rgb(0xFFFFFF); break;
 			case Prompt::Triangle: glyph = "Y"; bg = rgb(0xFFB900); fg = rgb(0x1A1A1A); break;
@@ -294,7 +298,8 @@ float draw_face_cap(Renderer &r, Font &font, Prompt prompt, float x, float basel
 		r.triangle(x1 + nx, y1 + ny, x2 - nx, y2 - ny, x1 - nx, y1 - ny, color);
 	};
 	switch (prompt) {
-		case Prompt::Accept: {
+		case Prompt::Accept:
+		case Prompt::Space: {
 			const Color c = rgb(0x74B4FF);
 			bar(cx - g * 0.42f, cy - g * 0.42f, cx + g * 0.42f, cy + g * 0.42f, h * 0.13f, c);
 			bar(cx + g * 0.42f, cy - g * 0.42f, cx - g * 0.42f, cy + g * 0.42f, h * 0.13f, c);
@@ -372,6 +377,46 @@ void hints(Renderer &r, Font &font, const std::vector<Hint> &list, float x, floa
 		x += kbd(r, font, h.prompt, x, baseline) + font.size() * 0.5f;
 		x += r.text(font, h.label, x, baseline, theme::BASE_CONTENT_MUTED) + hint_gap(font);
 	}
+}
+
+namespace {
+float chip_height(Font &font) { return font.size() * 2.05f; }
+float chip_pad(Font &font) { return font.size() * 0.66f; }
+float chip_gap(Font &font) { return font.size() * 0.5f; }
+float chip_width(Font &font, const Hint &h) {
+	return chip_pad(font) * 2 + prompt_width(font, h.prompt) + font.size() * 0.45f + font.measure(h.label);
+}
+} // namespace
+
+float hint_buttons_width(Font &font, const std::vector<Hint> &list) {
+	float w = 0;
+	for (const Hint &h : list) w += chip_width(font, h) + chip_gap(font);
+	return list.empty() ? 0 : w - chip_gap(font);
+}
+
+// A footer a PC user can click: every action is a chip with its key small on
+// the left. The key is the same one the pad shows, so nothing is lost there.
+float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float x, float baseline, int base, int hovered) {
+	const float h = chip_height(font), pad = chip_pad(font), gap = chip_gap(font);
+	const float y = baseline - font.size() * 0.36f - h / 2;
+	const float text_baseline = y + h / 2 + font.size() * 0.36f;
+	float cx = x;
+	for (size_t i = 0; i < list.size(); i++) {
+		const Hint &hint = list[i];
+		const float w = chip_width(font, hint);
+		const bool hot = (int)i == hovered;
+		r.rounded_rect(cx, y, w, h, S(10),
+				hot ? mix(theme::BASE_200, theme::PRIMARY, 0.45f) : theme::BASE_200.with_alpha(0.62f));
+		const float key_w = prompt_width(font, hint.prompt);
+		kbd(r, font, hint.prompt, cx + pad, text_baseline);
+		r.text(font, hint.label, cx + pad + key_w + font.size() * 0.45f, text_baseline,
+				hot ? theme::BASE_CONTENT : theme::BASE_CONTENT_MUTED);
+#if !defined(STREMIO_PS4)
+		mouse_target(base + (int)i, cx, y, w, h);
+#endif
+		cx += w + gap;
+	}
+	return list.empty() ? 0 : cx - gap - x;
 }
 
 void Toast::show(const std::string &text, bool error) {

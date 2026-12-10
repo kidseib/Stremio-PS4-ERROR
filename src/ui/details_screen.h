@@ -31,6 +31,9 @@ public:
 #endif
 
 private:
+	// Footer chips are real buttons on Windows: the click becomes the key.
+	int hint_hover_ = -1;
+	uint32_t hint_press_ = 0;
 	struct ListState {
 		int selected = 0;
 		float scroll = 0;
