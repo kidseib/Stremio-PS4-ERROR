@@ -166,6 +166,10 @@ void PlexLinkScreen::fail(const std::string &message) {
 }
 
 void PlexLinkScreen::update(double dt, uint32_t pressed) {
+        if (queued_) {
+                pressed |= queued_;
+                queued_ = 0;
+        }
         if (pressed & platform::BUTTON_BACK) {
                 nav_.pop();
                 return;
@@ -270,11 +274,18 @@ void PlexLinkScreen::draw(Renderer &r) {
                 r.text(fonts_.body, status_, x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
                 if (phase_ == Phase::ERROR) {
                         y += S(48);
+#if defined(STREMIO_PS4)
                         r.text(fonts_.small, "Press Cross to try the account code again, or Square for a token.",
                                         x, y, theme::BASE_CONTENT_MUTED);
+#else
+                        r.text(fonts_.small, "Press " + ui::prompt_name(ui::Prompt::Accept) +
+                                        " to try the account code again, or " + ui::prompt_name(ui::Prompt::Square) +
+                                        " for a token.", x, y, theme::BASE_CONTENT_MUTED);
+#endif
                 }
         }
 
+#if defined(STREMIO_PS4)
         std::vector<ui::Hint> hints;
         switch (phase_) {
                 case Phase::CHOICE:
@@ -295,4 +306,53 @@ void PlexLinkScreen::draw(Renderer &r) {
                         break;
         }
         ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+#else
+        // Named by the Settings prompt style and clickable with the pointer.
+        std::vector<ui::Hint> hints;
+        hint_keys_.clear();
+        auto add = [&](ui::Prompt prompt, const char *label, uint32_t button) {
+                hints.push_back(ui::Hint(prompt, label));
+                hint_keys_.push_back(button);
+        };
+        switch (phase_) {
+                case Phase::CHOICE:
+                        add(ui::Prompt::LeftRight, "Choose", 0);
+                        add(ui::Prompt::Triangle, "Select", platform::BUTTON_TRIANGLE);
+                        add(ui::Prompt::Back, "Back", platform::BUTTON_BACK);
+                        break;
+                case Phase::CODE:
+                        add(ui::Prompt::Square, "Token instead", platform::BUTTON_SQUARE);
+                        add(ui::Prompt::Back, "Back", platform::BUTTON_BACK);
+                        break;
+                case Phase::SERVERS:
+                        add(ui::Prompt::LeftRight, "Choose", 0);
+                        add(ui::Prompt::Triangle, "Connect", platform::BUTTON_TRIANGLE);
+                        add(ui::Prompt::Square, "Token", platform::BUTTON_SQUARE);
+                        add(ui::Prompt::Back, "Back", platform::BUTTON_BACK);
+                        break;
+                case Phase::ERROR:
+                        add(ui::Prompt::Accept, "Retry", platform::BUTTON_ACCEPT);
+                        add(ui::Prompt::Square, "Token", platform::BUTTON_SQUARE);
+                        add(ui::Prompt::Back, "Back", platform::BUTTON_BACK);
+                        break;
+                case Phase::CONNECTING:
+                        add(ui::Prompt::Back, "Back", platform::BUTTON_BACK);
+                        break;
+        }
+        ui::hint_buttons(r, fonts_.small, hints, x, 1080 - S(46), ui::MOUSE_HINTS, hint_hover_);
+#endif
 }
+
+#if !defined(STREMIO_PS4)
+void PlexLinkScreen::mouse_hover(int target) {
+        hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
+}
+
+bool PlexLinkScreen::mouse_click(int target) {
+        const int index = target - ui::MOUSE_HINTS;
+        if (index < 0 || index >= (int)hint_keys_.size()) return false;
+        if (hint_keys_[index] == 0) return false; // "Choose" is the arrow keys
+        queued_ = hint_keys_[index];
+        return false;
+}
+#endif

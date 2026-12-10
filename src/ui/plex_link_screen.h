@@ -31,6 +31,17 @@ private:
         void connect_token(const std::string &url, const std::string &token);
         void fail(const std::string &message);
         void draw_button(Renderer &r, int index, const char *title, const char *subtitle, float &y);
+#if !defined(STREMIO_PS4)
+        // The PC pointer: the hint chips below the page are clickable, so the
+        // same actions need no key at all.
+        void mouse_hover(int target) override;
+        bool mouse_click(int target) override;
+        int hint_hover_ = -1;
+        // What each drawn chip does, in drawing order; a click queues the key,
+        // so update() runs the console logic unchanged.
+        std::vector<uint32_t> hint_keys_;
+        uint32_t queued_ = 0;
+#endif
 
         Fonts &fonts_;
         Navigator &nav_;
