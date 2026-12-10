@@ -530,6 +530,27 @@ void SearchScreen::move_results(int dx, int dy) {
 	}
 }
 
+#if !defined(STREMIO_PS4)
+void SearchScreen::mouse_hover(int target) {
+	// The rail takes focus the moment the pointer is on it, so a click on a row
+	// opens that page on the same press; the results keep their own highlight.
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		area_ = BAR;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+	} else if (target >= 0) {
+		area_ = RESULTS;
+	}
+}
+
+bool SearchScreen::mouse_click(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		mouse_hover(target);
+		return true; // Select opens the rail row
+	}
+	return false;
+}
+#endif
+
 void SearchScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
 	if (youtube_only_ && !youtube_allowed()) { navigator_.pop(); return; }

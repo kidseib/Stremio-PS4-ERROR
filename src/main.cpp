@@ -267,8 +267,26 @@ int main() {
 		}
 		if (mouse.right_clicked && over >= 0) top.mouse_right_click(over, mouse.x, mouse.y);
 		if (mouse.left_clicked) {
-			const bool accept_click = top.mouse_click(over);
-			if (g_mouse_log_ui) platform::log("mouse click target %d accept %d", over, accept_click ? 1 : 0);
+			bool accept_click = top.mouse_click(over);
+			// A rail row opens on one click, exactly as Select on that row does.
+			if (!accept_click && over >= tabs::TabBar::MOUSE_BASE) {
+				top.mouse_hover(over);
+				accept_click = true;
+			}
+			if (g_mouse_log_ui) {
+				platform::log("mouse click target %d accept %d at %.0f,%.0f (%d targets)", over,
+						accept_click ? 1 : 0, mouse.x, mouse.y, ui::mouse_count());
+				if (over < 0) { // say what was on screen where the click landed
+					int shown = 0;
+					for (int i = 0; i < ui::mouse_count() && shown < 8; i++) {
+						int id = -1;
+						float x = 0, y = 0, w = 0, h = 0;
+						if (!ui::mouse_rect(i, id, x, y, w, h) || id >= tabs::TabBar::MOUSE_BASE) continue;
+						platform::log("  on screen: target %d rect %.0f,%.0f %.0fx%.0f", id, x, y, w, h);
+						shown++;
+					}
+				}
+			}
 			if (accept_click) pressed |= platform::BUTTON_ACCEPT;
 		}
 		if (mouse.wheel != 0) top.mouse_wheel(mouse.wheel);

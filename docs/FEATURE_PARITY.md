@@ -229,3 +229,44 @@ and `details: opened '<name>' id='…' from '<server>' sN eM`.
 Not proved, and not fixed: the wrong-show case on a Jellyfin card, the three
 Jellyfin card tests, the three Stremio card tests, the browser link and the
 clipboard.
+
+## Sixth pass, 10 December 2026
+
+What changed:
+
+- **A rail row opens on one click.** When a screen does not treat a rail click as
+  Select, the frame loop now sends the same Accept that Enter sends. `SearchScreen`
+  had no mouse hooks at all, so it gained `mouse_hover`/`mouse_click`: the rail
+  takes focus, the highlight follows the pointer, and the click opens the page.
+- **A miss now explains itself.** The click log gives the pointer position and
+  the number of targets, and a click that hits nothing prints the rectangles that
+  were on screen, with the rail rows left out.
+
+Seen on the PC with real clicks:
+
+- Rail: `target 900002 accept 1` opened Search, `target 900003 accept 1` opened
+  Library, `target 900006 accept 1` opened YouTube. One click each.
+- Grid: the card targets were already registered for the real rectangle, with the
+  scroll offset applied. My earlier misses were my aim: the pointer position is
+  not the rectangle position (the canvas is scaled, about 1.22, and shifted).
+  With the rectangle read from the log the clicks land:
+  `mouse click target 1011 accept 1` and
+  `library click: card='Akudama Drive' … sources=[c092…:bbec31…:s-1e-1]`.
+- Three Jellyfin series cards, each opened on its own id:
+
+| Card | Opened | Log |
+|---|---|---|
+| 86 EIGHTY-SIX | 86 EIGHTY-SIX | `details: opened '86 EIGHTY-SIX' … 'c092cbf02d93b4bb' s-1 e-1` |
+| Ah! My Goddess | Ah! My Goddess | `details: opened 'Ah! My Goddess' … s-1 e-1` |
+| Akudama Drive | Akudama Drive | `details: opened 'Akudama Drive' … s-1 e-1` |
+
+The owner's case is **not** closed: after the Akudama Drive card the player opened
+an HLS stream of 1423 s (about the length of that episode), but the picture on
+screen showed the Taskmaster NZ studio and a "TASKMASTER" name tag. The card name
+and the picture did not match. That is the wrong-show fault again, and the cause
+is not found yet.
+
+Not done this pass: the multi-season card, the odd Stremio title, a title in two
+libraries, the card the source cannot open, and the browser link and clipboard.
+On the YouTube page a click on "Link your Google account" (`target 12000 accept 0`)
+started nothing, and Enter on that page opened the search box instead.

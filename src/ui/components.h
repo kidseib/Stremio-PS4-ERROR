@@ -61,6 +61,9 @@ void avatar(Renderer &r, Font &font, const std::string &name, float x, float y, 
 void mouse_begin_frame();
 void mouse_target(int id, float x, float y, float w, float h);
 int mouse_hit(float x, float y);
+// For the pointer log: how many targets this frame had, and one of them.
+int mouse_count();
+bool mouse_rect(int i, int &id, float &x, float &y, float &w, float &h);
 // The control under the pointer and the one it is held on. The main loop sets
 // them; mouse_draw_states then tints those rectangles, so every button in the
 // app reacts to the pointer without each screen drawing its own states.

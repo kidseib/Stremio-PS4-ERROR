@@ -815,6 +815,22 @@ The one action left for YouTube: approve the code shown in the app at
 New log lines: `library click: card=… sources=[provider:item:sNeM]` and
 `details: opened 'name' id='…' from 'server' sN eM`.
 
+### Sixth pass: rail and grid clicks now work
+
+- A rail click opens the row: `900002`, `900003`, `900006` each returned
+  `accept 1` and opened the page. `SearchScreen` gained `mouse_hover` and
+  `mouse_click`; the frame loop sends Accept for a rail click the screen ignores.
+- The grid targets were always registered with the scroll offset. The misses were
+  my aim: canvas coordinates are about 1.22 times the screen pixels and shifted.
+  Read the rectangle from the `on screen:` log lines instead of guessing.
+- Three Jellyfin cards opened their own item (86 EIGHTY-SIX, Ah! My Goddess,
+  Akudama Drive).
+- **Open bug:** the Akudama Drive card opened a 1423 s HLS stream, but the picture
+  was the Taskmaster NZ studio. Card name and picture disagree. Find where the
+  player takes its stream for a Jellyfin series card.
+- **Open bug:** on the YouTube page a click on "Link your Google account"
+  (`target 12000`) starts nothing, and Enter opens the search box.
+
 ### Next (in the owner's order)
 
 1. **Clicks, by hand.** One person, one mouse, on the Sources page, server

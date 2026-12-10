@@ -201,6 +201,14 @@ void mouse_target(int id, float x, float y, float w, float h) { g_mouse_targets.
 
 int mouse_hit(float x, float y) { return g_mouse_targets.hit(x, y); }
 
+int mouse_count() { return g_mouse_targets.count(); }
+bool mouse_rect(int i, int &id, float &x, float &y, float &w, float &h) {
+	if (i < 0 || i >= g_mouse_targets.count()) return false;
+	const ui::MouseRect &r = g_mouse_targets.at(i);
+	id = r.id; x = r.x; y = r.y; w = r.w; h = r.h;
+	return true;
+}
+
 namespace {
 int g_hovered = -1;   // the control under the pointer
 int g_pressed = -1;   // the control the left button went down on

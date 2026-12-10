@@ -31,6 +31,9 @@ public:
 		return nullptr;
 	}
 
+	int count() const { return count_; }
+	const MouseRect &at(int i) const { return items_[i]; }
+
 	int hit(float x, float y) const {
 		for (int i = count_ - 1; i >= 0; i--) {
 			const MouseRect &t = items_[i];

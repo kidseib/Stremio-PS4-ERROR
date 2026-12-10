@@ -25,6 +25,10 @@ public:
 	SearchScreen(Fonts &fonts, Navigator &nav, bool youtube_only = false);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+#if !defined(STREMIO_PS4)
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+#endif
 
 private:
 	enum Area { FIELD, RESULTS, BAR };
