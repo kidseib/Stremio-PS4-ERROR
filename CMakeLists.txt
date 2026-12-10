@@ -36,6 +36,7 @@ if(WIN32)
     # The engine sources the app and the torrent test share (bencode, magnet
     # and sha1 are already in the app's base list).
     set(PRISM_WINDOWS_TORRENT_SOURCES
+        src/torrent/cache.cpp
         src/torrent/dht.cpp
         src/torrent/net_windows.cpp
         src/torrent/torrent_stream.cpp
@@ -316,6 +317,7 @@ pkg_check_modules(DEPS REQUIRED IMPORTED_TARGET sdl2 glesv2 freetype2 harfbuzz l
 # The torrent engine (src/torrent), shared by the app and tools/torrent_fetch.
 set(TORRENT_SOURCES
     src/torrent/bencode.cpp
+    src/torrent/cache.cpp
     src/torrent/dht.cpp
     src/torrent/magnet.cpp
     src/torrent/net.cpp

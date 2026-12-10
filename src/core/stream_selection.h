@@ -28,6 +28,10 @@ struct Assessment {
 	// -2 no seeders. Unknown is neutral, never zero: a source with no swarm
 	// information must not be treated as dead.
 	int availability = 0;
+	// The seed count the add-on reported, -1 when it reported none. Availability
+	// is the coarse verdict (is this swarm alive at all); this is the tie-break
+	// between two sources that are both alive and equally compatible.
+	int seeders = -1;
 };
 
 class History {

@@ -2,7 +2,11 @@
 // desktop with SDL2 for development. See README.md.
 
 #include "core/data_migration.h"
+#include "core/profile_controls.h"
 #include "core/stremio.h"
+#if !defined(PRISM_NO_TORRENT)
+#include "torrent/cache.h"
+#endif
 #include "core/system_profile.h"
 #include "providers/connection_store.h"
 #include "net/http.h"
@@ -141,6 +145,15 @@ int main(int argc, char **argv) {
 
 	Stremio &s = stremio();
 	s.init();
+#if !defined(PRISM_NO_TORRENT)
+	// Where verified torrent pieces are kept on disk, under the profile's cap.
+	// A seek far ahead and a rewatch then come from the disk, not the swarm.
+	{
+		const int cap_mb = profile_controls::current().torrent_cache_mb;
+		torrent::cache::set(platform::data_dir() + "torrent-cache/", (uint64_t)cap_mb << 20);
+		platform::log("torrent: disk cache %s, cap %d MiB", (platform::data_dir() + "torrent-cache/").c_str(), cap_mb);
+	}
+#endif
 #if defined(STREMIO_DEV)
 	if (!s.logged_in() && getenv("STREMIO_PS4_DEMO")) {
 		s.start_demo();

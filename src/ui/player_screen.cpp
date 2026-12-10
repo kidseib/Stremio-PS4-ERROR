@@ -25,6 +25,7 @@ using theme::S;
 const float W = 1920, H = 1080;
 const int MOUSE_PICTURE = 1;
 const int MOUSE_PROGRESS = 2;
+const int MOUSE_RETRY = 3; // "Another stream", shown after a stream never started
 float progress_x() {
 #if defined(STREMIO_PS4)
 	return 120;
@@ -36,6 +37,10 @@ float progress_w() { return W - 120 - progress_x(); }
 const double SEEK_STEP = 10.0;
 const double SEEK_APPLY_DELAY = 0.6; // wait for more presses before seeking
 const double OVERLAY_HIDE = 4.0;
+// A source that delivers no data at all for this long is not going to start.
+const double DATA_WAIT = 45.0;
+// An empty subtitle answer is often a dropped connection: retry once, briefly.
+const double SUBTITLE_RETRY_DELAY = 1.5;
 const double REPORT_EVERY = 1.0;
 
 // Numeric codec identity for the sanitized export: 1 H.264, 2 HEVC, 3 AV1,
@@ -170,6 +175,7 @@ PlayerScreen::PlayerScreen(Fonts &fonts, Navigator &nav, const Args &args)
 
 #if !defined(STREMIO_PS4)
 void PlayerScreen::mouse_hover(int target) {
+	retry_hover_ = target == MOUSE_RETRY;
 	if (target >= 0) show_overlay(); // moving the pointer wakes the controls, as on desktop players
 	if (target >= ui::MOUSE_HINTS + 100 && target < ui::MOUSE_HINTS + 105) {
 		hint_hover_ = target - (ui::MOUSE_HINTS + 100);
@@ -199,6 +205,10 @@ void PlayerScreen::mouse_hover(int target) {
 }
 
 bool PlayerScreen::mouse_click(int target) {
+	if (target == MOUSE_RETRY) {
+		hint_press_ |= platform::BUTTON_ACCEPT; // the button is the key
+		return false;
+	}
 	// The controls row: Play / Pause, Seek, Audio & subtitles, Aspect ratio,
 	// Back. A click is the same key press, so the pad path stays untouched.
 	if (target >= ui::MOUSE_HINTS + 100 && target < ui::MOUSE_HINTS + 105) {
@@ -285,6 +295,9 @@ void PlayerScreen::open_source(double resume) {
 	outcome_recorded_ = false;
 	video_watchdog_.reset();
 	recovery_error_.clear();
+	stalled_since_ = 0;
+	stalled_ = false;
+	retry_sub_index_ = -1;
 #if defined(PRISM_NO_TORRENT)
 	// A magnet link or a bare info-hash is not a file FFmpeg can open. Say so
 	// in words, and move to the next ranked stream if there is one, instead of
@@ -337,6 +350,7 @@ bool PlayerScreen::try_fallback(bool force) {
 	audio_auto_done_ = false;
 	user_chose_audio_ = false;
 	pending_seek_ = -1;
+	retry_sub_index_ = -1;
 	player_.reset();
 	player_ = VideoPlayer::create();
 	rebuild_subtitle_options();
@@ -531,24 +545,40 @@ void PlayerScreen::choose_subtitle(const SubtitleOption &option, bool remember) 
 	// Download and parse the add-on's file.
 	addon_cues_.clear();
 	addon_cues_for_ = -1;
-	const SubtitleItem item = addon_subs_[option.id];
-	const int index = option.id;
 	if (remember) toast_.show("Loading subtitles\xE2\x80\xA6");
+	retry_sub_index_ = -1;
+	fetch_subtitle(option.id, 1);
+}
+
+// One subtitle file. `attempt` 1 logs its failure and schedules the single
+// automatic retry; attempt 2 shows the error to the owner. Both attempts are
+// logged, so a flaky add-on is visible in the log without a retry loop.
+void PlayerScreen::fetch_subtitle(int index, int attempt) {
+	if (index < 0 || index >= (int)addon_subs_.size()) return;
+	const SubtitleItem item = addon_subs_[index];
 	std::weak_ptr<int> alive = alive_;
-	http::get(item.url, [this, alive, index, lang = item.lang](http::Response &res) {
+	http::get(item.url, [this, alive, index, attempt, lang = item.lang](http::Response &res) {
 		if (alive.expired() || sub_kind_ != SubtitleOption::ADDON || sub_id_ != index) return;
 		std::vector<SubtitleCue> cues;
 		// Files in legacy encodings (Windows-1256 Arabic, GBK Chinese...)
 		// are decoded by the subtitle's language.
 		if (!res.ok() || !parse_subtitles(to_utf8(res.body, lang), cues)) {
-			platform::log("player: subtitles failed (%s, HTTP %d)", res.error.c_str(), res.status);
+			platform::log("player: subtitles failed (attempt %d: %s, HTTP %d)", attempt, res.error.c_str(), res.status);
+			if (attempt == 1) {
+				// An empty answer is usually a dropped connection, and the same request
+				// answers the second time. Wait a moment so the server can recover.
+				retry_sub_index_ = index;
+				retry_sub_at_ = platform::now() + SUBTITLE_RETRY_DELAY;
+				return;
+			}
 			toast_.show("Couldn't load these subtitles", true);
 			return;
 		}
+		retry_sub_index_ = -1;
 		addon_cues_.swap(cues);
 		addon_cues_for_ = index;
 		toast_.hide();
-		platform::log("player: %zu subtitle cues", addon_cues_.size());
+		platform::log("player: %zu subtitle cues%s", addon_cues_.size(), attempt > 1 ? " (second attempt)" : "");
 	});
 }
 
@@ -625,6 +655,11 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 	hint_press_ = 0;
 	player_->update();
 	const VideoPlayer::State state = player_->state();
+	if (retry_sub_index_ >= 0 && platform::now() >= retry_sub_at_) {
+		const int index = retry_sub_index_;
+		retry_sub_index_ = -1;
+		fetch_subtitle(index, 2);
+	}
 	if (pressed & platform::BUTTON_SQUARE && !menu_open_) {
 		show_stats_ = !show_stats_;
 		next_stats_ = 0;
@@ -661,6 +696,31 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 		}
 	}
 	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK) && try_fallback()) return;
+
+	// A source that never delivers anything keeps the screen on
+	// "Loading… 0.0 MB/s" for ever; a torrent that no one shares is the usual
+	// cause. No frame, no position and no duration for DATA_WAIT seconds means
+	// it is not going to start: say so, and offer the next stream.
+	if (recovery_error_.empty() && (state == VideoPlayer::OPENING || state == VideoPlayer::BUFFERING) &&
+			player_->presented_frames() == 0 && player_->position() <= 0.0 && player_->duration() <= 0.0) {
+		if (stalled_since_ <= 0) {
+			stalled_since_ = platform::now();
+		} else if (platform::now() - stalled_since_ >= DATA_WAIT) {
+			const int waited = static_cast<int>(platform::now() - stalled_since_);
+			platform::log("playback: no data for %d s on source %d; offering another stream", waited,
+					static_cast<int>(args_.stream.source));
+			player_->pause();
+			history_.record(args_.stream, hardware_, false, player_->detected_format());
+			outcome_recorded_ = true;
+			if (try_fallback(true)) return;
+			stalled_ = true;
+			recovery_error_ = args_.provider_id.empty()
+					? std::string("This stream has no one sharing it. Try another?")
+					: std::string("This stream did not start. Press ") + ui::prompt_name(ui::Prompt::Back) + " to go back.";
+		}
+	} else {
+		stalled_since_ = 0;
+	}
 
 	// Audio can run normally while the video decoder produces no frame at all,
 	// or stops producing after a first frame. That is the 1.8.5 black-picture
@@ -713,6 +773,13 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 	if (!recovery_error_.empty()) {
 		if (pressed & platform::BUTTON_BACK) {
 			exit();
+			return;
+		}
+		if (stalled_ && (pressed & platform::BUTTON_ACCEPT)) {
+			// The "Another stream" button: the next ranked source, and when the
+			// list is used up, back to the list to pick by hand.
+			stalled_ = false;
+			if (!try_fallback(true)) exit();
 			return;
 		}
 		if (pressed & platform::BUTTON_TRIANGLE) export_diagnostics("Sanitized diagnostics saved to the data folder");
@@ -965,14 +1032,29 @@ void PlayerScreen::draw(Renderer &r) {
 		Font &f = fonts_.card_title;
 		const std::string shown = f.ellipsize(status, W - 240);
 		r.text(f, shown, (W - f.measure(shown)) / 2, H / 2, error ? theme::ERROR : theme::BASE_CONTENT);
-		// Torrents: peers and speed under "Loading…" / "Buffering…".
-		const std::string detail = state == VideoPlayer::OPENING || state == VideoPlayer::BUFFERING ? player_->source_status() : "";
+		// Torrents: peers and speed under "Loading…" / "Buffering…". Never under
+		// an explanation: a stopped stream must not keep showing "0.0 MB/s".
+		const std::string detail = recovery_error_.empty() &&
+						(state == VideoPlayer::OPENING || state == VideoPlayer::BUFFERING)
+				? player_->source_status()
+				: std::string();
 		if (!detail.empty()) {
 			Font &b = fonts_.body;
 			const std::string line = b.ellipsize(detail, W - 240);
 			r.text(b, line, (W - b.measure(line)) / 2, H / 2 + S(48), theme::BASE_CONTENT_MUTED);
 		}
-		if (error) {
+		if (stalled_) {
+			// A real button, not a sentence: it runs the same Accept path, so a
+			// click and Enter do exactly the same thing.
+			Font &b = fonts_.body;
+			const std::string label = ui::prompt_name(ui::Prompt::Accept) + "  Another stream";
+			const float bw = b.measure(label) + S(56), bh = S(64);
+			const float bx = (W - bw) / 2, by = H / 2 + S(80);
+			r.rounded_rect(bx, by, bw, bh, S(10), retry_hover_ ? theme::PRIMARY : theme::BASE_300);
+			r.text(b, label, (W - b.measure(label)) / 2, by + S(18),
+					retry_hover_ ? theme::PRIMARY_CONTENT : theme::BASE_CONTENT);
+			ui::mouse_target(MOUSE_RETRY, bx, by, bw, bh);
+		} else if (error) {
 			Font &b = fonts_.small;
 			const std::string hint = "Press " + ui::prompt_name(ui::Prompt::Triangle) +
 					" to export sanitized diagnostics";

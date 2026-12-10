@@ -90,6 +90,9 @@ private:
 	void show_language_tab(int tab);
 	void open_menu();
 	void choose_subtitle(const SubtitleOption &option, bool remember);
+	// Downloads one add-on subtitle file. `attempt` is 1, or 2 for the single
+	// automatic retry after an empty or failed answer.
+	void fetch_subtitle(int index, int attempt);
 	void choose_audio(int track, bool remember);
 	void auto_select();
 	void update_menu(uint32_t pressed);
@@ -144,6 +147,15 @@ private:
 	// failure mode; this stops it instead of letting audio run indefinitely.
 	video::AudioOnlyWatchdog video_watchdog_;
 	std::string recovery_error_;
+	// A source that never delivers data (a torrent that no one shares) is
+	// offered another stream after DATA_WAIT seconds, instead of spinning on
+	// "Loading… 0.0 MB/s" for ever.
+	double stalled_since_ = 0; // 0 = not counting
+	bool stalled_ = false;     // the wait passed the limit
+	bool retry_hover_ = false; // the "Another stream" button under the pointer
+	// One automatic retry of a subtitle file that failed or came back empty.
+	int retry_sub_index_ = -1;
+	double retry_sub_at_ = 0;
 	smart::Format playback_format_;
 	bool playback_format_known_ = false;
 	double format_probe_at_ = 0; // retry AvPlayer metadata without a per-frame copy

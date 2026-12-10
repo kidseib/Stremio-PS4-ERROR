@@ -73,6 +73,7 @@ Json settings_json(const Settings &settings) {
 		if (entry.second) home_rows.set(entry.first, true);
 	}
 	j.set("home_rows", home_rows);
+	j.set("torrentCacheMb", settings.torrent_cache_mb);
 	if (settings.pin_failures > 0) j.set("pin_failures", settings.pin_failures);
 	if (settings.pin_lock_until > 0) j.set("pin_lock_until", settings.pin_lock_until);
 	return j;
@@ -120,6 +121,8 @@ void read_settings(const Json &j, Settings &settings) {
 			if (entry.second.as_bool(false)) settings.unified_services[entry.first] = true;
 		}
 	}
+	settings.torrent_cache_mb = (int)j["torrentCacheMb"].as_int(4096);
+	if (settings.torrent_cache_mb < 256 || settings.torrent_cache_mb > 102400) settings.torrent_cache_mb = 4096;
 	settings.pin_failures = (int)j["pin_failures"].as_int(0);
 	settings.pin_lock_until = j["pin_lock_until"].as_int(0);
 }
