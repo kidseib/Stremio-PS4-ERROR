@@ -99,7 +99,7 @@ TEST(youtube_account_subscriptions_use_the_account_token_on_browse) {
         CHECK_EQ(r.url, std::string("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"));
         CHECK(r.body.find("FEsubscriptions") != std::string::npos);
         CHECK_EQ(r.headers.at(5), std::string("Authorization: Bearer secret-access"));
-        return fake::json(R"({\"contents\":{\"richGridRenderer\":{\"contents\":[{\"richItemRenderer\":{\"content\":{\"videoRenderer\":{\"videoId\":\"vid1\",\"title\":{\"runs\":[{\"text\":\"A video\"}]},\"ownerText\":{\"runs\":[{\"text\":\"A channel\"}]},\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://i.ytimg.com/vi/vid1/hq.jpg\"}]}}}}}]}}})");
+        return fake::json(R"({"contents":{"richGridRenderer":{"contents":[{"richItemRenderer":{"content":{"videoRenderer":{"videoId":"vid1","title":{"runs":[{"text":"A video"}]},"ownerText":{"runs":[{"text":"A channel"}]},"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/vid1/hq.jpg"}]}}}}}]}}})");
     };
     feed(token, 10, [](bool ok, std::vector<Video> &videos, const std::string &error) {
         (void)error;
@@ -119,7 +119,7 @@ TEST(youtube_account_names_the_refused_call_status_and_body) {
     fake::reset();
     const Token token{"bad-access", "refresh", fake::unix_time + 3600};
     fake::handler = [](const http::Request &) {
-        return fake::json(R"({\"error\":{\"code\":401,\"message\":\"Unauthorized\"}})", 401);
+        return fake::json(R"({"error":{"code":401,"message":"Unauthorized"}})", 401);
     };
     feed(token, 10, [](bool ok, std::vector<Video> &videos, const std::string &error) {
         CHECK(!ok);
