@@ -84,16 +84,18 @@ namespace poster_grid {
 inline float gap() { return theme::S(28); }
 inline float row_gap() { return theme::S(20); }
 inline float area_w() { return tabs::content_right() - tabs::content_left(); }
-// Bigger posters at larger UI scales and one more column when the rail is
-// collapsed; never so many that a caption becomes unreadable.
-inline int columns() {
-	const float g = gap();
-	return std::clamp((int)std::lround((area_w() + g) / (theme::S(150) + g)), 5, 10);
-}
-inline float card_w() { return (area_w() - (columns() - 1) * gap()) / columns(); }
+// The cards follow the interface scale: a poster is at least 150 units wide,
+// so a larger scale means fewer, bigger cards, and a small window means one
+// whole card rather than five cut ones. The grid is centred in the content
+// area, so the leftover pixels sit on both sides.
+inline theme::Grid grid() { return theme::grid(area_w(), theme::S(150), gap(), theme::S(420)); }
+inline int columns() { return grid().columns; }
+inline float card_w() { return grid().card_w; }
 inline float card_h() { return card_w() * 1.5f; } // posters are 2:3
 inline float cell_h() { return card_h() + poster_caption_h(); }
 inline float pitch() { return cell_h() + row_gap(); }
+// Left edge of the centred grid.
+inline float left() { return tabs::content_left() + (area_w() - grid().used) / 2; }
 } // namespace poster_grid
 
 // A content type as a filter label: "movie" -> "Movies", "anime" -> "Anime".
