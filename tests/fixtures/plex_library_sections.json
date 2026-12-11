@@ -1,0 +1,12 @@
+{
+  "MediaContainer": {
+    "size": 3,
+    "allowSync": false,
+    "title1": "Plex Library",
+    "Directory": [
+      { "key": "1", "title": "Movies", "type": "movie", "scanner": "Plex Movie" },
+      { "key": "2", "title": "TV Shows", "type": "show", "scanner": "Plex TV Series" },
+      { "key": "3", "title": "Music", "type": "artist", "scanner": "Plex Music" }
+    ]
+  }
+}

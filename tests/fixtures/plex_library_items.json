@@ -1,0 +1,58 @@
+{
+  "MediaContainer": {
+    "size": 2,
+    "totalSize": 2,
+    "Metadata": [
+      {
+        "ratingKey": "10",
+        "key": "/library/metadata/10",
+        "type": "movie",
+        "title": "Dune",
+        "summary": "Spice.",
+        "contentRating": "PG-13",
+        "year": 2021,
+        "addedAt": 1700000000,
+        "duration": 9000000,
+        "viewCount": 0,
+        "thumb": "/library/metadata/10/thumb/1",
+        "art": "/library/metadata/10/art/1",
+        "Guid": [
+          { "id": "imdb://tt1160419" },
+          { "id": "tmdb://438631" }
+        ],
+        "Media": [
+          {
+            "id": 1,
+            "videoCodec": "h264",
+            "audioCodec": "aac",
+            "height": 1080,
+            "width": 1920,
+            "bitrate": 8000,
+            "duration": 9000000,
+            "Part": [
+              { "id": 5, "key": "/library/parts/5/file.mp4", "container": "mp4" }
+            ]
+          }
+        ]
+      },
+      {
+        "ratingKey": "11",
+        "key": "/library/metadata/11",
+        "type": "episode",
+        "title": "Hands",
+        "grandparentTitle": "Severance",
+        "grandparentRatingKey": "5",
+        "grandparentGuid": "imdb://tt11280740",
+        "parentIndex": 1,
+        "index": 2,
+        "duration": 3000000,
+        "viewOffset": 60000,
+        "viewCount": 0,
+        "thumb": "/library/metadata/11/thumb/1",
+        "Guid": [
+          { "id": "imdb://tt1234567" }
+        ]
+      }
+    ]
+  }
+}
