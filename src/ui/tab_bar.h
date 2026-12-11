@@ -14,6 +14,7 @@
 #include "screen.h"
 #include "theme.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -32,9 +33,12 @@ enum Tab { HOME, DISCOVER, SEARCH, LIBRARY, SETTINGS, COUNT };
 // dead band behind it.
 enum RailMode { RAIL_AUTO, RAIL_EXPANDED, RAIL_COLLAPSED };
 
-inline float rail_collapsed_w() { return theme::S(92); }
-inline float rail_w() { return theme::S(208); }
-inline float rail_expanded_w() { return theme::S(252); }
+// The rail grows with the interface scale, but never takes more than about a
+// fifth of the window: at 200% in a 900-wide window a fixed 208-unit rail would
+// leave too little room for the page, and its labels would be cut.
+inline float rail_collapsed_w() { return std::min(theme::S(92), theme::canvas_w() * 0.11f); }
+inline float rail_w() { return std::min(theme::S(208), theme::canvas_w() * 0.22f); }
+inline float rail_expanded_w() { return std::min(theme::S(252), theme::canvas_w() * 0.27f); }
 // The animated width for this frame (0 until the first update sets it up).
 float rail_width();
 void rail_tick(double dt, bool focused);
@@ -47,6 +51,12 @@ void save_rail_mode();
 
 inline float content_left() { return rail_width() + theme::S(58); }
 inline float content_right() { return theme::canvas_w() - theme::S(52); }
+// A fixed content column may not be wider than the room the window has: at a
+// large interface scale, or in a small window, the column narrows and its text
+// ellipsizes instead of running off the right edge.
+inline float content_width(float preferred) {
+	return std::max(theme::S(240), std::min(preferred, content_right() - content_left()));
+}
 inline float content_bottom() { return theme::canvas_h() - theme::S(52); }
 inline float item_h() { return theme::S(62); }
 

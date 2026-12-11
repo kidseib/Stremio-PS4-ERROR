@@ -4,6 +4,10 @@
 // from 75% to 200% in steps of 5, or Auto, which is the size earlier builds
 // used. The change is applied in the frame it is made, so the owner sees the
 // result while dragging, and it is saved in the active profile's settings.
+//
+// 1.9.14: the body scrolls. At 200% in a 900x560 window the slider block and
+// the six screensaver rows are taller than the window, so the rows move under
+// the header instead of being drawn over the footer.
 #pragma once
 
 #include "screensaver.h"
@@ -51,4 +55,6 @@ private:
 	float track_x_ = 0, track_w_ = 1, track_y_ = 0;
 	bool dragging_ = false;
 	float drag_x_ = 0, drag_w_ = 1;
+	// The body scrolls when the scale makes it taller than the window.
+	float scroll_ = 0;
 };

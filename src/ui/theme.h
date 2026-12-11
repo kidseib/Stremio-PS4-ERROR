@@ -12,6 +12,7 @@
 #include "../render/renderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace theme {
@@ -102,6 +103,27 @@ inline void set_canvas(float w, float h) {
 // proportions stay the same and the glyphs are drawn at the window's own pixel
 // size (sharp at 4K) instead of being stretched up from 1080.
 inline float S(float v) { return v * ui_scale_value * (canvas_h_value / 1080.0f); }
+
+// A row of whole cards that fits `area` wide. As many columns as fit at
+// `min_card` wide, then the cards share what is left, never wider than
+// `max_card`. `used` is the width the columns really take, so a page can
+// centre them. No page may compute its own columns: this is the one rule, so
+// a card is never cut and never smaller than the scale asks for.
+struct Grid {
+	int columns = 1;
+	float card_w = 0, gap = 0, used = 0;
+};
+inline Grid grid(float area, float min_card, float gap, float max_card) {
+	Grid g;
+	g.gap = std::max(0.0f, gap);
+	const float room = std::max(1.0f, area);
+	const float min_w = std::max(1.0f, min_card);
+	g.columns = std::max(1, (int)std::floor((room + g.gap) / (min_w + g.gap)));
+	g.card_w = (room - (g.columns - 1) * g.gap) / g.columns;
+	if (max_card > 0 && g.card_w > max_card) g.card_w = max_card;
+	g.used = g.columns * g.card_w + (g.columns - 1) * g.gap;
+	return g;
+}
 // The percent in use: 100 for Auto, otherwise the chosen 75..200.
 int ui_scale_percent();
 // The stored choice: 0 for Auto, otherwise 75..200. Preferences save this.
