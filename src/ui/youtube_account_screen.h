@@ -1,5 +1,6 @@
 #pragma once
 #include "../providers/youtube_account.h"
+#include "card.h"
 #include "screen.h"
 #include "tab_bar.h"
 
@@ -16,6 +17,8 @@ public:
     // The address and the code are click targets too: a click opens the page
     // in the browser with the code on the clipboard, a right click only copies.
     void mouse_right_click(int target, float x, float y) override;
+    // A wheel step moves one row of the subscriptions grid.
+    void mouse_wheel(float delta) override;
     static const int MOUSE_SEARCH = 12000;
     static const int MOUSE_LINK = 12001;
     static const int MOUSE_URL = 12002;
@@ -36,6 +39,15 @@ private:
     void check_code();
     void load(std::string cursor = "");
     void request_page(std::string cursor);
+    // The Subscriptions page: the account's videos, read with its token.
+    void load_feed();
+    void open_video(int index);
+    float feed_left() const;
+    float feed_room() const;
+    int feed_columns() const;
+    float feed_card_w() const;
+    float feed_card_h() const;
+    float feed_pitch() const;
     void fail(const std::string &message);
     Fonts &fonts_;
     Navigator &nav_;
@@ -46,6 +58,11 @@ private:
     youtube_account::Page page_;
     youtube_account::List list_ = youtube_account::List::Subscriptions;
     std::string playlist_, status_, collection_title_, qr_text_;
+    // The subscriptions as cards, in Home's poster layout.
+    std::vector<Card> feed_cards_;
+    std::string feed_status_;
+    bool feed_busy_ = false;
+    float feed_scroll_ = 0;
     std::vector<uint8_t> qr_modules_;
     int qr_size_ = 0;
     tabs::TabBar bar_{tabs::Hub::YouTube};

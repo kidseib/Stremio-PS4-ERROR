@@ -20,6 +20,7 @@
 #include "ui/screensaver.h"
 #include "ui/tab_bar.h"
 #include "ui/theme.h"
+#include "ui/youtube_account_screen.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -231,8 +232,14 @@ int main() {
 #if defined(_WIN32)
 				// Test hook, desktop only: PRISM_START=profile opens the profile page at
 				// once, so a screenshot run does not depend on where the pointer is.
-				if (const char *want = std::getenv("PRISM_START"); want && std::string(want) == "profile")
-					stack.screens.push_back(std::unique_ptr<Screen>(new ProfileScreen(fonts, stack, true)));
+				// PRISM_START=youtube opens the YouTube account page the same way.
+				if (const char *want = std::getenv("PRISM_START"); want) {
+					const std::string start = want;
+					if (start == "profile")
+						stack.screens.push_back(std::unique_ptr<Screen>(new ProfileScreen(fonts, stack, true)));
+					else if (start == "youtube")
+						stack.screens.push_back(std::unique_ptr<Screen>(new YouTubeAccountScreen(fonts, stack, true)));
+				}
 #endif
 				s.refresh();
 			} else if (has_enabled_service()) {

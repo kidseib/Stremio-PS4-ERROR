@@ -104,6 +104,49 @@ void remember_format(std::vector<Format> &formats, Format format) {
         formats.push_back(std::move(format));
 }
 
+// One video from any renderer that carries a videoId.
+bool add_video(const Json &renderer, std::vector<Video> &out) {
+        Video video;
+        video.id = renderer["videoId"].as_string();
+        if (video.id.empty() || video.id.size() > 64) return false;
+        for (const Video &seen : out) {
+                if (seen.id == video.id) return false;
+        }
+        video.title = text_of(renderer["title"]);
+        if (video.title.empty()) video.title = text_of(renderer["headline"]);
+        video.channel = text_of(renderer["ownerText"]);
+        if (video.channel.empty()) video.channel = text_of(renderer["longBylineText"]);
+        video.duration = text_of(renderer["lengthText"]);
+        video.thumbnail = thumbnail_of(renderer);
+        video.description = text_of(renderer["descriptionSnippet"]);
+        if (video.title.size() > 1024) video.title.resize(1024);
+        out.push_back(std::move(video));
+        return true;
+}
+
+// The clients whose browse page is tried, in order. The TV client is what the
+// built-in sign-in authorizes; the web client is the fallback.
+struct BrowseClient {
+        const char *name;
+        int id;
+        const char *version;
+};
+const BrowseClient kBrowseClients[] = {
+        { "TVHTML5", 7, "7.20250101.10.00" },
+        { "WEB", 1, "2.20250923.01.00" },
+};
+// The "Videos" tab of a channel page.
+const char *kChannelVideosParams = "EgZ2aWRlb3PyBgQKAjoA";
+
+// One line of a reply, for an error that names what Google actually sent.
+std::string body_line(const std::string &body) {
+        std::string out = body.substr(0, 240);
+        for (char &c : out) {
+                if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+        }
+        return out;
+}
+
 const Json *best_height(const std::vector<const Json *> &formats, int max_height) {
         const Json *best = nullptr;
         for (const Json *format : formats) {
@@ -162,6 +205,25 @@ bool parse_search(const std::string &body, std::vector<Video> &out, std::string 
                 return false;
         }
         return true;
+}
+
+bool parse_browse(const std::string &body, Feed &out) {
+        out = Feed();
+        Json root = Json::parse(body);
+        if (root.is_null()) return false;
+        std::vector<const Json *> videos;
+        for (const char *key : { "videoRenderer", "gridVideoRenderer", "reelItemRenderer" }) walk(root, key, videos);
+        for (const Json *renderer : videos) add_video(*renderer, out.videos);
+        std::vector<const Json *> channels;
+        for (const char *key : { "channelRenderer", "gridChannelRenderer" }) walk(root, key, channels);
+        for (const Json *renderer : channels) {
+                const std::string id = (*renderer)["channelId"].as_string();
+                if (id.rfind("UC", 0) != 0 || id.size() > 64) continue;
+                bool seen = false;
+                for (const std::string &known : out.channels) seen = seen || known == id;
+                if (!seen) out.channels.push_back(id);
+        }
+        return !out.videos.empty() || !out.channels.empty();
 }
 
 bool parse_player(const std::string &body, Stream &out, std::string &error, int max_height) {
@@ -416,6 +478,151 @@ void resolve(const std::string &video_id, int max_height, StreamDone done) {
                 }
                 (*try_next)();
         });
+}
+
+namespace {
+
+void merge_videos(std::vector<Video> &into, const std::vector<Video> &from) {
+        for (const Video &video : from) {
+                bool seen = false;
+                for (const Video &known : into) seen = seen || known.id == video.id;
+                if (!seen) into.push_back(video);
+        }
+}
+
+} // namespace
+
+void subscriptions(const std::string &access_token, int limit, FeedDone done) {
+        if (access_token.empty()) {
+                Feed empty;
+                done(false, empty, "No account token. Sign in first.");
+                return;
+        }
+        struct State {
+                std::string token;
+                int limit = 24;
+                FeedDone done;
+                Feed feed;
+                std::string error;
+                size_t client = 0;
+                size_t channel = 0;
+                bool browsing_channels = false;
+                bool finished = false;
+        };
+        auto state = std::make_shared<State>();
+        state->token = access_token;
+        state->limit = limit > 0 ? limit : 24;
+        state->done = std::move(done);
+
+        const int clients = (int)(sizeof(kBrowseClients) / sizeof(kBrowseClients[0]));
+        auto finish = [state](bool ok) {
+                if (state->finished) return;
+                state->finished = true;
+                if ((int)state->feed.videos.size() > state->limit)
+                        state->feed.videos.resize((size_t)state->limit);
+                if (!ok && state->error.empty())
+                        state->error = "Google listed no subscriptions for this account.";
+                state->done(ok, state->feed, ok ? std::string() : state->error);
+        };
+
+        // One browse call. The account token travels in the Authorization header
+        // only, never in the URL or the body.
+        using Ask = std::function<void(const std::string &, const std::string &, size_t, std::function<void(bool, Feed)>)>;
+        auto ask = std::make_shared<Ask>();
+        *ask = [state](const std::string &browse_id, const std::string &params, size_t index,
+                        std::function<void(bool, Feed)> then) {
+                const BrowseClient client = kBrowseClients[index];
+                Json head = Json::object();
+                head.set("clientName", client.name);
+                head.set("clientVersion", client.version);
+                head.set("hl", "en");
+                head.set("gl", "US");
+                Json context = Json::object();
+                context.set("client", head);
+                Json body = Json::object();
+                body.set("context", context);
+                body.set("browseId", browse_id);
+                if (!params.empty()) body.set("params", params);
+                http::Request request;
+                request.method = "POST";
+                request.url = std::string(kApi) + "browse?prettyPrint=false";
+                request.body = body.dump();
+                request.headers = { "Content-Type: application/json",
+                        std::string("User-Agent: ") + kWebAgent,
+                        "X-YouTube-Client-Name: " + std::to_string(client.id),
+                        std::string("X-YouTube-Client-Version: ") + client.version,
+                        "Origin: https://www.youtube.com",
+                        "Authorization: Bearer " + state->token };
+                request.max_body = 4 * 1024 * 1024;
+                http::send(request, [state, browse_id, client, then](http::Response &response) {
+                        Feed page;
+                        if (!response.ok()) {
+                                state->error = "browse " + browse_id + " (" + client.name + ") HTTP " +
+                                        std::to_string(response.status) + ": " +
+                                        body_line(response.error.empty() ? response.body : response.error);
+                                then(false, page);
+                                return;
+                        }
+                        if (!parse_browse(response.body, page)) {
+                                state->error = "browse " + browse_id + " (" + client.name + ") HTTP " +
+                                        std::to_string(response.status) + " with no videos or channels: " +
+                                        body_line(response.body);
+                                then(false, page);
+                                return;
+                        }
+                        then(true, page);
+                });
+        };
+
+        auto run = std::make_shared<std::function<void()>>();
+        *run = [state, ask, run, finish, clients]() {
+                if (state->finished) return;
+                const size_t channel_cap = std::min<size_t>(state->feed.channels.size(), 6);
+                if (!state->browsing_channels) {
+                        if (state->client < (size_t)clients) {
+                                const size_t index = state->client++;
+                                (*ask)("FEsubscriptions", "", index, [state, run, finish](bool ok, Feed page) {
+                                        if (state->finished) return;
+                                        if (ok && !page.videos.empty()) {
+                                                merge_videos(state->feed.videos, page.videos);
+                                                finish(true);
+                                                return;
+                                        }
+                                        if (ok) {
+                                                for (const std::string &id : page.channels) {
+                                                        bool seen = false;
+                                                        for (const std::string &known : state->feed.channels)
+                                                                seen = seen || known == id;
+                                                        if (!seen) state->feed.channels.push_back(id);
+                                                }
+                                        }
+                                        (*run)();
+                                });
+                                return;
+                        }
+                        // No client wrote a video on the page itself, so read the
+                        // videos of each channel the page named, in its order.
+                        if (!state->feed.channels.empty()) {
+                                state->browsing_channels = true;
+                                state->channel = 0;
+                                (*run)();
+                                return;
+                        }
+                        finish(false);
+                        return;
+                }
+                if (state->channel >= channel_cap || (int)state->feed.videos.size() >= state->limit) {
+                        finish(!state->feed.videos.empty());
+                        return;
+                }
+                (*ask)(state->feed.channels[state->channel++], kChannelVideosParams, 0,
+                        [state, run, finish](bool ok, Feed page) {
+                                if (state->finished) return;
+                                if (ok) merge_videos(state->feed.videos, page.videos);
+                                (*run)();
+                        });
+        };
+        (*run)();
 }
 
 } // namespace youtube

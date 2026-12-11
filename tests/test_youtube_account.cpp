@@ -71,6 +71,66 @@ TEST(youtube_account_reads_only_owned_subscriptions_and_keeps_tokens_out_of_urls
     fake::settle();
 }
 
+TEST(youtube_account_keeps_the_sign_in_in_the_data_folder) {
+    fake::reset();
+    const Token token{"access-one", "refresh-one", fake::unix_time + 3600};
+    remember("adult", token);
+    // The sign-in is read back from Prism's own data folder, one file per
+    // profile, so a restart needs no second approval.
+    const Token loaded = session("adult");
+    CHECK_EQ(loaded.access, std::string("access-one"));
+    CHECK_EQ(loaded.refresh, std::string("refresh-one"));
+    CHECK_EQ(loaded.expires_at, fake::unix_time + 3600);
+    CHECK(session("child").access.empty());
+    fake::handler = [](const http::Request &r) {
+        CHECK_EQ(r.url, std::string("https://oauth2.googleapis.com/revoke"));
+        CHECK(r.body.find("token=refresh-one") != std::string::npos);
+        return fake::json("{}");
+    };
+    unlink("adult");
+    CHECK(session("adult").access.empty());
+    fake::settle();
+}
+
+TEST(youtube_account_subscriptions_use_the_account_token_on_browse) {
+    fake::reset();
+    const Token token{"secret-access", "refresh", fake::unix_time + 3600};
+    fake::handler = [](const http::Request &r) {
+        CHECK_EQ(r.url, std::string("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"));
+        CHECK(r.body.find("FEsubscriptions") != std::string::npos);
+        CHECK_EQ(r.headers.at(5), std::string("Authorization: Bearer secret-access"));
+        return fake::json(R"({\"contents\":{\"richGridRenderer\":{\"contents\":[{\"richItemRenderer\":{\"content\":{\"videoRenderer\":{\"videoId\":\"vid1\",\"title\":{\"runs\":[{\"text\":\"A video\"}]},\"ownerText\":{\"runs\":[{\"text\":\"A channel\"}]},\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://i.ytimg.com/vi/vid1/hq.jpg\"}]}}}}}]}}})");
+    };
+    feed(token, 10, [](bool ok, std::vector<Video> &videos, const std::string &error) {
+        (void)error;
+        CHECK(ok);
+        CHECK_EQ(videos.size(), size_t(1));
+        if (!videos.empty()) {
+            CHECK_EQ(videos[0].id, std::string("vid1"));
+            CHECK_EQ(videos[0].title, std::string("A video"));
+            CHECK_EQ(videos[0].channel, std::string("A channel"));
+            CHECK_EQ(videos[0].thumbnail, std::string("https://i.ytimg.com/vi/vid1/hq.jpg"));
+        }
+    });
+    fake::settle();
+}
+
+TEST(youtube_account_names_the_refused_call_status_and_body) {
+    fake::reset();
+    const Token token{"bad-access", "refresh", fake::unix_time + 3600};
+    fake::handler = [](const http::Request &) {
+        return fake::json(R"({\"error\":{\"code\":401,\"message\":\"Unauthorized\"}})", 401);
+    };
+    feed(token, 10, [](bool ok, std::vector<Video> &videos, const std::string &error) {
+        CHECK(!ok);
+        CHECK(videos.empty());
+        CHECK(error.find("browse FEsubscriptions") != std::string::npos);
+        CHECK(error.find("HTTP 401") != std::string::npos);
+        CHECK(error.find("Unauthorized") != std::string::npos);
+    });
+    fake::settle();
+}
+
 TEST(youtube_account_has_a_builtin_tv_client) {
     const Client client = default_client();
     CHECK(client.configured());

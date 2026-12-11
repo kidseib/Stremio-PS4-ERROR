@@ -30,6 +30,9 @@ YouTubeAccountScreen::YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool st
     else status_ = "Sign in with Google and scan the QR code.";
 #endif
 #ifdef STREMIO_DEV
+    // Test hook: start asking Google for a device code as the page opens, so a
+    // hands-off run shows the real code without a click.
+    if (std::getenv("PRISM_YOUTUBE_LINK")) begin_setup();
     if (std::getenv("STREMIO_PS4_FAKE_YOUTUBE_ACCOUNT")) {
         token_.access = "dev";
         token_.expires_at = platform::unix_time() + 3600;
@@ -165,6 +168,8 @@ void YouTubeAccountScreen::check_code() {
 void YouTubeAccountScreen::load(std::string cursor) {
     if (!account_permitted() || busy_) return;
     if (token_.access.empty()) return;
+    // Subscriptions are videos, shown as cards; the other lists stay rows.
+    if (list_ == List::Subscriptions) { load_feed(); return; }
     if (token_.expires_at <= platform::unix_time() + 30) {
         busy_ = true;
         status_ = "Refreshing account session...";
@@ -196,6 +201,84 @@ void YouTubeAccountScreen::request_page(std::string cursor) {
         status_ = page_.items.empty() ? "No items on this page." : "Read-only account data; no playback tokens are shared.";
     });
 }
+// Home's poster geometry, computed from the room that is left. A resize needs
+// no refresh: the columns, the card size and the pitch follow the window.
+float YouTubeAccountScreen::feed_left() const {
+    return standalone_ ? S(160) : tabs::content_left();
+}
+float YouTubeAccountScreen::feed_room() const {
+    return tabs::content_right() - feed_left();
+}
+int YouTubeAccountScreen::feed_columns() const {
+    const float gap = S(18), target = S(200);
+    return std::clamp((int)std::lround((feed_room() + gap) / (target + gap)), 2, 8);
+}
+float YouTubeAccountScreen::feed_card_w() const {
+    const float gap = S(18);
+    return (feed_room() - (feed_columns() - 1) * gap) / feed_columns();
+}
+float YouTubeAccountScreen::feed_card_h() const { return feed_card_w() * 1.5f; }
+float YouTubeAccountScreen::feed_pitch() const { return feed_card_h() + poster_tile_caption_h() + S(22); }
+
+void YouTubeAccountScreen::load_feed() {
+    if (!account_permitted() || feed_busy_) return;
+    if (token_.access.empty()) return;
+    if (token_.expires_at <= platform::unix_time() + 30) {
+        feed_busy_ = true;
+        status_ = "Refreshing account session\xE2\x80\xA6";
+        std::weak_ptr<int> guard = alive_;
+        refresh(client_, token_, [this, guard](Poll result, Token token) {
+            if (guard.expired() || !account_permitted()) return;
+            feed_busy_ = false;
+            if (result != Poll::Authorized) {
+                if (result != Poll::Retry) { unlink(profile_); token_ = {}; feed_cards_.clear(); }
+                fail("Cannot refresh account. Retry or sign out and sign in again.");
+                return;
+            }
+            token_ = std::move(token);
+            remember(profile_, token_);
+            load_feed();
+        });
+        return;
+    }
+    feed_busy_ = true;
+    failed_ = false;
+    feed_status_ = "Loading your subscriptions\xE2\x80\xA6";
+    std::weak_ptr<int> guard = alive_;
+    feed(token_, 60, [this, guard](bool ok, std::vector<youtube_account::Video> &videos, const std::string &message) {
+        if (guard.expired() || !account_permitted()) return;
+        feed_busy_ = false;
+        feed_cards_.clear();
+        feed_status_.clear();
+        if (!ok) { fail(message); return; }
+        for (const youtube_account::Video &video : videos) {
+            Card card;
+            card.title = video.title;
+            card.subtitle = video.channel;
+            card.type = "video";
+            card.meta_id = "youtube:" + video.id;
+            if (!video.thumbnail.empty()) card.images.push_back(video.thumbnail);
+            CardSource source;
+            source.provider_id = "youtube";
+            source.item_id = video.id;
+            source.label = "YouTube";
+            source.type = "video";
+            card.sources.push_back(std::move(source));
+            feed_cards_.push_back(std::move(card));
+        }
+        index_ = 0;
+        feed_scroll_ = 0;
+        status_ = feed_cards_.empty() ? std::string("No videos in your subscriptions yet.")
+            : std::to_string(feed_cards_.size()) + (feed_cards_.size() == 1 ? " video" : " videos") + " from your subscriptions.";
+    });
+}
+
+void YouTubeAccountScreen::open_video(int index) {
+    if (index < 0 || index >= (int)feed_cards_.size()) return;
+    // The card opens its own details page; the shared resolver plays it.
+    open_details(feed_cards_[(size_t)index], fonts_, nav_);
+}
+
 void YouTubeAccountScreen::guest_search() {
     if (permitted()) nav_.push(std::make_unique<SearchScreen>(fonts_, nav_, true));
 }
@@ -239,6 +322,15 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
         return;
     }
     if (busy_ || !code_.device.empty()) return;
+    if (list_ == List::Subscriptions && !token_.access.empty()) {
+        // The grid follows the selection every frame, so a resize keeps the
+        // focused card in view without another request.
+        const int cols = std::max(1, feed_columns());
+        for (int i = 0; i < (int)feed_cards_.size(); i++)
+            feed_cards_[(size_t)i].focus = ui::approach(feed_cards_[(size_t)i].focus, i == index_ ? 1.0f : 0.0f, dt);
+        feed_scroll_ = ui::follow(feed_scroll_, (index_ / cols) * feed_pitch(),
+            feed_card_h() + poster_tile_caption_h(), tabs::content_bottom() - S(232), dt);
+    }
     if (pressed & platform::BUTTON_SQUARE) { guest_search(); return; }
     if (token_.access.empty()) {
         if (pressed & platform::BUTTON_OPTIONS) { ask_client_id(); return; }
@@ -248,7 +340,7 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
         return;
     }
     if (pressed & platform::BUTTON_TRIANGLE) {
-        unlink(profile_); token_ = {}; page_ = {};
+        unlink(profile_); token_ = {}; page_ = {}; feed_cards_.clear(); feed_scroll_ = 0;
         qr_text_.clear(); qr_modules_.clear(); qr_size_ = 0;
         list_ = List::Subscriptions; playlist_.clear(); collection_title_.clear();
         status_ = "Signed out locally; Google revocation requested."; return;
@@ -256,6 +348,19 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
     if (pressed & platform::BUTTON_L1) { switch_list(List::Subscriptions); return; }
     if (pressed & platform::BUTTON_R1) { switch_list(List::Playlists); return; }
     if (pressed & platform::BUTTON_OPTIONS) { switch_list(List::Channel); return; }
+    if (list_ == List::Subscriptions) {
+        // Cards: left and right step one card, up and down step one row.
+        const int count = (int)feed_cards_.size();
+        const int cols = std::max(1, feed_columns());
+        if (pressed & platform::BUTTON_LEFT) index_ = std::max(0, index_ - 1);
+        if (pressed & platform::BUTTON_RIGHT) index_ = std::min(std::max(0, count - 1), index_ + 1);
+        if (pressed & platform::BUTTON_UP) index_ = std::max(0, index_ - cols);
+        if (pressed & platform::BUTTON_DOWN) index_ = std::min(std::max(0, count - 1), index_ + cols);
+        if ((pressed & platform::BUTTON_ACCEPT) && !feed_busy_) {
+            if (count > 0) open_video(index_); else load_feed();
+        }
+        return;
+    }
     if (pressed & platform::BUTTON_DOWN) index_ = std::min(index_+1, std::max(0, (int)page_.items.size()-1));
     if (pressed & platform::BUTTON_UP) index_ = std::max(0, index_-1);
     if (pressed & platform::BUTTON_RIGHT && !page_.next.empty()) { load(page_.next); return; }
@@ -363,24 +468,28 @@ void YouTubeAccountScreen::draw(Renderer &r) {
             r.text(fonts_.small, fonts_.small.ellipsize("Scan with your phone", qr_px), qx, qy + qr_px + S(24), theme::BASE_CONTENT_MUTED);
         }
         const float text_room = qr_px > 0 ? room - qr_px - S(40) : room;
-        r.text(fonts_.small, fonts_.small.ellipsize("Scan the QR code or open https://www.google.com/device", text_room), x, S(216), theme::BASE_CONTENT_MUTED);
+        r.text(fonts_.small, fonts_.small.ellipsize("Open this address on your phone or another screen:", text_room), x, S(216), theme::BASE_CONTENT_MUTED);
+        // The address is a full line of its own, big enough to read from a
+        // chair, and it is a click target: a click opens it, a right click
+        // copies it.
+        const std::string address = "https://www.google.com/device";
+        r.text(fonts_.card_title, fonts_.card_title.ellipsize(address, text_room), x, S(258), theme::PRIMARY);
+        r.text(fonts_.small, "then enter this code:", x, S(306), theme::BASE_CONTENT_MUTED);
         // The code is the one thing he must read and type elsewhere, so it is
         // drawn at twice the header size, with the time it has left in words.
         Font big = fonts_.page_header;
         big.set_size(theme::size_page_header() * 2.2f);
-        r.text(big, code_.user, x, S(372), theme::PRIMARY);
+        r.text(big, code_.user, x, S(392), theme::PRIMARY);
         const int left = std::max(0, (int)(expires_ - platform::now()));
         const std::string countdown = left >= 60
                 ? std::to_string(left / 60) + " min " + std::to_string(left % 60) + " s left"
                 : std::to_string(left) + " s left";
-        r.text(fonts_.body, countdown, x, S(430), left > 60 ? theme::BASE_CONTENT_MUTED : theme::WARNING);
+        r.text(fonts_.body, countdown, x, S(444), left > 60 ? theme::BASE_CONTENT_MUTED : theme::WARNING);
 #if !defined(STREMIO_PS4)
-        // Both the address line and the code take a click, so the page opens
-        // without typing anything: the code is copied at the same time.
-        ui::mouse_target(MOUSE_URL, x, S(184), text_room, S(44));
-        ui::mouse_target(MOUSE_CODE, x, S(300), std::min(text_room, S(520)), S(100));
+        ui::mouse_target(MOUSE_URL, x, S(238), std::min(text_room, fonts_.card_title.measure(address) + S(24)), S(32));
+        ui::mouse_target(MOUSE_CODE, x, S(300), std::min(text_room, S(520)), S(104));
         if (hover_ == MOUSE_URL || hover_ == MOUSE_CODE) {
-            r.text(fonts_.small, "Click: open google.com/device  |  right click: copy the code", x, S(452),
+            r.text(fonts_.small, "Click the address to open it  |  click the code to copy it", x, S(474),
                     theme::BASE_CONTENT_MUTED);
         }
 #endif
@@ -390,6 +499,28 @@ void YouTubeAccountScreen::draw(Renderer &r) {
             list_ == List::Playlists ? "Playlists" : list_ == List::Channel ? "Your channel" :
             list_ == List::ChannelUploads ? "Channel uploads" : "Playlist videos";
         r.text(fonts_.section, fonts_.section.ellipsize(collection_title_.empty() ? title : collection_title_, room), x, S(200), theme::BASE_CONTENT);
+        if (list_ == List::Subscriptions) {
+            // The same poster grid as Home: the column count follows the room,
+            // and a resize lays the same cards out again on the next frame.
+            const float card_w = feed_card_w(), card_h = feed_card_h(), gap = S(18);
+            const float top = S(232), bottom = tabs::content_bottom();
+            const int cols = feed_columns();
+            for (int i = 0; i < (int)feed_cards_.size(); i++) {
+                const float cx = x + (i % cols) * (card_w + gap);
+                const float cy = top + (i / cols) * feed_pitch() - feed_scroll_;
+                if (cy > bottom || cy + card_h + poster_tile_caption_h() < top) continue; // off screen: don't load its art
+                draw_poster(r, fonts_, feed_cards_[(size_t)i], cx, cy, card_w, card_h, true);
+#if !defined(STREMIO_PS4)
+                ui::mouse_target(MOUSE_ROW + i, cx, cy, card_w, card_h + poster_tile_caption_h());
+#endif
+            }
+            if (feed_cards_.empty()) {
+                const std::string text = feed_status_.empty() ? status_ : feed_status_;
+                r.text(fonts_.body, fonts_.body.ellipsize(text, room), x, top + S(24),
+                        failed_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+            }
+            hint_row({{kTriangle, "Sign out"}, {kAccept, feed_busy_ ? "Loading" : "Open / reload"}, {kBack, "Back"}}, footer_y);
+        } else {
         const float list_top = S(225), row_step = S(74);
         const int total = (int)page_.items.size();
         const int max_rows = std::clamp((int)((status_y - S(60) - list_top) / row_step), 1, 6);
@@ -405,6 +536,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         }
         line_at(std::string(page_.previous.empty() ? "" : "Left Previous page    ") + (page_.next.empty() ? "" : "Right Next page"), status_y - S(28));
         hint_row({{kTriangle, "Sign out"}, {kAccept, "Open / retry"}, {kBack, "Back"}}, footer_y);
+        }
     } else {
         r.rounded_rect(x, S(200), room, S(112), theme::radius_field(), theme::BASE_200);
         r.text(fonts_.section, "Search YouTube", x+S(24), S(248), theme::BASE_CONTENT);
@@ -460,9 +592,11 @@ void YouTubeAccountScreen::mouse_hover(int target) {
         return;
     }
     rail_focus_ = false;
+    // The same ids serve the subscriptions cards and the other lists' rows.
+    const int count = list_ == List::Subscriptions ? (int)feed_cards_.size() : (int)page_.items.size();
     if (target >= MOUSE_ROW && target < MOUSE_ROW + 64) {
         const int row = target - MOUSE_ROW;
-        if (row >= 0 && row < (int)page_.items.size()) index_ = row;
+        if (row >= 0 && row < count) index_ = row;
     }
 }
 
@@ -487,19 +621,31 @@ bool YouTubeAccountScreen::mouse_click(int target) {
                                      : "Opening your browser. The code " + code_.user + " is on the clipboard.";
         return false;
     }
+    const int count = list_ == List::Subscriptions ? (int)feed_cards_.size() : (int)page_.items.size();
     if (target >= MOUSE_ROW && target < MOUSE_ROW + 64) {
         const int row = target - MOUSE_ROW;
-        if (row < 0 || row >= (int)page_.items.size()) return false;
+        if (row < 0 || row >= count) return false;
         index_ = row;
         return true;
     }
     return false;
 }
 
+void YouTubeAccountScreen::mouse_wheel(float delta) {
+    if (delta == 0 || list_ != List::Subscriptions || feed_cards_.empty()) return;
+    const int cols = std::max(1, feed_columns());
+    index_ = std::clamp(index_ + (delta > 0 ? -cols : cols), 0, (int)feed_cards_.size() - 1);
+}
+
 void YouTubeAccountScreen::mouse_right_click(int target, float x, float y) {
     (void)x;
     (void)y;
-    if ((target == MOUSE_URL || target == MOUSE_CODE) && !code_.user.empty()) {
+    // The address and the code each copy themselves, so neither has to be
+    // typed by hand on a phone.
+    if (target == MOUSE_URL) {
+        platform::copy_text("https://www.google.com/device");
+        status_ = "Address copied: https://www.google.com/device";
+    } else if (target == MOUSE_CODE && !code_.user.empty()) {
         platform::copy_text(code_.user);
         status_ = "Code copied: " + code_.user;
     }

@@ -44,11 +44,28 @@ bool parse_search(const std::string &body, std::vector<Video> &out, std::string 
 bool parse_visitor(const std::string &body, std::string &out);
 bool parse_player(const std::string &body, Stream &out, std::string &error, int max_height = 720);
 
+// A browse reply: the videos the page lists, and the channels it names when
+// the page is a list of channels rather than a list of videos.
+struct Feed {
+        std::vector<Video> videos;
+        std::vector<std::string> channels;
+};
+
+// True when a browse reply names at least one video or one channel. Never
+// reports an error for a signed-out or empty page: the caller decides.
+bool parse_browse(const std::string &body, Feed &out);
+
 using SearchDone = std::function<void(bool ok, std::vector<Video> &videos, const std::string &error)>;
 using StreamDone = std::function<void(bool ok, Stream &stream, const std::string &error)>;
+using FeedDone = std::function<void(bool ok, Feed &feed, const std::string &error)>;
 
 // Live InnerTube requests. `term` is sent in the JSON body, never in a URL.
 void search(const std::string &term, int limit, SearchDone done);
 void resolve(const std::string &video_id, int max_height, StreamDone done);
+// The signed-in account's subscriptions: the `FEsubscriptions` browse page with
+// `access_token` as a bearer credential. When the page names channels but no
+// videos, each named channel is browsed for its own videos. An error names the
+// exact call, its status and the first line of its body.
+void subscriptions(const std::string &access_token, int limit, FeedDone done);
 
 } // namespace youtube

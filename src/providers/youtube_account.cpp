@@ -1,10 +1,13 @@
 #include "youtube_account.h"
+#include "youtube.h"
 #include "../core/json.h"
 #include "../net/http.h"
 #include "../net/urls.h"
 #include "../platform/platform.h"
+#include <algorithm>
 #include <cstdlib>
-#include <map>
+#include <functional>
+#include <memory>
 
 namespace youtube_account {
 namespace {
@@ -18,7 +21,24 @@ const char *tv_token_url = "https://www.youtube.com/o/oauth2/token";
 // it ships in every copy of that app. A saved client or env override wins.
 const char *tv_client_id = "861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com";
 const char *tv_client_secret = "SboVhoG9s0rNafixCSGGKXAT";
-std::map<std::string, Token> sessions; // session-only; never serialize credentials
+// The sign-in lives in the data folder, one file per profile. The profile id
+// is reduced to safe characters so it can never leave that folder.
+std::string token_file(const std::string &profile) {
+    std::string name;
+    for (char c : profile) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+        name += ok ? c : '_';
+        if (name.size() >= 64) break;
+    }
+    if (name.empty()) name = "default";
+    return platform::data_dir() + "youtube_token_" + name + ".json";
+}
+// The largest thumbnail a reply offers, as the card's artwork.
+std::string thumbnail_of(const Json &item) {
+    const Json &thumbs = item["snippet"]["thumbnails"];
+    if (!thumbs.is_array() || thumbs.size() == 0) return {};
+    return thumbs[thumbs.size() - 1]["url"].as_string();
+}
 
 bool safe(const std::string &value, size_t limit) {
     if (value.empty() || value.size() > limit) return false;
@@ -33,6 +53,13 @@ std::string trim(const std::string &value) {
 }
 std::string field(const char *key, const std::string &value) {
     return std::string(key) + "=" + urls::encode_unreserved(value);
+}
+// A token may be read back from disk, so it is checked again there.
+bool storable(const Token &token) {
+    if (token.refresh.empty() && token.access.empty()) return false;
+    if (!token.refresh.empty() && !safe(token.refresh, 8192)) return false;
+    if (!token.access.empty() && !safe(token.access, 8192)) return false;
+    return true;
 }
 http::Request post(const char *url, const std::string &body) {
     http::Request request;
@@ -211,11 +238,17 @@ void list(const Token &token, List kind, const std::string &cursor, const std::s
     request.url = "https://youtube.googleapis.com/youtube/v3/" + path;
     request.headers = {"Authorization: Bearer " + token.access};
     request.max_body = 1024 * 1024;
-    http::send(request, [done, kind](http::Response &response) {
+    const std::string called = request.url;
+    http::send(request, [done, kind, called](http::Response &response) {
         if (!response.ok()) {
-            done(false, {}, response.status == 401 ? "Account access expired or was revoked." :
-                 response.status == 403 || response.status == 429 ? "Google denied access or its API quota is exhausted." :
-                 "Could not load YouTube account data."); return;
+            // The exact call, the status and one line of the body: a refusal
+            // must be quotable, not guessed at.
+            std::string line = response.error.empty() ? response.body.substr(0, 240) : response.error;
+            for (char &c : line) {
+                if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+            }
+            done(false, {}, "GET " + called + " HTTP " + std::to_string(response.status) + ": " + line);
+            return;
         }
         const Json j = Json::parse(response.body);
         if (!j["items"].is_array()) { done(false, {}, "Invalid YouTube response."); return; }
@@ -229,21 +262,91 @@ void list(const Token &token, List kind, const std::string &cursor, const std::s
             Entry e;
             e.id = kind == List::Subscriptions ? item["snippet"]["resourceId"]["channelId"].as_string() : kind == List::PlaylistItems ? item["snippet"]["resourceId"]["videoId"].as_string() : item["id"].as_string();
             e.title = item["snippet"]["title"].as_string();
+            e.thumbnail = thumbnail_of(item);
             if (safe(e.id, 256) && !e.title.empty() && e.title.size() <= 1024) page.items.push_back(std::move(e));
         }
         done(true, std::move(page), "");
     });
 }
 Token session(const std::string &profile) {
-    const auto it = sessions.find(profile); return it == sessions.end() ? Token{} : it->second;
+    std::string text;
+    if (profile.empty() || !platform::read_file(token_file(profile), text) || text.size() > 8192) return {};
+    const Json j = Json::parse(text);
+    Token token;
+    token.access = j["access"].as_string();
+    token.refresh = j["refresh"].as_string();
+    token.expires_at = j["expires_at"].as_int();
+    if (!storable(token) || token.expires_at <= 0) return {};
+    platform::log("youtube_account: stored sign-in loaded for this profile");
+    return token;
 }
 void remember(const std::string &profile, Token token) {
-    if (!profile.empty()) sessions[profile] = std::move(token);
+    if (profile.empty() || !storable(token)) return;
+    Json j = Json::object();
+    j.set("access", token.access);
+    j.set("refresh", token.refresh);
+    j.set("expires_at", token.expires_at);
+    if (!platform::write_file(token_file(profile), j.dump() + "\n"))
+        platform::log("youtube_account: could not write the sign-in file");
+    else
+        platform::log("youtube_account: sign-in saved in the data folder");
 }
 void unlink(const std::string &profile) {
     Token token = session(profile);
-    sessions.erase(profile);
+    platform::remove_file(token_file(profile));
     const auto value = token.refresh.empty() ? token.access : token.refresh;
     if (!value.empty()) http::send(post("https://oauth2.googleapis.com/revoke", field("token", value)), [](http::Response &) {});
+}
+
+void feed(const Token &token, int limit, VideoDone done) {
+    const int cap = std::clamp(limit > 0 ? limit : 30, 1, 60);
+    if (!safe(token.access, 8192) || token.expires_at <= platform::unix_time()) {
+        std::vector<Video> none;
+        done(false, none, "Account session expired. Sign in again.");
+        return;
+    }
+    auto out = std::make_shared<std::vector<Video>>();
+    // The signed-in browse page first: one call, no quota.
+    youtube::subscriptions(token.access, cap, [token, cap, done, out](bool ok, youtube::Feed &page, const std::string &error) {
+        if (ok) {
+            for (const youtube::Video &v : page.videos) out->push_back({v.id, v.title, v.channel, v.thumbnail});
+        }
+        if (!out->empty()) { done(true, *out, std::string()); return; }
+        // Then the official list: the channels this account follows, and each
+        // channel's uploads, six channels at most.
+        auto channels = std::make_shared<std::vector<Entry>>();
+        list(token, List::Subscriptions, "", "", [token, cap, done, out, channels, error](bool listed, Page page, std::string list_error) {
+            if (!listed) {
+                out->clear();
+                done(false, *out, error.empty() ? list_error : error + "  |  " + list_error);
+                return;
+            }
+            *channels = page.items;
+            auto step = std::make_shared<std::function<void(size_t)>>();
+            std::weak_ptr<std::function<void(size_t)>> weak = step;
+            *step = [token, cap, done, out, channels, weak, error](size_t index) {
+                const auto step = weak.lock();
+                if (!step) return;
+                if (index >= channels->size() || index >= 6 || (int)out->size() >= cap) {
+                    done(!out->empty(), *out, out->empty()
+                        ? (error.empty() ? "No videos in your subscriptions yet." : error)
+                        : std::string());
+                    return;
+                }
+                const std::string channel = (*channels)[index].id;
+                list(token, List::ChannelUploads, "", channel, [out, cap, weak, index](bool ok, Page uploads, std::string) {
+                    if (ok) {
+                        for (const Entry &e : uploads.items) {
+                            if ((int)out->size() >= cap) break;
+                            if (!safe(e.id, 256)) continue;
+                            out->push_back({e.id, e.title, std::string(), e.thumbnail});
+                        }
+                    }
+                    if (auto next = weak.lock()) (*next)(index + 1);
+                });
+            };
+            (*step)(0);
+        });
+    });
 }
 } // namespace youtube_account
