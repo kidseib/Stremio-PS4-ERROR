@@ -137,7 +137,7 @@ TEST(youtube_account_names_the_refused_call_status_and_body) {
 
 TEST(youtube_account_parses_a_tv_subscriptions_tile) {
     // The shape Google answered 200 with for FEsubscriptions on TVHTML5.
-    const std::string body = R"({"contents":{"items":[{"tileRenderer":{"contentId":"U9pVfXfZsFE","contentType":"TILE_CONTENT_TYPE_VIDEO","header":{"tileHeaderRenderer":{"thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"simpleText":"1:11:32"}}}]}},"metadata":{"tileMetadataRenderer":{"title":{"simpleText":"A TV title"},"lines":[{"lineRenderer":{"items":[{"lineItemRenderer":{"text":{"runs":[{"text":"A TV channel"}]}}}]}}]}}}}}]}})";
+    const std::string body = R"({"contents":{"items":[{"tileRenderer":{"contentId":"U9pVfXfZsFE","contentType":"TILE_CONTENT_TYPE_VIDEO","header":{"tileHeaderRenderer":{"thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"simpleText":"1:11:32"}}}]}},"metadata":{"tileMetadataRenderer":{"title":{"simpleText":"A TV title"},"lines":[{"lineRenderer":{"items":[{"lineItemRenderer":{"text":{"runs":[{"text":"A TV channel"}]}}}]}}]}}}}]}})";
     youtube::Feed feed;
     CHECK(youtube::parse_browse(body, feed));
     CHECK_EQ(feed.videos.size(), size_t(1));
