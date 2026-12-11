@@ -575,11 +575,17 @@ bool SearchScreen::mouse_click(int target) {
 			rebuild_rows();
 		}
 		area_ = FIELD;
-		return true;
+		// The chip already did its work. Returning true would replay the click
+		// as Select on the query field, which opens the keyboard when the field
+		// is empty and jumps to the results when it is not.
+		return false;
 	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
-		return true; // Select opens the rail row
+		// Open the page now, as Select on that row would, instead of relying on
+		// this screen already counting the rail as focused.
+		bar_.click_row(target - tabs::TabBar::MOUSE_BASE, fonts_, navigator_);
+		return false;
 	}
 	return false;
 }
