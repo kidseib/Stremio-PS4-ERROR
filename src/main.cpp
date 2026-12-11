@@ -2,6 +2,7 @@
 // desktop with SDL2 for development. See README.md.
 
 #include "core/data_migration.h"
+#include "core/profile_controls.h"
 #include "core/stremio.h"
 #include "providers/connection_store.h"
 #include "net/http.h"
@@ -73,6 +74,30 @@ bool has_enabled_service() {
 	return false;
 }
 
+// 1.9.13: the interface scale is a per-profile setting. Applying it after a
+// sign-in, a sign-out or a profile switch gives that profile its own size, and
+// rebuilding the font atlases keeps the text crisp at the new size.
+void apply_profile_scale(Fonts &fonts) {
+	const int chosen = profile_controls::current().ui_scale;
+	if (chosen == theme::ui_scale_chosen()) return;
+	theme::set_ui_scale(chosen);
+	fonts.resize();
+	platform::log("interface scale: %d%% (profile)", theme::ui_scale_percent());
+}
+
+// Older builds kept one global percentage in ui_scale.txt. Adopt it into the
+// profile once, then remove the file so it cannot override a later choice.
+void adopt_legacy_scale(int legacy_percent) {
+	if (legacy_percent < theme::UI_SCALE_MIN) return;
+	if (profile_controls::current().ui_scale != theme::UI_SCALE_AUTO) return;
+	profile_controls::Settings settings = profile_controls::current();
+	settings.ui_scale = legacy_percent;
+	if (!profile_controls::save(settings)) return; // keep the file and try next launch
+	theme::set_ui_scale(legacy_percent);
+	theme::forget_legacy_ui_scale();
+	platform::log("interface scale: adopted %d%% from ui_scale.txt", legacy_percent);
+}
+
 bool load_fonts(Fonts &f) {
 	auto font = [](const char *file) { return platform::asset_path(std::string("fonts/") + file); };
 	// Scripts Inter lacks (subtitles and titles), tried in this order; the
@@ -113,7 +138,11 @@ int main() {
 	static Fonts fonts; // large (glyph atlases); keep off the stack
 	bool ok = renderer.init(WIDTH, HEIGHT);
 	platform::log("renderer init: %d", ok);
-	theme::load_ui_scale();
+	// The legacy global file is read first only so the very first font atlas is
+	// built at the size the owner already had; the profile's choice replaces it
+	// below, once the session knows which profile is active.
+	const int legacy_scale = theme::load_legacy_ui_scale();
+	theme::set_ui_scale(legacy_scale);
 	theme::load_palette();
 	tabs::load_rail_mode();
 	ok = ok && load_fonts(fonts);
@@ -134,6 +163,8 @@ int main() {
 
 	Stremio &s = stremio();
 	s.init();
+	adopt_legacy_scale(legacy_scale);
+	apply_profile_scale(fonts);
 #if defined(STREMIO_DEV)
 	if (!s.logged_in() && getenv("STREMIO_PS4_DEMO")) {
 		s.start_demo();
@@ -222,6 +253,9 @@ int main() {
 			const bool switched = s.profile_switch_rev != seen_switch_rev;
 			seen_auth_rev = s.auth_rev;
 			seen_switch_rev = s.profile_switch_rev;
+			// A new sign-in, a sign-out or a profile switch: the new profile's own
+			// interface scale applies before its screens are built.
+			apply_profile_scale(fonts);
 			stack.clear(); // destroy old screens first (stops link polling / playback)
 			shown = nullptr;
 			if (s.logged_in()) {
@@ -283,6 +317,11 @@ int main() {
 			top.mouse_hover(over);
 		}
 		if (mouse.right_clicked && over >= 0) top.mouse_right_click(over, mouse.x, mouse.y);
+		// Press, drag and release: a slider follows the held pointer, the same
+		// way the player's progress bar does on the console.
+		if (mouse.left_clicked) top.mouse_down(over, mouse.x, mouse.y);
+		if (mouse.left_held && mouse.moved) top.mouse_drag(over, mouse.x, mouse.y);
+		if (mouse.left_up) top.mouse_up(over, mouse.x, mouse.y);
 		if (mouse.left_clicked) {
 			bool accept_click = top.mouse_click(over);
 			// A rail row opens on one click, exactly as Select on that row does.
@@ -426,8 +465,8 @@ int main() {
 		}
 		if (const char *shot = std::getenv("PRISM_SHOT")) {
 			// Save one BMP per layout size, but only after the size has been stable for
-			// a few frames, so the picture is the settled layout and not a frame in
-			// the middle of a resize.
+			// a few frames, so the picture is the settled layout and not a frame in the
+			// middle of a resize.
 			static int pending_w = 0, pending_h = 0, settle = 0, saved = 0;
 			// A run may save at most this many frames: a capture loop that keeps
 			// writing cannot spin forever and starve the frame it is meant to show.

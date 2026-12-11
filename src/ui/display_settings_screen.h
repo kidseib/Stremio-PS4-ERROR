@@ -1,4 +1,9 @@
 // Settings > Display & Screensaver (1.8.6).
+//
+// 1.9.13: the first row is the Interface scale slider. The whole app can be set
+// from 75% to 200% in steps of 5, or Auto, which is the size earlier builds
+// used. The change is applied in the frame it is made, so the owner sees the
+// result while dragging, and it is saved in the active profile's settings.
 #pragma once
 
 #include "screensaver.h"
@@ -15,13 +20,26 @@ public:
 #if !defined(STREMIO_PS4)
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
+	void mouse_down(int target, float x, float y) override;
+	void mouse_drag(int target, float x, float y) override;
+	void mouse_up(int target, float x, float y) override;
 	void mouse_wheel(float delta) override;
 #endif
 
 private:
-	enum Row { MODE, TIMEOUT, BRIGHTNESS, SPEED, CLOCK, ON_PAUSE, ROWS };
+	enum Row { SCALE, MODE, TIMEOUT, BRIGHTNESS, SPEED, CLOCK, ON_PAUSE, ROWS };
+	// The Auto chip is its own click target beside the track.
+	static const int TARGET_AUTO = 90;
 	void change(int direction);
 	std::string value(int row) const;
+	// One step of the slider, from the position the current value sits on.
+	void step_scale(int steps);
+	// Applies a percent (0 = Auto) at once: sizes, fonts, then this profile.
+	void apply_scale(int percent);
+	// The percent the pointer is over on the track, using the geometry the
+	// draw last recorded (frozen while a drag is in progress).
+	int percent_at(float x) const;
+	std::string scale_text() const;
 
 	Fonts &fonts_;
 	Navigator &nav_;
@@ -29,4 +47,8 @@ private:
 	std::vector<float> focus_;
 	int selected_ = 0;
 	std::string status_;
+	// Track geometry in canvas pixels, recorded by draw().
+	float track_x_ = 0, track_w_ = 1, track_y_ = 0;
+	bool dragging_ = false;
+	float drag_x_ = 0, drag_w_ = 1;
 };
