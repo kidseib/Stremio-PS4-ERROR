@@ -3,6 +3,7 @@
 // These tests pin the round trip and WCAG AA contrast: the Light-theme
 // screensaver regression of 1.9.1 was found by rendering, not by a check.
 #include "../src/ui/theme.h"
+#include "../src/ui/tab_bar.h"
 
 #include "fakes.h"
 #include "test.h"
@@ -146,4 +147,110 @@ TEST(theme_on_screen_buttons_have_three_values) {
 #endif
 	fake::files.erase("/fake/prompt_icons.txt");
 	theme::load_prompt_style();
+}
+
+// 1.9.13: the Interface scale slider. Auto is the old behaviour; the range is
+// 75..200 in steps of 5, and the ends really draw at different sizes.
+TEST(theme_interface_scale_covers_the_whole_range) {
+	theme::set_ui_scale(theme::UI_SCALE_AUTO);
+	// Auto is what earlier builds did: 100%, the base sizes.
+	CHECK_EQ(theme::ui_scale_percent(), 100);
+	CHECK_EQ(theme::ui_scale_chosen(), theme::UI_SCALE_AUTO);
+	CHECK(theme::ui_scale_value == theme::BASE_SCALE);
+	// 27 slider positions: Auto, then 75, 80 ... 200.
+	CHECK_EQ(theme::UI_SCALE_POSITIONS, 27);
+	CHECK_EQ(theme::ui_scale_at_position(0), theme::UI_SCALE_AUTO);
+	CHECK_EQ(theme::ui_scale_at_position(1), 75);
+	CHECK_EQ(theme::ui_scale_at_position(2), 80);
+	CHECK_EQ(theme::ui_scale_at_position(theme::UI_SCALE_POSITIONS - 1), 200);
+	CHECK_EQ(theme::ui_scale_position(theme::UI_SCALE_AUTO), 0);
+	CHECK_EQ(theme::ui_scale_position(75), 1);
+	CHECK_EQ(theme::ui_scale_position(200), theme::UI_SCALE_POSITIONS - 1);
+	// A drag between steps lands on the step below, never on a stray percent.
+	CHECK_EQ(theme::ui_scale_position(122), theme::ui_scale_position(120));
+	// The ends of the range are two different sizes, applied at once.
+	theme::set_ui_scale(200);
+	const float at_200 = theme::S(100);
+	CHECK_EQ(theme::ui_scale_percent(), 200);
+	theme::set_ui_scale(75);
+	const float at_75 = theme::S(100);
+	CHECK_EQ(theme::ui_scale_percent(), 75);
+	CHECK(at_200 > at_75 * 2.6f);
+	// Out-of-range values clamp; Auto restores the base sizes exactly.
+	theme::set_ui_scale(900);
+	CHECK_EQ(theme::ui_scale_percent(), 200);
+	theme::set_ui_scale(10);
+	CHECK_EQ(theme::ui_scale_percent(), 75);
+	theme::set_ui_scale(theme::UI_SCALE_AUTO);
+	CHECK(theme::ui_scale_value == theme::BASE_SCALE);
+}
+
+// 1.9.14: no page may assume a 1920-wide canvas. The owner reported that a
+// large scale in fullscreen broke some menus, so every page now lays itself out
+// from the window and the scale. These are the worst cases: the smallest window
+// at both ends of the slider, and 4K at both ends.
+namespace {
+struct LayoutCase {
+	int w, h, scale;
+};
+const LayoutCase LAYOUT_CASES[] = {
+	{ 900, 560, 75 }, { 900, 560, 200 },
+	{ 1280, 720, 75 }, { 1280, 720, 200 },
+	{ 2560, 1440, 75 }, { 2560, 1440, 200 },
+	{ 3840, 2160, 75 }, { 3840, 2160, 200 },
+};
+} // namespace
+
+// A page laid out at 200% in a short window keeps every element inside the
+// window: the rail, the content column, and whole cards that follow the scale.
+TEST(layout_keeps_every_page_inside_the_window) {
+	for (const LayoutCase &c : LAYOUT_CASES) {
+		theme::set_canvas((float)c.w, (float)c.h);
+		theme::set_ui_scale(c.scale);
+		const std::string at = std::to_string(c.w) + "x" + std::to_string(c.h) + " at " +
+				std::to_string(c.scale) + "%";
+		// The rail grows with the scale but leaves the page most of the window.
+		CHECK(tabs::rail_w() > 0);
+		CHECK(tabs::rail_w() <= c.w * 0.23f);
+		CHECK(tabs::content_left() > tabs::rail_w());
+		CHECK(tabs::content_left() < tabs::content_right());
+		CHECK(tabs::content_right() <= (float)c.w);
+		// The content column is wide enough for a settings row and its value.
+		CHECK(tabs::content_right() - tabs::content_left() >= theme::S(240));
+		// Cards: whole, never narrower than the scale asks for, never past the
+		// right edge, and centred in the area.
+		const float area = tabs::content_right() - tabs::content_left();
+		const theme::Grid g = theme::grid(area, theme::S(150), theme::S(28), theme::S(420));
+		CHECK(g.columns >= 1);
+		CHECK(g.card_w > 0);
+		if (g.columns > 1) CHECK(g.card_w >= theme::S(150) - 0.5f);
+		CHECK(g.used <= area + 0.5f);
+		CHECK(tabs::content_left() + g.used <= tabs::content_right() + 0.5f);
+		// A card's caption is never wider than the card, so it cannot run over
+		// the next one or past the edge.
+		CHECK(g.card_w <= area);
+		// The grid really follows the scale: 200% gives bigger cards than 75%.
+		if (c.scale == 200) {
+			theme::set_ui_scale(75);
+			const theme::Grid small = theme::grid(area, theme::S(150), theme::S(28), theme::S(420));
+			CHECK(g.card_w > small.card_w);
+			theme::set_ui_scale(200);
+		}
+	}
+	theme::set_ui_scale(theme::UI_SCALE_AUTO);
+	theme::set_canvas(1920.0f, 1080.0f);
+}
+
+// The one global file of older builds is read once and then removed, so it
+// cannot override the profile's own choice after an upgrade.
+TEST(theme_legacy_scale_file_is_read_once) {
+	fake::files.erase("/fake/ui_scale.txt");
+	CHECK_EQ(theme::load_legacy_ui_scale(), -1);
+	fake::files["/fake/ui_scale.txt"] = "130\n";
+	CHECK_EQ(theme::load_legacy_ui_scale(), 130);
+	fake::files["/fake/ui_scale.txt"] = "1.0\n"; // a 1.6-era record is not a percent
+	CHECK_EQ(theme::load_legacy_ui_scale(), -1);
+	fake::files["/fake/ui_scale.txt"] = "130\n";
+	theme::forget_legacy_ui_scale();
+	CHECK_EQ(theme::load_legacy_ui_scale(), -1);
 }
