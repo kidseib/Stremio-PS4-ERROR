@@ -22,19 +22,26 @@ namespace {
 
 using theme::S;
 
-const float W = 1920;
+// The window's own width: a rect or toast placed from it never falls outside
+// a small window, whatever the interface scale.
+float W() { return theme::canvas_w(); }
 const int PAGE = 24; // titles per request; the cursor advances by what arrived
-float margin_x() { return S(96); }
-float view_w() { return W - margin_x() * 2; }
+// The page has no rail, so its margin follows the window: never more than a
+// sixteenth of it, and never so wide that the grid has no room.
+float margin_x() { return std::min(S(96), W() * 0.0625f); }
+float view_w() { return W() - margin_x() * 2; }
 float title_baseline() { return S(74); }
 float grid_top() { return S(142); }
-float bottom() { return 1000 - S(64); }
+float bottom() { return theme::canvas_h() - S(64); }
 float view_h() { return bottom() - grid_top(); }
 float gap() { return S(28); }
 float row_gap() { return S(20); }
 float caption_h() { return S(84); }
-int columns() { return std::clamp((int)std::lround((view_w() + gap()) / (S(150) + gap())), 6, 11); }
-float card_w() { return (view_w() - (columns() - 1) * gap()) / columns(); }
+// The same rule as the poster grid: whole cards that follow the scale, centred.
+theme::Grid grid() { return theme::grid(view_w(), S(150), gap(), S(420)); }
+int columns() { return grid().columns; }
+float card_w() { return grid().card_w; }
+float grid_left() { return margin_x() + (view_w() - grid().used) / 2; }
 float card_h() { return card_w() * 1.5f; }
 float cell_h() { return card_h() + caption_h(); }
 float pitch() { return cell_h() + row_gap(); }
@@ -571,12 +578,12 @@ void ViewAllScreen::update(double dt, uint32_t pressed) {
 }
 
 void ViewAllScreen::draw(Renderer &r) {
-	r.rect(0, 0, W, 1080, theme::BASE_100);
+	r.rect(0, 0, W(), theme::canvas_h(), theme::BASE_100);
 	// The focused card is drawn last so it can overlap its neighbours.
 	for (int pass = 0; pass < 2; pass++) {
 		for (int i = 0; i < (int)cards_.size(); i++) {
 			if ((pass == 0) == (cards_[i].focus > 0.5f)) continue;
-			const float x = margin_x() + (i % columns()) * (card_w() + gap());
+			const float x = grid_left() + (i % columns()) * (card_w() + gap());
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_ - wheel_scroll_;
 			if (y > bottom() || y + cell_h() < grid_top() - S(10)) continue;
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
@@ -597,10 +604,10 @@ void ViewAllScreen::draw(Renderer &r) {
 	}
 	ui::hints(r, fonts_.small,
 			{ { "\xC3\x97", "Play sources" }, { "\xE2\x96\xB3", "Actions" }, { "\xE2\x97\x8B", "Back" } },
-			margin_x(), 1034);
+			margin_x(), theme::canvas_h() - S(46));
 #if !defined(STREMIO_PS4)
 	ui::mouse_back_edge(margin_x());
 #endif
 	menu_.draw(r, fonts_);
-	toast_.draw(r, fonts_.body, W / 2, 1080 - S(96));
+	toast_.draw(r, fonts_.body, W() / 2, theme::canvas_h() - S(96));
 }
