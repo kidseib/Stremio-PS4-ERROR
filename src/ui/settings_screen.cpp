@@ -91,7 +91,7 @@ public:
 		const char *title = mode_ == Profiles ? "Switch Stremio profile" : mode_ == Pin ? "Profile PIN" :
 				mode_ == Catalogs ? "Catalog Status" : "Add-ons & Catalogs";
 		r.text(fonts_.page_header, title, margin_x(), S(92), theme::BASE_CONTENT);
-		line(r, "Active profile  " + s.profile_label(), 143);
+		line(r, "Active profile  " + s.profile_label(), S(143));
 		if (mode_ == Profiles || mode_ == Pin) {
 			draw_profiles(r);
 			return;
@@ -105,32 +105,55 @@ public:
 		}
 		line(r, "Installed " + std::to_string(b.catalogs.size()) + " from " + std::to_string(b.installed_addons) +
 				" add-ons    Visible " + std::to_string(visible) + "    Hidden " + std::to_string(hidden) +
-				"    Unmatched " + std::to_string(unmatched) + "    Failed " + std::to_string(failed), 192);
-		line(r, b.source + "  |  " + b.message, 235, b.source != "Live account" || !s.board_error().empty());
+				"    Unmatched " + std::to_string(unmatched) + "    Failed " + std::to_string(failed), S(192));
+		line(r, b.source + "  |  " + b.message, S(235), b.source != "Live account" || !s.board_error().empty());
 		line(r, "Last complete live sync  " + (b.last_success > 0 ? format_time(b.last_success) : "Never") +
-				"    Invalid weights " + std::to_string(b.invalid_weights), 278);
+				"    Invalid weights " + std::to_string(b.invalid_weights), S(278));
 		if (mode_ == Catalogs) {
 			draw_catalogs(r);
 		} else {
 			const char *labels[] = { "Refresh Add-ons & Catalogs", "Check Catalog Status", "Clear catalog cache",
 				"Export sanitized diagnostics", "Switch Stremio profile" };
-			for (int i = 0; i < 5; ++i) choice(r, labels[i], 322 + i * 64, i == menu_);
-			if (!status_.empty()) line(r, status_, 671);
+			// The menu starts under the three status lines and shows the rows that
+			// fit above the footer; the focused row is always one of them.
+			const float top = body_top() + S(3 * 43 + 20);
+			int first = 0, visible = 0;
+			window(top, 5, menu_, S(64), first, visible);
+			const float y0 = std::min(top, body_bottom() - visible * S(64));
+			for (int i = first; i < first + visible; ++i) choice(r, labels[i], y0 + (i - first) * S(64), i == menu_);
+			if (!status_.empty()) line(r, status_, footer_y() - S(26));
 		}
-		line(r, mode_ == Catalogs ? "D-pad  Browse / Page     Circle  Back" : "Cross  Select     Circle  Back", 787);
+		line(r, mode_ == Catalogs ? "D-pad  Browse / Page     Circle  Back" : "Cross  Select     Circle  Back", footer_y());
 	}
 
 private:
+	// The page's own column: the window's content area, never a fixed 1920.
+	float row_w() const { return std::max(S(240), tabs::content_right() - margin_x()); }
+	// The page's own height: the header and the footer stay put, and the rows
+	// between them are the ones that fit. At 200% in a short window the list
+	// shows fewer rows instead of drawing over the footer.
+	float body_top() const { return S(150); }
+	float footer_y() const { return theme::canvas_h() - S(46); }
+	float body_bottom() const { return footer_y() - S(28); }
+	// First row to draw and how many, keeping `selected` inside the window.
+	void window(float top, int count, int selected, float pitch, int &first, int &visible) const {
+		const float room = std::max(S(52), body_bottom() - top);
+		const int fits = std::max(1, (int)(room / pitch));
+		visible = std::min(count, fits);
+		first = std::clamp(selected - visible + 1, 0, std::max(0, count - visible));
+	}
+
+	// y is in canvas pixels, so a caller can place a line from the window.
 	void line(Renderer &r, const std::string &value, float y, bool warning = false) {
-		r.text(fonts_.small, fonts_.small.ellipsize(value, 1920 - 2 * margin_x()), margin_x(),
-				S(y), warning ? theme::ERROR : theme::BASE_CONTENT_MUTED);
+		r.text(fonts_.small, fonts_.small.ellipsize(value, row_w()), margin_x(),
+				y, warning ? theme::ERROR : theme::BASE_CONTENT_MUTED);
 	}
 
 	void choice(Renderer &r, const std::string &value, float y, bool selected) {
-		r.rounded_rect(margin_x(), S(y), 1920 - 2 * margin_x(), S(52), theme::radius_field(),
+		r.rounded_rect(margin_x(), y, row_w(), S(52), theme::radius_field(),
 				selected ? mix(theme::BASE_200, theme::PRIMARY, 0.28f) : theme::BASE_200);
-		r.text(fonts_.body, fonts_.body.ellipsize(value, 1920 - 2 * margin_x() - S(36)),
-				margin_x() + S(18), S(y + 34), theme::BASE_CONTENT);
+		r.text(fonts_.body, fonts_.body.ellipsize(value, row_w() - S(36)),
+				margin_x() + S(18), y + S(34), theme::BASE_CONTENT);
 	}
 
 	void draw_profiles(Renderer &r) {
@@ -140,40 +163,58 @@ private:
 			for (int i = 0; i < 4; ++i) {
 				display += i == digit_ ? "[" + digits_.substr(i, 1) + "]   " : "*   ";
 			}
-			choice(r, display, 240, true);
-			line(r, "Up / Down  Change digit     Left / Right  Move     Cross  Submit     Circle  Back", 325);
+			choice(r, display, body_top(), true);
+			line(r, "Up / Down  Change digit     Left / Right  Move     Cross  Submit     Circle  Back",
+					body_top() + S(78));
 		} else {
 			const auto profiles = s.profiles();
-			if (profiles.size() < 2) line(r, "The current sign-in has no other available profiles.", 211);
-			for (size_t i = 0; i < profiles.size() && i < 8; ++i) {
+			const int count = std::min<int>(8, (int)profiles.size());
+			float top = body_top();
+			if (profiles.size() < 2) {
+				line(r, "The current sign-in has no other available profiles.", top);
+				top += S(56);
+			}
+			int first = 0, visible = 0;
+			window(top, count, cursor_, S(55), first, visible);
+			const float y0 = std::min(top, body_bottom() - visible * S(55));
+			for (int i = first; i < first + visible; ++i) {
 				const auto &p = profiles[i];
-				choice(r, p.name + (p.selected ? "  (active)" : p.pin ? "  (PIN)" : ""), 250 + i * 55, static_cast<int>(i) == cursor_);
+				choice(r, p.name + (p.selected ? "  (active)" : p.pin ? "  (PIN)" : ""), y0 + (i - first) * S(55),
+						i == cursor_);
 			}
 		}
-		if (s.switching_profile()) line(r, "Authenticating profile...", 728);
-		else if (!s.profile_error().empty()) line(r, s.profile_error(), 728, true);
-		line(r, "Circle  Back", 787);
+		if (s.switching_profile()) line(r, "Authenticating profile...", footer_y() - S(26));
+		else if (!s.profile_error().empty()) line(r, s.profile_error(), footer_y() - S(26), true);
+		line(r, "Circle  Back", footer_y());
 	}
 
 	void draw_catalogs(Renderer &r) {
 		const auto &rows = stremio().board_status().catalogs;
 		if (rows.empty()) {
-			line(r, "No catalog data. Refresh Add-ons & Catalogs to try again.", 350);
+			line(r, "No catalog data. Refresh Add-ons & Catalogs to try again.", body_top() + S(24));
 			return;
 		}
 		const int selected = std::min(cursor_, static_cast<int>(rows.size()) - 1);
-		const int first = (selected / 7) * 7;
-		for (int i = first; i < std::min(first + 7, static_cast<int>(rows.size())); ++i) {
+		// The two detail lines take the bottom of the body; the list gets the rest.
+		const float detail_h = S(62);
+		const float top = body_top() + S(3 * 43 + 20);
+		const float list_bottom = std::max(top + S(56), body_bottom() - detail_h);
+		const int fits = std::max(1, (int)((list_bottom - top) / S(56)));
+		const int visible = std::min((int)rows.size(), fits);
+		const int first = std::clamp(selected - visible + 1, 0, std::max(0, (int)rows.size() - visible));
+		const float y0 = std::min(top, list_bottom - visible * S(56));
+		for (int i = first; i < first + visible; ++i) {
 			const auto &row = rows[i];
 			const char *state = row.hidden ? "Hidden" : row.failed ? "Failed" : row.visible ? "Visible" : "Not shown";
 			std::string title = row.addon + "  /  " + row.title + "  |  " + state;
 			if (row.order) title += "  #" + std::to_string(row.order);
-			choice(r, title, 310 + (i - first) * 56, i == selected);
+			choice(r, title, y0 + (i - first) * S(56), i == selected);
 		}
 		const auto &row = rows[selected];
 		line(r, std::to_string(selected + 1) + " / " + std::to_string(rows.size()) + "  |  " + row.name +
-				"  |  " + row.type + " / " + row.id, 724);
-		line(r, row.mapping + (row.weight ? "  |  signed weight " + std::to_string(row.weight) : ""), 755);
+				"  |  " + row.type + " / " + row.id, body_bottom() - S(46));
+		line(r, row.mapping + (row.weight ? "  |  signed weight " + std::to_string(row.weight) : ""),
+				body_bottom() - S(16));
 	}
 
 	enum Mode { Menu, Catalogs, Profiles, Pin };
