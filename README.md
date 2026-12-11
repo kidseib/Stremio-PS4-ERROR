@@ -137,7 +137,7 @@ verified.
   Blu-ray/DVD image subtitles or subtitle add-ons, grouped by language; audio
   track selection; Fit/Fill/Stretch/forced-aspect modes; remembered subtitle,
   audio and aspect choices; non-Latin subtitles shaped with HarfBuzz.
-- **Adjustable UI scale** (80–130%) in Settings, applied as you change it.
+- **Interface scale slider** in Settings → Display & Screensaver: 75% to 200% in 5% steps, or Auto. It applies at once (mouse drag, arrows or the pad) and is saved per profile.
 - **Synced with your account:** progress is saved to your Stremio library so
   you can continue on any device.
 
@@ -180,7 +180,7 @@ last one that worked. 1.8.7 and 1.8.4 are the recommended rollbacks; see
 | △ (in the player) | Aspect ratio |
 | □ (in Discover) | Filters |
 | □ (on Home) | Refresh Board preferences, add-ons and library |
-| ◀ ▶ (on Settings' UI scale) | Smaller / larger; × resets to 100% |
+| ◀ ▶ (on Interface scale) | Smaller / larger; × opens the slider page |
 
 ## Limitations
 
