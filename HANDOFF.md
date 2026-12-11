@@ -691,6 +691,54 @@ fix below has been confirmed on a PS4; treat the issue as open.
 | `docs/MAINTENANCE.md` | The maintenance pass: removed files, sizes, recommendations |
 | `docs/PREVIEW_2.md`, `docs/BOARD_SYNC.md`, `docs/PROVIDER_PORT_MAP.md` | Historical and provenance records |
 
+## Interface scale (1.9.14, 11 December 2026)
+
+Settings → Display & Screensaver starts with **Interface scale**: a slider from
+75% to 200% in steps of 5, plus an **Auto** position that is what earlier builds
+did (the base sizes fitted to the window). It moves with a mouse drag, the arrow
+keys and the pad's d-pad or left stick, and the percentage is shown beside the
+label. The change is applied in the frame it is made: one call rebuilds every
+font at the new pixel size, so text and cards are drawn at the new size instead
+of stretched from a smaller picture.
+
+- **Saved per profile** in `profile-controls.json` as `ui_scale` (0 = Auto),
+  with the profile's other settings. The old global `ui_scale.txt` is adopted
+  into the profile once and removed.
+- **Applied on a sign-in change**: after a sign-in, a sign-out or a profile
+  switch the new profile's scale is set before its screens are built.
+- **Settings → Appearance → Interface scale** shows the value and steps it with
+  Left/Right; Cross opens the Display page with the slider.
+- **One layout rule for every page.** `theme::grid(area, min_card, gap,
+  max_card)` in `src/ui/theme.h` gives whole cards that fit the area, and the
+  page centres them. No page assumes a 1920-wide canvas: the rail stops at a
+  fifth of the window, a fixed column is capped to the room between the rail and
+  the right margin, and text ellipsizes inside its column. Search result cards
+  use the same rule, so they grow with the scale and never run past the edge.
+- **Pages that scroll instead of clipping**: the Display page body, the Catalogs
+  diagnostics page, Library, Search results and View All keep the focused row in
+  view and draw only what fits.
+
+Files touched: `src/ui/theme.h`, `src/ui/theme.cpp`, `src/ui/tab_bar.h`,
+`src/ui/card.h`, `src/ui/settings_screen.cpp`, `src/ui/display_settings_screen.h`,
+`src/ui/display_settings_screen.cpp`, `src/ui/search_screen.cpp`,
+`src/ui/library_screen.cpp`, `src/ui/view_all_screen.cpp`,
+`src/ui/youtube_screen.cpp`, `src/ui/source_picker.cpp`,
+`src/ui/server_discovery_screen.cpp`, `src/core/profile_controls.h`,
+`src/core/profile_controls.cpp`, `src/main.cpp`, `tests/test_theme.cpp`,
+`tests/test_profile_controls.cpp`, `README.md`.
+
+The docs and the code agree: README says 75% to 200% in 5% steps or Auto, saved
+per profile, and the controls table says Left/Right steps the scale and Cross
+opens the slider page.
+
+**Not verified — nobody has looked at this on a screen.** No window was opened
+on the owner's PC, so nobody has watched the slider move. Clipping and card
+centring are checked by arithmetic only: `tests/test_theme.cpp` walks 900x560,
+1280x720, 2560x1440 and 3840x2160 at 75% and 200% and checks the rail, the
+content column and whole cards. The Catalogs page at 200% in a 900x560 window
+shows one row at a time; that is the arithmetic result, not a picture. A
+rendered check at both ends of the slider, in a short window, is still owed.
+
 ## PC and PS4 parity (10 December 2026)
 
 The owner's top priority from now on: **the PC version matches the PS4 version,
