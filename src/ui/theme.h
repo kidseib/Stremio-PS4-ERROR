@@ -11,6 +11,9 @@
 
 #include "../render/renderer.h"
 
+#include <algorithm>
+#include <string>
+
 namespace theme {
 
 enum class Palette { Stock, Light, Dark, PurpleNebula };
@@ -59,8 +62,30 @@ inline Color fade(const Color &c, float amount) { return mix(BASE_100, c, amount
 // default (reads better on a TV), times the percentage chosen in Settings.
 // It changes live, so sizes are computed when used.
 constexpr float BASE_SCALE = 1.15f;
-constexpr int UI_SCALE_MIN = 80, UI_SCALE_MAX = 130, UI_SCALE_STEP = 5; // percent of the default
+// Interface scale: the owner's own size for everything on screen. Auto (0) is
+// what earlier builds did: the base sizes above, fitted to the window. Every
+// other value is 75..200 in steps of 5. The value is saved per profile by the
+// caller (profile_controls::Settings::ui_scale), not in a file of its own, so
+// a sign-in change gives the new profile its own size.
+constexpr int UI_SCALE_AUTO = 0;
+constexpr int UI_SCALE_MIN = 75, UI_SCALE_MAX = 200, UI_SCALE_STEP = 5;
+// Slider positions: 0 is Auto, then one per step from 75 to 200.
+constexpr int UI_SCALE_POSITIONS = (UI_SCALE_MAX - UI_SCALE_MIN) / UI_SCALE_STEP + 2;
 inline float ui_scale_value = BASE_SCALE; // set by set_ui_scale()
+inline int ui_scale_choice = UI_SCALE_AUTO; // 0 = Auto, else the chosen percent
+
+// The percent a slider position stands for, and the position for a percent.
+// A percent between two steps snaps down to the nearer step below it.
+inline int ui_scale_at_position(int position) {
+	if (position <= 0) return UI_SCALE_AUTO;
+	const int steps = std::min(position, UI_SCALE_POSITIONS - 1) - 1;
+	return UI_SCALE_MIN + steps * UI_SCALE_STEP;
+}
+inline int ui_scale_position(int percent) {
+	if (percent < UI_SCALE_MIN) return 0;
+	const int pct = std::min(percent, UI_SCALE_MAX);
+	return 1 + (pct - UI_SCALE_MIN) / UI_SCALE_STEP;
+}
 // The canvas is the space the interface is laid out in. The PC sets it to the
 // window's own pixel size every time that changes, so the layout is computed for
 // the room that is really there instead of a 1920x1080 picture that is stretched.
@@ -77,10 +102,19 @@ inline void set_canvas(float w, float h) {
 // proportions stay the same and the glyphs are drawn at the window's own pixel
 // size (sharp at 4K) instead of being stretched up from 1080.
 inline float S(float v) { return v * ui_scale_value * (canvas_h_value / 1080.0f); }
+// The percent in use: 100 for Auto, otherwise the chosen 75..200.
 int ui_scale_percent();
-// Saved in <data dir>/ui_scale.txt; load_ui_scale() reads it at start-up.
+// The stored choice: 0 for Auto, otherwise 75..200. Preferences save this.
+int ui_scale_chosen();
+// Changes the size at once (the caller rebuilds the fonts). Auto restores the
+// base sizes exactly. A percent between steps snaps down to its step.
 void set_ui_scale(int percent);
-void load_ui_scale();
+// Older builds saved one global value in <data dir>/ui_scale.txt. This reads
+// it once so an upgrade keeps the owner's size, then forget_legacy_ui_scale()
+// removes the file after the value has been stored in the profile.
+// Returns -1 when there is no usable file.
+int load_legacy_ui_scale();
+void forget_legacy_ui_scale();
 
 // On-screen button prompts. Off shows keyboard words; Xbox and PlayStation
 // show the pad's face buttons. One choice decides every hint, footer and

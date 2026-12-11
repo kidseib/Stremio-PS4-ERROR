@@ -76,6 +76,11 @@ struct Settings {
 		const auto it = unified_services.find(connection_id);
 		return it != unified_services.end() && it->second;
 	}
+	// Interface scale for this profile: 0 = Auto (Prism's own size for the
+	// window), otherwise 75..200. It lives with the other profile settings so a
+	// sign-in change gives the new profile its own size; it is appearance, not a
+	// restriction, so merge_stricter never copies it.
+	int ui_scale = 0;
 	// Size cap for the torrent piece cache on disk, in MiB. Pieces saved here
 	// are what a seek far ahead and a rewatch play from. 0 keeps it off.
 	int torrent_cache_mb = 4096;
