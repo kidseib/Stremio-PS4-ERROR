@@ -1,4 +1,5 @@
 #include "../src/providers/youtube_account.h"
+#include "../src/providers/youtube.h"
 #include "../src/platform/platform.h"
 #include "fakes.h"
 #include "test.h"
@@ -98,7 +99,10 @@ TEST(youtube_account_subscriptions_use_the_account_token_on_browse) {
     fake::handler = [](const http::Request &r) {
         CHECK_EQ(r.url, std::string("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"));
         CHECK(r.body.find("FEsubscriptions") != std::string::npos);
-        CHECK_EQ(r.headers.at(5), std::string("Authorization: Bearer secret-access"));
+        // The token travels in the last header, on the TV client only.
+        CHECK_EQ(r.headers.at(6), std::string("Authorization: Bearer secret-access"));
+        CHECK(r.headers.at(0).find("Accept-Language") == std::string::npos);
+        CHECK_EQ(r.headers.at(5), std::string("Accept-Language: en-US,en;q=0.9"));
         return fake::json(R"({"contents":{"richGridRenderer":{"contents":[{"richItemRenderer":{"content":{"videoRenderer":{"videoId":"vid1","title":{"runs":[{"text":"A video"}]},"ownerText":{"runs":[{"text":"A channel"}]},"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/vid1/hq.jpg"}]}}}}}]}}})");
     };
     feed(token, 10, [](bool ok, std::vector<Video> &videos, const std::string &error) {
@@ -124,11 +128,25 @@ TEST(youtube_account_names_the_refused_call_status_and_body) {
     feed(token, 10, [](bool ok, std::vector<Video> &videos, const std::string &error) {
         CHECK(!ok);
         CHECK(videos.empty());
-        CHECK(error.find("browse FEsubscriptions") != std::string::npos);
+        CHECK(error.find("browse FE") != std::string::npos);
         CHECK(error.find("HTTP 401") != std::string::npos);
         CHECK(error.find("Unauthorized") != std::string::npos);
     });
     fake::settle();
+}
+
+TEST(youtube_account_parses_a_tv_subscriptions_tile) {
+    // The shape Google answered 200 with for FEsubscriptions on TVHTML5.
+    const std::string body = R"({"contents":{"items":[{"tileRenderer":{"contentId":"U9pVfXfZsFE","contentType":"TILE_CONTENT_TYPE_VIDEO","header":{"tileHeaderRenderer":{"thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"simpleText":"1:11:32"}}}]}},"metadata":{"tileMetadataRenderer":{"title":{"simpleText":"A TV title"},"lines":[{"lineRenderer":{"items":[{"lineItemRenderer":{"text":{"runs":[{"text":"A TV channel"}]}}}]}}]}}}}}]}})";
+    youtube::Feed feed;
+    CHECK(youtube::parse_browse(body, feed));
+    CHECK_EQ(feed.videos.size(), size_t(1));
+    if (!feed.videos.empty()) {
+        CHECK_EQ(feed.videos[0].id, std::string("U9pVfXfZsFE"));
+        CHECK_EQ(feed.videos[0].title, std::string("A TV title"));
+        CHECK_EQ(feed.videos[0].channel, std::string("A TV channel"));
+        CHECK_EQ(feed.videos[0].duration, std::string("1:11:32"));
+    }
 }
 
 TEST(youtube_account_has_a_builtin_tv_client) {

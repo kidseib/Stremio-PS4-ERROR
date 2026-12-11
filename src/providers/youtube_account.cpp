@@ -311,7 +311,11 @@ void feed(const Token &token, int limit, VideoDone done) {
         if (ok) {
             for (const youtube::Video &v : page.videos) out->push_back({v.id, v.title, v.channel, v.thumbnail});
         }
-        if (!out->empty()) { done(true, *out, std::string()); return; }
+        if (!out->empty()) {
+            platform::log("youtube_account: subscriptions feed, %zu videos", out->size());
+            done(true, *out, std::string());
+            return;
+        }
         // Then the official list: the channels this account follows, and each
         // channel's uploads, six channels at most.
         auto channels = std::make_shared<std::vector<Entry>>();
