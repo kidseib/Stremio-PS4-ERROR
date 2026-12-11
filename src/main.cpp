@@ -182,11 +182,14 @@ int main() {
 	int seen_switch_rev = s.profile_switch_rev;
 	Screen *shown = nullptr;
 	int frames = 0;
+	// PRISM_TRACE=1 prints a frame heartbeat on every platform, so "is it
+	// drawing?" is answered by a moving frame number even while nobody moves
+	// the pointer.
+	const bool trace_enabled = std::getenv("PRISM_TRACE") != nullptr;
 #if defined(_WIN32)
 	// The target under the pointer last frame, so hover is sent only on change.
 	int mouse_over = -1;
 	const bool g_mouse_log_ui = getenv("PRISM_MOUSE_LOG") != nullptr;
-	const bool trace_enabled = getenv("PRISM_TRACE") != nullptr;
 #endif
 	// Launch splash: the Prism lockup over the app for a moment, then it fades
 	// out. It also covers the first profile/catalog requests.
