@@ -1299,7 +1299,9 @@ TEST(provider_store_renames_without_changing_identity) {
 TEST(plex_account_pin_and_server_discovery) {
         fake::reset();
         fake::handler = [](const http::Request &r) {
-                if (r.url == "https://plex.tv/api/v2/pins?strong=true") {
+                // The short pin, not a strong one: a strong pin's code is a long
+                // opaque string that plex.tv/link refuses.
+                if (r.url == "https://plex.tv/api/v2/pins") {
                         return fake::json(R"({"id":42,"code":"ABCD","authToken":null})");
                 }
                 if (r.url.find("https://plex.tv/api/v2/pins/42?code=ABCD") == 0) {
