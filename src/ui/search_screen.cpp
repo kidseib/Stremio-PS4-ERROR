@@ -26,7 +26,9 @@ namespace {
 
 using theme::S;
 
-const float W = 1920;
+// The window's own width: a rect or toast placed from it never falls outside
+// a small window, whatever the interface scale.
+float W() { return theme::canvas_w(); }
 float margin_x() { return tabs::content_left(); }
 float content_top() { return S(118); }
 float query_h() { return S(72); }
@@ -779,11 +781,11 @@ void SearchScreen::draw(Renderer &r) {
 		y += h;
 	}
 
-	const float edge = W - tabs::content_right();
+	const float edge = W() - tabs::content_right();
 	r.horizontal_fade(tabs::content_right(), results_top(), edge, tabs::content_bottom() - results_top(), theme::BASE_100, 0.0f, 1.0f);
 
 	// Header band: the query field and the source filter, over scrolled results.
-	r.rect(0, 0, W, results_top() - S(12), theme::BASE_100);
+	r.rect(0, 0, W(), results_top() - S(12), theme::BASE_100);
 	r.text(fonts_.page_header, youtube_only_ ? "YouTube search" : "Search", margin_x(), S(96), theme::BASE_CONTENT);
 
 	const float ring = area_ == FIELD ? 1.0f : 0.0f;
@@ -834,6 +836,6 @@ void SearchScreen::draw(Renderer &r) {
 	ui::hints(r, fonts_.small, hints, margin_x(), hints_y());
 
 	menu_.draw(r, fonts_);
-	toast_.draw(r, fonts_.body, W / 2, 1080 - S(120));
+	toast_.draw(r, fonts_.body, W() / 2, theme::canvas_h() - S(120));
 	bar_.draw(r, fonts_);
 }
