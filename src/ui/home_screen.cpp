@@ -1036,7 +1036,10 @@ void HomeScreen::mouse_hover(int target) {
 bool HomeScreen::mouse_click(int target) {
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
-		return true; // Select opens the rail row
+		// Open the page now, as Select on that row would, instead of relying on
+		// this screen already counting the rail as focused.
+		bar_.click_row(target - tabs::TabBar::MOUSE_BASE, fonts_, navigator_);
+		return false;
 	}
 	if (target < HOME_MOUSE_CARD_BASE) return false;
 	mouse_hover(target);
