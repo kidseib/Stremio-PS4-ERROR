@@ -185,6 +185,7 @@ int main() {
 	// The target under the pointer last frame, so hover is sent only on change.
 	int mouse_over = -1;
 	const bool g_mouse_log_ui = getenv("PRISM_MOUSE_LOG") != nullptr;
+	const bool trace_enabled = getenv("PRISM_TRACE") != nullptr;
 #endif
 	// Launch splash: the Prism lockup over the app for a moment, then it fades
 	// out. It also covers the first profile/catalog requests.
@@ -396,8 +397,11 @@ int main() {
 #if defined(_WIN32)
 		// The hover and press tints, then Prism's own arrow at the pointer.
 		ui::mouse_draw_states(renderer);
-		static const bool debug_hits = std::getenv("PRISM_DEBUG_HITS") != nullptr;
-		if (debug_hits) ui::mouse_draw_debug(renderer); // where the hit boxes really are
+		// The outlines are a test aid only: absent from a normal run, and off when
+		// the variable is empty or "0" so a leftover "0" cannot switch them on.
+		static const char *hits_flag = std::getenv("PRISM_DEBUG_HITS");
+		const bool debug_hits = hits_flag && *hits_flag && std::string(hits_flag) != "0";
+		if (debug_hits) ui::mouse_draw_debug(renderer);
 		if (platform::mouse().visible) ui::mouse_draw_back_pointer(renderer, platform::mouse().x, platform::mouse().y);
 #endif
 		if (saver_active) {
@@ -414,16 +418,20 @@ int main() {
 			// Save one BMP per layout size, but only after the size has been stable for
 			// a few frames, so the picture is the settled layout and not a frame in
 			// the middle of a resize.
-			static int pending_w = 0, pending_h = 0, settle = 0;
+			static int pending_w = 0, pending_h = 0, settle = 0, saved = 0;
+			// A run may save at most this many frames: a capture loop that keeps
+			// writing cannot spin forever and starve the frame it is meant to show.
+			const int shot_limit = 12;
 			const int w = (int)theme::canvas_w(), h = (int)theme::canvas_h();
 			if (*shot) {
 				if (w != pending_w || h != pending_h) {
 					pending_w = w;
 					pending_h = h;
 					settle = 12;
-				} else if (settle > 0 && --settle == 0) {
+				} else if (settle > 0 && --settle == 0 && saved < shot_limit) {
 					const std::string path = std::string(shot) + "/prism_" + std::to_string(w) + "x" + std::to_string(h) + ".bmp";
 					if (renderer.save_frame(path)) platform::log("shot %s", path.c_str());
+					if (++saved == shot_limit) platform::log("shot done, %d frames saved", saved);
 				}
 			}
 		}
@@ -435,6 +443,15 @@ int main() {
 			shown->on_show();
 		}
 		if (++frames == 1) platform::log("first frame drawn");
+		// PRISM_TRACE=1 prints a heartbeat twice a second, so "is it drawing?" is
+		// answered by a moving frame number even while nobody moves the pointer.
+		if (trace_enabled) {
+			static double last_trace = 0;
+			if (now - last_trace >= 0.5) {
+				last_trace = now;
+				platform::log("trace frame=%d canvas=%dx%d", frames, (int)theme::canvas_w(), (int)theme::canvas_h());
+			}
+		}
 	}
 #if !defined(STREMIO_PS4)
 	std::quick_exit(0);

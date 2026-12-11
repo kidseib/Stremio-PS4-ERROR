@@ -522,7 +522,17 @@ bool poll(uint32_t &held) {
 			update_mouse_position(cx, cy);
 			// PRISM_MOUSE_LOG=1 names every pointer event in the log, which is the
 			// quickest way to see whether the window hears the mouse at all.
-			if (g_mouse_log) log("mouse motion %d,%d", e.motion.x, e.motion.y);
+			if (g_mouse_log) {
+				// At most 10 lines a second: every motion event writing its own
+				// line to the log file stalled the frame loop while the pointer
+				// moved, which looked exactly like a freeze.
+				static uint32_t last_motion_log = 0;
+				const uint32_t ms = SDL_GetTicks();
+				if (ms - last_motion_log >= 100) {
+					last_motion_log = ms;
+					log("mouse motion %d,%d", e.motion.x, e.motion.y);
+				}
+			}
 			if (e.motion.xrel != 0 || e.motion.yrel != 0) {
 				g_mouse.moved = true;
 				g_mouse.visible = g_mouse.inside;

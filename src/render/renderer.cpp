@@ -103,30 +103,37 @@ void Renderer::begin_frame(const Color &clear) {
 bool Renderer::save_frame(const std::string &path) {
 	int vp[4] = { 0, 0, 0, 0 };
 	glGetIntegerv(GL_VIEWPORT, vp);
-	const int w = vp[2], h = vp[3];
+	int w = vp[2], h = vp[3];
 	if (w <= 0 || h <= 0) return false;
+	// A capture runs on the frame thread, so its cost must stay bounded: a 4K
+	// window read back and written pixel by pixel took seconds and looked like a
+	// freeze. Above 4 megapixels every other pixel is kept, which still shows the
+	// layout and keeps the write well under a frame budget.
+	int step = 1;
+	while ((size_t)(w / step) * (size_t)(h / step) > 4000000u) step++;
 	std::vector<unsigned char> px((size_t)w * (size_t)h * 4);
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 	glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-	const int row = w * 3 + ((4 - (w * 3) % 4) % 4); // BMP rows are 4-byte aligned
-	const int size = 54 + row * h;
+	const int ow = w / step, oh = h / step; // written size after the step
+	const int row = ow * 3 + ((4 - (ow * 3) % 4) % 4); // BMP rows are 4-byte aligned
+	const int size = 54 + row * oh;
 	std::vector<unsigned char> head((size_t)54, 0);
 	head[0] = 'B'; head[1] = 'M';
 	head[2] = (unsigned char)(size & 0xFF); head[3] = (unsigned char)((size >> 8) & 0xFF);
 	head[4] = (unsigned char)((size >> 16) & 0xFF); head[5] = (unsigned char)((size >> 24) & 0xFF);
 	head[10] = 54;
 	head[14] = 40;
-	head[18] = (unsigned char)(w & 0xFF); head[19] = (unsigned char)((w >> 8) & 0xFF);
-	head[22] = (unsigned char)(h & 0xFF); head[23] = (unsigned char)((h >> 8) & 0xFF);
+	head[18] = (unsigned char)(ow & 0xFF); head[19] = (unsigned char)((ow >> 8) & 0xFF);
+	head[22] = (unsigned char)(oh & 0xFF); head[23] = (unsigned char)((oh >> 8) & 0xFF);
 	head[26] = 1;
 	head[28] = 24;
 	FILE *f = std::fopen(path.c_str(), "wb");
 	if (!f) return false;
 	std::fwrite(head.data(), 1, head.size(), f);
 	std::vector<unsigned char> line((size_t)row, 0);
-	for (int y = 0; y < h; y++) {
-		for (int x = 0; x < w; x++) {
-			const unsigned char *p = &px[((size_t)y * (size_t)w + (size_t)x) * 4];
+	for (int y = 0; y < oh; y++) {
+		for (int x = 0; x < ow; x++) {
+			const unsigned char *p = &px[((size_t)(y * step) * (size_t)w + (size_t)(x * step)) * 4];
 			line[(size_t)x * 3 + 0] = p[2];
 			line[(size_t)x * 3 + 1] = p[1];
 			line[(size_t)x * 3 + 2] = p[0];
