@@ -627,7 +627,10 @@ void YouTubeAccountScreen::mouse_hover(int target) {
 bool YouTubeAccountScreen::mouse_click(int target) {
     if (target >= tabs::TabBar::MOUSE_BASE) {
         mouse_hover(target);
-        return true; // Select opens the rail row, as Enter does
+        // Open the row here, as Enter would: a click must change the page even
+        // when this screen was not already treating the rail as focused.
+        bar_.click_row(target - tabs::TabBar::MOUSE_BASE, fonts_, nav_);
+        return false;
     }
     if (target == MOUSE_SEARCH) {
         guest_search();
@@ -641,7 +644,7 @@ bool YouTubeAccountScreen::mouse_click(int target) {
         // One click: the page in his browser, the code on the clipboard.
         if (!code_.user.empty()) platform::copy_text(code_.user);
         platform::open_url("https://www.google.com/device");
-        status_ = code_.user.empty() ? std::string("Opening your browserâ¦")
+        status_ = code_.user.empty() ? std::string("Opening your browser\xE2\x80\xA6")
                                      : "Opening your browser. The code " + code_.user + " is on the clipboard.";
         return false;
     }
