@@ -183,12 +183,12 @@ public:
 							if (alive.expired()) return;
 							self->loading_ = false;
 							if (ok) {
-						self->episodes_.clear();
-						for (const jellyfin::Item &item : items) {
-							if (access_policy::rating_allowed(profile_controls::current(), item.official_rating))
-								self->episodes_.push_back(item);
+							self->episodes_.clear();
+							for (const jellyfin::Item &item : items) {
+								if (access_policy::rating_allowed(profile_controls::current(), item.official_rating))
+									self->episodes_.push_back(item);
+							}
 						}
-					}
 							self->status_.clear();
 						});
 			}
@@ -407,17 +407,27 @@ bool ProviderScreen::mouse_click(int target) {
 	}
 	if (!standalone_ && target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
-		return true; // Select opens the rail row
+		// Open the page on the click itself, exactly as Library does. The old
+		// path returned true and waited for the main loop to replay the click
+		// as Select, which only worked when this page already treated the rail
+		// as focused.
+		bar_.click_row(target - tabs::TabBar::MOUSE_BASE, fonts_, nav_);
+		return false;
 	}
 	if (target >= PROVIDER_MOUSE_CHIP_BASE && target < PROVIDER_MOUSE_HOME_BASE) {
+		const int i = target - PROVIDER_MOUSE_CHIP_BASE;
+		if (i < 0 || i > (int)libraries_.size()) return false;
 		mouse_hover(target);
 		// A clicked library tab says which one it is, so the click can be proven
 		// from the log the same way a card click is.
-		const int i = target - PROVIDER_MOUSE_CHIP_BASE;
-		if (i >= 0 && i < (int)chip_labels_.size()) {
+		if (i < (int)chip_labels_.size()) {
 			platform::log("provider tab click: tab=%d label='%s'", i, chip_labels_[i].c_str());
 		}
-		return true; // Select opens the chip
+		// The click is the action: the tab opens here, once. Replaying it as
+		// Select reopened the tab that was already open, which cleared the grid
+		// and asked the server for it again.
+		open_chip();
+		return false;
 	}
 	if (target >= PROVIDER_MOUSE_HOME_BASE && target < PROVIDER_MOUSE_GRID_BASE) {
 		mouse_hover(target);
@@ -570,7 +580,15 @@ void ProviderScreen::refresh_home_row(int index) {
 
 void ProviderScreen::select_library(int index, bool show_grid) {
 	if (libraries_.empty()) return;
-	library_ = std::clamp(index, 0, (int)libraries_.size() - 1);
+	const int next = std::clamp(index, 0, (int)libraries_.size() - 1);
+	// Choosing the tab that is already open keeps the grid it already loaded.
+	// Clearing it and fetching it again made a click on the active tab look like
+	// the list had broken, and lost the place in a long library.
+	if (next == library_ && view_ == (show_grid ? GRID : HOME) && !items_.empty()) {
+		chip_ = next + 1;
+		return;
+	}
+	library_ = next;
 	chip_ = library_ + 1;
 	selected_ = 0;
 	scroll_ = 0;
