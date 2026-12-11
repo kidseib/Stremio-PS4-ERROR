@@ -11,6 +11,7 @@
 #pragma once
 
 #include "components.h"
+#include "hit_map.h"
 #include "screen.h"
 #include "theme.h"
 
@@ -35,10 +36,11 @@ enum RailMode { RAIL_AUTO, RAIL_EXPANDED, RAIL_COLLAPSED };
 
 // The rail grows with the interface scale, but never takes more than about a
 // fifth of the window: at 200% in a 900-wide window a fixed 208-unit rail would
-// leave too little room for the page, and its labels would be cut.
-inline float rail_collapsed_w() { return std::min(theme::S(92), theme::canvas_w() * 0.11f); }
-inline float rail_w() { return std::min(theme::S(208), theme::canvas_w() * 0.22f); }
-inline float rail_expanded_w() { return std::min(theme::S(252), theme::canvas_w() * 0.27f); }
+// leave too little room for the page, and its labels would be cut. The widths
+// live in hit_map.h, so the unit test measures the same rail the app draws.
+inline float rail_collapsed_w() { return ui::rail_collapsed_w(); }
+inline float rail_w() { return ui::rail_w(); }
+inline float rail_expanded_w() { return ui::rail_expanded_w(); }
 // The animated width for this frame (0 until the first update sets it up).
 float rail_width();
 void rail_tick(double dt, bool focused);
@@ -87,6 +89,11 @@ public:
 	// Up / down / accept while the rail has focus. True if it handled the
 	// press (including opening the profile picker, a service or Add service).
 	bool handle_focused(uint32_t pressed, Fonts &fonts, Navigator &nav);
+	// A pointer click on row `local` (or on the profile card, the index after
+	// the last row). It moves the highlight and runs the row's own action in
+	// the same frame, so a click on a rail row changes the page instead of
+	// only marking the row and waiting for a Select that never comes.
+	bool click_row(int local, Fonts &fonts, Navigator &nav);
 	void update(double dt, bool focused);
 	// The rail, drawn over whatever the screen painted (its backdrop).
 	void draw(Renderer &r, Fonts &fonts);
@@ -94,8 +101,9 @@ public:
 
 #if !defined(STREMIO_PS4)
 	// Hit ids for the rail rows, including the profile card at profile_index().
-	// Screens forward ids at or above this base to the bar.
-	static constexpr int MOUSE_BASE = 900000;
+	// Screens forward ids at or above this base to the bar. The number itself
+	// is in hit_map.h, so the test decodes the same id the app registers.
+	static constexpr int MOUSE_BASE = ui::MOUSE_RAIL_BASE;
 	void mouse_hover(int local);
 #endif
 

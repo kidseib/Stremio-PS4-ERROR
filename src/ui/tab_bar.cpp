@@ -53,9 +53,11 @@ float rail_target() {
 }
 
 // The page's own top offset is S(148); the rail starts below the brand block.
-float items_top() { return S(178); }
-float item_pitch() { return item_h() + S(4); }
-float profile_top() { return H() - S(44) - S(86); }
+// Every rail measurement lives in hit_map.h so the unit test can check the very
+// numbers this file draws with.
+float items_top() { return ui::rail_items_top(); }
+float item_pitch() { return ui::rail_item_pitch(); }
+float profile_top() { return ui::rail_profile_top(); }
 
 // A small geometric glyph per tab, drawn from rectangles and triangles so the
 // rail reads at a glance without an icon font (or a texture).
@@ -316,22 +318,32 @@ int TabBar::default_index() const {
 }
 
 int TabBar::capacity() const {
-	// The services gap eats one row of height when it is visible.
-	return std::max(4, (int)((profile_top() - items_top() - S(18) - S(42)) / item_pitch()));
+	// The services gap eats one row of height when it is visible. The count is
+	// the room above the profile card, so no row is drawn through that card:
+	// in a short window at 200% the rail shows fewer rows and scrolls.
+	return ui::rail_capacity(items_top(), ui::rail_limit(), item_pitch());
 }
 
 float TabBar::row_y(int index) const {
-	// A labelled break sits before the first service, so everything from there
-	// down shifts by one gap. Count it from the live list rather than from a
-	// fixed tab count: hiding a destination moves the break up with it.
+	// The row grid comes from hit_map.h; only the CONNECTED break is decided
+	// here, because it depends on which rows the profile may see. It is counted
+	// from the live list, not a fixed tab count, so hiding a destination moves
+	// the break up with it.
 	const std::vector<Item> list = items();
-	bool gap = false;
-	// Include the row itself: the first service is the row the break belongs
-	// to, not the one after it.
-	for (int i = 0; i <= index && i < (int)list.size(); i++) {
-		if (list[i].kind == ITEM_SERVICE || list[i].kind == ITEM_STREMIO || list[i].kind == ITEM_YOUTUBE) gap = true;
+	ui::RailGrid g;
+	g.top = items_top();
+	g.pitch = item_pitch();
+	g.h = item_h();
+	g.break_gap = ui::rail_break_gap();
+	g.offset = offset_;
+	g.break_at = -1;
+	for (int i = 0; i < (int)list.size(); i++) {
+		if (list[i].kind == ITEM_SERVICE || list[i].kind == ITEM_STREMIO || list[i].kind == ITEM_YOUTUBE) {
+			g.break_at = i;
+			break;
+		}
 	}
-	return items_top() + (index - offset_) * item_pitch() + (gap ? S(52) : 0);
+	return ui::rail_row_y(g, index);
 }
 
 void TabBar::keep_visible() {
@@ -411,6 +423,18 @@ void TabBar::mouse_hover(int local) {
 }
 #endif
 
+bool TabBar::click_row(int local, Fonts &fonts, Navigator &nav) {
+	if (local < 0 || local > (int)items().size()) return false;
+	// Hover marks the row; the click must also open what the row names, in this
+	// frame. Relying on the main loop to replay the click as Select only worked
+	// when the screen had already moved its focus to the rail, so a click could
+	// leave the row highlighted and the page behind it unchanged. Running the
+	// row's own action here removes that coupling.
+	index_ = local;
+	keep_visible();
+	return handle_focused(platform::BUTTON_ACCEPT, fonts, nav);
+}
+
 void TabBar::update(double dt, bool focused) {
 	focused_ = focused;
 	if (!focused) {
@@ -473,7 +497,7 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 		nav_item(r, item.kind == ITEM_TAB ? fonts.body : fonts.small, item.label, S(12), y, w - S(24), active,
 				focused, i < MAX_ITEMS ? focus_[i] : 0.0f, item.icon, !compact);
 #if !defined(STREMIO_PS4)
-		ui::mouse_target(MOUSE_BASE + i, S(12), y, w - S(24), item_h());
+		ui::mouse_target(ui::rail_id(i), S(12), y, w - S(24), item_h());
 #endif
 	}
 
@@ -501,7 +525,7 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 				pfocus > 0.5f ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);
 	}
 #if !defined(STREMIO_PS4)
-	ui::mouse_target(MOUSE_BASE + profile, px, py, pw, S(86));
+	ui::mouse_target(ui::rail_id(profile), px, py, pw, S(86));
 #endif
 
 	toast_.draw(r, fonts.body, W() / 2, H() - S(120));
