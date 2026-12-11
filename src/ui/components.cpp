@@ -252,6 +252,21 @@ void mouse_draw_states(Renderer &r) {
 	tint(g_hovered, 0.05f);             // under the pointer
 }
 
+void mouse_draw_debug(Renderer &r) {
+	// Thin outline per registered rectangle. Colour by id band so a picture can
+	// be read without the log: rail ids are magenta, page controls green.
+	const float th = std::max(1.0f, theme::S(2));
+	const int n = g_mouse_targets.count();
+	for (int i = 0; i < n; i++) {
+		const MouseRect &t = g_mouse_targets.at(i);
+		const Color c = (t.id >= 900000) ? rgb(0xFF3BD1) : (t.id < 1000 ? rgb(0x00E676) : rgb(0x00CFFF));
+		r.rect(t.x, t.y, t.w, th, c);
+		r.rect(t.x, t.y + t.h - th, t.w, th, c);
+		r.rect(t.x, t.y, th, t.h, c);
+		r.rect(t.x + t.w - th, t.y, th, t.h, c);
+	}
+}
+
 void mouse_back_edge(float width) { g_mouse_targets.add(MOUSE_BACK, 0, 0, width, theme::canvas_h()); }
 
 void mouse_draw_back_pointer(Renderer &r, float x, float y) {

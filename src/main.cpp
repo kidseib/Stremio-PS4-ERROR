@@ -293,6 +293,18 @@ int main() {
 					}
 				}
 			}
+			if (g_mouse_log_ui) {
+				// The rail draws last and covers the page, so name its rows too: a
+				// click that misses must show what the rail really covers.
+				int seen = 0;
+				for (int i = 0; i < ui::mouse_count() && seen < 24; i++) {
+					int id = -1;
+					float x = 0, y = 0, w = 0, h = 0;
+					if (!ui::mouse_rect(i, id, x, y, w, h) || id < tabs::TabBar::MOUSE_BASE) continue;
+					platform::log("  rail row: target %d rect %.0f,%.0f %.0fx%.0f", id, x, y, w, h);
+					seen++;
+				}
+			}
 			if (accept_click) pressed |= platform::BUTTON_ACCEPT;
 		}
 		if (mouse.wheel != 0) top.mouse_wheel(mouse.wheel);
@@ -384,6 +396,8 @@ int main() {
 #if defined(_WIN32)
 		// The hover and press tints, then Prism's own arrow at the pointer.
 		ui::mouse_draw_states(renderer);
+		static const bool debug_hits = std::getenv("PRISM_DEBUG_HITS") != nullptr;
+		if (debug_hits) ui::mouse_draw_debug(renderer); // where the hit boxes really are
 		if (platform::mouse().visible) ui::mouse_draw_back_pointer(renderer, platform::mouse().x, platform::mouse().y);
 #endif
 		if (saver_active) {

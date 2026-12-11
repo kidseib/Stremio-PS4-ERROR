@@ -69,6 +69,9 @@ bool mouse_rect(int i, int &id, float &x, float &y, float &w, float &h);
 // app reacts to the pointer without each screen drawing its own states.
 void mouse_set_state(int hovered, int pressed, bool held);
 void mouse_draw_states(Renderer &r);
+// Debug only: outline every rectangle this frame registered, so a picture shows
+// where the hit areas really are. Drawn when PRISM_DEBUG_HITS is set.
+void mouse_draw_debug(Renderer &r);
 // Clicks in the current press (2 for a double-click) and whether Shift is held,
 // so a text field can place the caret, select a word or extend a selection.
 int mouse_clicks();
