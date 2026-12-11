@@ -20,8 +20,14 @@ float row_h() { return S(72); }
 float row_gap() { return S(10); }
 // The scale block: a label and value line, the track, then its own key hint.
 float block_h() { return S(184); }
-float rows_top() { return S(196) + block_h() + S(18); }
+// The body (the scale block and the screensaver rows) scrolls between the
+// header and the footer, so a large scale in a short window moves the rows
+// instead of drawing them over the footer.
+float body_top() { return S(196); }
 float footer_y() { return theme::canvas_h() - S(46); }
+float body_bottom() { return footer_y() - S(28); }
+float body_view_h() { return std::max(S(80), body_bottom() - body_top()); }
+float body_content_h() { return block_h() + S(18) + SCREENSAVER_ROWS * (row_h() + row_gap()) - row_gap(); }
 // A fixed 900-unit column is narrowed, never pushed past the right edge, so a
 // large interface scale cannot put the value or the track off the window.
 float column_w(float x) {
@@ -133,13 +139,12 @@ bool DisplaySettingsScreen::mouse_click(int target) {
 	}
 	if (target < 0 || target >= ROWS) return false;
 	selected_ = target;
-	if (target == SCALE) return false; // the press already set the value
+	if (target == SCALE) return false; // the click already set the value
 	return true; // Select changes the value
 }
 
 void DisplaySettingsScreen::mouse_down(int target, float x, float y) {
 	(void)y;
-	if (target != SCALE && target != TARGET_AUTO) return; // a row keeps its own click
 	selected_ = SCALE;
 	// Freeze the track for the drag: the layout grows as the value changes, and
 	// a moving track under a held pointer would make the value run away.
@@ -196,6 +201,13 @@ void DisplaySettingsScreen::update(double dt, uint32_t pressed) {
 		return;
 	}
 	for (int i = 0; i < (int)focus_.size(); i++) focus_[i] = ui::approach(focus_[i], i == selected_ ? 1.0f : 0.0f, dt);
+	// Keep the focused row in the body: the block for the slider, the row for
+	// everything else. Nothing is ever drawn past the footer.
+	const float step = row_h() + row_gap();
+	const float start = selected_ == SCALE ? 0.0f : block_h() + S(18) + (selected_ - 1) * step;
+	const float size = selected_ == SCALE ? block_h() : row_h();
+	scroll_ = ui::follow(scroll_, start, size, body_view_h(), dt);
+	scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, body_content_h() - body_view_h()));
 }
 
 void DisplaySettingsScreen::draw(Renderer &r) {
@@ -206,13 +218,10 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 	const float x = std::max(S(96), tabs::rail_width() + S(20));
 #endif
 	const float w = column_w(x);
-	r.text(fonts_.page_header, "Display & Screensaver", x, S(112), theme::BASE_CONTENT);
-	r.text(fonts_.body, "Prism's screensaver never interrupts playback, stays silent, and uses only cached posters.",
-			x, S(158), theme::BASE_CONTENT_MUTED);
 
 	// --- Interface scale -----------------------------------------------------
 	{
-		const float y = S(196);
+		const float y = body_top() - scroll_;
 		const float f = focus_[SCALE];
 		const float R = theme::radius_field();
 		ui::begin_focus(r, x, y, w, block_h(), R, f, 1.0f);
@@ -266,16 +275,13 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 	}
 
 	// --- Screensaver rows ----------------------------------------------------
-	const float top = rows_top();
+	const float top = body_top() - scroll_ + block_h() + S(18);
 	const float step = row_h() + row_gap();
-	const float room = footer_y() - S(28) - top;
-	const int visible = std::max(1, (int)(room / step));
-	const int selected_row = std::max(0, selected_ - 1);
-	const int first = selected_row >= visible ? selected_row - visible + 1 : 0;
 	for (int i = 0; i < SCREENSAVER_ROWS; i++) {
-		if (i < first || i >= first + visible) continue;
 		const int row = i + 1;
-		const float y = top + (i - first) * step;
+		const float y = top + i * step;
+		// Only what the body can show is drawn and clickable.
+		if (y + row_h() < body_top() || y > body_bottom()) continue;
 		const float f = focus_[row];
 		ui::begin_focus(r, x, y, w, row_h(), theme::radius_field(), f, 1.0f);
 		r.rounded_rect(x, y, w, row_h(), theme::radius_field(),
@@ -290,6 +296,13 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 #endif
 	}
 
+	// Opaque bands over the scrolled body: nothing shows above the header or
+	// under the footer, whatever the scale.
+	r.rect(0, 0, theme::canvas_w(), body_top(), theme::BASE_100);
+	r.rect(0, body_bottom(), theme::canvas_w(), theme::canvas_h() - body_bottom(), theme::BASE_100);
+	r.text(fonts_.page_header, "Display & Screensaver", x, S(112), theme::BASE_CONTENT);
+	r.text(fonts_.body, "Prism's screensaver never interrupts playback, stays silent, and uses only cached posters.",
+			x, S(158), theme::BASE_CONTENT_MUTED);
 	if (!status_.empty()) {
 		r.text(fonts_.small, fonts_.small.ellipsize(status_, std::max(S(200), w)), x, footer_y() - S(26),
 				theme::BASE_CONTENT_MUTED);
