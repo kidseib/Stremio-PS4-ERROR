@@ -20,7 +20,6 @@ Color color(uint32_t hex) {
 const char *UI_SCALE_FILE = "ui_scale.txt";
 const char *THEME_FILE = "theme.txt";
 const char *PROMPT_FILE = "prompt_icons.txt";
-int g_percent = 100;
 Palette g_palette = Palette::Stock;
 #if defined(_WIN32)
 PromptStyle g_prompt_style = PromptStyle::Xbox;
@@ -135,25 +134,36 @@ void load_palette() {
 }
 
 int ui_scale_percent() {
-	return g_percent;
+	return ui_scale_choice == UI_SCALE_AUTO ? 100 : ui_scale_choice;
+}
+
+int ui_scale_chosen() {
+	return ui_scale_choice;
 }
 
 void set_ui_scale(int percent) {
-	g_percent = std::clamp(percent, UI_SCALE_MIN, UI_SCALE_MAX);
-	ui_scale_value = BASE_SCALE * g_percent / 100.0f;
-	const std::string path = platform::data_dir() + UI_SCALE_FILE;
-	if (g_percent == 100) {
-		platform::remove_file(path);
-	} else {
-		platform::write_file(path, std::to_string(g_percent) + "\n");
+	if (percent <= UI_SCALE_AUTO) {
+		ui_scale_choice = UI_SCALE_AUTO;
+		ui_scale_value = BASE_SCALE;
+		return;
 	}
+	const int clamped = std::clamp(percent, UI_SCALE_MIN, UI_SCALE_MAX);
+	// Snap down to the step, so a drag that lands between steps still shows a
+	// value the slider itself can stand on.
+	ui_scale_choice = UI_SCALE_MIN + ((clamped - UI_SCALE_MIN) / UI_SCALE_STEP) * UI_SCALE_STEP;
+	ui_scale_value = BASE_SCALE * ui_scale_choice / 100.0f;
 }
 
-void load_ui_scale() {
+int load_legacy_ui_scale() {
 	std::string text;
-	if (!platform::read_file(platform::data_dir() + UI_SCALE_FILE, text)) return;
-	g_percent = std::clamp(atoi(text.c_str()), UI_SCALE_MIN, UI_SCALE_MAX);
-	ui_scale_value = BASE_SCALE * g_percent / 100.0f;
+	if (!platform::read_file(platform::data_dir() + UI_SCALE_FILE, text)) return -1;
+	const int percent = atoi(text.c_str());
+	if (percent < UI_SCALE_MIN || percent > UI_SCALE_MAX) return -1;
+	return percent;
+}
+
+void forget_legacy_ui_scale() {
+	platform::remove_file(platform::data_dir() + UI_SCALE_FILE);
 }
 
 int prompt_style_count() {
