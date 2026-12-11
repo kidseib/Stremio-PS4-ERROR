@@ -64,6 +64,7 @@ add_executable(stremio_ps4
     src/providers/connection_store.cpp
     src/providers/jellyfin.cpp
     src/providers/plex.cpp
+    src/providers/plex_tokens.cpp
     src/providers/provider_client.cpp
     src/providers/server_discovery.cpp
     src/providers/youtube.cpp
@@ -167,6 +168,7 @@ if(STREMIO_TESTS)
         tests/test_subtitles_markup.cpp
         tests/test_profile_diagnostics.cpp
         tests/test_providers.cpp
+        tests/test_plex.cpp
         tests/test_youtube.cpp
         tests/test_youtube_account.cpp
         tests/test_qr.cpp
@@ -213,6 +215,7 @@ if(STREMIO_TESTS)
         src/providers/connection_store.cpp
         src/providers/jellyfin.cpp
     src/providers/plex.cpp
+    src/providers/plex_tokens.cpp
     src/providers/server_discovery.cpp
     src/providers/youtube.cpp
     src/providers/youtube_account.cpp
@@ -381,6 +384,7 @@ if(WIN32)
         src/providers/connection_store.cpp
         src/providers/jellyfin.cpp
         src/providers/plex.cpp
+        src/providers/plex_tokens.cpp
         src/providers/provider_client.cpp
         src/providers/youtube.cpp
         src/providers/youtube_account.cpp
