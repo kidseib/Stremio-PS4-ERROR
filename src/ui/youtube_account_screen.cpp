@@ -18,6 +18,14 @@
 using namespace youtube_account;
 using theme::S;
 
+namespace {
+// The subscriptions grid has its own top and bottom. It stops above the status
+// line, so a card never covers the words that say how many videos there are,
+// and it stops below the header.
+float grid_top() { return theme::S(232); }
+float grid_bottom() { return theme::canvas_h() - theme::S(200); }
+} // namespace
+
 YouTubeAccountScreen::YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool standalone)
     : fonts_(fonts), nav_(nav), profile_(profile_controls::current().profile_id),
       client_(configured_client()), standalone_(standalone) {
@@ -36,11 +44,19 @@ YouTubeAccountScreen::YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool st
     if (std::getenv("STREMIO_PS4_FAKE_YOUTUBE_ACCOUNT")) {
         token_.access = "dev";
         token_.expires_at = platform::unix_time() + 3600;
-        list_ = List::PlaylistItems;
-        collection_title_ = "Prism QA playlist";
-        page_.items = {{"dQw4w9WgXcQ", "QA video one"}, {"aqz-KE-bpKQ", "QA video two"}};
+        list_ = List::Subscriptions;
+        // A fixed set of cards, so the subscriptions grid can be looked at
+        // without an account. Titles say QA: they are not real videos.
+        for (int i = 1; i <= 12; i++) {
+            Card card;
+            card.title = "QA subscription video " + std::to_string(i);
+            card.subtitle = "QA channel";
+            card.type = "video";
+            card.meta_id = "youtube:QA" + std::to_string(i);
+            feed_cards_.push_back(std::move(card));
+        }
         busy_ = false;
-        status_ = "Read-only account data; no playback tokens are shared.";
+        status_ = "12 videos from your subscriptions.";
     }
     if (const char *fake = std::getenv("STREMIO_PS4_FAKE_YOUTUBE_CODE"); fake && *fake) {
         code_.device = "dev";
@@ -329,7 +345,7 @@ void YouTubeAccountScreen::update(double dt, uint32_t pressed) {
         for (int i = 0; i < (int)feed_cards_.size(); i++)
             feed_cards_[(size_t)i].focus = ui::approach(feed_cards_[(size_t)i].focus, i == index_ ? 1.0f : 0.0f, dt);
         feed_scroll_ = ui::follow(feed_scroll_, (index_ / cols) * feed_pitch(),
-            feed_card_h() + poster_tile_caption_h(), tabs::content_bottom() - S(232), dt);
+            feed_card_h() + poster_tile_caption_h(), grid_bottom() - grid_top(), dt);
     }
     if (pressed & platform::BUTTON_SQUARE) { guest_search(); return; }
     if (token_.access.empty()) {
@@ -503,7 +519,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
             // The same poster grid as Home: the column count follows the room,
             // and a resize lays the same cards out again on the next frame.
             const float card_w = feed_card_w(), card_h = feed_card_h(), gap = S(18);
-            const float top = S(232), bottom = tabs::content_bottom();
+            const float top = grid_top(), bottom = grid_bottom();
             const int cols = feed_columns();
             for (int i = 0; i < (int)feed_cards_.size(); i++) {
                 const float cx = x + (i % cols) * (card_w + gap);
@@ -514,12 +530,15 @@ void YouTubeAccountScreen::draw(Renderer &r) {
                 ui::mouse_target(MOUSE_ROW + i, cx, cy, card_w, card_h + poster_tile_caption_h());
 #endif
             }
+            // The band under the grid: the count and the hints stay readable
+            // even when a row of cards scrolls past them.
+            const float band_top = status_y - S(36);
+            r.rect(0, band_top, theme::canvas_w(), theme::canvas_h() - band_top, theme::BASE_100);
             if (feed_cards_.empty()) {
                 const std::string text = feed_status_.empty() ? status_ : feed_status_;
                 r.text(fonts_.body, fonts_.body.ellipsize(text, room), x, top + S(24),
                         failed_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
             }
-            hint_row({{kTriangle, "Sign out"}, {kAccept, feed_busy_ ? "Loading" : "Open / reload"}, {kBack, "Back"}}, footer_y);
         } else {
         const float list_top = S(225), row_step = S(74);
         const int total = (int)page_.items.size();
@@ -535,7 +554,6 @@ void YouTubeAccountScreen::draw(Renderer &r) {
 #endif
         }
         line_at(std::string(page_.previous.empty() ? "" : "Left Previous page    ") + (page_.next.empty() ? "" : "Right Next page"), status_y - S(28));
-        hint_row({{kTriangle, "Sign out"}, {kAccept, "Open / retry"}, {kBack, "Back"}}, footer_y);
         }
     } else {
         r.rounded_rect(x, S(200), room, S(112), theme::radius_field(), theme::BASE_200);
@@ -567,10 +585,16 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         r.text(fonts_.small, fonts_.small.ellipsize(retry ? status_ + "  Press " + kAccept + " to try again." : status_, room),
                x, status_y, failed_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
     }
+    // One hint row for the whole page: the signed-out page offers the link,
+    // the signed-in page offers sign-out and open, and every page keeps the
+    // guest search and Back. Two rows at one y used to draw over each other.
     std::vector<std::pair<std::string, std::string>> footer;
     if (account_permitted() && token_.access.empty()) {
         footer.push_back({kAccept, "Link account"});
         footer.push_back({kOptions, "Client"});
+    } else if (account_permitted() && !token_.access.empty()) {
+        footer.push_back({kTriangle, "Sign out"});
+        footer.push_back({kAccept, feed_busy_ ? "Loading" : "Open / reload"});
     }
     footer.push_back({kSquare, "Guest search"});
     footer.push_back({kBack, standalone_ ? "Back" : "Back / Left Sidebar"});
