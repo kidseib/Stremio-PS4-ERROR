@@ -590,7 +590,10 @@ void DiscoverScreen::mouse_hover(int target) {
 bool DiscoverScreen::mouse_click(int target) {
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
-		return true; // Select opens the rail row
+		// Open the page now. Waiting for the main loop to replay the click as
+		// Select only fired when this screen already counted the rail as focused.
+		bar_.click_row(target - tabs::TabBar::MOUSE_BASE, fonts_, navigator_);
+		return false;
 	}
 	if (menu_open_ && target >= DISCOVER_MOUSE_MENU_BASE) {
 		mouse_hover(target);
