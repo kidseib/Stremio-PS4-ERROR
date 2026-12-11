@@ -770,7 +770,11 @@ void LibraryScreen::mouse_hover(int target) {
 bool LibraryScreen::mouse_click(int target) {
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
-		return true; // Select opens the rail row
+		// Open the page on the click itself. The old path returned true and
+		// waited for the main loop to replay the click as Select, which only
+		// worked when this screen already treated the rail as focused.
+		bar_.click_row(target - tabs::TabBar::MOUSE_BASE, fonts_, navigator_);
+		return false;
 	}
 	if (target >= LIBRARY_MOUSE_CHIP_BASE && target < LIBRARY_MOUSE_CARD_BASE) {
 		mouse_hover(target);
@@ -780,8 +784,13 @@ bool LibraryScreen::mouse_click(int target) {
 		if (i >= 0 && i < (int)chips_.size()) {
 			platform::log("library chip click: chip=%d label='%s' type='%s'", i,
 					chips_[i].label.c_str(), chips_[i].type.c_str());
+			// The click is the action, so the list below changes now. activate_chip
+			// returns at once for the chip that is already active, which is what
+			// keeps a second click on that chip from rebuilding the grid and
+			// losing its place.
+			activate_chip();
 		}
-		return true; // Select applies the filter
+		return false;
 	}
 	if (target >= LIBRARY_MOUSE_CARD_BASE) {
 		mouse_hover(target);
