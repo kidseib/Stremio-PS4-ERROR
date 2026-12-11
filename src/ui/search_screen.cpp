@@ -575,9 +575,12 @@ bool SearchScreen::mouse_click(int target) {
 }
 #endif
 
+SearchScreen::~SearchScreen() {
 #if defined(_WIN32)
-SearchScreen::~SearchScreen() { platform::set_text_input_active(false); }
+	// Only the Windows platform has a text mode to switch off.
+	platform::set_text_input_active(false);
 #endif
+}
 
 void SearchScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
