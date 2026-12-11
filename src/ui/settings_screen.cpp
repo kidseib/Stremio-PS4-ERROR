@@ -21,7 +21,9 @@
 namespace {
 using theme::S;
 float margin_x() { return tabs::content_left(); }
-float item_w() { return S(900); }
+// A large interface scale narrows this column instead of pushing it past the
+// window's right edge; the label and value ellipsize inside it.
+float item_w() { return std::max(S(240), std::min(S(900), tabs::content_right() - margin_x())); }
 float item_h() { return S(84); }
 float item_gap() { return S(16); }
 float items_top() { return S(140); }
@@ -341,10 +343,11 @@ void SettingsScreen::refresh_items() {
 
         header("Appearance");
         add(THEME, "Theme", theme::palette_name(theme::palette()));
-        const int pct = theme::ui_scale_percent();
-        add(UI_SCALE, "UI scale",
-                std::string(pct > theme::UI_SCALE_MIN ? "\xE2\x97\x80  " : "") + std::to_string(pct) + "%" +
-                                (pct < theme::UI_SCALE_MAX ? "  \xE2\x96\xB6" : ""));
+        // 1.9.13: the Interface scale slider lives on the Display page, where it
+        // can be dragged; this row shows the value and steps it here as well.
+        const int chosen_scale = theme::ui_scale_chosen();
+        add(UI_SCALE, "Interface scale",
+                chosen_scale == theme::UI_SCALE_AUTO ? std::string("Auto") : std::to_string(chosen_scale) + "%");
         add(RAIL_MODE, "Navigation rail", std::string(tabs::rail_mode_name(tabs::rail_mode())));
 
         header("Playback");
@@ -368,7 +371,26 @@ void SettingsScreen::refresh_items() {
         items_.swap(items);
 }
 
-// Left / Right on "UI scale": everything resizes at once.
+// Left / Right on "Interface scale": everything resizes at once. The slider
+// positions are Auto, then 75..200, so one press is exactly one step and Auto
+// is reachable from the lowest percentage.
+void SettingsScreen::step_scale(int steps) {
+	const int position = theme::ui_scale_position(theme::ui_scale_chosen());
+	const int next = std::clamp(position + steps, 0, theme::UI_SCALE_POSITIONS - 1);
+	const int percent = theme::ui_scale_at_position(next);
+	if (percent == theme::ui_scale_chosen()) return;
+	theme::set_ui_scale(percent);
+	fonts_.resize();
+	profile_controls::Settings settings = profile_controls::current();
+	settings.ui_scale = theme::ui_scale_chosen();
+	if (!profile_controls::save(settings)) {
+		bar_.show_toast("Could not save the interface scale");
+		return;
+	}
+	bar_.show_toast(percent == theme::UI_SCALE_AUTO ? "Interface scale: Auto"
+																			: "Interface scale " + std::to_string(percent) + "%");
+}
+
 void SettingsScreen::step_rail(int steps) {
 	const int next = ((int)tabs::rail_mode() + (steps > 0 ? 1 : 2)) % 3;
 	const tabs::RailMode mode = (tabs::RailMode)next;
@@ -377,13 +399,6 @@ void SettingsScreen::step_rail(int steps) {
 	refresh_items();
 }
 
-void SettingsScreen::step_scale(int steps) {
-	const int before = theme::ui_scale_percent();
-	theme::set_ui_scale(before + steps * theme::UI_SCALE_STEP);
-	if (theme::ui_scale_percent() == before) return;
-	fonts_.resize();
-	bar_.show_toast("UI scale " + std::to_string(theme::ui_scale_percent()) + "%");
-}
 
 void SettingsScreen::activate() {
 	const Action action = items_[index_].action;
@@ -420,7 +435,8 @@ void SettingsScreen::activate() {
 	} else if (action == THEME) {
 		if (!theme::set_palette(theme::Palette::Stock)) bar_.show_toast("Could not save theme");
 	} else if (action == UI_SCALE) {
-		step_scale((100 - theme::ui_scale_percent()) / theme::UI_SCALE_STEP); // Cross: back to 100%
+		// Cross opens the Display page, where the slider can be dragged.
+		navigator_.push(std::make_unique<DisplaySettingsScreen>(fonts_, navigator_));
 	} else if (action == RAIL_MODE) {
 		step_rail(1);
 	} else if (action == VIDEO_PLAYER) {
@@ -493,7 +509,7 @@ void SettingsScreen::draw(Renderer &r) {
         auto row_height = [&](int i) {
                 return items_[i].header ? S(34) : item_h() + item_gap();
         };
-        const float bottom = 1080 - S(96);
+        const float bottom = theme::canvas_h() - S(96);
         int first = index_;
         float used = row_height(index_);
         while (first > 0 && used + row_height(first - 1) <= bottom - items_top()) {
@@ -523,9 +539,10 @@ void SettingsScreen::draw(Renderer &r) {
                 ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
                 y += row_height(i);
         }
-	const float hints_y = 1080 - S(46);
+	const float hints_y = theme::canvas_h() - S(46);
 	std::vector<ui::Hint> hints = { { "\xC3\x97", "Open" }, { "\xE2\x97\x8B", "Rail" } };
 	if (items_[index_].action == THEME) hints = { { "◀ ▶", "Theme" }, { "×", "Restore Stock" }, { "○", "Rail" } };
+	if (items_[index_].action == UI_SCALE) hints = { { "◀ ▶", "Scale" }, { "×", "Slider page" }, { "○", "Rail" } };
 	if (on_bar_) hints = { { "\xE2\x96\xB6", "Back to list" }, { "\xE2\x97\x8B", "Rail" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), hints_y);
 
