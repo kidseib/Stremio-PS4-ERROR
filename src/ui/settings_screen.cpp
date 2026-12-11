@@ -121,6 +121,11 @@ public:
 			window(top, 5, menu_, S(64), first, visible);
 			const float y0 = std::min(top, body_bottom() - visible * S(64));
 			for (int i = first; i < first + visible; ++i) choice(r, labels[i], y0 + (i - first) * S(64), i == menu_);
+#if !defined(STREMIO_PS4)
+			// The menu rows are click targets, measured from the same rectangle.
+			for (int i = first; i < first + visible; ++i)
+				ui::mouse_target(MOUSE_MENU + i, margin_x(), y0 + (i - first) * S(64), row_w(), S(52));
+#endif
 			if (!status_.empty()) line(r, status_, footer_y() - S(26));
 		}
 		line(r, mode_ == Catalogs ? "D-pad  Browse / Page     Circle  Back" : "Cross  Select     Circle  Back", footer_y());
@@ -181,6 +186,11 @@ private:
 				const auto &p = profiles[i];
 				choice(r, p.name + (p.selected ? "  (active)" : p.pin ? "  (PIN)" : ""), y0 + (i - first) * S(55),
 						i == cursor_);
+#if !defined(STREMIO_PS4)
+			// Each profile row is a click target, from the same rectangle.
+			for (int i = first; i < first + visible; ++i)
+				ui::mouse_target(MOUSE_PROFILE + i, margin_x(), y0 + (i - first) * S(55), row_w(), S(52));
+#endif
 			}
 		}
 		if (s.switching_profile()) line(r, "Authenticating profile...", footer_y() - S(26));
@@ -210,6 +220,11 @@ private:
 			if (row.order) title += "  #" + std::to_string(row.order);
 			choice(r, title, y0 + (i - first) * S(56), i == selected);
 		}
+#if !defined(STREMIO_PS4)
+		// Each catalog row is a click target, from the same rectangle.
+		for (int i = first; i < first + visible; ++i)
+			ui::mouse_target(MOUSE_CATALOG + i, margin_x(), y0 + (i - first) * S(56), row_w(), S(52));
+#endif
 		const auto &row = rows[selected];
 		line(r, std::to_string(selected + 1) + " / " + std::to_string(rows.size()) + "  |  " + row.name +
 				"  |  " + row.type + " / " + row.id, body_bottom() - S(46));
@@ -218,6 +233,48 @@ private:
 	}
 
 	enum Mode { Menu, Catalogs, Profiles, Pin };
+#if !defined(STREMIO_PS4)
+	// The PC pointer: the menu, the catalog list and the profile list are click
+	// targets, and the wheel walks whichever one is on screen.
+	void mouse_hover(int target) override {
+		const int menu = target - MOUSE_MENU, catalog = target - MOUSE_CATALOG, profile = target - MOUSE_PROFILE;
+		if (mode_ == Menu && menu >= 0 && menu <= 4) menu_ = menu;
+		else if (mode_ == Catalogs && catalog >= 0 && catalog < 200) cursor_ = catalog;
+		else if (mode_ == Profiles && profile >= 0 && profile < 64) cursor_ = profile;
+	}
+	bool mouse_click(int target) override {
+		const int menu = target - MOUSE_MENU, catalog = target - MOUSE_CATALOG, profile = target - MOUSE_PROFILE;
+		if (mode_ == Menu && menu >= 0 && menu <= 4) {
+			menu_ = menu;
+			return true; // the Accept path runs the item, as Cross does
+		}
+		if (mode_ == Catalogs && catalog >= 0 && catalog < 200) {
+			cursor_ = catalog;
+			return false; // the list only moves its highlight
+		}
+		if (mode_ == Profiles && profile >= 0 && profile < 64) {
+			cursor_ = profile;
+			return true; // the Accept path switches profile, as Cross does
+		}
+		return false;
+	}
+	void mouse_wheel(float delta) override {
+		if (delta == 0) return;
+		const int step = delta > 0 ? -1 : 1;
+		if (mode_ == Menu) {
+			menu_ = std::clamp(menu_ + step, 0, 4);
+		} else if (mode_ == Catalogs) {
+			const int size = (int)stremio().board_status().catalogs.size();
+			cursor_ = std::clamp(cursor_ + step, 0, std::max(0, size - 1));
+		} else if (mode_ == Profiles) {
+			const int size = (int)stremio().profiles().size();
+			if (size > 0) cursor_ = std::clamp(cursor_ + step, 0, size - 1);
+		}
+	}
+	static const int MOUSE_MENU = 16300;    // + menu row
+	static const int MOUSE_CATALOG = 16400; // + catalog row
+	static const int MOUSE_PROFILE = 16700; // + profile row
+#endif
 	Fonts &fonts_;
 	Navigator &nav_;
 	Mode mode_ = Menu;
@@ -275,7 +332,32 @@ private:
 		r.rounded_rect(margin_x(), y, item_w(), item_h(), theme::radius_field(), background);
 		r.text(fonts_.card_title, label, margin_x() + S(28), y + S(52), theme::BASE_CONTENT);
 		r.text(fonts_.body, value, margin_x() + item_w() - S(28) - fonts_.body.measure(value), y + S(52), theme::BASE_CONTENT_MUTED);
+#if !defined(STREMIO_PS4)
+		// The row is a click target, measured from the same rectangle.
+		ui::mouse_target(MOUSE_ROW + i, margin_x(), y, item_w(), item_h());
+#endif
 	}
+
+#if !defined(STREMIO_PS4)
+	// The PC pointer: a click selects a row and runs it, the wheel moves.
+	void mouse_hover(int target) override {
+		if (target < MOUSE_ROW) return;
+		const int row = target - MOUSE_ROW;
+		if (row >= 0 && row < 4) selected_ = row;
+	}
+	bool mouse_click(int target) override {
+		if (target < MOUSE_ROW) return false;
+		const int row = target - MOUSE_ROW;
+		if (row < 0 || row >= 4) return false;
+		selected_ = row;
+		return true; // the Accept path changes the value, as Cross does
+	}
+	void mouse_wheel(float delta) override {
+		if (delta == 0) return;
+		selected_ = std::clamp(selected_ + (delta > 0 ? -1 : 1), 0, 3);
+	}
+	static const int MOUSE_ROW = 16100; // + row index
+#endif
 
 	Fonts &fonts_;
 	Navigator &nav_;
@@ -319,11 +401,32 @@ public:
 			r.text(fonts_.body, value, margin_x() + item_w() - S(28) - fonts_.body.measure(value), y + S(52),
 					enabled ? theme::ACCENT : theme::BASE_CONTENT_MUTED);
 		}
+#if !defined(STREMIO_PS4)
+		// Each row is a click target, measured from the same rectangle.
+		for (int i = 0; i < ROWS; i++)
+			ui::mouse_target(MOUSE_ROW + i, margin_x(), items_top() + i * (item_h() + item_gap()), item_w(), item_h());
+#endif
 		if (save_error_) r.text(fonts_.small, "Could not save this profile's Home rows", margin_x(), S(640), theme::ERROR);
 		r.text(fonts_.small, "Cross  Show / hide     Circle  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
 	}
 
 private:
+#if !defined(STREMIO_PS4)
+	// The PC pointer: a click selects a row and shows or hides it, the wheel moves.
+	void mouse_hover(int target) override {
+		if (target >= MOUSE_ROW && target < MOUSE_ROW + ROWS) index_ = target - MOUSE_ROW;
+	}
+	bool mouse_click(int target) override {
+		if (target < MOUSE_ROW || target >= MOUSE_ROW + ROWS) return false;
+		index_ = target - MOUSE_ROW;
+		return true; // the Accept path shows or hides it, as Cross does
+	}
+	void mouse_wheel(float delta) override {
+		if (delta == 0) return;
+		index_ = std::clamp(index_ + (delta > 0 ? -1 : 1), 0, ROWS - 1);
+	}
+	static const int MOUSE_ROW = 16200; // + row index
+#endif
 	static const char *const *keys() {
 		static const char *const values[] = { "continue-watching", "watch-later", "favorites", "recently-added" };
 		return values;
@@ -578,6 +681,11 @@ void SettingsScreen::draw(Renderer &r) {
                                 y + item_h() / 2 + S(9), item.danger ? theme::ERROR : theme::BASE_CONTENT);
                 r.text(fonts_.body, value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
                 ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
+#if !defined(STREMIO_PS4)
+                // The row is a click target, measured from the rectangle just drawn,
+                // so it holds at any window size and any interface scale.
+                ui::mouse_target(MOUSE_ROW + i, margin_x(), y, item_w(), item_h());
+#endif
                 y += row_height(i);
         }
 	const float hints_y = theme::canvas_h() - S(46);
@@ -593,3 +701,48 @@ void SettingsScreen::draw(Renderer &r) {
 	r.text(fonts_.small, info, tabs::content_right() - fonts_.small.measure(info), S(96), theme::BASE_CONTENT_MUTED);
 	bar_.draw(r, fonts_);
 }
+
+#if !defined(STREMIO_PS4)
+void SettingsScreen::mouse_hover(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		on_bar_ = true;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		return;
+	}
+	if (target < MOUSE_ROW) return;
+	const int row = target - MOUSE_ROW;
+	if (row < 0 || row >= (int)items_.size() || items_[row].header) return;
+	on_bar_ = false;
+	if (index_ != row) sign_out_armed_ = 0;
+	index_ = row;
+}
+
+bool SettingsScreen::mouse_click(int target) {
+	if (target >= tabs::TabBar::MOUSE_BASE) {
+		on_bar_ = true;
+		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
+		// Open the page now, as Select on that row would, instead of relying on
+		// this screen already counting the rail as focused.
+		bar_.click_row(target - tabs::TabBar::MOUSE_BASE, fonts_, navigator_);
+		return false;
+	}
+	if (target < MOUSE_ROW) return false;
+	const int row = target - MOUSE_ROW;
+	if (row < 0 || row >= (int)items_.size() || items_[row].header) return false;
+	on_bar_ = false;
+	if (index_ != row) sign_out_armed_ = 0;
+	index_ = row;
+	// The row's action runs here, so the click is not replayed as Select.
+	activate();
+	return false;
+}
+
+void SettingsScreen::mouse_wheel(float delta) {
+	if (delta == 0) return;
+	// The wheel moves the list, never the rail, and cancels a pending sign-out
+	// the same way Up / Down does.
+	on_bar_ = false;
+	sign_out_armed_ = 0;
+	step_row(delta > 0 ? -1 : 1);
+}
+#endif

@@ -145,13 +145,16 @@ bool DisplaySettingsScreen::mouse_click(int target) {
 
 void DisplaySettingsScreen::mouse_down(int target, float x, float y) {
 	(void)y;
+	// Only the slider drags. A press on a row is a click, so moving the pointer
+	// afterwards must not change the interface scale.
+	if (target != SCALE) return;
 	selected_ = SCALE;
 	// Freeze the track for the drag: the layout grows as the value changes, and
 	// a moving track under a held pointer would make the value run away.
 	dragging_ = true;
 	drag_x_ = track_x_;
 	drag_w_ = track_w_;
-	if (target == SCALE) apply_scale(percent_at(x));
+	apply_scale(percent_at(x));
 }
 
 void DisplaySettingsScreen::mouse_drag(int target, float x, float y) {

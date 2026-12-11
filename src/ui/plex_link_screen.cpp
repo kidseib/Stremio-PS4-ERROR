@@ -40,13 +40,14 @@ void PlexLinkScreen::start_account() {
 }
 
 void PlexLinkScreen::build_qr() {
-        // Plex accepts the code in the link, so a scan is the same as typing it.
-        const std::string text = code_.empty() ? "https://plex.tv/link" : "https://plex.tv/link/?code=" + code_;
+        // The QR carries exactly the code the page shows, so a scan types it.
+        // No code means no QR: the link alone would ask for a code nobody can see.
+        const std::string text = code_.empty() ? std::string() : "https://plex.tv/link/?code=" + code_;
         if (text == qr_text_) return;
         qr_text_ = text;
         qr_modules_.clear();
         qr_size_ = 0;
-        if (!qr_encode(text, qr_modules_, qr_size_)) qr_text_.clear();
+        if (text.empty() || !qr_encode(text, qr_modules_, qr_size_)) qr_text_.clear();
 }
 
 void PlexLinkScreen::poll() {
@@ -304,7 +305,8 @@ void PlexLinkScreen::draw(Renderer &r) {
                 r.text(fonts_.body, "Open plex.tv/link on your phone or computer and enter:", x, y,
                                 theme::BASE_CONTENT_MUTED);
                 y += S(96);
-                r.text(fonts_.page_header, code_.empty() ? "\xE2\x80\xA6" : code_, x, y, theme::BASE_CONTENT);
+                // The code is the largest thing on the page: it is typed by hand.
+                r.text(fonts_.subtitle, code_.empty() ? "\xE2\x80\xA6" : code_, x, y, theme::BASE_CONTENT);
                 y += S(88);
                 r.text(fonts_.body, status_, x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
                 y += S(60);

@@ -646,4 +646,10 @@ bool ConnectedServicesScreen::mouse_click(int target) {
 	queued_ = button;
 	return false;
 }
+
+void ConnectedServicesScreen::mouse_wheel(float delta) {
+	if (delta == 0 || rows_.empty()) return;
+	index_ = std::clamp(index_ + (delta > 0 ? -1 : 1), 0, (int)rows_.size() - 1);
+	keep_visible();
+}
 #endif

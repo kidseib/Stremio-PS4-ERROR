@@ -46,7 +46,11 @@ std::string plex_error(const http::Response &res, const std::string &fallback) {
 AccountPin read_pin(const Json &j) {
         AccountPin pin;
         pin.id = (int)j["id"].as_int();
-        pin.code = j["code"].as_string();
+        // The code is the four characters the owner types at plex.tv/link, so it
+        // is kept as sent and shown in capitals. The id is never used in its place.
+        for (char c : j["code"].as_string()) {
+                pin.code += (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') : c;
+        }
         pin.token = j["authToken"].as_string();
         return pin;
 }
@@ -289,7 +293,10 @@ std::string artwork_url(const std::string &base_url, const std::string &tag, con
 void create_account_pin(const std::string &device_id, PinDone done) {
         http::Request r;
         r.method = "POST";
-        r.url = "https://plex.tv/api/v2/pins?strong=true";
+        // No strong=true here. A strong pin's code is one long opaque string that
+        // plex.tv/link refuses, because that page takes only the four characters
+        // of a short pin. The id is used to poll the pin, and nothing else.
+        r.url = "https://plex.tv/api/v2/pins";
         r.headers = account_headers(device_id);
         r.max_body = 1024 * 1024;
         http::send(r, [done](http::Response &res) {
@@ -299,8 +306,14 @@ void create_account_pin(const std::string &device_id, PinDone done) {
                 }
                 const Json j = Json::parse(res.body);
                 AccountPin pin = read_pin(j);
-                if (pin.id == 0 || pin.code.empty()) {
-                        done(false, pin, "Plex returned an unexpected sign-in code");
+                // The code is the only thing shown, copied or put in the link, so a
+                // reply without one is said plainly: the id is not shown instead.
+                if (pin.code.empty()) {
+                        done(false, pin, "Plex gave no sign-in code this time. Try again.");
+                        return;
+                }
+                if (pin.id == 0) {
+                        done(false, pin, "Plex gave a code but no sign-in id, so the code cannot be checked. Try again.");
                         return;
                 }
                 done(true, pin, "");

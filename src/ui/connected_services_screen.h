@@ -77,6 +77,7 @@ public:
 	// The PC pointer: every service row and every hint chip is a click target.
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
+	void mouse_wheel(float delta) override;
 private:
 	int hint_hover_ = -1;
 	uint32_t queued_ = 0;
