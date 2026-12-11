@@ -37,7 +37,15 @@ float filter_h() { return S(40); }
 float hints_y() { return filter_y() + filter_h() + S(18); }
 float results_top() { return hints_y() + S(74); }
 float view_w() { return tabs::content_right() - margin_x(); }
-CardRowLayout layout() { return { S(330), S(186), S(22), S(56), S(290), S(100) }; }
+// The result cards follow the interface scale and the window, by the same rule
+// as every other page: as many whole cards as fit at 330 units wide, then they
+// share the width. At 200% in a 900-wide window that is one big card; at 75% it
+// is several. The row fills the content column, so it is centred in the window.
+CardRowLayout layout() {
+	const theme::Grid g = theme::grid(view_w(), S(330), S(22), 0);
+	const float h = g.card_w * 186.0f / 330.0f; // the old 330x186 shape
+	return { g.card_w, h, g.gap, S(56), h + S(104), S(100) };
+}
 const float SEARCH_DELAY = 0.6f;
 #if !defined(STREMIO_PS4)
 // The field and the source chips are clickable; cards keep their own ids.
