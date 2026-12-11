@@ -575,14 +575,14 @@ bool SearchScreen::mouse_click(int target) {
 }
 #endif
 
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 SearchScreen::~SearchScreen() { platform::set_text_input_active(false); }
 #endif
 
 void SearchScreen::update(double dt, uint32_t pressed) {
 	toast_.update(dt);
 	if (youtube_only_ && !youtube_allowed()) { navigator_.pop(); return; }
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 	// A physical keyboard types straight into the query field. The platform only
 	// queues text while its text mode is on, so it is switched on here for every
 	// frame this page is on top; the console keeps the shared on-screen keyboard.
