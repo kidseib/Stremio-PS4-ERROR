@@ -22,7 +22,9 @@ namespace {
 
 using theme::S;
 
-const float W = 1920;
+// The window's own width: a rect or toast placed from it never falls outside
+// a small window, whatever the interface scale.
+float W() { return theme::canvas_w(); }
 #if !defined(STREMIO_PS4)
 const int LIBRARY_MOUSE_CHIP_BASE = 100;
 const int LIBRARY_MOUSE_CARD_BASE = 1000;
@@ -833,7 +835,7 @@ void LibraryScreen::draw(Renderer &r) {
 	}
 
 	// Header band (covers cards scrolled under it): title and filter chips.
-	r.rect(0, 0, W, grid_top() - S(24), theme::BASE_100);
+	r.rect(0, 0, W(), grid_top() - S(24), theme::BASE_100);
 	r.text(fonts_.page_header, "Library", margin_x(), title_baseline(), theme::BASE_CONTENT);
 	float shift = 0;
 	if (chip_ >= 0 && chip_ < (int)chips_.size() && chips_[chip_].sort < 0)
@@ -852,6 +854,6 @@ void LibraryScreen::draw(Renderer &r) {
 	}
 
 	menu_.draw(r, fonts_);
-	toast_.draw(r, fonts_.body, W / 2, 1080 - S(110));
+	toast_.draw(r, fonts_.body, W() / 2, theme::canvas_h() - S(110));
 	bar_.draw(r, fonts_);
 }
