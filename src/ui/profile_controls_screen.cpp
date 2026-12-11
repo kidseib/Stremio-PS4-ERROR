@@ -57,7 +57,9 @@ void ProfileControlsScreen::mouse_hover(int target) {
 bool ProfileControlsScreen::mouse_click(int target) {
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
-		return true; // Select opens the rail row
+		// Open the page on the click itself, as Library does.
+		bar_.click_row(target - tabs::TabBar::MOUSE_BASE, fonts_, nav_);
+		return false;
 	}
 	if (target < 0 || target >= (int)rows_.size()) return false;
 	mouse_hover(target);

@@ -309,6 +309,18 @@ int main() {
 		// collected during the last draw, so the hit test is one lookup; a click
 		// that means "Select" only adds the Accept bit, and the screen's own
 		// console logic runs unchanged.
+		// A window resize or an interface-scale change leaves that list measured
+		// for the old window until the next draw. Drop it, so a click in that
+		// frame hits nothing instead of the control that used to be there.
+		static float sized_w = 0, sized_h = 0;
+		static int sized_scale = -1;
+		if (sized_w != theme::canvas_w() || sized_h != theme::canvas_h() ||
+				sized_scale != theme::ui_scale_percent()) {
+			sized_w = theme::canvas_w();
+			sized_h = theme::canvas_h();
+			sized_scale = theme::ui_scale_percent();
+			ui::mouse_begin_frame();
+		}
 		const platform::Mouse &mouse = platform::mouse();
 		const int over = mouse.inside ? ui::mouse_hit(mouse.x, mouse.y) : -1;
 		ui::mouse_set_state(over, over, mouse.left_held);
@@ -465,8 +477,8 @@ int main() {
 		}
 		if (const char *shot = std::getenv("PRISM_SHOT")) {
 			// Save one BMP per layout size, but only after the size has been stable for
-			// a few frames, so the picture is the settled layout and not a frame in the
-			// middle of a resize.
+			// a few frames, so the picture is the settled layout and not a frame in
+			// the middle of a resize.
 			static int pending_w = 0, pending_h = 0, settle = 0, saved = 0;
 			// A run may save at most this many frames: a capture loop that keeps
 			// writing cannot spin forever and starve the frame it is meant to show.
