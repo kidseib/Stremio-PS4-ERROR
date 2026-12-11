@@ -23,10 +23,10 @@
 class SearchScreen : public Screen {
 public:
 	SearchScreen(Fonts &fonts, Navigator &nav, bool youtube_only = false);
-#if !defined(STREMIO_PS4)
-	// Turning the platform into text mode is this screen's own job (see update);
-	// it must stop when the page goes away, or another screen would eat keys.
+	// Declared for every build (its body switches text mode off on Windows only),
+	// so the destructor always matches its class definition.
 	~SearchScreen() override;
+#if !defined(STREMIO_PS4)
 	// The query field is focused from the moment the page opens, so the main
 	// loop keeps the platform in text mode here: letters are text, not shortcuts.
 	bool wants_text_input() const override { return true; }
