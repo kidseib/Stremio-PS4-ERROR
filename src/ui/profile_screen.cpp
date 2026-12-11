@@ -20,9 +20,11 @@ using theme::S;
 #define H (theme::canvas_h())
 float title_baseline() { return S(212); }
 float grid_top() { return S(300); }
-float tile_w() { return S(300); }
-float tile_h() { return S(268); }
+float tile_max_w() { return S(300); }
+float tile_ratio() { return 268.0f / 300.0f; } // the tile's shape, kept at every size
 float tile_gap() { return S(36); }
+// The footer's own band: chips live here, and no card or text may enter it.
+float footer_band() { return S(104); }
 float avatar_size() { return S(140); }
 
 // A profile's initial in a circle, tinted deterministically from its name
@@ -80,28 +82,47 @@ void ProfileScreen::rebuild() {
 	layout();
 }
 
-// Tiles: up to five in a row, centred; more wrap onto a second row.
+// Tiles: centred in the width that is really there, sized from it, never in the
+// footer band. Called every frame, so a resize re-lays the page out at once.
 void ProfileScreen::layout() {
 	const int n = (int)tiles_.size();
 	if (n == 0) return;
-	const int per_row = std::min(n, 5);
+	const float margin = S(72);
+	const float usable_w = std::max(S(160), W - 2 * margin);
+	const float top = grid_top();
+	const float usable_h = std::max(S(120), H - footer_band() - top);
+	float gap = tile_gap();
+	// One row as long as it fits, up to five tiles; a narrow window uses fewer.
+	int per_row = std::min(n, 5);
+	float w = std::min(tile_max_w(), usable_w);
+	if (per_row > 1) w = std::min(w, (usable_w - (per_row - 1) * gap) / per_row);
+	while (per_row > 1 && w < S(150)) {
+		per_row--;
+		w = std::min(tile_max_w(), (usable_w - (per_row - 1) * gap) / per_row);
+	}
+	if (w < S(80)) { gap = S(16); w = std::max(S(80), (usable_w - (per_row - 1) * gap) / per_row); }
+	float h = w * tile_ratio();
 	const int rows = (n + per_row - 1) / per_row;
-	const float total = per_row * tile_w() + (per_row - 1) * tile_gap();
-	const float x0 = (W - total) / 2;
-	const float group = rows * tile_h() + (rows - 1) * S(28);
-	const float y0 = std::max(grid_top(), (H - group) / 2 + S(46));
+	const float row_gap = S(28);
+	// Never taller than the room above the footer band.
+	float group = rows * h + (rows - 1) * row_gap;
+	if (group > usable_h) {
+		const float k = usable_h / group;
+		w *= k;
+		h *= k;
+		group = usable_h;
+	}
+	const float y0 = top + std::max(0.0f, (usable_h - group) / 2);
 	for (int i = 0; i < n; i++) {
 		Tile &t = tiles_[i];
 		const int row = i / per_row;
 		const int count = std::min(per_row, n - row * per_row);
-		const float row_total = count * tile_w() + (count - 1) * tile_gap();
-		const float rx = (W - row_total) / 2;
-		t.x = row == 0 ? x0 + (i % per_row) * (tile_w() + tile_gap()) : rx + (i % per_row) * (tile_w() + tile_gap());
-		t.y = y0 + row * (tile_h() + S(28));
-		t.w = tile_w();
-		t.h = tile_h();
+		const float row_total = count * w + (count - 1) * gap;
+		t.x = (W - row_total) / 2 + (i % per_row) * (w + gap);
+		t.y = y0 + row * (h + row_gap);
+		t.w = w;
+		t.h = h;
 	}
-	(void)rows;
 }
 
 void ProfileScreen::activate() {
@@ -289,6 +310,7 @@ void ProfileScreen::update(double dt, uint32_t pressed) {
 }
 
 void ProfileScreen::draw(Renderer &r) {
+	layout(); // the canvas is the window's size now, so the page is laid out per frame
 	Stremio &s = stremio();
 	// The Prism canvas: ink with two refracted washes behind the tiles.
 	prism::empty_backdrop(r);
@@ -344,15 +366,17 @@ void ProfileScreen::draw(Renderer &r) {
 			if (t.selected) { // "in use" dot on the current profile
 				ui::status(r, t.x + t.w - S(22), t.y + S(22));
 			}
-			const float av = avatar_size();
-			profile_avatar(r, fonts_.page_header, t.name, t.x + (t.w - av) / 2, t.y + S(34), av, t.focus);
+			// The avatar and the name follow the tile, so a shrunken tile (or a huge
+			// window) keeps the same look instead of spilling out of its card.
+			const float av = std::min(avatar_size(), t.w * 0.47f);
+			profile_avatar(r, fonts_.page_header, t.name, t.x + (t.w - av) / 2, t.y + (t.h - av) * 0.28f, av, t.focus);
 			const std::string name = fonts_.card_title.ellipsize(t.name, t.w - S(28));
-			r.text(fonts_.card_title, name, t.x + (t.w - fonts_.card_title.measure(name)) / 2, t.y + S(224),
+			r.text(fonts_.card_title, name, t.x + (t.w - fonts_.card_title.measure(name)) / 2, t.y + t.h * 0.835f,
 					theme::BASE_CONTENT);
 			if (t.pin) {
 				const std::string pin = "PIN";
 				const float pw = ui::badge_width(fonts_.small, pin);
-				ui::badge(r, fonts_.small, pin, t.x + (t.w - pw) / 2, t.y + S(240), theme::BASE_300, theme::BASE_CONTENT);
+				ui::badge(r, fonts_.small, pin, t.x + (t.w - pw) / 2, t.y + t.h * 0.895f, theme::BASE_300, theme::BASE_CONTENT);
 			}
 			ui::end_focus(r, t.x, t.y, t.w, t.h, R, t.focus);
 #if !defined(STREMIO_PS4)

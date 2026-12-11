@@ -227,6 +227,12 @@ int main() {
 				} else {
 					stack.screens.push_back(std::unique_ptr<Screen>(new HomeScreen(fonts, stack)));
 				}
+#if defined(_WIN32)
+				// Test hook, desktop only: PRISM_START=profile opens the profile page at
+				// once, so a screenshot run does not depend on where the pointer is.
+				if (const char *want = std::getenv("PRISM_START"); want && std::string(want) == "profile")
+					stack.screens.push_back(std::unique_ptr<Screen>(new ProfileScreen(fonts, stack, true)));
+#endif
 				s.refresh();
 			} else if (has_enabled_service()) {
 				// Signed out of Stremio, or never signed in: the native services are

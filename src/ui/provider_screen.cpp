@@ -411,6 +411,12 @@ bool ProviderScreen::mouse_click(int target) {
 	}
 	if (target >= PROVIDER_MOUSE_CHIP_BASE && target < PROVIDER_MOUSE_HOME_BASE) {
 		mouse_hover(target);
+		// A clicked library tab says which one it is, so the click can be proven
+		// from the log the same way a card click is.
+		const int i = target - PROVIDER_MOUSE_CHIP_BASE;
+		if (i >= 0 && i < (int)chip_labels_.size()) {
+			platform::log("provider tab click: tab=%d label='%s'", i, chip_labels_[i].c_str());
+		}
 		return true; // Select opens the chip
 	}
 	if (target >= PROVIDER_MOUSE_HOME_BASE && target < PROVIDER_MOUSE_GRID_BASE) {

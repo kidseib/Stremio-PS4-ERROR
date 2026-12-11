@@ -772,6 +772,13 @@ bool LibraryScreen::mouse_click(int target) {
 	}
 	if (target >= LIBRARY_MOUSE_CHIP_BASE && target < LIBRARY_MOUSE_CARD_BASE) {
 		mouse_hover(target);
+		// A clicked filter chip says which one it is, so a click can be proven from
+		// the log the same way a card click is.
+		const int i = target - LIBRARY_MOUSE_CHIP_BASE;
+		if (i >= 0 && i < (int)chips_.size()) {
+			platform::log("library chip click: chip=%d label='%s' type='%s'", i,
+					chips_[i].label.c_str(), chips_[i].type.c_str());
+		}
 		return true; // Select applies the filter
 	}
 	if (target >= LIBRARY_MOUSE_CARD_BASE) {
