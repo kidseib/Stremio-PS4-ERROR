@@ -1,6 +1,8 @@
 #include "plex_link_screen.h"
 
+#include "../core/profile_controls.h"
 #include "../platform/platform.h"
+#include "../providers/plex_tokens.h"
 #include "components.h"
 #include "keyboard_screen.h"
 #include "qr_code.h"
@@ -114,7 +116,16 @@ void PlexLinkScreen::connect_server(int index) {
                         status_error_ = true;
                         return;
                 }
-                done_(true, connection, detail);
+                // The token is kept per profile, the way the YouTube sign-in is
+                // (plex_token_<profile>.json), and read back before it is used.
+                // Two people on one PC can each link their own Plex account.
+                providers::Connection linked = connection;
+                const std::string profile = profile_controls::active_profile_id();
+                if (plex::save_account_token(profile, linked.token, linked.label)) {
+                        const std::string saved = plex::account_token(profile);
+                        if (!saved.empty()) linked.token = saved;
+                }
+                done_(true, linked, detail);
                 nav_.pop();
         });
 }
@@ -166,7 +177,15 @@ void PlexLinkScreen::connect_token(const std::string &url, const std::string &to
                         status_error_ = true;
                         return;
                 }
-                done_(true, connection, detail);
+                // A typed token joins the account token in the same per-profile
+                // file, so a profile keeps one Plex sign-in either way.
+                providers::Connection linked = connection;
+                const std::string profile = profile_controls::active_profile_id();
+                if (plex::save_account_token(profile, linked.token, linked.label.empty() ? std::string("Plex") : linked.label)) {
+                        const std::string saved = plex::account_token(profile);
+                        if (!saved.empty()) linked.token = saved;
+                }
+                done_(true, linked, detail);
                 nav_.pop();
         });
 }
@@ -239,6 +258,15 @@ void PlexLinkScreen::draw_button(Renderer &r, int index, const char *title, cons
         r.text(fonts_.card_title, title, x + S(28), y + h / 2 + S(9), theme::BASE_CONTENT);
         r.text(fonts_.small, subtitle, x + S(28), y + h / 2 - S(20), theme::BASE_CONTENT_MUTED);
         if (focused) ui::end_focus(r, x, y, w, h, theme::radius_field(), 1.0f);
+#if !defined(STREMIO_PS4)
+        // The row is a click target, so signing in needs no key on the PC.
+        ui::mouse_target(MOUSE_BUTTON_BASE + index, x, y, w, h);
+        if (card_hover_ == MOUSE_BUTTON_BASE + index) {
+                r.rounded_rect(x, y, w, h, theme::radius_field(), theme::BASE_300.with_alpha(0.7f));
+                r.text(fonts_.card_title, title, x + S(28), y + h / 2 + S(9), theme::BASE_CONTENT);
+                r.text(fonts_.small, subtitle, x + S(28), y + h / 2 - S(20), theme::BASE_CONTENT_MUTED);
+        }
+#endif
         y += h + S(16);
 }
 
@@ -304,6 +332,14 @@ void PlexLinkScreen::draw(Renderer &r) {
                         r.text(fonts_.card_title, servers_[i].name, x + S(28), y + h / 2 + S(9), theme::BASE_CONTENT);
                         r.text(fonts_.small, servers_[i].uri, x + S(28), y + h / 2 - S(20), theme::BASE_CONTENT_MUTED);
                         if (focused) ui::end_focus(r, x, y, w, h, theme::radius_field(), 1.0f);
+#if !defined(STREMIO_PS4)
+                        // A server row takes a click, the same as Cross on it.
+                        ui::mouse_target(MOUSE_SERVER_BASE + i, x, y, w, h);
+                        if (card_hover_ == MOUSE_SERVER_BASE + i) {
+                                r.rounded_rect(x, y, w, h, theme::radius_field(), theme::BASE_300.with_alpha(0.7f));
+                                r.text(fonts_.card_title, servers_[i].name, x + S(28), y + h / 2 + S(9), theme::BASE_CONTENT);
+                        }
+#endif
                         y += h + S(14);
                 }
                 if (!status_.empty()) {
@@ -360,7 +396,9 @@ void PlexLinkScreen::draw(Renderer &r) {
         switch (phase_) {
                 case Phase::CHOICE:
                         add(ui::Prompt::LeftRight, "Choose", 0);
-                        add(ui::Prompt::Triangle, "Select", platform::BUTTON_TRIANGLE);
+                        // The screen opens the choice on Accept, not on Triangle: a
+                        // chip that sent Triangle only highlighted the row.
+                        add(ui::Prompt::Accept, "Select", platform::BUTTON_ACCEPT);
                         add(ui::Prompt::Back, "Back", platform::BUTTON_BACK);
                         break;
                 case Phase::CODE:
@@ -369,7 +407,7 @@ void PlexLinkScreen::draw(Renderer &r) {
                         break;
                 case Phase::SERVERS:
                         add(ui::Prompt::LeftRight, "Choose", 0);
-                        add(ui::Prompt::Triangle, "Connect", platform::BUTTON_TRIANGLE);
+                        add(ui::Prompt::Accept, "Connect", platform::BUTTON_ACCEPT);
                         add(ui::Prompt::Square, "Token", platform::BUTTON_SQUARE);
                         add(ui::Prompt::Back, "Back", platform::BUTTON_BACK);
                         break;
@@ -389,6 +427,7 @@ void PlexLinkScreen::draw(Renderer &r) {
 #if !defined(STREMIO_PS4)
 void PlexLinkScreen::mouse_hover(int target) {
         hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
+        card_hover_ = target;
 }
 
 void PlexLinkScreen::mouse_right_click(int target, float x, float y) {
@@ -408,6 +447,22 @@ bool PlexLinkScreen::mouse_click(int target) {
                 platform::open_url("https://plex.tv/link/?code=" + code_);
                 status_ = "Opening your browser. The code " + code_ + " is on the clipboard.";
                 status_error_ = false;
+                return false;
+        }
+        if (target >= MOUSE_BUTTON_BASE && target < MOUSE_BUTTON_BASE + 2 && phase_ == Phase::CHOICE) {
+                // The click chooses the row and sends Accept, which is the work
+                // update() already does for this phase.
+                choice_ = target - MOUSE_BUTTON_BASE;
+                card_hover_ = target;
+                queued_ = platform::BUTTON_ACCEPT;
+                return false;
+        }
+        if (target >= MOUSE_SERVER_BASE && target < MOUSE_SERVER_BASE + 64 && phase_ == Phase::SERVERS) {
+                const int server = target - MOUSE_SERVER_BASE;
+                if (server >= (int)servers_.size()) return false;
+                selected_ = server;
+                card_hover_ = target;
+                queued_ = platform::BUTTON_ACCEPT;
                 return false;
         }
         const int index = target - ui::MOUSE_HINTS;
