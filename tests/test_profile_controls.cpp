@@ -177,3 +177,33 @@ TEST(profile_controls_home_rows_are_per_profile_and_default_shown) {
 	CHECK(!back.home_row_enabled("favorites"));
 	CHECK(back.home_row_enabled("watch-later"));
 }
+
+// 1.9.13: the interface scale is stored with the profile's other settings, so
+// it survives a restart and each profile keeps its own size.
+TEST(profile_controls_interface_scale_is_per_profile) {
+	profile_controls::Settings settings;
+	settings.profile_id = "p1";
+	CHECK_EQ(settings.ui_scale, 0); // Auto
+	settings.ui_scale = 165;
+	const std::string json = profile_controls::to_json(settings);
+	CHECK(json.find("\"ui_scale\":165") != std::string::npos);
+	profile_controls::Settings back;
+	back.profile_id = "p1";
+	CHECK(profile_controls::from_json(json, back));
+	CHECK_EQ(back.ui_scale, 165);
+	// Another profile reading the same file keeps its own Auto default.
+	profile_controls::Settings other;
+	other.profile_id = "p2";
+	CHECK(profile_controls::from_json(json, other));
+	CHECK_EQ(other.ui_scale, 0);
+	// A hand-edited value outside the slider range means Auto, not a broken size.
+	profile_controls::Settings wild;
+	wild.profile_id = "p1";
+	CHECK(profile_controls::from_json("{\"version\":2,\"profiles\":{\"p1\":{\"ui_scale\":900}}}", wild));
+	CHECK_EQ(wild.ui_scale, 0);
+	// Signing out merges restrictions, never appearance.
+	profile_controls::Settings local;
+	local.profile_id = "local";
+	profile_controls::merge_stricter(local, settings);
+	CHECK_EQ(local.ui_scale, 0);
+}
