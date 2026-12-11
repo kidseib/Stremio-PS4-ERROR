@@ -199,6 +199,11 @@ const LayoutCase LAYOUT_CASES[] = {
 	{ 2560, 1440, 75 }, { 2560, 1440, 200 },
 	{ 3840, 2160, 75 }, { 3840, 2160, 200 },
 };
+// The content column the tab screens use, from the inline rail width. The
+// animated rail_width() is not linked into the test binary, so the formula is
+// written here exactly as tab_bar.h has it.
+float content_left() { return tabs::rail_w() + theme::S(58); }
+float content_right() { return theme::canvas_w() - theme::S(52); }
 } // namespace
 
 // A page laid out at 200% in a short window keeps every element inside the
@@ -212,20 +217,20 @@ TEST(layout_keeps_every_page_inside_the_window) {
 		// The rail grows with the scale but leaves the page most of the window.
 		CHECK(tabs::rail_w() > 0);
 		CHECK(tabs::rail_w() <= c.w * 0.23f);
-		CHECK(tabs::content_left() > tabs::rail_w());
-		CHECK(tabs::content_left() < tabs::content_right());
-		CHECK(tabs::content_right() <= (float)c.w);
+		CHECK(content_left() > tabs::rail_w());
+		CHECK(content_left() < content_right());
+		CHECK(content_right() <= (float)c.w);
 		// The content column is wide enough for a settings row and its value.
-		CHECK(tabs::content_right() - tabs::content_left() >= theme::S(240));
+		CHECK(content_right() - content_left() >= theme::S(240));
 		// Cards: whole, never narrower than the scale asks for, never past the
 		// right edge, and centred in the area.
-		const float area = tabs::content_right() - tabs::content_left();
+		const float area = content_right() - content_left();
 		const theme::Grid g = theme::grid(area, theme::S(150), theme::S(28), theme::S(420));
 		CHECK(g.columns >= 1);
 		CHECK(g.card_w > 0);
 		if (g.columns > 1) CHECK(g.card_w >= theme::S(150) - 0.5f);
 		CHECK(g.used <= area + 0.5f);
-		CHECK(tabs::content_left() + g.used <= tabs::content_right() + 0.5f);
+		CHECK(content_left() + g.used <= content_right() + 0.5f);
 		// A card's caption is never wider than the card, so it cannot run over
 		// the next one or past the edge.
 		CHECK(g.card_w <= area);
