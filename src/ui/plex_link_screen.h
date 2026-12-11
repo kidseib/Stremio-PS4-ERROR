@@ -47,7 +47,12 @@ private:
         // with the code filled in, and puts the code on the clipboard.
         static const int MOUSE_URL = 12100;
         static const int MOUSE_CODE = 12101;
+        // The two sign-in rows and the server rows are written here because the
+        // console has no pointer: on the PC a click must do what Cross does.
+        static const int MOUSE_BUTTON_BASE = 12110; // + the row (0 or 1)
+        static const int MOUSE_SERVER_BASE = 12120; // + the server row
         int hint_hover_ = -1;
+        int card_hover_ = -1;
         // What each drawn chip does, in drawing order; a click queues the key,
         // so update() runs the console logic unchanged.
         std::vector<uint32_t> hint_keys_;
