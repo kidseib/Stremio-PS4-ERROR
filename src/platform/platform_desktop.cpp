@@ -495,6 +495,13 @@ bool copy_text(const std::string &) {
 // the Prism cursor.
 void set_pointer(Pointer) {}
 
+// A Linux development build cannot install an update package either. The file
+// is saved and the screen names it; this keeps the updater linked here.
+bool install_package(const std::string &, std::string &why) {
+	why = "this build cannot install packages; install the file by hand";
+	return false;
+}
+
 // Sign-in screens can open their address on the development build too. The
 // desktop standard opener is xdg-open; a failed call only reports false.
 bool open_url(const std::string &url) {

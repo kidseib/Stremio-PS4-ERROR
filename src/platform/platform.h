@@ -40,6 +40,14 @@ enum Button : uint32_t {
 	DIRECTIONS = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT,
 };
 
+// 2.0.2: the pointer shape, for every platform: the PS4 and the development
+// build accept the call and draw nothing. Arrow is the Prism mark (tip on the
+// hot spot), Hand is for a control that takes a click, Text is an I-beam for a
+// text field. A machine that cannot build one gets the system pointer back,
+// never an invisible one.
+enum class Pointer { Arrow, Hand, Text };
+void set_pointer(Pointer shape);
+
 #if defined(_WIN32)
 // Desktop mouse state, in the same 1920x1080 logical space as the UI. The
 // pointer is hidden after any pad/keyboard input and appears again on the
@@ -61,13 +69,6 @@ struct Mouse {
 };
 
 const Mouse &mouse();
-
-// 2.0.2: the pointer is Prism's own. Arrow is the Prism mark (tip on the hot
-// spot), Hand is for a control that takes a click, Text is an I-beam for a
-// text field. A machine that cannot build one gets the system pointer back,
-// never an invisible one.
-enum class Pointer { Arrow, Hand, Text };
-void set_pointer(Pointer shape);
 
 // An editing key pressed while a text field is active. The field applies it;
 // it never also becomes a menu action, so Backspace edits and Escape leaves.
