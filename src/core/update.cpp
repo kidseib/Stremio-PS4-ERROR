@@ -174,10 +174,11 @@ void on_file(http::Response &r) {
 	g_status.file = path;
 	platform::log("update: saved %zu bytes to %s", r.body.size(), path.c_str());
 
-#if defined(STREMIO_PS4)
+#if !defined(_WIN32)
 	// The console gives an installed app no way to start the Package Installer
 	// or GoldHEN. The file is here and the screen says so; the owner installs
-	// it with the console's own Package Installer.
+	// it with the console's own Package Installer. A development build on Linux
+	// has the same answer, for the same reason.
 	std::string why;
 	if (platform::install_package(path, why)) {
 		note(State::Ready, "Installing " + g_status.latest + " now");
