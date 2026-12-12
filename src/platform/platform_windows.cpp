@@ -462,7 +462,9 @@ bool init(int width, int height) {
 			win_y = area.y + (area.h - wh) / 2;
 		}
 	}
-	g_window = SDL_CreateWindow("Prism", win_x, win_y, ww, wh,
+	// 2.0.0: the window title carries the version, so the running build is
+	// identifiable from the taskbar and from any screenshot.
+	g_window = SDL_CreateWindow("Prism " APP_VERSION, win_x, win_y, ww, wh,
 			SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 	log("window: %d display(s), opened at %d,%d %dx%d", display_count, win_x, win_y, ww, wh);
 	if (!g_window) {
