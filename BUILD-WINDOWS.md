@@ -92,6 +92,48 @@ Assets and the window icon are copied next to it automatically. CMake also
 copies `libEGL.dll`, `libGLESv2.dll`, `SDL2.dll` and `SDL3.dll` when it can
 find them. It does not copy FreeType, HarfBuzz, iconv or their dependencies.
 
+## Installer (Setup.exe)
+
+`installer/build_installer.ps1` copies `prism.exe`, every DLL next to it, the
+`assets` folder and the icon into a staging folder, then compiles
+`installer/Prism.iss` with Inno Setup 6. It writes
+`Prism-Setup-<VERSION>.exe` to the output folder and removes the staging folder
+afterwards. The version comes from `VERSION`, never from the script.
+
+Inno Setup 6 is free (https://jrsoftware.org/isdl.php). The script finds it in
+`F:\AI\prism\innosetup`, then in the usual install folders; for a portable copy
+no setup and no registry entry is made:
+
+```sh
+innosetup-6.7.4.exe /PORTABLE=1 /VERYSILENT /CURRENTUSER /DIR=F:\AI\prism\innosetup
+```
+
+Build it:
+
+```sh
+powershell -NoProfile -ExecutionPolicy Bypass -File installer/build_installer.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File installer/build_installer.ps1 `
+  -BuildDir F:\AI\prism\build-win -OutDir E:\prism-dist
+```
+
+What the installer does:
+
+- One wizard: welcome, folder, tasks, install, finish.
+- The folder page has **Browse**. The default is `C:\Program Files\Prism`; the
+  chosen folder is remembered in the registry and reused on an update, and the
+  uninstaller removes the files from that same folder.
+- Copies the program, all its DLLs and `assets`. Start menu shortcut always,
+  desktop shortcut by default (a tick box).
+- Listed in **Add or remove programs** as Prism with its version.
+- Installs over an older copy in place: same AppId, same folder, one entry.
+- The person's data is `%LOCALAPPDATA%\Prism` (session, settings, profiles,
+  artwork cache). Setup never writes there and the uninstaller never removes
+  it, so a reinstall or an update keeps the sign-in.
+- Needs nothing installed first, and leaves no files in `%TEMP%`.
+
+The zip (`prism-windows-<VERSION>.zip`) is still built for people who want the
+portable copy.
+
 ## FFmpeg player (optional)
 
 The existing desktop FFmpeg player is added to the Windows target when
