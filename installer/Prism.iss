@@ -3,7 +3,7 @@
 ; Build it with installer/build_installer.ps1, which passes the version, the
 ; staged files and the output folder in:
 ;
-;   ISCC.exe /DAppVersion=1.9.13 /DStageDir=<stage> /DOutDir=<out> Prism.iss
+;   ISCC.exe /DAppVersion=2.0.0 /DStageDir=<stage> /DOutDir=<out> Prism.iss
 ;
 ; What the installer does:
 ;   - normal wizard: welcome, folder (with Browse), install, finish;

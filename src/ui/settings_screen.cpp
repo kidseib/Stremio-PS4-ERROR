@@ -5,6 +5,7 @@
 
 #include "../core/profile_controls.h"
 #include "../core/stremio.h"
+#include "../core/update.h"
 #include "../providers/connection_store.h"
 #include "../platform/platform.h"
 #include "../video/video_player.h"
@@ -508,6 +509,12 @@ void SettingsScreen::refresh_items() {
         header("Advanced");
         add(EXPORT_DIAGNOSTICS, "Export sanitized diagnostics", "");
 
+        header("Updates");
+        add(VERSION, "This version", APP_VERSION);
+        add(CHECK_UPDATES, "Check for updates",
+                update::status().message.empty() ? std::string("Not checked yet") : update::status().message);
+        add(AUTO_UPDATE, "Auto-update", update::auto_update_enabled() ? "On  \xC2\xB7  every 6 hours" : "Off");
+
         header("About Prism");
         add(ABOUT, "About Prism", APP_VERSION);
 
@@ -569,6 +576,16 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<ProfileControlsScreen>(fonts_, navigator_));
 	} else if (action == DISPLAY) {
 		navigator_.push(std::make_unique<DisplaySettingsScreen>(fonts_, navigator_));
+        } else if (action == CHECK_UPDATES) {
+                update::check();
+                bar_.show_toast("Checking GitHub for a newer version");
+        } else if (action == AUTO_UPDATE) {
+                const bool on = !update::auto_update_enabled();
+                update::set_auto_update_enabled(on);
+                bar_.show_toast(on ? "Prism will update itself when a newer version is out"
+                                   : "Auto-update is off; use Check for updates");
+        } else if (action == VERSION) {
+                // Nothing to open: the row shows the version this build reports.
         } else if (action == EXPORT_DIAGNOSTICS) {
                 const bool saved = stremio().export_diagnostics();
                 bar_.show_toast(saved ? "Saved diagnostics.txt to the data folder" : "Could not save diagnostics");
@@ -601,6 +618,12 @@ void SettingsScreen::step_row(int direction) {
 }
 
 void SettingsScreen::update(double dt, uint32_t pressed) {
+	// A finished update check (automatic or asked here) says its result once.
+	{
+		bool available = false;
+		std::string text;
+		if (update::take_result(available, text)) bar_.show_toast(text);
+	}
 	if (bar_.handle_shoulders(pressed, fonts_, navigator_)) return;
 	// Back from the main Settings list focuses and expands the rail; the list
 	// keeps its row. Sub-settings screens are pushed, so they pop instead.

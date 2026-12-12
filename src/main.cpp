@@ -4,6 +4,7 @@
 #include "core/data_migration.h"
 #include "core/profile_controls.h"
 #include "core/stremio.h"
+#include "core/update.h"
 #include "providers/connection_store.h"
 #include "net/http.h"
 #include "net/images.h"
@@ -424,6 +425,14 @@ int main() {
 			platform::log("screensaver: %s after %.1f s idle", screensaver::mode_name(saver.mode), idle.seconds(now));
 		}
 		top.update(dt, pressed);
+		// 2.0.0: the updater only runs while nothing is playing, and it closes the
+		// app once the new version has been handed to the installer.
+		update::set_busy(dynamic_cast<PlayerScreen *>(&top) != nullptr);
+		update::tick(now);
+		if (update::take_quit()) {
+			platform::log("update: closing so the installer can replace this version");
+			break;
+		}
 		// An update may begin playback or resume a paused video this frame.
 		activity = top.saver_activity();
 		idle.observe(now, activity);

@@ -499,4 +499,13 @@ bool open_url(const std::string &url) {
 	return std::system(command.c_str()) == 0;
 }
 
+// The desktop build is a development target; the updater only installs on the
+// Windows build. Here it downloads the file and says where it is.
+std::string exe_dir() { return std::string(); }
+bool run_detached(const std::string &) { return false; }
+bool install_package(const std::string &, std::string &why) {
+	why = "this development build cannot install an update; use the Windows setup or the PS4 package";
+	return false;
+}
+
 } // namespace platform

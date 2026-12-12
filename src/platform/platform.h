@@ -170,6 +170,18 @@ bool write_file(const std::string &path, const std::string &data);
 bool remove_file(const std::string &path);
 bool replace_file(const std::string &source, const std::string &destination);
 
+// Folder the running program is in, without a trailing slash; empty when the
+// platform gives no path. The updater installs the new version into it.
+std::string exe_dir();
+
+// Starts a detached process from one command line (through the platform shell
+// on the PC), so it outlives Prism. False where the platform has no such path.
+bool run_detached(const std::string &command);
+
+// Hands a downloaded package to the platform's own installer. False, with a
+// plain reason in `why`, where the platform gives an app no way to do it.
+bool install_package(const std::string &path, std::string &why);
+
 #if defined(STREMIO_PS4)
 // Loads libSceGnmDriver (AvPlayer's H.264 decoder needs it). Once loaded, the
 // system treats the app as a GNM app and won't suspend/close it until it

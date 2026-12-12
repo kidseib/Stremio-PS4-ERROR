@@ -258,14 +258,24 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
         run: |
           set -euo pipefail
-          if [[ ! "$TAG" =~ ^ps4-(alpha|beta)-((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
-            echo "::error::Use a release tag such as ps4-alpha-1.2.0 or ps4-beta-1.0.1"
+          # 2.0.0: a plain vX.Y.Z tag is the normal release, on both platforms,
+          # and is never marked pre-release. The old channel tags still work.
+          if [[ "$TAG" =~ ^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
+            channel=""
+            public_version="${BASH_REMATCH[1]}"
+            title="Prism $public_version"
+            pkg="prism-ps4-$public_version.pkg"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$TAG" =~ ^ps4-(alpha|beta)-((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
+            channel="${BASH_REMATCH[1]}"
+            public_version="${BASH_REMATCH[2]}"
+            title="Prism ${channel^} $public_version"
+            pkg="prism-ps4-$channel-$public_version.pkg"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Use a release tag such as v2.0.0, ps4-alpha-1.2.0 or ps4-beta-1.0.1"
             exit 1
           fi
-          channel="${BASH_REMATCH[1]}"
-          public_version="${BASH_REMATCH[2]}"
-          title="Prism ${channel^} $public_version"
-          pkg="prism-ps4-$channel-$public_version.pkg"
           sha256sum -c SHA256SUMS.txt
           mv "prism-ps4-$VERSION.pkg" "$pkg"
           sha256sum "$pkg" > SHA256SUMS.txt
@@ -321,7 +331,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ steps.naming.outputs.title }}
           body_path: release-body.md
-          prerelease: true
+          prerelease: ${{ steps.naming.outputs.prerelease == 'true' }}
           fail_on_unmatched_files: true
           files: |
             dist/prism-ps4-*.pkg

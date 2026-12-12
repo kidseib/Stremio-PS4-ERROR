@@ -919,4 +919,37 @@ bool fullscreen() {
 	return g_fullscreen;
 }
 
+std::string exe_dir() {
+	wchar_t buffer[MAX_PATH * 4];
+	const DWORD n = GetModuleFileNameW(nullptr, buffer, (DWORD)(sizeof(buffer) / sizeof(buffer[0])));
+	if (n == 0) return std::string();
+	std::wstring path(buffer, n);
+	const size_t slash = path.find_last_of(L"\\/");
+	if (slash == std::wstring::npos) return std::string();
+	path.erase(slash);
+	return narrow(path);
+}
+
+bool run_detached(const std::string &command) {
+	std::wstring cmdline = widen(command);
+	if (cmdline.empty()) return false;
+	STARTUPINFOW si = {};
+	si.cb = sizeof(si);
+	PROCESS_INFORMATION pi = {};
+	const BOOL ok = CreateProcessW(nullptr, &cmdline[0], nullptr, nullptr, FALSE,
+			DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr, nullptr, &si, &pi);
+	if (!ok) {
+		log("run_detached failed: error %lu", (unsigned long)GetLastError());
+		return false;
+	}
+	CloseHandle(pi.hThread);
+	CloseHandle(pi.hProcess);
+	return true;
+}
+
+bool install_package(const std::string &, std::string &why) {
+	why = "the PC installs Prism with its setup program";
+	return false;
+}
+
 } // namespace platform

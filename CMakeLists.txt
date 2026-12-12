@@ -59,6 +59,7 @@ add_executable(stremio_ps4
     src/core/system_profile.cpp
     src/core/data_migration.cpp
     src/core/stremio.cpp
+    src/core/update.cpp
     src/core/stream_selection.cpp
     src/core/subtitles.cpp
     src/providers/connection_store.cpp
@@ -209,6 +210,7 @@ if(STREMIO_TESTS)
         src/core/diagnostics.cpp
         src/core/data_migration.cpp
         src/core/stremio.cpp
+        src/core/update.cpp
         src/core/stream_selection.cpp
         src/core/subtitles.cpp
         src/core/charset.cpp
@@ -379,6 +381,7 @@ if(WIN32)
         src/core/system_profile.cpp
         src/core/data_migration.cpp
         src/core/stremio.cpp
+        src/core/update.cpp
         src/core/stream_selection.cpp
         src/core/subtitles.cpp
         src/providers/connection_store.cpp

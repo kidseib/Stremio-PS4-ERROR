@@ -480,4 +480,17 @@ bool replace_file(const std::string &source, const std::string &destination) {
 	return ::rename(source.c_str(), destination.c_str()) == 0;
 }
 
+std::string exe_dir() { return std::string(); } // the console mounts the app read-only
+
+bool run_detached(const std::string &) { return false; } // no shell on the console
+
+// An installed PS4 app cannot start the system Package Installer or GoldHEN:
+// the OpenOrbis SDK exposes no such call, and the console only runs a package
+// when the owner starts the install from Settings. Say so instead of pretending.
+bool install_package(const std::string &, std::string &why) {
+	why = "the console does not let an app start its installer; install the file with "
+		  "Settings > Debug Settings > Game > Package Installer";
+	return false;
+}
+
 } // namespace platform
