@@ -176,17 +176,21 @@ void on_file(http::Response &r) {
 	g_status.file = path;
 	platform::log("update: saved %zu bytes to %s", r.body.size(), path.c_str());
 
-#if !defined(_WIN32)
+#if defined(STREMIO_PS4)
 	// The console gives an installed app no way to start the Package Installer
 	// or GoldHEN. The file is here and the screen says so; the owner installs
-	// it with the console's own Package Installer. A development build on Linux
-	// has the same answer, for the same reason.
+	// it with the console's own Package Installer.
 	std::string why;
 	if (platform::install_package(path, why)) {
 		note(State::Ready, "Installing " + g_status.latest + " now");
 	} else {
 		note(State::Ready, "Saved to " + path + "; " + why);
 	}
+#elif !defined(_WIN32)
+	// A development build has no installer to hand the file to: the download is
+	// saved and named, and the owner installs it. This keeps the test target
+	// linked without a console or a Windows installer behind it.
+	note(State::Ready, "Saved to " + path + "; install it by hand");
 #else
 	const std::string folder = platform::exe_dir();
 	const std::string script = dir + "prism-update.cmd";
