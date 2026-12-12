@@ -277,7 +277,10 @@ jobs:
             exit 1
           fi
           sha256sum -c SHA256SUMS.txt
-          mv "prism-ps4-$VERSION.pkg" "$pkg"
+          # A normal vX.Y.Z release already has the public name, so a plain mv
+          # fails with "are the same file" and stopped the publish step before
+          # the release was made. Only rename when the names differ.
+          if [ "prism-ps4-$VERSION.pkg" != "$pkg" ]; then mv "prism-ps4-$VERSION.pkg" "$pkg"; fi
           sha256sum "$pkg" > SHA256SUMS.txt
           echo "title=$title" >> "$GITHUB_OUTPUT"
 
