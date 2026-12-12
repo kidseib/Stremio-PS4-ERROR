@@ -195,9 +195,28 @@ namespace {
 MouseTargets g_mouse_targets;
 }
 
-void mouse_begin_frame() { g_mouse_targets.begin(); }
+// 2.0.2: text fields say so, so the pointer can become an I-beam over them
+// and a hand over everything that takes a click.
+int g_text_ids[128];
+int g_text_count = 0;
+
+void mouse_begin_frame() {
+	g_mouse_targets.begin();
+	g_text_count = 0;
+}
 
 void mouse_target(int id, float x, float y, float w, float h) { g_mouse_targets.add(id, x, y, w, h); }
+
+void mouse_target_text(int id, float x, float y, float w, float h) {
+	g_mouse_targets.add(id, x, y, w, h);
+	if (g_text_count < (int)(sizeof(g_text_ids) / sizeof(g_text_ids[0]))) g_text_ids[g_text_count++] = id;
+}
+
+bool mouse_is_text(int id) {
+	for (int i = 0; i < g_text_count; i++)
+		if (g_text_ids[i] == id) return true;
+	return false;
+}
 
 int mouse_hit(float x, float y) { return g_mouse_targets.hit(x, y); }
 
@@ -283,6 +302,8 @@ void mouse_draw_back_pointer(Renderer &r, float x, float y) {
 }
 
 void mouse_draw_pointer(Renderer &r, float x, float y) {
+	// 2.0.2: the OS pointer is the Prism cursor now (platform::set_pointer); this
+	// drawn arrow is kept only for the debug hit pictures.
 	const float s = theme::S(24);
 	// A native arrow, drawn as a triangle fan: tip at the hot spot, a notch at
 	// the tail. A dark offset copy gives it an outline on bright artwork.

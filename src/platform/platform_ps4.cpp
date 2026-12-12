@@ -493,4 +493,7 @@ bool install_package(const std::string &, std::string &why) {
 	return false;
 }
 
+// The PS4 has no pointer to shape.
+void set_pointer(Pointer) {}
+
 } // namespace platform

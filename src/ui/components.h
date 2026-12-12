@@ -60,6 +60,9 @@ void avatar(Renderer &r, Font &font, const std::string &name, float x, float y, 
 // hover/click handlers. PS4 compiles all of this out.
 void mouse_begin_frame();
 void mouse_target(int id, float x, float y, float w, float h);
+// A field that takes typing: the pointer shows an I-beam over it.
+void mouse_target_text(int id, float x, float y, float w, float h);
+bool mouse_is_text(int id);
 int mouse_hit(float x, float y);
 // For the pointer log: how many targets this frame had, and one of them.
 int mouse_count();

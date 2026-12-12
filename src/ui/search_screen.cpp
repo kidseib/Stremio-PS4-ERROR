@@ -804,7 +804,7 @@ void SearchScreen::draw(Renderer &r) {
 
 	const float ring = area_ == FIELD ? 1.0f : 0.0f;
 #if !defined(STREMIO_PS4)
-	ui::mouse_target(MOUSE_FIELD_ID, margin_x(), content_top(), view_w(), query_h());
+	ui::mouse_target_text(MOUSE_FIELD_ID, margin_x(), content_top(), view_w(), query_h());
 #endif
 	ui::begin_focus(r, margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
 	r.rounded_rect(margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), theme::BASE_200);

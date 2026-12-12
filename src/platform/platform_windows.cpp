@@ -8,6 +8,10 @@
 // log line instead of opening a broken window.
 
 #include "platform.h"
+
+#include "cursor_data.h"
+
+#include <cstring>
 #include "platform_windows.h"
 
 #include "../render/gl.h"
@@ -490,8 +494,10 @@ bool init(int width, int height) {
 	}
 	// A PC window that cannot be dragged smaller than its content still reads.
 	SDL_SetWindowMinimumSize(g_window, 800, 450);
-	// Prism draws its own arrow, so the OS pointer must not sit on top of it.
-	SDL_ShowCursor(SDL_DISABLE);
+	// 2.0.2: the OS pointer is Prism's own cursor (see set_pointer), so it is
+	// shown and shaped here instead of being hidden and drawn by the app.
+	SDL_ShowCursor(SDL_ENABLE);
+	set_pointer(Pointer::Arrow);
 	SDL_SysWMinfo info;
 	SDL_VERSION(&info.version);
 	if (!SDL_GetWindowWMInfo(g_window, &info)) {
@@ -667,6 +673,37 @@ bool poll(uint32_t &held) {
 }
 
 const Mouse &mouse() { return g_mouse; }
+
+// One SDL cursor per shape, built on first use from the baked-in pixels. If a
+// build fails, the system cursor of the same shape stands in, so the pointer
+// is always visible and a click still lands where it is drawn.
+void set_pointer(Pointer shape) {
+	static bool tried[3] = { false, false, false };
+	static SDL_Cursor *cursors[3] = { nullptr, nullptr, nullptr };
+	static const char *names[3] = { "arrow", "hand", "text" };
+	int i = (int)shape;
+	if (i < 0 || i > 2) i = 0;
+	if (!tried[i]) {
+		tried[i] = true;
+		for (const CursorImage &img : kCursorImages) {
+			if (strcmp(img.name, names[i]) != 0 || img.size != 32) continue;
+			SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormatFrom((void *)img.rgba, img.size, img.size, 32,
+					img.size * 4, SDL_PIXELFORMAT_ABGR8888);
+			if (surface) {
+				cursors[i] = SDL_CreateColorCursor(surface, img.hot_x, img.hot_y);
+				SDL_FreeSurface(surface);
+			}
+			break;
+		}
+		if (!cursors[i]) {
+			const SDL_SystemCursor fallback = i == 2 ? SDL_SYSTEM_CURSOR_IBEAM
+					: i == 1 ? SDL_SYSTEM_CURSOR_HAND : SDL_SYSTEM_CURSOR_ARROW;
+			cursors[i] = SDL_CreateSystemCursor(fallback);
+			platform::log("pointer: %s could not be built, using the system one", names[i]);
+		}
+	}
+	if (cursors[i] && SDL_GetCursor() != cursors[i]) SDL_SetCursor(cursors[i]);
+}
 
 bool take_edit_key(EditKeyEvent &event) {
 	if (g_edit_keys.empty()) return false;

@@ -62,6 +62,13 @@ struct Mouse {
 
 const Mouse &mouse();
 
+// 2.0.2: the pointer is Prism's own. Arrow is the Prism mark (tip on the hot
+// spot), Hand is for a control that takes a click, Text is an I-beam for a
+// text field. A machine that cannot build one gets the system pointer back,
+// never an invisible one.
+enum class Pointer { Arrow, Hand, Text };
+void set_pointer(Pointer shape);
+
 // An editing key pressed while a text field is active. The field applies it;
 // it never also becomes a menu action, so Backspace edits and Escape leaves.
 enum class EditKey {

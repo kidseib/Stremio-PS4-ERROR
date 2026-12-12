@@ -386,7 +386,7 @@ void TextEntryScreen::draw(Renderer &r) {
 	ui::text_field(r, fonts_.card_title, field_, field_scroll_, margin_x(), field_top(), grid_w(), field_h(),
 			field_pad(), paint);
 #if !defined(STREMIO_PS4)
-	ui::mouse_target(MOUSE_FIELD_ID, margin_x(), field_top(), grid_w(), field_h());
+	ui::mouse_target_text(MOUSE_FIELD_ID, margin_x(), field_top(), grid_w(), field_h());
 #endif
 
 	for (const Key &k : keys_) {

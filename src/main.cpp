@@ -325,6 +325,12 @@ int main() {
 		const platform::Mouse &mouse = platform::mouse();
 		const int over = mouse.inside ? ui::mouse_hit(mouse.x, mouse.y) : -1;
 		ui::mouse_set_state(over, over, mouse.left_held);
+#if !defined(STREMIO_PS4)
+		// 2.0.2: the pointer shows what is under it: the Prism mark on empty
+		// space, a hand on a control, an I-beam on a field that takes typing.
+		platform::set_pointer(over < 0 ? platform::Pointer::Arrow
+				: (ui::mouse_is_text(over) ? platform::Pointer::Text : platform::Pointer::Hand));
+#endif
 		if (over != mouse_over) {
 			mouse_over = over;
 			top.mouse_hover(over);

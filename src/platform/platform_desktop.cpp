@@ -491,6 +491,10 @@ bool copy_text(const std::string &) {
 	return false;
 }
 
+// 2.0.2: the development window keeps the system pointer; only Windows draws
+// the Prism cursor.
+void set_pointer(Pointer) {}
+
 // Sign-in screens can open their address on the development build too. The
 // desktop standard opener is xdg-open; a failed call only reports false.
 bool open_url(const std::string &url) {

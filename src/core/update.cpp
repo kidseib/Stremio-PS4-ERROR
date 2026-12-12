@@ -17,7 +17,9 @@ namespace update {
 namespace {
 
 const char *RELEASES_URL = "https://api.github.com/repos/kidseib/Stremio-PS4-ERROR/releases/latest";
-const double CHECK_EVERY_SECONDS = 6 * 60 * 60; // six hours
+// 2.0.2: one automatic check a day, as asked. "Check now" in Settings runs one
+// at once when the wait is too long.
+const double CHECK_EVERY_SECONDS = 24 * 60 * 60; // once a day
 const size_t UPDATE_MAX_BODY = 256u * 1024u * 1024u;
 
 Status g_status;
@@ -149,7 +151,7 @@ void on_release(http::Response &r) {
 		g_result_text = g_status.message;
 		return;
 	}
-	note(State::Available, latest + " is available");
+	note(State::Available, "Version " + latest + " is ready: downloading and installing it now");
 	platform::log("update: %s is available (%s)", latest.c_str(), g_status.asset.c_str());
 	g_have_result = true;
 	g_result_newer = true;

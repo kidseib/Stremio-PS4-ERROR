@@ -511,9 +511,9 @@ void SettingsScreen::refresh_items() {
 
         header("Updates");
         add(VERSION, "This version", APP_VERSION);
-        add(CHECK_UPDATES, "Check for updates",
+        add(CHECK_UPDATES, "Check now",
                 update::status().message.empty() ? std::string("Not checked yet") : update::status().message);
-        add(AUTO_UPDATE, "Auto-update", update::auto_update_enabled() ? "On  \xC2\xB7  every 6 hours" : "Off");
+        add(AUTO_UPDATE, "Auto-update", update::auto_update_enabled() ? "On  \xC2\xB7  once a day" : "Off");
 
         header("About Prism");
         add(ABOUT, "About Prism", APP_VERSION);
