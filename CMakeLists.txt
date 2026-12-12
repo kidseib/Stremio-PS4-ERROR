@@ -318,11 +318,11 @@ endif() # NOT WIN32
 # Windows front end. The same sources as the console build where a file is
 # shared; the platform, renderer and HTTP layers are the Windows ones.
 # ---------------------------------------------------------------------------
-# 2.0.1: prism.exe carries its own icon and version block, so Windows shows
-# the Prism mark on the taskbar, in Alt-Tab and in the file's Properties.
-enable_language(RC)
-
 if(WIN32)
+    # 2.0.1: prism.exe carries its own icon and version block, so Windows shows
+    # the Prism mark on the taskbar, in Alt-Tab and in the file's Properties.
+    # Only on Windows: the Linux and PS4 builds have no windres.
+    enable_language(RC)
     # Windows x64 front end. MSYS2 UCRT64 provides SDL2, ANGLE, FreeType,
     # HarfBuzz and libiconv; see BUILD-WINDOWS.md. Networking uses WinHTTP, a
     # Windows system library. Playback is a "not ready" seam by default;
