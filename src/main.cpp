@@ -478,7 +478,9 @@ int main() {
 		static const char *hits_flag = std::getenv("PRISM_DEBUG_HITS");
 		const bool debug_hits = hits_flag && *hits_flag && std::string(hits_flag) != "0";
 		if (debug_hits) ui::mouse_draw_debug(renderer);
-		if (platform::mouse().visible) ui::mouse_draw_back_pointer(renderer, platform::mouse().x, platform::mouse().y);
+		// 2.0.3: no pointer is drawn here any more. The window itself carries the
+		// Prism cursor (platform::set_pointer), so drawing a sprite at the pointer
+		// position put two pointers on the screen at once.
 #endif
 		if (saver_active) {
 			const float fade = (float)std::min(1.0, (now - saver_since) / 0.6);
