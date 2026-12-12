@@ -674,35 +674,78 @@ bool poll(uint32_t &held) {
 
 const Mouse &mouse() { return g_mouse; }
 
-// One SDL cursor per shape, built on first use from the baked-in pixels. If a
-// build fails, the system cursor of the same shape stands in, so the pointer
-// is always visible and a click still lands where it is drawn.
+namespace {
+
+// A Windows cursor straight from the baked-in pixels, with the hot spot on the
+// pixel the generator chose. One mechanism only: this handle IS the pointer.
+HCURSOR build_cursor(const CursorImage &image) {
+	BITMAPV5HEADER header = {};
+	header.bV5Size = sizeof(header);
+	header.bV5Width = image.size;
+	header.bV5Height = -image.size; // top-down, like the pixel array
+	header.bV5Planes = 1;
+	header.bV5BitCount = 32;
+	header.bV5Compression = BI_BITFIELDS;
+	header.bV5RedMask = 0x00FF0000;
+	header.bV5GreenMask = 0x0000FF00;
+	header.bV5BlueMask = 0x000000FF;
+	header.bV5AlphaMask = 0xFF000000;
+	void *bits = nullptr;
+	HDC screen = GetDC(nullptr);
+	HBITMAP colour = CreateDIBSection(screen, (BITMAPINFO *)&header, DIB_RGB_COLORS, &bits, nullptr, 0);
+	ReleaseDC(nullptr, screen);
+	if (!colour || !bits) return nullptr;
+	unsigned char *out = (unsigned char *)bits;
+	const unsigned char *in = image.rgba;
+	const int count = image.size * image.size;
+	for (int i = 0; i < count; i++) {
+		// The array is RGBA; a 32-bit DIB wants BGRA in memory.
+		out[i * 4 + 0] = in[i * 4 + 2];
+		out[i * 4 + 1] = in[i * 4 + 1];
+		out[i * 4 + 2] = in[i * 4 + 0];
+		out[i * 4 + 3] = in[i * 4 + 3];
+	}
+	// The mask is not used when the colour bitmap has an alpha channel, but
+	// CreateIconIndirect wants one.
+	HBITMAP mask = CreateBitmap(image.size, image.size, 1, 1, nullptr);
+	ICONINFO info = {};
+	info.fIcon = FALSE;
+	info.xHotspot = image.hot_x;
+	info.yHotspot = image.hot_y;
+	info.hbmMask = mask;
+	info.hbmColor = colour;
+	HCURSOR cursor = CreateIconIndirect(&info);
+	DeleteObject(colour);
+	if (mask) DeleteObject(mask);
+	return cursor;
+}
+
+} // namespace
+
+// The window's class cursor is the Prism pointer, so Windows asks for it every
+// time the pointer enters the app and the system arrow never shows through.
 void set_pointer(Pointer shape) {
 	static bool tried[3] = { false, false, false };
-	static SDL_Cursor *cursors[3] = { nullptr, nullptr, nullptr };
+	static HCURSOR cursors[3] = { nullptr, nullptr, nullptr };
 	static const char *names[3] = { "arrow", "hand", "text" };
 	int i = (int)shape;
 	if (i < 0 || i > 2) i = 0;
 	if (!tried[i]) {
 		tried[i] = true;
-		for (const CursorImage &img : kCursorImages) {
-			if (strcmp(img.name, names[i]) != 0 || img.size != 32) continue;
-			SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormatFrom((void *)img.rgba, img.size, img.size, 32,
-					img.size * 4, SDL_PIXELFORMAT_ABGR8888);
-			if (surface) {
-				cursors[i] = SDL_CreateColorCursor(surface, img.hot_x, img.hot_y);
-				SDL_FreeSurface(surface);
-			}
+		for (const CursorImage &image : kCursorImages) {
+			if (strcmp(image.name, names[i]) != 0 || image.size != 32) continue;
+			cursors[i] = build_cursor(image);
 			break;
 		}
 		if (!cursors[i]) {
-			const SDL_SystemCursor fallback = i == 2 ? SDL_SYSTEM_CURSOR_IBEAM
-					: i == 1 ? SDL_SYSTEM_CURSOR_HAND : SDL_SYSTEM_CURSOR_ARROW;
-			cursors[i] = SDL_CreateSystemCursor(fallback);
+			const char *fallback = i == 2 ? IDC_IBEAM : i == 1 ? IDC_HAND : IDC_ARROW;
+			cursors[i] = (HCURSOR)LoadCursorA(nullptr, fallback);
 			platform::log("pointer: %s could not be built, using the system one", names[i]);
 		}
 	}
-	if (cursors[i] && SDL_GetCursor() != cursors[i]) SDL_SetCursor(cursors[i]);
+	if (!cursors[i]) return;
+	if (g_hwnd) SetClassLongPtrW(g_hwnd, GCLP_HCURSOR, (LONG_PTR)cursors[i]);
+	SetCursor(cursors[i]);
 }
 
 bool take_edit_key(EditKeyEvent &event) {
