@@ -24,6 +24,9 @@ PINK = (0xE0, 0x8B, 0xFF)
 INK = (0x1B, 0x0E, 0x24)      # the mark's own dark, for outlines on light pages
 
 SIZES = (32, 48)
+# 2.0.4: the same lean as the Windows arrow - the tip up and to the left, the
+# body falling down and to the right. Degrees, turned counter-clockwise.
+LEAN = -30.0
 
 
 def read_png(path):
@@ -98,6 +101,77 @@ def mark_pixels(path):
     return [row[left:right + 1] for row in kept[top:bottom + 1]]
 
 
+def rotate_nearest(pixels, degrees):
+    """Rotate counter-clockwise, sampling the nearest pixel; then crop tight.
+
+    For the arrow the lean matters: the Windows pointer has its tip up and to
+    the left, so the mark is turned by LEAN degrees until its point agrees.
+    """
+    import math
+    height = len(pixels)
+    width = len(pixels[0])
+    radians = math.radians(degrees)
+    cos_a, sin_a = math.cos(radians), math.sin(radians)
+    cx, cy = (width - 1) / 2.0, (height - 1) / 2.0
+    # Rotate the four corners to learn the new bounds.
+    corners = [(-cx, -cy), (width - 1 - cx, -cy), (-cx, height - 1 - cy), (width - 1 - cx, height - 1 - cy)]
+    xs = [x * cos_a - y * sin_a for x, y in corners]
+    ys = [x * sin_a + y * cos_a for x, y in corners]
+    out_w = int(round(max(xs) - min(xs))) + 1
+    out_h = int(round(max(ys) - min(ys))) + 1
+    out = []
+    for y in range(out_h):
+        row = []
+        for x in range(out_w):
+            dx = x + min(xs) + 0.5
+            dy = y + min(ys) + 0.5
+            sx = int(round(cx + dx * cos_a + dy * sin_a))
+            sy = int(round(cy - dx * sin_a + dy * cos_a))
+            if 0 <= sx < width and 0 <= sy < height:
+                row.append(pixels[sy][sx])
+            else:
+                row.append((0, 0, 0, 0))
+        out.append(row)
+    # Crop to what is left after the turn.
+    xs = [x for row in out for x, p in enumerate(row) if p[3]]
+    ys = [y for y, row in enumerate(out) for p in row if p[3]]
+    if not xs:
+        return [[(0, 0, 0, 0)]]
+    return [row[min(xs):max(xs) + 1] for row in out[min(ys):max(ys) + 1]]
+
+
+def keep_main_shape(pixels):
+    """Drop specks that the turn left behind, so 32 px stays readable.
+
+    Only the biggest group of touching pixels is kept: the mark, with anything
+    still attached to it. Nothing inside the shape moves.
+    """
+    height = len(pixels)
+    width = len(pixels[0])
+    seen = [[False] * width for _ in range(height)]
+    best = []
+    for y0 in range(height):
+        for x0 in range(width):
+            if seen[y0][x0] or not pixels[y0][x0][3]:
+                continue
+            group = []
+            stack = [(x0, y0)]
+            seen[y0][x0] = True
+            while stack:
+                x, y = stack.pop()
+                group.append((x, y))
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        xx, yy = x + dx, y + dy
+                        if 0 <= xx < width and 0 <= yy < height and not seen[yy][xx] and pixels[yy][xx][3]:
+                            seen[yy][xx] = True
+                            stack.append((xx, yy))
+            if len(group) > len(best):
+                best = group
+    keep = set(best)
+    return [[p if (x, y) in keep else (0, 0, 0, 0) for x, p in enumerate(row)] for y, row in enumerate(pixels)]
+
+
 def scale_nearest(pixels, width, height):
     """Nearest-neighbour: every output pixel copies one input pixel."""
     src_h = len(pixels)
@@ -115,6 +189,7 @@ def scale_nearest(pixels, width, height):
 
 def arrow_at(mark, size):
     """The mark at `size` px on its longest side, canvas `size` x `size`."""
+    mark = keep_main_shape(rotate_nearest(mark, LEAN))
     src_h = len(mark)
     src_w = len(mark[0])
     if src_w >= src_h:
@@ -148,6 +223,11 @@ def fill(canvas, rect, colour):
 
 
 def draw_hand(size):
+    canvas, hx, hy = draw_hand_upright(size)
+    return finish(canvas, hx, hy)
+
+
+def draw_hand_upright(size):
     u = size / 32.0
     r = lambda v: int(round(v * u))
     c = new_canvas(size)
@@ -168,6 +248,11 @@ def draw_hand(size):
 
 
 def draw_text(size):
+    canvas, hx, hy = draw_text_upright(size)
+    return finish(canvas, hx, hy)
+
+
+def draw_text_upright(size):
     u = size / 32.0
     r = lambda v: int(round(v * u))
     c = new_canvas(size)
@@ -182,6 +267,26 @@ def draw_text(size):
                     if 0 <= yy < size and 0 <= xx < size and not c[yy][xx][3]:
                         c[yy][xx] = (INK[0], INK[1], INK[2], 255)
     return c, size // 2, size // 2
+
+
+def finish(canvas, hx, hy):
+    """The same lean as the arrow, then the hot spot measured on the result.
+
+    The spot is the middle of the top row of the turned picture, so it is the
+    point the user aims with and not a leftover from the upright drawing.
+    """
+    turned = keep_main_shape(rotate_nearest(canvas, LEAN))
+    height = len(turned)
+    width = len(turned[0])
+    size = max(width, height)
+    scale = min(1.0, 32.0 / size)
+    if scale < 1.0:
+        turned = scale_nearest(turned, max(1, int(round(width * scale))), max(1, int(round(height * scale))))
+        width = len(turned[0])
+        height = len(turned)
+    top = next((y for y in range(height) if any(p[3] for p in turned[y])), 0)
+    xs = [x for x, p in enumerate(turned[top]) if p[3]]
+    return turned, (xs[0] + xs[-1] + 1) // 2, top
 
 
 def to_array(name, canvas):

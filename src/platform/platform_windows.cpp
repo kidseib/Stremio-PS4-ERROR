@@ -676,6 +676,56 @@ const Mouse &mouse() { return g_mouse; }
 
 namespace {
 
+// The one pointer the window shows, and the window procedure that keeps it.
+HCURSOR g_pointer_cursor = nullptr;
+WNDPROC g_original_proc = nullptr;
+
+// The window answers its own set-cursor message with the Prism picture and says
+// "handled", so Windows never draws its arrow over the mark. The client area,
+// the video surface and the empty part of the window all take this path.
+// Resize, a new window and a focus change put the same picture back.
+int g_pointer_logs = 0;
+
+LRESULT CALLBACK cursor_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+	switch (message) {
+		case WM_SETCURSOR: {
+			const UINT where = LOWORD(lparam);
+			const bool ours = where == HTCLIENT || where == HTNOWHERE || where == HTTRANSPARENT;
+			if (g_pointer_cursor && ours) {
+				SetCursor(g_pointer_cursor);
+				if (g_pointer_logs < 8) {
+					g_pointer_logs++;
+					platform::log("pointer: WM_SETCURSOR location %u -> handle %p, handled so no system arrow", (unsigned)where,
+							(void *)g_pointer_cursor);
+				}
+				return TRUE;
+			}
+			break;
+		}
+		case WM_SIZE:
+		case WM_ACTIVATE:
+		case WM_WINDOWPOSCHANGED:
+		case WM_SHOWWINDOW:
+			if (g_pointer_cursor) {
+				SetClassLongPtrW(hwnd, GCLP_HCURSOR, (LONG_PTR)g_pointer_cursor);
+				SetCursor(g_pointer_cursor);
+				if (message == WM_ACTIVATE && g_pointer_logs < 8) {
+					g_pointer_logs++;
+					platform::log("pointer: focus change (%s) -> handle %p",
+							LOWORD(wparam) == WA_INACTIVE ? "lost" : "gained", (void *)g_pointer_cursor);
+				}
+			}
+			break;
+		default: break;
+	}
+	return CallWindowProcW(g_original_proc, hwnd, message, wparam, lparam);
+}
+
+void install_cursor_proc(HWND hwnd) {
+	if (g_original_proc) return;
+	g_original_proc = (WNDPROC)SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)cursor_proc);
+}
+
 // A Windows cursor straight from the baked-in pixels, with the hot spot on the
 // pixel the generator chose. One mechanism only: this handle IS the pointer.
 HCURSOR build_cursor(const CursorImage &image) {
@@ -722,29 +772,77 @@ HCURSOR build_cursor(const CursorImage &image) {
 
 } // namespace
 
+void set_pointer_shape(Pointer shape, bool from_test);
+
+// PRISM_POINTER_TEST=1 asks the window for each shape once at startup and logs
+// the handle it sets, so the three pictures can be checked without a real
+// mouse. Nothing else changes, and a normal run never takes this path.
+void pointer_self_test() {
+	static bool done = false;
+	if (done) return;
+	done = true;
+	const char *flag = std::getenv("PRISM_POINTER_TEST");
+	if (!flag || !*flag) return;
+	const Pointer order[4] = { Pointer::Arrow, Pointer::Hand, Pointer::Text, Pointer::Arrow };
+	const char *names[3] = { "arrow", "hand", "text" };
+	for (const Pointer p : order) {
+		set_pointer_shape(p, true);
+		const HCURSOR now = GetCursor();
+		platform::log("pointer test: asked for %s, window now reports handle %p", names[(int)p], (void *)now);
+	}
+}
+
 // The window's class cursor is the Prism pointer, so Windows asks for it every
 // time the pointer enters the app and the system arrow never shows through.
+//
+// 2.0.4: all three are built once, and the window is only touched when the
+// shape actually changes. Rebuilding or resetting the cursor on every frame
+// made the pointer flicker while it hovered something clickable.
 void set_pointer(Pointer shape) {
-	static bool tried[3] = { false, false, false };
+	set_pointer_shape(shape, false);
+	pointer_self_test();
+}
+
+void set_pointer_shape(Pointer shape, bool from_test) {
+	static bool built = false;
 	static HCURSOR cursors[3] = { nullptr, nullptr, nullptr };
+	static int current = -1;
 	static const char *names[3] = { "arrow", "hand", "text" };
 	int i = (int)shape;
 	if (i < 0 || i > 2) i = 0;
-	if (!tried[i]) {
-		tried[i] = true;
-		for (const CursorImage &image : kCursorImages) {
-			if (strcmp(image.name, names[i]) != 0 || image.size != 32) continue;
-			cursors[i] = build_cursor(image);
-			break;
+	if (!built) {
+		built = true;
+		for (int k = 0; k < 3; k++) {
+			for (const CursorImage &image : kCursorImages) {
+				if (strcmp(image.name, names[k]) != 0 || image.size != 32) continue;
+				cursors[k] = build_cursor(image);
+				break;
+			}
+			if (!cursors[k]) {
+				const char *fallback = k == 2 ? IDC_IBEAM : k == 1 ? IDC_HAND : IDC_ARROW;
+				cursors[k] = (HCURSOR)LoadCursorA(nullptr, fallback);
+				platform::log("pointer: %s could not be built, using the system one", names[k]);
+			}
 		}
-		if (!cursors[i]) {
-			const char *fallback = i == 2 ? IDC_IBEAM : i == 1 ? IDC_HAND : IDC_ARROW;
-			cursors[i] = (HCURSOR)LoadCursorA(nullptr, fallback);
-			platform::log("pointer: %s could not be built, using the system one", names[i]);
-		}
+		platform::log("pointer: three cursors built once (%s, %s, %s)",
+				cursors[0] ? "arrow" : "none", cursors[1] ? "hand" : "none", cursors[2] ? "text" : "none");
 	}
+	static bool class_set = false;
+	// 2.0.4: the window procedure below answers WM_SETCURSOR with this handle,
+	// so SDL never puts its own arrow back over the Prism picture.
+	g_pointer_cursor = cursors[i];
+	// Nothing to do only when the shape is the same AND the window already has
+	// it. The first call can come before the window exists, so it is repeated
+	// until the class cursor really holds the Prism picture.
+	if (i == current && class_set) return;
 	if (!cursors[i]) return;
-	if (g_hwnd) SetClassLongPtrW(g_hwnd, GCLP_HCURSOR, (LONG_PTR)cursors[i]);
+	current = i;
+	if (!from_test) platform::log("pointer: shape %s, handle %p", names[i], (void *)cursors[i]);
+	if (g_hwnd) {
+		SetClassLongPtrW(g_hwnd, GCLP_HCURSOR, (LONG_PTR)cursors[i]);
+		class_set = true;
+		install_cursor_proc(g_hwnd);
+	}
 	SetCursor(cursors[i]);
 }
 
