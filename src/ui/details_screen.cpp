@@ -426,6 +426,18 @@ void DetailsScreen::refilter() {
 	const auto still_present = std::find(visible_.begin(), visible_.end(), prior);
 	streams_list_.selected = still_present == visible_.end() ? 0 : static_cast<int>(still_present - visible_.begin());
 	streams_list_.focus.resize(visible_.size(), 0.0f);
+	// The "Best Match" tag is worked out once per list, not once per drawn row.
+	// draw() used to call best_index() for every row, so each frame copied and
+	// sorted the whole visible list for each row: a 1105-source title cost
+	// O(n^2 log n) per frame and could stall the interface on slower hardware.
+	best_stream_ = -1;
+	if (!visible_.empty()) {
+		std::vector<smart::Assessment> ordered;
+		ordered.reserve(visible_.size());
+		for (int i : visible_) ordered.push_back(assessments_[i]);
+		const int pick = smart::best_candidate(ordered, smart_settings_.preferred_height);
+		if (pick >= 0) best_stream_ = visible_[pick];
+	}
 	if (!streams_loading_ && !streams_.empty()) streams_status_ = visible_.empty() ?
 			"No compatible results in this view. Press Square to show all." : "";
 }
@@ -1515,7 +1527,7 @@ void DetailsScreen::draw(Renderer &r) {
 		// Only the source Play Best would start is "Best Match"; the other
 		// compatible ones read "Compatible", so the ranked order is visible at a
 		// glance instead of every row claiming to be the best.
-		if (i == best_index()) {
+		if (i == best_stream_) {
 			row.tag = "Best Match";
 			rating_colours(smart::Rating::Recommended, row.tag_bg, row.tag_fg);
 		} else if (assessment.rating == smart::Rating::Recommended) {

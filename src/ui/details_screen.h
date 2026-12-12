@@ -82,6 +82,9 @@ private:
 	void toggle_collection(bool favorite, bool library = false);
 	void toggle_watched();
 	int best_index() const;
+	// The stream index the "Best Match" tag belongs to, worked out in refilter()
+	// so draw() reads one number instead of re-ranking the list per row.
+	int best_stream_ = -1;
 	void toggle_library();
 	// One row of a list: a title, an optional second line, greyed out if
 	// `muted`.
