@@ -318,6 +318,10 @@ endif() # NOT WIN32
 # Windows front end. The same sources as the console build where a file is
 # shared; the platform, renderer and HTTP layers are the Windows ones.
 # ---------------------------------------------------------------------------
+# 2.0.1: prism.exe carries its own icon and version block, so Windows shows
+# the Prism mark on the taskbar, in Alt-Tab and in the file's Properties.
+enable_language(RC)
+
 if(WIN32)
     # Windows x64 front end. MSYS2 UCRT64 provides SDL2, ANGLE, FreeType,
     # HarfBuzz and libiconv; see BUILD-WINDOWS.md. Networking uses WinHTTP, a
@@ -438,6 +442,21 @@ if(WIN32)
         src/video/video_player_windows.cpp
     )
     set_target_properties(prism_win PROPERTIES OUTPUT_NAME prism)
+
+    # The resource script is generated from VERSION, so the file's Properties
+    # page and the app always agree; the icon is the shared Prism mark.
+    string(REPLACE "." ";" PRISM_VERSION_PARTS "${APP_VERSION}")
+    list(GET PRISM_VERSION_PARTS 0 PRISM_VER_MAJOR)
+    list(GET PRISM_VERSION_PARTS 1 PRISM_VER_MINOR)
+    list(GET PRISM_VERSION_PARTS 2 PRISM_VER_PATCH)
+    set(APP_VER_MAJOR ${PRISM_VER_MAJOR})
+    set(APP_VER_MINOR ${PRISM_VER_MINOR})
+    set(APP_VER_PATCH ${PRISM_VER_PATCH})
+    set(APP_VER_BUILD 0)
+    set(APP_ICON_PATH "${CMAKE_SOURCE_DIR}/assets/prism.ico")
+    configure_file(${CMAKE_SOURCE_DIR}/src/platform/prism_win.rc.in
+        ${CMAKE_BINARY_DIR}/prism_win.rc @ONLY)
+    target_sources(prism_win PRIVATE ${CMAKE_BINARY_DIR}/prism_win.rc)
     # qrcodegen draws the QR codes the console's sign-in screens show; the
     # same library and the same screen serve the Windows build.
     target_include_directories(prism_win PRIVATE third_party/stb third_party/qrcodegen)

@@ -260,13 +260,10 @@ void check() {
 
 void tick(double now_seconds) {
 	if (g_next_check < 0) {
-		g_next_check = now_seconds + 8.0; // a little after the first frame
-		if (auto_update_enabled()) {
-			long long last = 0;
-			if (read_check_time(last) && platform::unix_time() - last < (long long)CHECK_EVERY_SECONDS) {
-				g_next_check = now_seconds + CHECK_EVERY_SECONDS; // checked recently
-			}
-		}
+		// A start always checks once, a few seconds after the first frame, even
+		// when the last check was minutes ago: that is what makes a new release
+		// appear without anyone asking. The stamp only spaces the repeats.
+		g_next_check = now_seconds + 8.0;
 		return;
 	}
 	if (!auto_update_enabled() || g_busy) return;

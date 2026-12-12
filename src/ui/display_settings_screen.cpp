@@ -173,7 +173,11 @@ void DisplaySettingsScreen::mouse_up(int target, float x, float y) {
 
 void DisplaySettingsScreen::mouse_wheel(float delta) {
 	if (delta == 0) return;
-	selected_ = std::clamp(selected_ + (delta > 0 ? -1 : 1), 0, (int)ROWS - 1);
+	// 2.0.1: the wheel moves the view, not the selected row, and the view then
+	// stays where the wheel put it for a moment instead of easing back.
+	scroll_ -= delta * S(70);
+	scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, body_content_h() - body_view_h()));
+	wheel_hold_ = 1.5f;
 }
 #endif
 
@@ -209,7 +213,10 @@ void DisplaySettingsScreen::update(double dt, uint32_t pressed) {
 	const float step = row_h() + row_gap();
 	const float start = selected_ == SCALE ? 0.0f : block_h() + S(18) + (selected_ - 1) * step;
 	const float size = selected_ == SCALE ? block_h() : row_h();
-	scroll_ = ui::follow(scroll_, start, size, body_view_h(), dt);
+	// The wheel owns the view for a moment; otherwise the view follows the row
+	// the keys or the pointer selected, as before.
+	if (wheel_hold_ > 0) wheel_hold_ -= (float)dt;
+	else scroll_ = ui::follow(scroll_, start, size, body_view_h(), dt);
 	scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, body_content_h() - body_view_h()));
 }
 

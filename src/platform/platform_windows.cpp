@@ -467,6 +467,23 @@ bool init(int width, int height) {
 	g_window = SDL_CreateWindow("Prism " APP_VERSION, win_x, win_y, ww, wh,
 			SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 	log("window: %d display(s), opened at %d,%d %dx%d", display_count, win_x, win_y, ww, wh);
+	if (g_window) {
+		// 2.0.1: the taskbar button and Alt-Tab take the icon from the window, not
+		// from the file, so set both sizes from the icon resource inside prism.exe.
+		SDL_SysWMinfo wm;
+		SDL_VERSION(&wm.version);
+		if (SDL_GetWindowWMInfo(g_window, &wm)) {
+			HWND hwnd = wm.info.win.window;
+			HINSTANCE instance = GetModuleHandleW(nullptr);
+			HICON big = (HICON)LoadImageW(instance, MAKEINTRESOURCEW(101), IMAGE_ICON,
+					GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
+			HICON small = (HICON)LoadImageW(instance, MAKEINTRESOURCEW(101), IMAGE_ICON,
+					GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+			if (big) SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)big);
+			if (small) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)small);
+			log("window icon: %s", (big && small) ? "set from the program icon" : "not available");
+		}
+	}
 	if (!g_window) {
 		log("SDL_CreateWindow failed: %s", SDL_GetError());
 		return false;

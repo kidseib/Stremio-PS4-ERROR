@@ -607,6 +607,34 @@ void SettingsScreen::activate() {
 	}
 }
 
+float SettingsScreen::row_height(int i) const {
+	return items_[i].header ? S(34) : item_h() + item_gap();
+}
+
+float SettingsScreen::row_top(int i) const {
+	float y = 0;
+	for (int k = 0; k < i && k < (int)items_.size(); k++) y += row_height(k);
+	return y;
+}
+
+float SettingsScreen::list_height() const { return row_top((int)items_.size()); }
+
+float SettingsScreen::view_height() const { return std::max(S(80), theme::canvas_h() - S(96) - items_top()); }
+
+void SettingsScreen::clamp_scroll() {
+	scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, list_height() - view_height()));
+}
+
+// Keys move the selection, so the row they land on must come into view. Only
+// this path moves the view for the selection; a click or the wheel never does.
+void SettingsScreen::reveal(int i) {
+	clamp_scroll();
+	const float top = row_top(i), h = row_height(i);
+	if (top - scroll_ < 0) scroll_ = top;
+	else if (top + h - scroll_ > view_height()) scroll_ = top + h - view_height();
+	clamp_scroll();
+}
+
 void SettingsScreen::step_row(int direction) {
         int next = index_;
         for (;;) {
@@ -641,8 +669,14 @@ void SettingsScreen::update(double dt, uint32_t pressed) {
 		}
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
 	} else {
-		if (pressed & platform::BUTTON_UP) index_ = std::max(0, index_ - 1);
-		if (pressed & platform::BUTTON_DOWN) index_ = std::min((int)items_.size() - 1, index_ + 1);
+		if (pressed & platform::BUTTON_UP) {
+			index_ = std::max(0, index_ - 1);
+			reveal(index_);
+		}
+		if (pressed & platform::BUTTON_DOWN) {
+			index_ = std::min((int)items_.size() - 1, index_ + 1);
+			reveal(index_);
+		}
 		if (pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN)) sign_out_armed_ = 0;
 		if (items_[index_].action == THEME && (pressed & (platform::BUTTON_LEFT | platform::BUTTON_RIGHT))) {
 			const int step = pressed & platform::BUTTON_LEFT ? -1 : 1;
@@ -677,15 +711,18 @@ void SettingsScreen::draw(Renderer &r) {
                 return items_[i].header ? S(34) : item_h() + item_gap();
         };
         const float bottom = theme::canvas_h() - S(96);
-        int first = index_;
-        float used = row_height(index_);
-        while (first > 0 && used + row_height(first - 1) <= bottom - items_top()) {
-                first--;
-                used += row_height(first);
-        }
-        float y = items_top();
-        for (int i = first; i < (int)items_.size() && y + row_height(i) <= bottom; i++) {
+        // The view follows its own offset, clamped to the list. A redraw cannot
+        // move it, and the wheel cannot change which row is selected.
+        clamp_scroll();
+        float y = items_top() - scroll_;
+        for (int i = 0; i < (int)items_.size(); i++) {
                 const Item &item = items_[i];
+                // A row outside the view is neither drawn nor a click target, so a
+                // scrolled-off row cannot take a click meant for what is shown.
+                if (y + row_height(i) < items_top() - S(2) || y > bottom) {
+                        y += row_height(i);
+                        continue;
+                }
                 if (item.header) {
                         r.text(fonts_.small, item.label, margin_x() + S(4), y + S(24), theme::BASE_CONTENT_MUTED);
                         y += row_height(i);
@@ -762,10 +799,11 @@ bool SettingsScreen::mouse_click(int target) {
 
 void SettingsScreen::mouse_wheel(float delta) {
 	if (delta == 0) return;
-	// The wheel moves the list, never the rail, and cancels a pending sign-out
-	// the same way Up / Down does.
-	on_bar_ = false;
-	sign_out_armed_ = 0;
-	step_row(delta > 0 ? -1 : 1);
+	// 2.0.1: the wheel moves the view only. It used to step the selected row,
+	// and every redraw then re-centred the list on that row, so a scroll jumped
+	// back to the top. The selection, the rail and a pending sign-out are left
+	// alone; only the offset changes, and it is clamped to the list.
+	scroll_ -= delta * S(70);
+	clamp_scroll();
 }
 #endif

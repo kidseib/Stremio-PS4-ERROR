@@ -27,6 +27,11 @@
 #ifndef OutDir
   #define OutDir "dist"
 #endif
+; The Prism icon, passed by build_installer.ps1. Setup.exe and both shortcuts
+; use it, and prism.exe carries the same icon inside itself.
+#ifndef IconFile
+  #define IconFile "prism.ico"
+#endif
 
 [Setup]
 ; One fixed AppId per product: this is what makes an update replace the
@@ -53,6 +58,7 @@ OutputBaseFilename=Prism-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile={#IconFile}
 UninstallDisplayName=Prism
 UninstallDisplayIcon={app}\prism.exe
 ; Ask a running Prism to close before the files are replaced.
@@ -79,11 +85,12 @@ Source: "{#StageDir}\prism.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; their own dependencies. Nothing else has to be installed first.
 Source: "{#StageDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\icon0.png"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#StageDir}\prism.ico"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#StageDir}\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Prism"; Filename: "{app}\prism.exe"
-Name: "{autodesktop}\Prism"; Filename: "{app}\prism.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Prism"; Filename: "{app}\prism.exe"; IconFilename: "{app}\prism.ico"
+Name: "{autodesktop}\Prism"; Filename: "{app}\prism.exe"; IconFilename: "{app}\prism.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\prism.exe"; Description: "{cm:LaunchProgram,Prism}"; Flags: nowait postinstall skipifsilent

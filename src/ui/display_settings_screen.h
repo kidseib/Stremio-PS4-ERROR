@@ -57,4 +57,5 @@ private:
 	float drag_x_ = 0, drag_w_ = 1;
 	// The body scrolls when the scale makes it taller than the window.
 	float scroll_ = 0;
+	float wheel_hold_ = 0; // seconds the wheel keeps the view where it put it
 };

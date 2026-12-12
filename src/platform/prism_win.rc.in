@@ -1,0 +1,43 @@
+// Windows resources for prism.exe: the program icon and its version block.
+//
+// CMake fills this in (configure_file) from the VERSION file, so the numbers
+// here always match the build and this file never carries a version of its
+// own.
+//
+// The icon holds 16, 32, 48 and 256 px. Windows takes the size it needs, so
+// the taskbar, Alt-Tab, the file list, the desktop shortcut and the program's
+// Properties page all show the Prism mark instead of a blank page.
+
+#include <windows.h>
+
+#define IDI_APP 101
+
+IDI_APP ICON "@APP_ICON_PATH@"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @APP_VER_MAJOR@, @APP_VER_MINOR@, @APP_VER_PATCH@, @APP_VER_BUILD@
+ PRODUCTVERSION @APP_VER_MAJOR@, @APP_VER_MINOR@, @APP_VER_PATCH@, @APP_VER_BUILD@
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Prism"
+            VALUE "FileDescription", "Prism - unified media center"
+            VALUE "FileVersion", "@APP_VERSION@"
+            VALUE "InternalName", "prism"
+            VALUE "OriginalFilename", "prism.exe"
+            VALUE "ProductName", "Prism"
+            VALUE "ProductVersion", "@APP_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

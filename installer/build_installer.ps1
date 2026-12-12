@@ -85,6 +85,11 @@ try {
     Copy-Item $assets (Join-Path $stage "assets") -Recurse
     $icon = Join-Path $repo "sce_sys\icon0.png"
     if (Test-Path $icon) { Copy-Item $icon $stage }
+    # 2.0.1: the same mark as a Windows icon, used by Setup.exe and by both
+    # shortcuts; prism.exe carries its own copy compiled in.
+    $ico = Join-Path $repo "assets\prism.ico"
+    if (-not (Test-Path $ico)) { throw "assets\prism.ico is missing; run tools/make_ico.py" }
+    Copy-Item $ico $stage
 
     $fileCount = @(Get-ChildItem -Path $stage -Recurse -File).Count
     Write-Host "staged $fileCount files from $buildDir"
@@ -92,7 +97,7 @@ try {
     # --- Compile -------------------------------------------------------------
     $iss = Join-Path $PSScriptRoot "Prism.iss"
     $log = Join-Path $outDir "installer-build.log"
-    & $Iscc "/DAppVersion=$version" "/DStageDir=$stage" "/DOutDir=$outDir" "/O$outDir" "/Qp" $iss
+    & $Iscc "/DAppVersion=$version" "/DStageDir=$stage" "/DOutDir=$outDir" "/O$outDir" "/DIconFile=$stage\prism.ico" "/Qp" $iss
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE (see $log)" }
 }
 finally {

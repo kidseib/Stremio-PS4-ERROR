@@ -24,6 +24,14 @@ private:
 	};
 	void refresh_items();
 	void activate();
+	// 2.0.1: the list scrolls by itself. The wheel moves the view and never the
+	// selected row, so the list cannot snap back to the row under the pointer.
+	float row_height(int i) const;
+	float row_top(int i) const;
+	float list_height() const;
+	float view_height() const;
+	void clamp_scroll();
+	void reveal(int i);
 	void step_scale(int steps);
 	void step_rail(int steps);
 	void step_row(int direction);
@@ -40,6 +48,7 @@ private:
 	tabs::TabBar bar_{ tabs::SETTINGS };
 	std::vector<Item> items_;
 	int index_ = 0;
+	float scroll_ = 0; // first pixel of the list hidden above the view
 	bool on_bar_ = false;
 	float sign_out_armed_ = 0; // seconds left to confirm sign-out
 	bool avplayer_ = false;
