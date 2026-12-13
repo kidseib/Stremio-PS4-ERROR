@@ -74,6 +74,32 @@ and produces an `.nro`. **Nothing has run on a real Switch.**
 for about 3.2 GB; hbmenu from the Album gives applet mode, about 425 MB, and
 Prism then runs with small caches.
 
+### Phase 2: the video seam (13 December 2026)
+
+One seam, local file only, no audio and no network, as the owner asked.
+
+- `src/video/video_player_switch.cpp` is now a real backend: FFmpeg opens the
+  file, decodes it with the console's hardware decoder (`AV_HWDEVICE_TYPE_NVTEGRA`,
+  the Tegra NVDEC carried by devkitPro's switch-ffmpeg portlib), transfers each
+  NV12 frame out of NVMAP, converts it to RGBA with libswscale and uploads it
+  through the same `Texture` path as the PS4 and desktop players. Decoding runs
+  on its own thread; only the upload touches GL.
+- If the console refuses the decoder, FFmpeg falls back to the CPU and the log
+  says so; the same texture path still works, slowly.
+- **To see it:** copy an H.264 file to `sdmc:/switch/prism/test.mp4` and press
+  **+** on Home. `StreamItem::playable_url()` accepts an `sdmc:/` path on this
+  build only, so nothing else can reach the file path.
+- `Makefile.switch` now links libavformat, libavcodec, libavutil, libswscale,
+  libdav1d and libswresample (plus fribidi/libass when the portlibs have them).
+  The `.nro` grows from **10,880,987 to 24,618,971 bytes**.
+- Proven here: the Switch build links and the ELF contains `ff_h264_nvtegra_hwaccel`,
+  `ff_hwcontext_type_nvtegra` and `av_nvtegra_channel_open`, so the hardware path
+  is in the binary; the desktop build still links; 350 unit tests still pass;
+  `tools/check_sources.py` passes.
+- **Not proven:** that the decoder opens a channel on a real console, that frames
+  reach the screen, and the conversion speed. No console here. Audio output and
+  network video are the next steps, then the zero-copy EGLImage import.
+
 **Deliberately not done:** FFmpeg and the video path, a forwarder NSP
 (`hacbrewpack` needs the console's `prod.keys`), the multi-byte code pages, and
 any Play/Stream promise in the UI.

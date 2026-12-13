@@ -3,11 +3,12 @@
 Study only. No port work was started. Written from the code in this repo at
 version 2.0.8 (48,145 lines under `src/`), read on 13 December 2026.
 
-**Update, same day: phase 1 of this plan is built.** The Switch build makes a
-prism.nro, the platform layer and the memory profile exist, and the assets are
-on the SD card. What was done, what is proven and what is next is in
-[SWITCH.md](SWITCH.md) and in `HANDOFF.md`. Video, the answer below, is phase 2
-and is not started.
+**Update, same day: phase 1 of this plan is built, and phase 2 has its first
+seam.** The Switch build makes a prism.nro, the platform layer and the memory
+profile exist, the assets are on the SD card, and a local H.264 file now plays
+through the console's hardware decoder. What was done, what is proven and what
+is next is in [SWITCH.md](SWITCH.md) and in `HANDOFF.md`. Audio output, network
+video and the zero-copy frame path are still open.
 
 **Two corrections to the brief, before the answers:**
 
