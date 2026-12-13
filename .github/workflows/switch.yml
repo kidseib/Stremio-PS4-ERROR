@@ -64,6 +64,8 @@ jobs:
       # hbmenu loads an NRO whole into memory, so its size is a property worth
       # watching: it belongs in the run log, not in someone's memory.
       - name: Size and header
+        # The job container's default shell is sh, which has no pipefail.
+        shell: bash
         run: |
           set -euo pipefail
           ls -l build_switch/dist/prism.nro
