@@ -259,7 +259,7 @@ void PlayerScreen::show_overlay() {
 	overlay_timer_ = OVERLAY_HIDE;
 }
 
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 void PlayerScreen::seek_to(float fraction) {
 	const double duration = player_ ? player_->duration() : 0.0;
 	if (duration <= 0) return;
@@ -683,7 +683,7 @@ void PlayerScreen::update_menu(uint32_t pressed) {
 
 void PlayerScreen::update(double dt, uint32_t pressed) {
 	if (leaving_) return; // asynchronous continuation already queued navigation
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 	// 2.0.6: moving the pointer over the picture brings the controls back, so
 	// the mouse never needs a key press to reach the play and seek controls.
 	// The position is tracked here because Windows does not always send a
@@ -1228,7 +1228,7 @@ void PlayerScreen::draw(Renderer &r) {
 		const double position = pending_seek_ >= 0 ? pending_seek_ : player_->position();
 		const float bar_y = H - S(72);
 		ui::progress(r, x, bar_y, right - x, S(8), duration > 0 ? (float)(position / duration) : 0.0f);
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 		// The bar the pointer can click and drag, kept from where it is drawn.
 		bar_x_ = x;
 		bar_y_ = bar_y;

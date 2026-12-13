@@ -58,7 +58,7 @@ public:
 	~PlayerScreen() override;
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 	// 2.0.6: the pointer works here too. Moving it brings the controls back, a
 	// click on the picture plays or pauses, and the bar can be clicked and
 	// dragged to seek (no keyboard needed).
@@ -115,7 +115,7 @@ private:
 	void choose_audio(int track, bool remember);
 	void auto_select();
 	void update_menu(uint32_t pressed);
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 	// Seeks to a fraction of the video, the way the bar shows it.
 	void seek_to(float fraction);
 #endif
@@ -188,7 +188,7 @@ private:
 	bool format_recorded_ = false;
 
 
-#if !defined(STREMIO_PS4)
+#if defined(_WIN32)
 	// The progress bar's rectangle, kept from the last draw so a click or a
 	// drag on it seeks. bar_drag_ is true from the press to the release.
 	float bar_x_ = 0, bar_y_ = 0, bar_w_ = 0;

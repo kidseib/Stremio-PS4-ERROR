@@ -1029,3 +1029,51 @@ T, F, F10, Q and E, and the arrows stay arrows. Settings → Appearance →
 closed, and Prism was not started afterwards, so the pointer and the new prompts
 are proven by the build, the tests and the log line, not by looking at the
 screen.
+
+## The pointer plays the video (13 December 2026, 2.0.6)
+
+A full pass over the installed 2.0.5 on the owner's PC, driven on the second
+monitor. Four faults, all fixed in code and re-tested on the built
+`build-clean\prism.exe` at 1400x900 before anything was packaged.
+
+1. **The player ignored the pointer.** A click on the picture logged
+   `target -1, 0 targets` — there were no mouse hooks at all. `PlayerScreen`
+   now has `mouse_hover/mouse_click/mouse_down/mouse_drag/mouse_up`, keeps the
+   progress bar's rectangle from the last draw, and seeks from a press or a
+   drag on it (`seek_to(fraction)`). A press that starts a seek does not also
+   pause (`bar_drag_`).
+2. **The controls now come back on movement.** The player remembers the
+   pointer's last position and calls `show_overlay()` when it changes.
+   `platform::mouse().moved` was not reliable: Windows sends no relative motion
+   with every move, and none at all for a drag over a window that lost focus.
+   For the same reason a drag reads `platform::pointer_now()` — the cursor as
+   it is this frame — not the last motion event.
+3. **`L1`/`R1` were drawn by hand** on the details page, and `▣` had no entry in
+   the symbol table so it drew as a box. Both now ask the prompt set: a PC
+   reads Q, E and F; the console keeps its own marks.
+4. **Play Best could wait for ever.** `maybe_autoplay()` waited for *every*
+   add-on to answer. One stalled add-on left the button on "Finding best…"
+   with twelve sources on screen and did nothing when clicked. A source that
+   has arrived is now enough to play, and the button reads Play Best as soon as
+   the list has rows.
+
+Also: the player's `R3` chip is `I` on a PC, and `I` is wired to the same page.
+
+**Seen on the built exe.** The pointer brought the controls back; a click on
+the picture paused and a second click resumed; a press on the bar seeked and did
+not pause; a drag moved the bar to 22:39 of 45:19; Play Best started from the
+details page; the footer read Enter, arrows, F10, T, I and Esc with no pad
+glyphs. The prompt set was cycled Keyboard → Xbox → PlayStation → Keyboard on
+the installed 2.0.5 earlier in the same pass, with the log naming each choice
+and the footers changing each time.
+
+**Not exercised in this pass.** Esc-to-stop, copy/paste on a link and signing
+out and in: a Windows Security (UAC) prompt took the foreground part way
+through and would not give it back, so clicks and keys reached the test window
+only as posted window messages (fine for the mouse paths above, no good for
+keys). Run those three by hand.
+
+**Desktop shortcut.** `Prism Test.lnk` points at `F:\AI\prism\t-204\prism.exe`
+with that exe's own icon. The owner's existing `Prism.lnk` points at the same
+exe with the same icon, so the two are identical apart from the name; both were
+left in place, as asked.
