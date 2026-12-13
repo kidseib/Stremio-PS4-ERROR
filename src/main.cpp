@@ -121,7 +121,10 @@ bool load_fonts(Fonts &f) {
 
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+	// Switch: argv[0] is the .nro the homebrew menu started, so the assets can
+	// sit beside it. Other platforms ignore the call.
+	platform::set_program_path(argc > 0 && argv ? argv[0] : nullptr);
 	if (!platform::init(WIDTH, HEIGHT)) {
 		platform::log("platform init failed");
 		return 1;
@@ -329,7 +332,7 @@ int main() {
 		const platform::Mouse &mouse = platform::mouse();
 		const int over = mouse.inside ? ui::mouse_hit(mouse.x, mouse.y) : -1;
 		ui::mouse_set_state(over, over, mouse.left_held);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		// 2.0.2: the pointer shows what is under it: the Prism mark on empty
 		// space, a hand on a control, an I-beam on a field that takes typing.
 		platform::set_pointer(over < 0 ? platform::Pointer::Arrow
@@ -538,7 +541,7 @@ int main() {
 			}
 		}
 	}
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	std::quick_exit(0);
 #endif
 	return 0;

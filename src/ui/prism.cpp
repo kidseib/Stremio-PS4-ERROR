@@ -169,7 +169,7 @@ void splash(Renderer &r, Fonts &fonts, float alpha, float progress) {
 		r.text(font, one, cx, H / 2 + theme::S(62), theme::BASE_CONTENT);
 		cx += font.measure(one) + font.size() * 0.18f;
 	}
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 	const std::string tag = "An independent media hub for PS4";
 #else
 	const std::string tag = "An independent media hub for your PC";

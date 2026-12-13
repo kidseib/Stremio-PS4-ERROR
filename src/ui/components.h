@@ -53,7 +53,7 @@ void status(Renderer &r, float cx, float cy, const Color &c = theme::ACCENT);
 // Initial in a circle, for the signed-in account.
 void avatar(Renderer &r, Font &font, const std::string &name, float x, float y, float size);
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 // Mouse hit testing. Screens register every clickable rectangle while they
 // draw; the last one registered wins, so the topmost control is the target.
 // The main loop hit-tests the previous frame before calling the screen's
@@ -166,7 +166,7 @@ struct TextFieldPaint {
 void text_field(Renderer &r, Font &font, TextField &field, float &scroll, float x, float y, float w, float h,
 		float pad, const TextFieldPaint &paint);
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 // The right-click menu of a text field: Cut, Copy, Paste, Select all. A screen
 // opens it at the pointer, closes it on a click outside, and forwards the ids
 // this class owns. Ids sit above every screen's own target ids.

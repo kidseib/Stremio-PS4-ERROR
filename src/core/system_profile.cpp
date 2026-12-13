@@ -3,6 +3,9 @@
 #include "json.h"
 
 #include "../platform/platform.h"
+#if defined(PRISM_SWITCH)
+#include "../platform/platform_switch.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -24,6 +27,8 @@
 #include <winioctl.h>
 #include <dxgi.h>
 #elif defined(STREMIO_PS4)
+#elif defined(PRISM_SWITCH)
+// The Switch has no /proc and no sysfs; the profile is fixed (fixed_switch()).
 #else
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
@@ -131,6 +136,34 @@ Profile fixed_ps4() {
 			"PS4: fixed profile (8 cores, 8 GB)",
 			"The console keeps its measured profile; nothing is probed at start.");
 	p.cores = 8;
+	p.fallback = false;
+	return p;
+}
+
+#elif defined(PRISM_SWITCH)
+
+// Two budgets, because the same NRO gets very different memory depending on
+// where the homebrew menu was started from (see docs/SWITCH.md):
+//   applet mode      (hbmenu from the Album)        about 425 MB
+//   application mode (HOME tile, or title override) about 3.2 GB
+// The values are deliberately smaller than the PS4's: the console decodes in
+// hardware, so the big software-decode buffers are not needed, and the poster
+// cache is the first thing that must never crowd out a video frame.
+Profile fixed_switch() {
+	if (platform::full_memory()) {
+		Profile p = make(Tier::High, "Switch",
+				Values{ 3, 512, 6, 32, 40, 64, 96, 128, 64, 512, 2, 96 },
+				"Switch: application mode (4 cores, about 3.2 GB)",
+				"Application mode: room for the full poster cache and a deep video buffer.");
+		p.cores = 4;
+		p.fallback = false;
+		return p;
+	}
+	Profile p = make(Tier::Low, "Switch (applet)",
+			Values{ 2, 256, 2, 8, 20, 24, 24, 32, 48, 0, 1, 24 },
+			"Switch: applet mode (4 cores, about 425 MB)",
+			"Applet mode: small caches only. Start from the HOME tile for the full budget.");
+	p.cores = 4;
 	p.fallback = false;
 	return p;
 }
@@ -420,6 +453,9 @@ void initialize() {
 #if defined(STREMIO_PS4)
 	g_profile = fixed_ps4();
 	g_overrides = Overrides();
+#elif defined(PRISM_SWITCH)
+	g_profile = fixed_switch();
+	load_overrides(); // the Settings choices still win over the profile
 #else
 	const Inputs in = read_inputs(platform::data_dir());
 	g_profile = choose(in);

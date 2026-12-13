@@ -158,7 +158,7 @@ ViewAllScreen::ViewAllScreen(Fonts &fonts, Navigator &nav, std::string title, Mo
 	pump();
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 namespace {
 const int VIEW_ALL_MOUSE_CARD_BASE = 1000;
 }
@@ -587,7 +587,7 @@ void ViewAllScreen::draw(Renderer &r) {
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_ - wheel_scroll_;
 			if (y > bottom() || y + cell_h() < grid_top() - S(10)) continue;
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			ui::mouse_target(VIEW_ALL_MOUSE_CARD_BASE + i, x, y, card_w(), card_h());
 #endif
 		}
@@ -605,7 +605,7 @@ void ViewAllScreen::draw(Renderer &r) {
 	ui::hints(r, fonts_.small,
 			{ { "\xC3\x97", "Play sources" }, { "\xE2\x96\xB3", "Actions" }, { "\xE2\x97\x8B", "Back" } },
 			margin_x(), theme::canvas_h() - S(46));
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::mouse_back_edge(margin_x());
 #endif
 	menu_.draw(r, fonts_);

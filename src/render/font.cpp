@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 #include <filesystem>
 #endif
 
@@ -169,7 +169,8 @@ void Font::set_fallbacks(const std::vector<std::string> &paths) {
 	fallbacks_.clear();
 	for (const std::string &p : paths) {
 		bool exists = false;
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
+		// A console has no std::filesystem: one fopen answers the same question.
 		if (FILE *f = fopen(p.c_str(), "rb")) {
 			fclose(f);
 			exists = true;

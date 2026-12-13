@@ -283,7 +283,7 @@ void Renderer::corner_fan(float cx, float cy, float r, int corner, bool inside, 
 	}
 }
 
-void Renderer::quad(Kind kind, GLuint texture, const Color &color, float x, float y, float w, float h, float u0,
+void Renderer::emit_quad(Kind kind, GLuint texture, const Color &color, float x, float y, float w, float h, float u0,
 		float v0, float u1, float v1) {
 	float x0 = x, y0 = y, x1 = x + w, y1 = y + h;
 	transform_point(x0, y0);
@@ -311,7 +311,7 @@ void Renderer::quad(Kind kind, GLuint texture, const Color &color, float x, floa
 
 void Renderer::rect(float x, float y, float w, float h, const Color &c) {
 	if (w > 0 && h > 0) {
-		quad(SOLID, 0, c, x, y, w, h, 0, 0, 1, 1);
+		emit_quad(SOLID, 0, c, x, y, w, h, 0, 0, 1, 1);
 	}
 }
 
@@ -322,7 +322,7 @@ void Renderer::mask_quad(GLuint texture, float x, float y, float w, float h, flo
 	const float a = c.a * transforms_.back().opacity;
 	Color blended = a >= 0.999f ? c : mix(backdrop_, c, a);
 	blended.a = 1;
-	quad(MASK, texture, blended, x, y, w, h, u0, v0, u1, v1);
+	emit_quad(MASK, texture, blended, x, y, w, h, u0, v0, u1, v1);
 }
 
 void Renderer::rounded_rect(float x, float y, float w, float h, float radius, const Color &c) {
@@ -368,7 +368,7 @@ void Renderer::image_cover(const Texture &t, float x, float y, float w, float h,
 		v1 = v0 + keep;
 	}
 	const float shown = (float)t.picture_width() / t.width; // padding columns stay off screen
-	quad(IMAGE, t.id, Color{ 1, 1, 1, alpha }, x, y, w, h, u0 * shown, v0, u1 * shown, v1);
+	emit_quad(IMAGE, t.id, Color{ 1, 1, 1, alpha }, x, y, w, h, u0 * shown, v0, u1 * shown, v1);
 }
 
 void Renderer::image_stretch(const Texture &t, float x, float y, float w, float h) {
@@ -376,7 +376,7 @@ void Renderer::image_stretch(const Texture &t, float x, float y, float w, float 
 		return;
 	}
 	const float shown = (float)t.picture_width() / t.width; // padding columns stay off screen
-	quad(IMAGE, t.id, Color{ 1, 1, 1, 1 }, x, y, w, h, 0, 0, shown, 1);
+	emit_quad(IMAGE, t.id, Color{ 1, 1, 1, 1 }, x, y, w, h, 0, 0, shown, 1);
 }
 
 // A 1x256 texture: rgb = the fade colour, alpha = 0..1 top to bottom.
@@ -417,14 +417,14 @@ const Texture &Renderer::ramp_h(const Color &c) {
 void Renderer::horizontal_fade(float x, float y, float w, float h, const Color &c, float alpha_left, float alpha_right) {
 	const float u0 = std::clamp(alpha_left, 0.0f, 1.0f) * 255.0f / 256.0f + 0.5f / 256.0f;
 	const float u1 = std::clamp(alpha_right, 0.0f, 1.0f) * 255.0f / 256.0f + 0.5f / 256.0f;
-	quad(IMAGE, ramp_h(c).id, Color{ 1, 1, 1, c.a }, x, y, w, h, u0, 0.5f, u1, 0.5f);
+	emit_quad(IMAGE, ramp_h(c).id, Color{ 1, 1, 1, c.a }, x, y, w, h, u0, 0.5f, u1, 0.5f);
 }
 
 void Renderer::vertical_fade(float x, float y, float w, float h, const Color &c, float alpha_top, float alpha_bottom) {
 	// The ramp's alpha equals v, so sample v = alpha_top..alpha_bottom.
 	const float v0 = std::clamp(alpha_top, 0.0f, 1.0f) * 255.0f / 256.0f + 0.5f / 256.0f;
 	const float v1 = std::clamp(alpha_bottom, 0.0f, 1.0f) * 255.0f / 256.0f + 0.5f / 256.0f;
-	quad(IMAGE, ramp(c).id, Color{ 1, 1, 1, c.a }, x, y, w, h, 0.5f, v0, 0.5f, v1);
+	emit_quad(IMAGE, ramp(c).id, Color{ 1, 1, 1, c.a }, x, y, w, h, 0.5f, v0, 0.5f, v1);
 }
 
 float Renderer::text(Font &font, const std::string &utf8, float x, float baseline, const Color &c) {

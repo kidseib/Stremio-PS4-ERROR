@@ -13,7 +13,14 @@
 #define STBI_ONLY_JPEG
 #include "stb_image.h"
 
-#if !defined(STREMIO_NO_FFMPEG) && !defined(STREMIO_NO_IMAGE_FFMPEG)
+#if defined(PRISM_SWITCH)
+// The Switch build decodes WebP with libwebp instead of FFmpeg. FFmpeg here
+// would only serve posters, and an NRO is loaded whole into memory, so the
+// 14 MB it adds is a poor trade (the video path adds it back in phase 2).
+#include <webp/decode.h>
+#endif
+
+#if !defined(STREMIO_NO_FFMPEG) && !defined(STREMIO_NO_IMAGE_FFMPEG) && !defined(PRISM_SWITCH)
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
@@ -140,7 +147,19 @@ void shrink(Decoded &img) {
 // WebP, which stb_image can't read (metahub serves newer posters as WebP):
 // FFmpeg's decoder takes the whole RIFF file as one packet.
 bool decode_webp(const std::string &data, Decoded &out) {
-#if defined(STREMIO_NO_FFMPEG) || defined(STREMIO_NO_IMAGE_FFMPEG)
+#if defined(PRISM_SWITCH)
+	if (data.size() < 12 || memcmp(data.data(), "RIFF", 4) != 0 || memcmp(data.data() + 8, "WEBP", 4) != 0) return false;
+	int w = 0, h = 0;
+	if (!WebPGetInfo((const uint8_t *)data.data(), data.size(), &w, &h)) return false;
+	if (!size_ok(w, h)) return false;
+	uint8_t *rgba = WebPDecodeRGBA((const uint8_t *)data.data(), data.size(), &w, &h);
+	if (!rgba) return false;
+	out.width = w;
+	out.height = h;
+	out.rgba.assign(rgba, rgba + (size_t)w * h * 4);
+	WebPFree(rgba);
+	return true;
+#elif defined(STREMIO_NO_FFMPEG) || defined(STREMIO_NO_IMAGE_FFMPEG)
 	(void)data;
 	(void)out;
 	return false; // this build keeps artwork on stb; the player may still use FFmpeg

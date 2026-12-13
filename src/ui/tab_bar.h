@@ -99,7 +99,7 @@ public:
 	void draw(Renderer &r, Fonts &fonts);
 	void show_toast(const std::string &text) { toast_.show(text); }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	// Hit ids for the rail rows, including the profile card at profile_index().
 	// Screens forward ids at or above this base to the bar. The number itself
 	// is in hit_map.h, so the test decodes the same id the app registers.

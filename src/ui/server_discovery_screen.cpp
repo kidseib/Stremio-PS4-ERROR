@@ -24,7 +24,7 @@ void ServerDiscoveryScreen::finish(bool picked, const std::string &url, const st
 }
 
 void ServerDiscoveryScreen::update(double dt, uint32_t pressed) {
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
         if (queued_) {
                 pressed |= queued_;
                 queued_ = 0;
@@ -83,7 +83,7 @@ void ServerDiscoveryScreen::draw(Renderer &r) {
                                         y + S(68), theme::BASE_CONTENT_MUTED);
                 }
                 if (focused) ui::end_focus(r, x, y, w, h, theme::radius_field(), 1.0f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
                 ui::mouse_target(MOUSE_ROW + i, x, y, w, h);
 #endif
                 y += h + S(14);
@@ -91,14 +91,14 @@ void ServerDiscoveryScreen::draw(Renderer &r) {
 
         const std::vector<ui::Hint> hints = { { "\xE2\x96\xBC \xE2\x96\xB2", "Choose" }, { "\xC3\x97", "Select" },
                 { "\xE2\x97\x8B", "Back" } };
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
         ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
 #else
         ui::pc_hints(r, fonts_.small, hints, x, 1080 - S(46), ui::MOUSE_HINTS, hint_hover_);
 #endif
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void ServerDiscoveryScreen::mouse_hover(int target) {
         hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
         if (target >= MOUSE_ROW && target < MOUSE_ROW + 64) {

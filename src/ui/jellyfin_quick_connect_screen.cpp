@@ -83,7 +83,7 @@ void JellyfinQuickConnectScreen::fail(const std::string &message) {
 }
 
 void JellyfinQuickConnectScreen::update(double dt, uint32_t pressed) {
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
         if (queued_) {
                 pressed |= queued_;
                 queued_ = 0;
@@ -142,7 +142,7 @@ void JellyfinQuickConnectScreen::draw(Renderer &r) {
                 r.text(fonts_.body, status_, x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
                 if (phase_ == Phase::ERROR) {
                         y += S(48);
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
                         r.text(fonts_.small, "Press Cross to sign in with a password instead, or Square to try Quick Connect again.",
                                         x, y, theme::BASE_CONTENT_MUTED);
 #else
@@ -153,7 +153,7 @@ void JellyfinQuickConnectScreen::draw(Renderer &r) {
                 }
         }
 
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
         std::vector<ui::Hint> hints;
         switch (phase_) {
                 case Phase::CODE:
@@ -192,7 +192,7 @@ void JellyfinQuickConnectScreen::draw(Renderer &r) {
 #endif
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void JellyfinQuickConnectScreen::mouse_hover(int target) {
         hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
 }

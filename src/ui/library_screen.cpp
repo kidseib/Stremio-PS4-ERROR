@@ -25,7 +25,7 @@ using theme::S;
 // The window's own width: a rect or toast placed from it never falls outside
 // a small window, whatever the interface scale.
 float W() { return theme::canvas_w(); }
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 const int LIBRARY_MOUSE_CHIP_BASE = 100;
 const int LIBRARY_MOUSE_CARD_BASE = 1000;
 #endif
@@ -740,7 +740,7 @@ void LibraryScreen::update(double dt, uint32_t pressed) {
 	bar_.update(dt, zone_ == BAR);
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 // The pointer picks a chip or a card, and the wheel scrolls the grid the way
 // the pad does: one row per notch. The rail keeps its own targets.
 void LibraryScreen::mouse_hover(int target) {
@@ -837,7 +837,7 @@ void LibraryScreen::draw(Renderer &r) {
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
 			if (y > tabs::content_bottom() || y + cell_h() < 0) continue; // off screen: don't load its art
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			ui::mouse_target(LIBRARY_MOUSE_CARD_BASE + i, x, y, card_w(), card_h());
 #endif
 		}
@@ -855,7 +855,7 @@ void LibraryScreen::draw(Renderer &r) {
 			const float x = c.x - (c.sort < 0 ? shift : 0);
 			if (x < margin_x() || x + c.w > tabs::content_right() + 0.1f) continue;
 			ui::chip(r, fonts_.body, c.label, x, (c.sort < 0 ? chips_cy() : S(64)) - chip_h() / 2, c.w, chip_h(), chip_active(c), c.focus);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			ui::mouse_target(LIBRARY_MOUSE_CHIP_BASE + (int)(&c - chips_.data()), x,
 					(c.sort < 0 ? chips_cy() : S(64)) - chip_h() / 2, c.w, chip_h());
 #endif

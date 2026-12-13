@@ -15,7 +15,7 @@ using theme::S;
 const int COLS = 10;
 const size_t MAX_TEXT = 200;
 // Hit id of the value field itself (above every key and every menu id).
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 const int MOUSE_FIELD_ID = 951000;
 #endif
 
@@ -51,7 +51,7 @@ TextEntryScreen::TextEntryScreen(Fonts &fonts, Navigator &nav, std::string title
 	build_keys();
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void TextEntryScreen::mouse_hover(int target) {
 	if (menu_.is_open()) {
 		menu_hover_ = ui::TextMenu::owns(target) ? (int)ui::TextMenu::action_of(target) : -1;
@@ -313,7 +313,7 @@ void TextEntryScreen::submit() {
 
 void TextEntryScreen::update(double dt, uint32_t pressed) {
 	cursor_time_ += (float)dt;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	if (menu_.is_open()) {
 		// The menu owns the keys while it is open, as on a PC.
 		if (pressed & platform::BUTTON_BACK) {
@@ -385,7 +385,7 @@ void TextEntryScreen::draw(Renderer &r) {
 	paint.placeholder = "Type here, or paste with Ctrl+V";
 	ui::text_field(r, fonts_.card_title, field_, field_scroll_, margin_x(), field_top(), grid_w(), field_h(),
 			field_pad(), paint);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::mouse_target_text(MOUSE_FIELD_ID, margin_x(), field_top(), grid_w(), field_h());
 #endif
 
@@ -405,7 +405,7 @@ void TextEntryScreen::draw(Renderer &r) {
 		const float base = ky + key_h() / 2 + (k.label.size() == 1 ? S(9) : S(7));
 		r.text(font, label, kx + (kw - lw) / 2, base, active ? theme::PRIMARY : theme::BASE_CONTENT);
 		ui::end_focus(r, kx, ky, kw, key_h(), theme::radius_field(), k.focus);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target((int)(&k - keys_.data()), kx, ky, kw, key_h());
 #endif
 	}
@@ -421,7 +421,7 @@ void TextEntryScreen::draw(Renderer &r) {
 	r.text(fonts_.small, "Ctrl+V pastes \xE2\x80\xA2 Ctrl+A selects all \xE2\x80\xA2 Ctrl+C copies \xE2\x80\xA2 Ctrl+X cuts", margin_x(),
 			hints_y() + S(26), theme::BASE_CONTENT_MUTED);
 #endif
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::mouse_back_edge(margin_x());
 	menu_.draw(r, fonts_.body, menu_hover_);
 #endif

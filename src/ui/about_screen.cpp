@@ -49,7 +49,7 @@ AboutScreen::AboutScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav
 	};
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void AboutScreen::mouse_hover(int) {}
 
 bool AboutScreen::mouse_click(int) { return false; } // read-only page

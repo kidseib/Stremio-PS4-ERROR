@@ -2,12 +2,121 @@
 
 #include "languages.h"
 
+#if defined(PRISM_SWITCH)
+#include "../platform/platform.h"
+#endif
+
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#if defined(PRISM_SWITCH)
+// newlib on the Switch ships <iconv.h> but no implementation, so the single-byte
+// pages Prism needs are converted by tables instead (see convert below).
+#include <cstdint>
+#include "charset_pages_switch.h"
+#else
 #include <iconv.h>
+#endif
 
 namespace {
+
+#if defined(PRISM_SWITCH)
+
+// 0xFFFD marks a byte the page leaves undefined; it becomes U+FFFD.
+void append_utf8(std::string &out, uint32_t cp) {
+	if (cp < 0x80) {
+		out += (char)cp;
+	} else if (cp < 0x800) {
+		out += (char)(0xC0 | (cp >> 6));
+		out += (char)(0x80 | (cp & 0x3F));
+	} else if (cp < 0x10000) {
+		out += (char)(0xE0 | (cp >> 12));
+		out += (char)(0x80 | ((cp >> 6) & 0x3F));
+		out += (char)(0x80 | (cp & 0x3F));
+	} else {
+		out += (char)(0xF0 | (cp >> 18));
+		out += (char)(0x80 | ((cp >> 12) & 0x3F));
+		out += (char)(0x80 | ((cp >> 6) & 0x3F));
+		out += (char)(0x80 | (cp & 0x3F));
+	}
+}
+
+std::string upper_name(const char *name) {
+	std::string key = name ? name : "";
+	for (char &c : key) c = (char)toupper((unsigned char)c);
+	return key;
+}
+
+bool convert_utf16(const std::string &in, bool little, std::string &out) {
+	if (in.size() % 2 != 0) return false;
+	out.clear();
+	out.reserve(in.size() * 2);
+	for (size_t i = 0; i + 1 < in.size(); i += 2) {
+		const unsigned char a = (unsigned char)in[i], b = (unsigned char)in[i + 1];
+		uint32_t unit = little ? (uint32_t)(a | (b << 8)) : (uint32_t)((a << 8) | b);
+		if (unit >= 0xD800 && unit <= 0xDBFF && i + 3 < in.size()) {
+			const unsigned char c = (unsigned char)in[i + 2], d = (unsigned char)in[i + 3];
+			const uint32_t low = little ? (uint32_t)(c | (d << 8)) : (uint32_t)((c << 8) | d);
+			if (low >= 0xDC00 && low <= 0xDFFF) {
+				unit = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00);
+				i += 2;
+			}
+		}
+		append_utf8(out, unit);
+	}
+	return true;
+}
+
+const SingleBytePage *find_page(const std::string &key) {
+	for (const SingleBytePage &page : PAGES) {
+		if (key == page.name) return &page;
+	}
+	return nullptr;
+}
+
+// Converts with the first of `names` this build knows. False if none is known
+// or `in` isn't valid in that encoding. Multi-byte pages (GBK, Big5, Shift_JIS,
+// EUC-KR, GB18030) are not decoded yet: they are reported once and skipped, so
+// the caller falls through to Windows-1252 exactly as a failed iconv_open does.
+bool convert(const std::string &in, const std::vector<const char *> &names, std::string &out) {
+	for (const char *raw : names) {
+		const std::string key = upper_name(raw);
+		if (key == "UTF-16LE") {
+			if (convert_utf16(in, true, out)) return true;
+			continue;
+		}
+		if (key == "UTF-16BE") {
+			if (convert_utf16(in, false, out)) return true;
+			continue;
+		}
+		if (key == "ISO-8859-1" || key == "LATIN1") {
+			out.clear();
+			out.reserve(in.size() * 2);
+			for (char c : in) append_utf8(out, (unsigned char)c);
+			return true;
+		}
+		std::string page = key;
+		if (page.rfind("WINDOWS-", 0) == 0) page = page.substr(8);
+		if (page.rfind("CP", 0) != 0) page = "CP" + page;
+		if (const SingleBytePage *found = find_page(page)) {
+			out.clear();
+			out.reserve(in.size() * 2);
+			for (char c : in) {
+				const unsigned char byte = (unsigned char)c;
+				append_utf8(out, byte < 0x80 ? byte : found->from_80[byte - 0x80]);
+			}
+			return true;
+		}
+		static bool noted = false;
+		if (!noted) {
+			noted = true;
+			platform::log("charset: %s is not converted on this build yet (no iconv)", raw);
+		}
+	}
+	return false;
+}
+
+#else
 
 // Converts with the first of `names` iconv knows. False if none is known
 // or `in` isn't valid in that encoding.
@@ -48,6 +157,8 @@ bool convert(const std::string &in, const std::vector<const char *> &names, std:
 	}
 	return false;
 }
+
+#endif // PRISM_SWITCH
 
 // UTF-16 without a BOM: one byte of most ASCII-range characters is zero.
 // Returns "UTF-16LE", "UTF-16BE" or nullptr.

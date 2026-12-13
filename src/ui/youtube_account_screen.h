@@ -9,7 +9,7 @@ public:
     YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool standalone = true);
     void update(double dt, uint32_t pressed) override;
     void draw(Renderer &r) override;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
     // The two cards and the rows are clickable on the PC, so signing in is one
     // click on "Link your Google account" and no key is needed at all.
     void mouse_hover(int target) override;

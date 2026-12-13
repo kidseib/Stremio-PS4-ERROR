@@ -190,7 +190,7 @@ void ProfileScreen::finish() {
 	nav_.pop();
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void ProfileScreen::mouse_hover(int target) {
 	if (mode_ != PICK || target < 0 || target >= (int)tiles_.size()) return;
 	selected_ = target;
@@ -379,7 +379,7 @@ void ProfileScreen::draw(Renderer &r) {
 				ui::badge(r, fonts_.small, pin, t.x + (t.w - pw) / 2, t.y + t.h * 0.895f, theme::BASE_300, theme::BASE_CONTENT);
 			}
 			ui::end_focus(r, t.x, t.y, t.w, t.h, R, t.focus);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			if (mode_ == PICK) ui::mouse_target(i, t.x, t.y, t.w, t.h);
 #endif
 		}
@@ -402,7 +402,7 @@ void ProfileScreen::draw(Renderer &r) {
 		const std::vector<ui::Hint> hints = { { ui::Prompt::UpDown, "Digit" }, { ui::Prompt::LeftRight, "Move" },
 			{ ui::Prompt::Accept, "Enter" }, { ui::Prompt::Back, "Back" } };
 		ui::hints(r, fonts_.small, hints, x + (w - ui::hints_width(fonts_.small, hints)) / 2, y + S(206));
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(100, x, y, w, h);
 #endif
 	}
@@ -417,7 +417,7 @@ void ProfileScreen::draw(Renderer &r) {
 		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, H - S(96));
 	}
 	r.pop();
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	if (!startup_) ui::mouse_back_edge(tabs::rail_width()); // the rail strip is not drawn here
 #endif
 }

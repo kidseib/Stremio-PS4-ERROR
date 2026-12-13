@@ -108,7 +108,7 @@ private:
 	};
 
 	bool load(Program &p, const char *fragment);
-	void quad(Kind kind, GLuint texture, const Color &c, float x, float y, float w, float h, float u0, float v0,
+	void emit_quad(Kind kind, GLuint texture, const Color &c, float x, float y, float w, float h, float u0, float v0,
 			float u1, float v1);
 	// Starts a new batch unless the current one matches and has room.
 	void batch(Kind kind, GLuint texture, const Color &c, size_t vertices);
