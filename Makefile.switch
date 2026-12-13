@@ -72,7 +72,11 @@ LIBS        := -L$(PORTLIBS)/lib -L$(LIBNX)/lib \
                -lz -lm -lnx \
                $(if $(wildcard $(PORTLIBS)/lib/libfribidi.a),-lfribidi) \
                $(if $(wildcard $(PORTLIBS)/lib/libass.a),-lass)
-LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections
+# --build-id=none: the GNU build id changes with every link, and a release
+# checksum that never matches the build it came from cannot be checked. Without
+# it two builds of the same sources (and same day, see about_screen.cpp) are
+# byte-identical.
+LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -Wl,--build-id=none
 
 all: $(DIST)/$(TARGET).nro
 
