@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Check that the desktop and PS4 builds compile the same shared sources.
+"""Check that the desktop, PS4, Windows and Switch builds compile the same sources.
 
-`CMakeLists.txt` (desktop) and `Makefile.ps4` (PS4) keep separate source lists,
-so a new shared `.cpp` can be added to one and silently break the other build.
-CI runs this before either build. It fails when:
+`CMakeLists.txt` (desktop and Windows) and `Makefile.ps4` / `Makefile.switch`
+keep separate source lists, so a new shared `.cpp` can be added to one and
+silently break another build. CI runs this before any build. It fails when:
 
   1. a listed source does not exist;
-  2. a tracked `src/**/*.cpp` is in neither list;
-  3. a file that is not platform-specific appears in only one list.
+  2. a tracked `src/**/*.cpp` is in none of the lists;
+  3. a file that is not platform-specific appears in only one of the desktop,
+     PS4 or Switch lists;
+  4. a shared file is missing from the Windows list.
 
 Run from the repository root.
 """
@@ -19,16 +21,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Compiled by exactly one platform, or only for the PS4 hardware decoder.
+# Compiled by exactly one platform, or only for one console's decoder.
 PLATFORM_ONLY = {
     "src/net/http_curl.cpp",
     "src/net/http_ps4.cpp",
     "src/net/http_windows.cpp",
     "src/platform/platform_desktop.cpp",
     "src/platform/platform_ps4.cpp",
+    "src/platform/platform_switch.cpp",
     "src/platform/platform_windows.cpp",
     "src/torrent/net_windows.cpp",
     "src/video/video_avplayer.cpp",
+    "src/video/video_player_switch.cpp",
     "src/video/video_player_windows.cpp",
 }
 
@@ -44,6 +48,15 @@ WINDOWS_OMIT = {
     "src/torrent/net.cpp",
     "src/torrent/torrent_stream.cpp",
     "src/torrent/trackers.cpp",
+    "src/video/video_ffmpeg.cpp",
+}
+
+# Sources the Switch build leaves out until phase 2 of the port: the FFmpeg
+# player and the byte sources it reads through. video_player_switch.cpp stands
+# in for the player (see docs/SWITCH.md).
+SWITCH_OMIT = {
+    "src/net/byte_source.cpp",
+    "src/net/range_reader.cpp",
     "src/video/video_ffmpeg.cpp",
 }
 
@@ -73,8 +86,14 @@ def main():
     desktop = cmake_sources(cmake_text)
     windows = windows_sources(cmake_text)
     ps4 = make_sources((ROOT / "Makefile.ps4").read_text(encoding="utf-8"))
+    switch = make_sources((ROOT / "Makefile.switch").read_text(encoding="utf-8"))
 
-    for name, listed in (("CMakeLists.txt", desktop), ("Makefile.ps4", ps4), ("CMakeLists.txt (Windows)", windows)):
+    for name, listed in (
+        ("CMakeLists.txt", desktop),
+        ("Makefile.ps4", ps4),
+        ("Makefile.switch", switch),
+        ("CMakeLists.txt (Windows)", windows),
+    ):
         for src in sorted(listed):
             if not (ROOT / src).is_file():
                 errors.append(f"{name} lists a missing file: {src}")
@@ -88,9 +107,16 @@ def main():
         return 1
     tracked = {path for path in tracked if path.endswith(".cpp")}
 
-    for src in sorted(tracked - desktop - ps4 - windows - PLATFORM_ONLY - WINDOWS_OMIT):
+    for src in sorted(tracked - desktop - ps4 - switch - windows - PLATFORM_ONLY - WINDOWS_OMIT - SWITCH_OMIT):
         errors.append(f"{src} is not built by any target")
-    for src in sorted(tracked - PLATFORM_ONLY):
+    for src in sorted(tracked - PLATFORM_ONLY - SWITCH_OMIT):
+        if src in desktop and src not in switch:
+            errors.append(f"{src} is in CMakeLists.txt but not Makefile.switch")
+        elif src in switch and src not in desktop and src not in windows:
+            # youtube_screen.cpp is a shared screen the older desktop target does
+            # not list; the Windows target does, so it is not Switch-only.
+            errors.append(f"{src} is in Makefile.switch but not CMakeLists.txt")
+    for src in sorted(tracked - PLATFORM_ONLY - SWITCH_OMIT):
         if src in desktop and src not in ps4:
             errors.append(f"{src} is in CMakeLists.txt but not Makefile.ps4")
         elif src in ps4 and src not in desktop:
@@ -104,7 +130,7 @@ def main():
         return 1
     print(
         f"source lists agree: {len(tracked)} tracked sources, "
-        f"{len(desktop)} desktop, {len(ps4)} PS4, {len(windows)} Windows"
+        f"{len(desktop)} desktop, {len(ps4)} PS4, {len(switch)} Switch, {len(windows)} Windows"
     )
     return 0
 
