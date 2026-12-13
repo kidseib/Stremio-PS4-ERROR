@@ -1206,3 +1206,25 @@ from the player shot.
    page title on the standalone YouTube page. **Still open.**
 3. **The hint row sits tight against the source chip** under the query field
    (`Enter Type` directly below the `YouTube` chip). **Fixed in 2.0.7.**
+
+## Installed 2.0.8 on this PC (13 December 2026)
+
+The three Prism shortcuts - `Desktop\Prism.lnk`, `Desktop\Prism Test.lnk` and
+`Desktop\Needs You\Prism.lnk` - all started 2.0.6 because each one pointed at
+`F:\AI\prism\t-204\prism.exe`, the 2.0.6 install. That folder is untouched.
+
+- The `v2.0.8` release carries no Windows installer, so
+  `F:\AI\prism\dist\Prism-Setup-2.0.8.exe` was built from `build-clean` with
+  `installer/build_installer.ps1` (71.8 MB, sha256 `8786fa7c...d293c6`).
+- It was installed silently into a fresh folder, `F:\AI\prism\t-208`:
+  `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /DIR=F:\AI\prism\t-208 /TASKS=desktopicon`.
+  No click was needed; Setup exited 0. Log: `dist/install-208.log`.
+- `t-208\prism.exe` reports `FileVersion=2.0.8` and sha256
+  `27b737cad85edd2ca3fbe3402bb0236a22f1208249146ced33909fec5168bfc7`, the same
+  file as `build-clean\prism.exe`. It logs `Prism 2.0.8 (unified media center)`.
+- The three shortcuts, and the Start menu and Public Desktop ones the installer
+  wrote, now target `F:\AI\prism\t-208\prism.exe` with start-in
+  `F:\AI\prism\t-208`. Names, icons, window style and descriptions are unchanged.
+- Each shortcut was read back and its target started off screen
+  (`PRISM_WINDOW_POS=4000,2000`, own `PRISM_DATA_DIR`): all three logged 2.0.8.
+  The shortcuts themselves could not be pressed; the owner's input is off limits.
