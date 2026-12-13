@@ -149,6 +149,7 @@ private:
 	bool actions_focused_ = true;
 	float action_focus_[7] = {};
 	bool play_best_pending_ = false; // a triangle press asked for one-click play
+	double play_best_at_ = 0;        // when it was asked, so the same press cannot cancel it
 	bool saved_watch_later_ = false, saved_favorite_ = false, saved_library_ = false, watched_ = false;
 	std::string play_best_note_;     // why Play Best did not start anything
 

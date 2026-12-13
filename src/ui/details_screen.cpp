@@ -490,6 +490,7 @@ int DetailsScreen::native_best() const {
 void DetailsScreen::play_best() {
 	if (native_launch_pending_) return;
 	play_best_pending_ = true;
+	play_best_at_ = platform::now();
 	if (!maybe_autoplay()) toast_.show("Finding the best source\xE2\x80\xA6");
 }
 
@@ -1119,7 +1120,12 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 		}
 	}
 	if (maybe_autoplay() || native_launch_pending_) return;
-	if (play_best_pending_ && pressed != 0 && !(pressed & platform::BUTTON_TRIANGLE)) play_best_pending_ = false;
+	// 2.0.6: not on the press that asked for it. A mouse click reaches this
+	// frame as Accept, and clearing here cancelled the wait it had just set, so
+	// Play Best pressed before the sources arrived never played anything.
+	if (play_best_pending_ && pressed != 0 && platform::now() > play_best_at_ + 0.2 &&
+			!(pressed & platform::BUTTON_TRIANGLE))
+		play_best_pending_ = false;
 	if (pressed & platform::BUTTON_TRIANGLE) { play_best(); return; }
 	if (pressed & platform::BUTTON_OPTIONS) {
 		if (!provider_error_.empty()) toast_.show(provider_error_, true);
