@@ -117,6 +117,63 @@ std::string prompt_name(Prompt prompt) {
 	return std::string();
 }
 
+namespace {
+
+// A console screen writes its hint row in the pad's own symbols ("×", "○",
+// "□", "△", "OPTIONS", "L1/R1"). This table says what each one does, so the
+// same row on a PC reads the key that does that job in the set chosen in
+// Settings: Enter, Esc, T, F, F10, Q and E. A key with no pad meaning (the
+// arrows, "R3") keeps its literal spelling, because a keyboard has those.
+#if !defined(STREMIO_PS4)
+struct PadSymbol {
+	const char *key;
+	Prompt prompt;
+	uint32_t button;
+};
+
+const PadSymbol PAD_SYMBOLS[] = {
+		{ "\xC3\x97", Prompt::Accept, platform::BUTTON_ACCEPT },         // Cross
+		{ "\xE2\x97\x8B", Prompt::Back, platform::BUTTON_BACK },         // Circle
+		{ "\xE2\x96\xA1", Prompt::Square, platform::BUTTON_SQUARE },     // square
+		{ "\xE2\x96\xB3", Prompt::Triangle, platform::BUTTON_TRIANGLE }, // triangle
+		{ "OPTIONS", Prompt::Options, platform::BUTTON_OPTIONS },
+		{ "Options", Prompt::Options, platform::BUTTON_OPTIONS },
+		{ "L1/R1", Prompt::Shoulders, 0 }, // two keys: the chips name them
+		{ "L1", Prompt::L1, platform::BUTTON_L1 },
+		{ "R1", Prompt::R1, platform::BUTTON_R1 },
+};
+
+// The name this build draws for a hand-written pad symbol, when the key is one.
+bool named_key(const std::string &key, std::string &out) {
+	for (const PadSymbol &symbol : PAD_SYMBOLS) {
+		if (key != symbol.key) continue;
+		out = prompt_name(symbol.prompt);
+		return true;
+	}
+	return false;
+}
+#endif
+
+// The list with its pad symbols named the way this build draws them. The
+// console uses the list exactly as the screen wrote it, so nothing changes
+// there.
+std::vector<Hint> named_hints(const std::vector<Hint> &list) {
+#if defined(STREMIO_PS4)
+	return list;
+#else
+	std::vector<Hint> out;
+	out.reserve(list.size());
+	for (const Hint &hint : list) {
+		std::string name;
+		if (!hint.key.empty() && named_key(hint.key, name)) out.emplace_back(name.c_str(), hint.label);
+		else out.push_back(hint);
+	}
+	return out;
+#endif
+}
+
+} // namespace
+
 float approach(float current, float target, double dt) {
 	const float k = 1.0f - std::exp(-(float)dt * 3.0f / theme::FOCUS_DURATION);
 	return current + (target - current) * k;
@@ -461,16 +518,17 @@ float kbd(Renderer &r, Font &font, const std::string &key, float x, float baseli
 }
 
 float hints_width(Font &font, const std::vector<Hint> &list) {
+	const std::vector<Hint> named = named_hints(list);
 	float w = 0;
-	for (const Hint &h : list) {
+	for (const Hint &h : named) {
 		const float key = h.key.empty() ? prompt_width(font, h.prompt) : cap_width(font, h.key);
 		w += key + font.size() * 0.5f + font.measure(h.label) + hint_gap(font);
 	}
-	return list.empty() ? 0 : w - hint_gap(font);
+	return named.empty() ? 0 : w - hint_gap(font);
 }
 
 void hints(Renderer &r, Font &font, const std::vector<Hint> &list, float x, float baseline) {
-	for (const Hint &h : list) {
+	for (const Hint &h : named_hints(list)) {
 		x += (h.key.empty() ? kbd(r, font, h.prompt, x, baseline) : kbd(r, font, h.key, x, baseline)) +
 				font.size() * 0.5f;
 		x += r.text(font, h.label, x, baseline, theme::BASE_CONTENT_MUTED) + hint_gap(font);
@@ -488,9 +546,10 @@ float chip_width(Font &font, const Hint &h) {
 } // namespace
 
 float hint_buttons_width(Font &font, const std::vector<Hint> &list) {
+	const std::vector<Hint> named = named_hints(list);
 	float w = 0;
-	for (const Hint &h : list) w += chip_width(font, h) + chip_gap(font);
-	return list.empty() ? 0 : w - chip_gap(font);
+	for (const Hint &h : named) w += chip_width(font, h) + chip_gap(font);
+	return named.empty() ? 0 : w - chip_gap(font);
 }
 
 // A footer a PC user can click: every action is a chip with its key small on
@@ -499,9 +558,10 @@ float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float
 	const float h = chip_height(font), pad = chip_pad(font), gap = chip_gap(font);
 	const float y = baseline - font.size() * 0.36f - h / 2;
 	const float text_baseline = y + h / 2 + font.size() * 0.36f;
+	const std::vector<Hint> named = named_hints(list);
 	float cx = x;
-	for (size_t i = 0; i < list.size(); i++) {
-		const Hint &hint = list[i];
+	for (size_t i = 0; i < named.size(); i++) {
+		const Hint &hint = named[i];
 		const float w = chip_width(font, hint);
 		const bool hot = (int)i == hovered;
 		r.rounded_rect(cx, y, w, h, S(10),
@@ -516,31 +576,11 @@ float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float
 #endif
 		cx += w + gap;
 	}
-	return list.empty() ? 0 : cx - gap - x;
+	return named.empty() ? 0 : cx - gap - x;
 }
 
 #if !defined(STREMIO_PS4)
 namespace {
-
-// The pad glyphs and pad words the console screens write in their hint rows,
-// and the button each one stands for. Anything else keeps its literal key.
-struct GlyphAction {
-	const char *key;
-	Prompt prompt;
-	uint32_t button;
-};
-
-const GlyphAction GLYPH_ACTIONS[] = {
-		{ "\xC3\x97", Prompt::Accept, platform::BUTTON_ACCEPT },          // x: Cross
-		{ "\xE2\x97\x8B", Prompt::Back, platform::BUTTON_BACK },          // o: Circle
-		{ "\xE2\x96\xA1", Prompt::Square, platform::BUTTON_SQUARE },      // square
-		{ "\xE2\x96\xB3", Prompt::Triangle, platform::BUTTON_TRIANGLE },  // triangle
-		{ "OPTIONS", Prompt::Options, platform::BUTTON_OPTIONS },
-		{ "Options", Prompt::Options, platform::BUTTON_OPTIONS },
-		{ "L1/R1", Prompt::Shoulders, 0 }, // two keys: the chips name them
-		{ "L1", Prompt::L1, platform::BUTTON_L1 },
-		{ "R1", Prompt::R1, platform::BUTTON_R1 },
-};
 
 // Filled by the last pc_hints call, so a click maps back to the same action.
 std::vector<uint32_t> g_pc_hint_buttons;
@@ -555,10 +595,10 @@ float pc_hints(Renderer &r, Font &font, const std::vector<Hint> &list, float x, 
 	for (const Hint &hint : list) {
 		bool matched = false;
 		if (!hint.key.empty()) {
-			for (const GlyphAction &action : GLYPH_ACTIONS) {
-				if (hint.key != action.key) continue;
-				named.emplace_back(action.prompt, hint.label);
-				g_pc_hint_buttons.push_back(action.button);
+			for (const PadSymbol &symbol : PAD_SYMBOLS) {
+				if (hint.key != symbol.key) continue;
+				named.emplace_back(symbol.prompt, hint.label);
+				g_pc_hint_buttons.push_back(symbol.button);
 				matched = true;
 				break;
 			}

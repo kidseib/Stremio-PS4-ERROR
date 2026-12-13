@@ -956,3 +956,76 @@ New log lines: `library click: card=… sources=[provider:item:sNeM]` and
    seconds each, then stop. Same on the PS4.
 4. Clean up the leftover "not run yet" lines in `docs/FEATURE_PARITY.md` as each
    one is proven.
+
+## Desktop shortcut and icon check (13 December 2026)
+
+The owner asked whether the Prism icon on his Desktop is the new one. It was,
+but the shortcut opened the wrong build. Nothing was launched; every check below
+is file work.
+
+**What the Desktop shortcut pointed at.** `C:\Users\Error\Desktop\Prism.lnk`
+had target `F:\AI\prism\build-clean\prism.exe` and icon
+`F:\AI\prism\run\prism.ico,0` — an icon *file* beside the shortcut, not the
+exe's own icon. Both exes report 2.0.4, but `build-clean` is the development
+build folder; the installed copy is `F:\AI\prism\t-204\prism.exe` (the one the
+uninstall registry lists as Prism 2.0.4 and the Start menu opens).
+
+**The icon itself was not old.** Both exes carry the same embedded icon
+(identical 32x32 resource). The outside file `run\prism.ico` (370,070 bytes,
+10 December) and the shipped `t-204\prism.ico` (21,583 bytes, 12 December) draw
+the same mark: at 256x256 the pictures differ by 0.4% of sampled pixels, which
+is resampling noise. The two files differ only in how they store the frames
+(`run` uses uncompressed frames, 256 down to 16; `t-204` uses compressed PNG
+frames, 16/32/48/256).
+
+**Changed.** Only `Desktop\Prism.lnk`, keeping its name: target set to
+`F:\AI\prism\t-204\prism.exe`, working folder `F:\AI\prism\t-204`, icon set to
+`F:\AI\prism\t-204\prism.exe,0` so the mark comes from the installed build
+instead of a loose file. Nothing was deleted and no shortcut was created.
+
+**Unchanged and verified.** The Start menu entry
+(`...\Start Menu\Programs\Prism.lnk`) already pointed at `t-204` with icon
+`t-204\prism.ico,0`, so it shows the same mark. No Prism item is on the taskbar
+(the pinned folder holds Becca, Discord, File Explorer, Vivaldi, YouTube) and
+none is in the Start layout (`start2.bin` has no Prism entry). The taskbar and
+Alt-Tab picture comes from the exe's embedded icon, which is the Prism mark.
+
+**Two shortcuts now do the same thing.** `Desktop\Prism.lnk` and
+`Desktop\Needs You\Prism.lnk` have the same target and icon. Both were left in
+place for the owner to choose between.
+
+**Not verified.** Prism was not started (the owner was playing GTA 6), so nobody
+has seen the pointer, the Settings → Check now answer, or the live taskbar
+thumbnail. Those wait for the owner's own look.
+
+## Keyboard prompts returned on the PC (13 December 2026, 2.0.5)
+
+The owner reported that the Windows build showed pad buttons again. The cause was
+in the code, not in a saved setting: there was no `prompt_icons.txt` in
+`%LOCALAPPDATA%\Prism`, so no stored value was winning. Three faults together:
+
+1. `theme::load_prompt_style()` was never called from `main.cpp`, so a saved
+   choice could never be read.
+2. Every screen writes its hint row in the console's own symbols (`×`, `○`,
+   `□`, `△`, `OPTIONS`, `L1/R1`), and `ui::hints()` drew them as written. That
+   is what the owner saw: pad symbols on a keyboard.
+3. On a first run the glyphs followed the connected pad, and there was no
+   Settings row for the choice.
+
+**Now.** `theme::prompt_style()` is the one place that decides, and on Windows it
+returns the keyboard and mouse set unless the owner chose a pad set in Settings.
+A connected controller never changes it. `ui::named_hints()` maps every
+hand-written pad symbol through the same table, so a PC footer reads Enter, Esc,
+T, F, F10, Q and E, and the arrows stay arrows. Settings → Appearance →
+**Button prompts** shows the choice (*Keyboard and mouse*, *Xbox pad*,
+*PlayStation pad*) and one press walks the three; it is saved in
+`<data dir>/prompt_icons.txt`. Startup logs one line:
+`prompts: keyboard and mouse keys (Enter, Esc, arrows)`.
+
+**Console unchanged.** On `STREMIO_PS4` the symbol table is bypassed and
+`prompt_style()` keeps following the pad, exactly as before.
+
+**Installed.** 2.0.5 was installed silently over `F:\AI\prism\t-204` with Prism
+closed, and Prism was not started afterwards, so the pointer and the new prompts
+are proven by the build, the tests and the log line, not by looking at the
+screen.

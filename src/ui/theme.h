@@ -138,13 +138,24 @@ void set_ui_scale(int percent);
 int load_legacy_ui_scale();
 void forget_legacy_ui_scale();
 
-// On-screen button prompts. Off shows keyboard words; Xbox and PlayStation
-// show the pad's face buttons. One choice decides every hint, footer and
-// dialog prompt in the app. Saved in <data dir>/prompt_icons.txt; Xbox is the
-// default on Windows, PlayStation on the console and on Linux.
+// On-screen button prompts. Off is the keyboard and mouse set: real key names
+// (Enter, Esc, Backspace, the arrows) and clickable chips. Xbox and PlayStation
+// draw that pad's own buttons. One choice decides every hint, footer and dialog
+// prompt in the app. Saved in <data dir>/prompt_icons.txt.
+//
+// On Windows the keyboard set is the default, and a connected pad never
+// changes it: pad glyphs are opt-in from Settings. The console keeps its own
+// pad glyphs and follows the pad it has, as before.
 enum class PromptStyle { Off, Xbox, PlayStation };
 int prompt_style_count();
+// The name saved in prompt_icons.txt.
 const char *prompt_style_name(PromptStyle style);
+// The words the Settings row shows the owner.
+const char *prompt_style_label(PromptStyle style);
+// The choice after the current one, for the Settings row.
+PromptStyle next_prompt_style();
+// One line for the log: which set this run draws.
+const char *prompt_style_note();
 PromptStyle prompt_style();
 bool set_prompt_style(PromptStyle style);
 void load_prompt_style();

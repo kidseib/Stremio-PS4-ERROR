@@ -377,8 +377,15 @@ void ConnectedServicesScreen::toggle_enabled() {
 	const Row *row = selected_row();
 	if (!row) return;
 	if (row->kind == Kind::STREMIO) {
+#if defined(STREMIO_PS4)
 		status_ = stremio().logged_in() ? "Stremio is signed in. Options signs it out."
 									 : "Stremio is not connected. Cross opens sign-in.";
+#else
+		status_ = stremio().logged_in() ? std::string("Stremio is signed in. ") +
+						ui::prompt_name(ui::Prompt::Options) + " signs it out."
+									 : std::string("Stremio is not connected. ") +
+						ui::prompt_name(ui::Prompt::Accept) + " opens sign-in.";
+#endif
 		status_is_error_ = false;
 		return;
 	}
@@ -536,7 +543,11 @@ void ConnectedServicesScreen::test_selected() {
 // from the remaining services (main.cpp chooses the root screen).
 void ConnectedServicesScreen::sign_out_stremio() {
 	if (!stremio().logged_in()) {
+#if defined(STREMIO_PS4)
 		status_ = "Stremio is not connected. Cross opens sign-in.";
+#else
+		status_ = "Stremio is not connected. " + ui::prompt_name(ui::Prompt::Accept) + " opens sign-in.";
+#endif
 		status_is_error_ = false;
 		return;
 	}

@@ -26,6 +26,10 @@ Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alph
 
 Use the [releases page](../../releases) to download a package. New builds include the channel and version in the filename, for example `prism-ps4-alpha-1.2.0.pkg`. Historical builds retain their preview numbers and tags for rollback. Title ID `PRSM00001` and the internal PS4 install version are independent of the public channel numbering.
 
+2.0.5 gives a Windows PC its own key prompts again: Enter, Esc, Backspace and
+the arrows in every footer, and the pad's glyphs only when they are turned on
+in Settings. Before, a console screen's button symbols were drawn as written.
+
 2.0.4 leans the pointer like the Windows arrow and stops the flicker over
 anything clickable.
 

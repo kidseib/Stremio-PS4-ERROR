@@ -145,6 +145,10 @@ int main() {
 	const int legacy_scale = theme::load_legacy_ui_scale();
 	theme::set_ui_scale(legacy_scale);
 	theme::load_palette();
+	// 2.0.5: the prompt set is read before the first frame. A saved choice of
+	// pad glyphs is used, and the log says which set is on screen.
+	theme::load_prompt_style();
+	platform::log("prompts: %s", theme::prompt_style_note());
 	tabs::load_rail_mode();
 	ok = ok && load_fonts(fonts);
 	platform::log("fonts: %d", ok);

@@ -118,6 +118,10 @@ TEST(theme_on_screen_buttons_have_three_values) {
 	CHECK_EQ(std::string(theme::prompt_style_name(theme::PromptStyle::Off)), "Off");
 	CHECK_EQ(std::string(theme::prompt_style_name(theme::PromptStyle::Xbox)), "Xbox");
 	CHECK_EQ(std::string(theme::prompt_style_name(theme::PromptStyle::PlayStation)), "PlayStation");
+	// 2.0.5: the words the Settings row shows.
+	CHECK_EQ(std::string(theme::prompt_style_label(theme::PromptStyle::Off)), "Keyboard and mouse");
+	CHECK_EQ(std::string(theme::prompt_style_label(theme::PromptStyle::Xbox)), "Xbox pad");
+	CHECK_EQ(std::string(theme::prompt_style_label(theme::PromptStyle::PlayStation)), "PlayStation pad");
 	const theme::PromptStyle all[] = { theme::PromptStyle::Off, theme::PromptStyle::Xbox,
 		theme::PromptStyle::PlayStation };
 	for (theme::PromptStyle style : all) {
@@ -134,19 +138,27 @@ TEST(theme_on_screen_buttons_have_three_values) {
 	fake::files.erase("/fake/prompt_icons.txt");
 	theme::load_prompt_style();
 #if defined(_WIN32)
-	CHECK(theme::prompt_style() == theme::PromptStyle::Xbox);
+	// 2.0.5: a PC with no saved choice draws the keyboard and mouse set.
+	CHECK(theme::prompt_style() == theme::PromptStyle::Off);
 #else
 	CHECK(theme::prompt_style() == theme::PromptStyle::PlayStation);
 #endif
 	fake::files["/fake/prompt_icons.txt"] = "gamecube\n";
 	theme::load_prompt_style();
 #if defined(_WIN32)
-	CHECK(theme::prompt_style() == theme::PromptStyle::Xbox);
+	CHECK(theme::prompt_style() == theme::PromptStyle::Off);
 #else
 	CHECK(theme::prompt_style() == theme::PromptStyle::PlayStation);
 #endif
 	fake::files.erase("/fake/prompt_icons.txt");
 	theme::load_prompt_style();
+	// The Settings row walks keyboard -> Xbox -> PlayStation -> keyboard.
+	theme::set_prompt_style(theme::PromptStyle::Off);
+	CHECK(theme::next_prompt_style() == theme::PromptStyle::Xbox);
+	theme::set_prompt_style(theme::PromptStyle::Xbox);
+	CHECK(theme::next_prompt_style() == theme::PromptStyle::PlayStation);
+	theme::set_prompt_style(theme::PromptStyle::PlayStation);
+	CHECK(theme::next_prompt_style() == theme::PromptStyle::Off);
 }
 
 // 1.9.13: the Interface scale slider. Auto is the old behaviour; the range is

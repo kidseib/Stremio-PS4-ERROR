@@ -1119,8 +1119,9 @@ void PlayerScreen::draw(Renderer &r) {
 		case VideoPlayer::PAUSED: status = "Paused"; break;
 		case VideoPlayer::FAILED:
 			status = player_->error() +
-					(args_.provider_id.empty() ? "  \xC2\xB7  Press \xE2\x97\x8B to choose another stream"
-												  : "  \xC2\xB7  Press \xE2\x97\x8B to go back");
+					(args_.provider_id.empty()
+							 ? "  \xC2\xB7  Press " + std::string(ui::prompt_name(ui::Prompt::Back)) + " to choose another stream"
+							 : "  \xC2\xB7  Press " + std::string(ui::prompt_name(ui::Prompt::Back)) + " to go back");
 			error = true;
 			break;
 		default: break;
@@ -1145,7 +1146,8 @@ void PlayerScreen::draw(Renderer &r) {
 		}
 		if (error) {
 			Font &b = fonts_.small;
-			const std::string hint = "Press \xE2\x96\xB3 to export sanitized diagnostics";
+			const std::string hint = "Press " + std::string(ui::prompt_name(ui::Prompt::Triangle)) +
+					" to export sanitized diagnostics";
 			r.text(b, hint, (W - b.measure(hint)) / 2, H / 2 + S(96), theme::BASE_CONTENT_MUTED);
 		}
 	}

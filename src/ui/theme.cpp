@@ -22,7 +22,9 @@ const char *THEME_FILE = "theme.txt";
 const char *PROMPT_FILE = "prompt_icons.txt";
 Palette g_palette = Palette::Stock;
 #if defined(_WIN32)
-PromptStyle g_prompt_style = PromptStyle::Xbox;
+// A PC starts on the keyboard and mouse set. Pad glyphs are a choice, never a
+// side effect of a controller plugged in.
+PromptStyle g_prompt_style = PromptStyle::Off;
 #else
 PromptStyle g_prompt_style = PromptStyle::PlayStation;
 #endif
@@ -179,18 +181,50 @@ const char *prompt_style_name(PromptStyle style) {
 	return "PlayStation";
 }
 
+const char *prompt_style_label(PromptStyle style) {
+	switch (style) {
+		case PromptStyle::Off: return "Keyboard and mouse";
+		case PromptStyle::Xbox: return "Xbox pad";
+		case PromptStyle::PlayStation: return "PlayStation pad";
+	}
+	return "Keyboard and mouse";
+}
+
 PromptStyle prompt_style() {
+#if defined(_WIN32)
+	// A PC is driven by a keyboard and a mouse. Its key names are the default,
+	// and a pad that is connected does not change them: Xbox or PlayStation
+	// glyphs appear only when the owner picks them in Settings. This is the
+	// 2.0.5 rule, and it is the one place that decides it.
+	return g_prompt_auto ? PromptStyle::Off : g_prompt_style;
+#else
+	// The console: the pad it has picks the glyphs on a first run, and a saved
+	// choice always wins. Unchanged from earlier builds.
 	if (g_prompt_auto) {
 		const platform::PadKind pad = platform::pad_kind();
 		if (pad == platform::PAD_PLAYSTATION) return PromptStyle::PlayStation;
 		if (pad == platform::PAD_XBOX) return PromptStyle::Xbox;
-#if defined(_WIN32)
-		// A PC with no pad is driven by a mouse and a keyboard: show the key
-		// names, not Xbox letters.
-		return PromptStyle::Off;
-#endif
 	}
 	return g_prompt_style;
+#endif
+}
+
+PromptStyle next_prompt_style() {
+	switch (prompt_style()) {
+		case PromptStyle::Off: return PromptStyle::Xbox;
+		case PromptStyle::Xbox: return PromptStyle::PlayStation;
+		case PromptStyle::PlayStation: return PromptStyle::Off;
+	}
+	return PromptStyle::Off;
+}
+
+const char *prompt_style_note() {
+	switch (prompt_style()) {
+		case PromptStyle::Off: return "keyboard and mouse keys (Enter, Esc, arrows)";
+		case PromptStyle::Xbox: return "Xbox pad glyphs, chosen in Settings";
+		case PromptStyle::PlayStation: return "PlayStation pad glyphs, chosen in Settings";
+	}
+	return "keyboard and mouse keys";
 }
 
 bool set_prompt_style(PromptStyle style) {
@@ -201,7 +235,8 @@ bool set_prompt_style(PromptStyle style) {
 
 void load_prompt_style() {
 	// Missing or unreadable: use the platform default, not whatever the last
-	// run happened to leave in memory, and let the connected pad choose.
+	// run happened to leave in memory. On Windows that default is the keyboard
+	// set; the console lets the connected pad choose.
 #if defined(_WIN32)
 	g_prompt_style = PromptStyle::Off; // keyboard and mouse first on a PC
 #else

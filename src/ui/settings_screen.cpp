@@ -129,7 +129,15 @@ public:
 #endif
 			if (!status_.empty()) line(r, status_, footer_y() - S(26));
 		}
+#if defined(STREMIO_PS4)
 		line(r, mode_ == Catalogs ? "D-pad  Browse / Page     Circle  Back" : "Cross  Select     Circle  Back", footer_y());
+#else
+		// The PC names its own keys: no pad words on a keyboard footer.
+		const std::string back = ui::prompt_name(ui::Prompt::Back);
+		line(r, (mode_ == Catalogs ? std::string("Arrows  Browse / Page")
+											: std::string(ui::prompt_name(ui::Prompt::Accept)) + "  Select") +
+						"     " + back + "  Back", footer_y());
+#endif
 	}
 
 private:
@@ -170,8 +178,14 @@ private:
 				display += i == digit_ ? "[" + digits_.substr(i, 1) + "]   " : "*   ";
 			}
 			choice(r, display, body_top(), true);
+#if defined(STREMIO_PS4)
 			line(r, "Up / Down  Change digit     Left / Right  Move     Cross  Submit     Circle  Back",
 					body_top() + S(78));
+#else
+			line(r, "Up / Down  Change digit     Left / Right  Move     " +
+							std::string(ui::prompt_name(ui::Prompt::Accept)) + "  Submit     " +
+							ui::prompt_name(ui::Prompt::Back) + "  Back", body_top() + S(78));
+#endif
 		} else {
 			const auto profiles = s.profiles();
 			const int count = std::min<int>(8, (int)profiles.size());
@@ -196,7 +210,11 @@ private:
 		}
 		if (s.switching_profile()) line(r, "Authenticating profile...", footer_y() - S(26));
 		else if (!s.profile_error().empty()) line(r, s.profile_error(), footer_y() - S(26), true);
+#if defined(STREMIO_PS4)
 		line(r, "Circle  Back", footer_y());
+#else
+		line(r, std::string(ui::prompt_name(ui::Prompt::Back)) + "  Back", footer_y());
+#endif
 	}
 
 	void draw_catalogs(Renderer &r) {
@@ -324,7 +342,12 @@ public:
 		} else {
 			row(r, "Smart Stream Selection", "", 0);
 		}
+#if defined(STREMIO_PS4)
 		r.text(fonts_.small, "Cross  Select     Circle  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
+#else
+		r.text(fonts_.small, std::string(ui::prompt_name(ui::Prompt::Accept)) + "  Select     " +
+						ui::prompt_name(ui::Prompt::Back) + "  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
+#endif
 	}
 private:
 	void row(Renderer &r, const char *label, const std::string &value, int i) {
@@ -408,7 +431,12 @@ public:
 			ui::mouse_target(MOUSE_ROW + i, margin_x(), items_top() + i * (item_h() + item_gap()), item_w(), item_h());
 #endif
 		if (save_error_) r.text(fonts_.small, "Could not save this profile's Home rows", margin_x(), S(640), theme::ERROR);
+#if defined(STREMIO_PS4)
 		r.text(fonts_.small, "Cross  Show / hide     Circle  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
+#else
+		r.text(fonts_.small, std::string(ui::prompt_name(ui::Prompt::Accept)) + "  Show / hide     " +
+						ui::prompt_name(ui::Prompt::Back) + "  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
+#endif
 	}
 
 private:
@@ -463,7 +491,8 @@ void SettingsScreen::refresh_items() {
                 add(PROFILE, "Switch profile", stremio().profile_label());
                 add(REMEMBER_PROFILE, "Remember last profile", stremio().remember_profile() ? "On" : "Off");
                 add(PROFILE_CONTROLS, "This profile", "Shortcuts & restrictions");
-                add(SIGN_OUT, armed ? "Press \xC3\x97 again to sign out" : "Sign out", stremio().user_email(), armed);
+                add(SIGN_OUT, armed ? "Press " + std::string(ui::prompt_name(ui::Prompt::Accept)) + " again to sign out"
+									: std::string("Sign out"), stremio().user_email(), armed);
         } else {
                 add(PROFILE_CONTROLS, "This profile", "Shortcuts & restrictions");
         }
@@ -494,6 +523,11 @@ void SettingsScreen::refresh_items() {
         add(UI_SCALE, "Interface scale",
                 chosen_scale == theme::UI_SCALE_AUTO ? std::string("Auto") : std::to_string(chosen_scale) + "%");
         add(RAIL_MODE, "Navigation rail", std::string(tabs::rail_mode_name(tabs::rail_mode())));
+#if !defined(STREMIO_PS4)
+        // 2.0.5: a PC speaks the keyboard and the mouse by default. The pad's
+        // glyphs are an opt-in choice here, never a result of a pad plugged in.
+        add(PROMPT_STYLE, "Button prompts", theme::prompt_style_label(theme::prompt_style()));
+#endif
 
         header("Playback");
         add(PLAYBACK_SETTINGS, "Playback", "Stream quality and compatibility");
@@ -600,6 +634,17 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<DisplaySettingsScreen>(fonts_, navigator_));
 	} else if (action == RAIL_MODE) {
 		step_rail(1);
+#if !defined(STREMIO_PS4)
+	} else if (action == PROMPT_STYLE) {
+		const theme::PromptStyle next = theme::next_prompt_style();
+		if (!theme::set_prompt_style(next)) {
+			bar_.show_toast("Could not save the button prompts");
+		} else {
+			platform::log("prompts: %s", theme::prompt_style_note());
+			bar_.show_toast(std::string("Button prompts: ") + theme::prompt_style_label(next));
+			refresh_items();
+		}
+#endif
 	} else if (action == VIDEO_PLAYER) {
 		avplayer_ = !avplayer_;
 		VideoPlayer::select_hardware(avplayer_);

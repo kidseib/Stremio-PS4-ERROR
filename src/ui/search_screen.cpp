@@ -764,7 +764,12 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 	std::string title, lead, hint;
 	if (query_.empty()) {
 		title = "Search everything you can watch";
+#if defined(_WIN32)
+		// 2.0.5: a PC types into the field itself, so it is told to click and type.
+		lead = "Click the field above and type with your keyboard.";
+#else
 		lead = "Press \xC3\x97 on the field above to type with the controller keyboard.";
+#endif
 		hint = stremio_offered() ? "Square switches between Stremio, a server, YouTube, or all sources."
 															 : "Square switches between a service and all sources.";
 	} else if (searching) {

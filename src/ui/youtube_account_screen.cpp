@@ -176,8 +176,17 @@ void YouTubeAccountScreen::check_code() {
             if (result != Poll::Pending) interval_ = interval_ + 5;
             next_poll_ = platform::now() + interval_;
         } else {
+#if defined(STREMIO_PS4)
             fail(result == Poll::Denied ? "Google authorization was declined." :
                  result == Poll::Expired ? "Device code expired. Press Cross to retry." : "Google sign-in failed.");
+#else
+            fail(result == Poll::Denied
+                             ? std::string("Google authorization was declined.")
+                             : result == Poll::Expired
+                             ? "Device code expired. Press " + std::string(ui::prompt_name(ui::Prompt::Accept)) +
+                             " to retry."
+                             : std::string("Google sign-in failed."));
+#endif
         }
     });
 }
