@@ -627,6 +627,9 @@ bool poll(uint32_t &held) {
 		if (k[SDL_SCANCODE_PAGEUP]) held |= BUTTON_PAGE_UP;
 		if (k[SDL_SCANCODE_PAGEDOWN]) held |= BUTTON_PAGE_DOWN;
 		if (k[SDL_SCANCODE_T]) held |= BUTTON_TRIANGLE;
+		// 2.0.6: the pad's right stick press has a real key on a PC, so the
+		// player's stats page is reachable with the keyboard alone.
+		if (k[SDL_SCANCODE_I]) held |= BUTTON_R3;
 		if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
 		if (k[SDL_SCANCODE_TAB]) held |= (mods & KMOD_SHIFT) ? BUTTON_SHIFT_TAB : BUTTON_TAB;
 	} else {
@@ -673,6 +676,19 @@ bool poll(uint32_t &held) {
 }
 
 const Mouse &mouse() { return g_mouse; }
+
+bool pointer_now(float &x, float &y) {
+	if (!g_window) return false;
+	int cx = 0, cy = 0;
+	if (!cursor_in_client(cx, cy)) return false;
+	int ww = 0, wh = 0, pw = 0, ph = 0;
+	SDL_GetWindowSize(g_window, &ww, &wh);
+	SDL_GL_GetDrawableSize(g_window, &pw, &ph);
+	if (ww <= 0 || wh <= 0 || pw <= 0 || ph <= 0) return false;
+	x = (float)cx * ((float)pw / (float)ww);
+	y = (float)cy * ((float)ph / (float)wh);
+	return x >= 0 && y >= 0 && x < (float)pw && y < (float)ph;
+}
 
 namespace {
 

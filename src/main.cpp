@@ -343,7 +343,10 @@ int main() {
 		// Press, drag and release: a slider follows the held pointer, the same
 		// way the player's progress bar does on the console.
 		if (mouse.left_clicked) top.mouse_down(over, mouse.x, mouse.y);
-		if (mouse.left_held && mouse.moved) top.mouse_drag(over, mouse.x, mouse.y);
+		// 2.0.6: every frame the button is held, because Windows does not report a
+		// relative motion for every move, so a seek bar drag would stop updating.
+		// A screen that owns a draggable control reads the position itself.
+		if (mouse.left_held) top.mouse_drag(over, mouse.x, mouse.y);
 		if (mouse.left_up) top.mouse_up(over, mouse.x, mouse.y);
 		if (mouse.left_clicked) {
 			bool accept_click = top.mouse_click(over);

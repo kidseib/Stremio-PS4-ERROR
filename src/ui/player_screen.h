@@ -58,6 +58,16 @@ public:
 	~PlayerScreen() override;
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
+#if !defined(STREMIO_PS4)
+	// 2.0.6: the pointer works here too. Moving it brings the controls back, a
+	// click on the picture plays or pauses, and the bar can be clicked and
+	// dragged to seek (no keyboard needed).
+	void mouse_hover(int target) override;
+	bool mouse_click(int target) override;
+	void mouse_down(int target, float x, float y) override;
+	void mouse_drag(int target, float x, float y) override;
+	void mouse_up(int target, float x, float y) override;
+#endif
 	// True while playback is paused, not buffering or ending. The screensaver
 	// may start over a paused video when the owner enabled "While paused".
 	screensaver::Activity saver_activity() const override {
@@ -105,6 +115,10 @@ private:
 	void choose_audio(int track, bool remember);
 	void auto_select();
 	void update_menu(uint32_t pressed);
+#if !defined(STREMIO_PS4)
+	// Seeks to a fraction of the video, the way the bar shows it.
+	void seek_to(float fraction);
+#endif
 	void draw_subtitles(Renderer &r, float vx, float vy, float vw, float vh);
 	void draw_menu(Renderer &r);
 	void refresh_stats();
@@ -173,6 +187,14 @@ private:
 	double format_probe_at_ = 0; // retry AvPlayer metadata without a per-frame copy
 	bool format_recorded_ = false;
 
+
+#if !defined(STREMIO_PS4)
+	// The progress bar's rectangle, kept from the last draw so a click or a
+	// drag on it seeks. bar_drag_ is true from the press to the release.
+	float bar_x_ = 0, bar_y_ = 0, bar_w_ = 0;
+	bool bar_drag_ = false;
+	float last_pointer_x_ = -1, last_pointer_y_ = -1;
+#endif
 
 	// The Audio & subtitles panel.
 	bool menu_open_ = false;

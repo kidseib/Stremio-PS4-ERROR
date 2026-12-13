@@ -861,7 +861,11 @@ bool DetailsScreen::try_native() {
 }
 
 bool DetailsScreen::maybe_autoplay() {
-	if (!play_best_pending_ || !sources_ready()) return false;
+	if (!play_best_pending_) return false;
+	// 2.0.6: a source that has already arrived is enough to play. Play Best used
+	// to wait for every add-on to answer, so one stalled add-on left the button
+	// on "Finding best..." for ever with a full list of sources on screen.
+	if (!sources_ready() && visible_.empty()) return false;
 	play_best_pending_ = false;
 	if (!playable_rating()) {
 		toast_.show("Blocked by this profile's age rating limit.", true);
@@ -986,7 +990,7 @@ void DetailsScreen::toggle_library() {
 }
 
 const char *DetailsScreen::action_label(int index) const {
-	if (index == 0) return streams_loading_ ? "Finding best\xE2\x80\xA6" : "Play Best";
+	if (index == 0) return streams_loading_ && visible_.empty() ? "Finding best\xE2\x80\xA6" : "Play Best";
 	if (index == 1) return "Sources";
 	if (index == 2) return saved_watch_later_ ? "In Watch later" : "Watch later";
 	if (index == 3) return saved_favorite_ ? "In Favorites" : "Favorite";
@@ -1338,8 +1342,12 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 	}
 	const float hy = y + box_h() / 2 + fonts_.small.size() * 0.36f;
 	const float kx = x + box_w + S(18);
-	ui::kbd(r, fonts_.small, "R1", kx + ui::kbd_width(fonts_.small, "L1") + S(8), hy);
-	ui::kbd(r, fonts_.small, "L1", kx, hy);
+	// 2.0.6: the names of these keys follow the prompt set, so a keyboard reads
+	// Q and E and never L1 and R1. The console keeps its own names.
+	const std::string l1 = ui::prompt_name(ui::Prompt::L1);
+	const std::string r1 = ui::prompt_name(ui::Prompt::R1);
+	ui::kbd(r, fonts_.small, r1, kx + ui::kbd_width(fonts_.small, l1) + S(8), hy);
+	ui::kbd(r, fonts_.small, l1, kx, hy);
 	if (addons_.size() > 1) {
 		const std::string addon = "Add-on: " + (addon_filter_ == 0 ? std::string("All")
 																			: clean(addons_[addon_filter_ - 1]));
@@ -1566,7 +1574,9 @@ void DetailsScreen::draw(Renderer &r) {
 	ui::hints(r, fonts_.small,
 			{ { "\xC3\x97", actions_focused_ ? action_label(action_) : column_ == 0 ? "Episode" : "Play" },
 				{ "\xE2\x96\xA1", show_unsupported_ ? "Hide unsupported" : "Show all" },
-				{ "\xE2\x96\xA3", "Play Best" },
+				// 2.0.6: Play Best is the Triangle button (T on a keyboard), so the
+				// chip names that button instead of a square it never used.
+				ui::Hint(ui::Prompt::Triangle, "Play Best"),
 				{ "\xE2\x97\x8B", "Back" } },
 			MARGIN, H - S(36));
 	toast_.draw(r, fonts_.body, W / 2, H - S(120));

@@ -70,6 +70,11 @@ struct Mouse {
 
 const Mouse &mouse();
 
+// 2.0.6: the pointer's position this instant, in logical canvas units. A drag
+// reads this instead of the last motion event, because Windows sends no motion
+// for a drag over a window that lost focus, which froze a seek bar drag.
+bool pointer_now(float &x, float &y);
+
 // An editing key pressed while a text field is active. The field applies it;
 // it never also becomes a menu action, so Backspace edits and Escape leaves.
 enum class EditKey {

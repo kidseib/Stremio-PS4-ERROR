@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 
 namespace {
@@ -257,6 +258,57 @@ PlayerScreen::~PlayerScreen() {
 void PlayerScreen::show_overlay() {
 	overlay_timer_ = OVERLAY_HIDE;
 }
+
+#if !defined(STREMIO_PS4)
+void PlayerScreen::seek_to(float fraction) {
+	const double duration = player_ ? player_->duration() : 0.0;
+	if (duration <= 0) return;
+	pending_seek_ = std::clamp((double)fraction, 0.0, 1.0) * duration;
+	seek_timer_ = SEEK_APPLY_DELAY;
+	show_overlay();
+}
+
+void PlayerScreen::mouse_hover(int) {
+	// Over the picture there is no target, so the pointer alone brings the
+	// controls back: the overlay never needs a key press to appear.
+	show_overlay();
+}
+
+bool PlayerScreen::mouse_click(int) {
+	if (menu_open_) return false;
+	// A press on the bar starts a seek, not a pause.
+	if (bar_drag_) return false;
+	show_overlay();
+	return true; // the player's own play/pause runs, exactly as Enter does
+}
+
+void PlayerScreen::mouse_down(int, float x, float y) {
+	if (std::getenv("PRISM_MOUSE_LOG")) {
+		platform::log("player mouse down %.0f,%.0f bar %.0f,%.0f w %.0f overlay %.2f", x, y, bar_x_, bar_y_, bar_w_, overlay_);
+	}
+	if (menu_open_ || overlay_ < 0.05f || bar_w_ <= 0) return;
+	if (y < bar_y_ - S(14) || y > bar_y_ + S(26)) return;
+	if (x < bar_x_ || x > bar_x_ + bar_w_) return;
+	bar_drag_ = true;
+	seek_to((x - bar_x_) / bar_w_);
+}
+
+void PlayerScreen::mouse_drag(int, float x, float) {
+	if (std::getenv("PRISM_MOUSE_LOG")) {
+		platform::log("player mouse drag %.0f bar_drag %d w %.0f", x, bar_drag_ ? 1 : 0, bar_w_);
+	}
+	if (!bar_drag_ || bar_w_ <= 0) return;
+	// The pointer's position now, not the last motion event: a drag over a
+	// window that lost focus sends no motion, and the bar would stop moving.
+	float px = x, py = 0;
+	if (platform::pointer_now(px, py)) x = px;
+	seek_to((x - bar_x_) / bar_w_);
+}
+
+void PlayerScreen::mouse_up(int, float, float) {
+	bar_drag_ = false;
+}
+#endif
 
 void PlayerScreen::stop_session() {
 	if (session_) {
@@ -631,6 +683,18 @@ void PlayerScreen::update_menu(uint32_t pressed) {
 
 void PlayerScreen::update(double dt, uint32_t pressed) {
 	if (leaving_) return; // asynchronous continuation already queued navigation
+#if !defined(STREMIO_PS4)
+	// 2.0.6: moving the pointer over the picture brings the controls back, so
+	// the mouse never needs a key press to reach the play and seek controls.
+	// The position is tracked here because Windows does not always send a
+	// relative motion with a move, so mouse().moved alone can miss it.
+	{
+		const platform::Mouse &pointer = platform::mouse();
+		if (pointer.inside && (pointer.x != last_pointer_x_ || pointer.y != last_pointer_y_)) show_overlay();
+		last_pointer_x_ = pointer.x;
+		last_pointer_y_ = pointer.y;
+	}
+#endif
 	if (advancing_) {
 		if (pressed & platform::BUTTON_BACK) { alive_.reset(); exit(); return; }
 		if (advance_timeout_ && platform::now() >= advance_deadline_) {
@@ -1164,13 +1228,27 @@ void PlayerScreen::draw(Renderer &r) {
 		const double position = pending_seek_ >= 0 ? pending_seek_ : player_->position();
 		const float bar_y = H - S(72);
 		ui::progress(r, x, bar_y, right - x, S(8), duration > 0 ? (float)(position / duration) : 0.0f);
+#if !defined(STREMIO_PS4)
+		// The bar the pointer can click and drag, kept from where it is drawn.
+		bar_x_ = x;
+		bar_y_ = bar_y;
+		bar_w_ = right - x;
+#endif
 		const float ty = bar_y + S(42);
 		r.text(fonts_.body, format_time(position), x, ty, theme::BASE_CONTENT);
 		const std::string total = format_time(duration);
 		r.text(fonts_.body, total, right - fonts_.body.measure(total), ty, theme::BASE_CONTENT);
+		// 2.0.6: on a PC the stats page sits on a real key, I, not on the pad's
+		// right stick, so a keyboard never reads a pad button name.
+#if defined(STREMIO_PS4)
 		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play / Pause" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Seek" },
 				{ "Options", "Audio & subtitles" }, { "\xE2\x96\xB3", "Aspect ratio" }, { "R3", "Stats" },
 				{ "\xE2\x97\x8B", "Back" } };
+#else
+		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play / Pause" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Seek" },
+				{ "Options", "Audio & subtitles" }, { "\xE2\x96\xB3", "Aspect ratio" }, { "I", "Stats" },
+				{ "\xE2\x97\x8B", "Back" } };
+#endif
 		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, ty);
 		r.pop();
 	}
