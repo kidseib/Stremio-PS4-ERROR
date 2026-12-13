@@ -1077,3 +1077,30 @@ keys). Run those three by hand.
 with that exe's own icon. The owner's existing `Prism.lnk` points at the same
 exe with the same icon, so the two are identical apart from the name; both were
 left in place, as asked.
+
+**Shipped.** Release
+[v2.0.6](https://github.com/kidseib/Stremio-PS4-ERROR/releases/tag/v2.0.6)
+(release id 480001835) holds four files, each confirmed with an HTTP 200 and a
+full download:
+
+| Asset | SHA256 |
+|---|---|
+| `prism-ps4-2.0.6.pkg` (42,353,760) | `5d02136574955564c92d0d7c3511d518ee7837e2b46bcf77c40cfec1ec881b9a` |
+| `Prism-Setup-2.0.6.exe` (75,246,279) | `edc6502b34fc16aabae7a333d17a01ded502b5d144794284df7eefd6de999d23` |
+| `prism-windows-2.0.6.zip` (153,560,101) | `fae02e3089c8afd7d1ed2938f8689f8046927ab0111c5f2385bcda590da1ab95` |
+| `SHA256SUMS.txt` (264) | the three lines above |
+
+**Installed.** 2.0.6 sits in `F:\AI\prism\t-204`, placed by the silent
+installer with Prism closed. The installed `prism.exe` hashes to
+`5207322f87f8b91da27d75a052…`, the same as `build-clean\prism.exe`, so the copy
+on disk is the build that was tested. `prompt_icons.txt` still reads `Off`
+(keyboard and mouse), so the settings were kept. Starting it logged
+`Prism 2.0.6 (unified media center)` and
+`prompts: keyboard and mouse keys (Enter, Esc, arrows)`.
+
+**Two Windows CI faults on the way.** The Linux desktop build has no
+`platform::Mouse` or `pointer_now`, so the player's mouse code is guarded by
+`_WIN32`; and a mouse click reaches the details screen as Accept, which
+cancelled the Play Best wait in the same frame — the wait now ignores the press
+that started it. Both were found by the CI build and by retesting, and both are
+in the shipped package.
