@@ -4,6 +4,7 @@
 #
 #   ./build.sh ps4            PS4 package, built inside Docker/Podman (reproducible)
 #   ./build.sh ps4 --local    PS4 package with a locally installed toolchain
+#   ./build.sh switch         Nintendo Switch .nro (needs devkitPro; see docs/SWITCH.md)
 #   ./build.sh desktop        desktop build (SDL2 + FFmpeg), for development
 #   ./build.sh desktop --dev  same, with developer tools (demo session, scripts)
 #   ./build.sh test           unit tests (no window, network or PS4 needed)
@@ -44,6 +45,11 @@ ps4)
 		"$engine" run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src stremio-ps4-build ./build.sh ps4 --local
 	fi
 	;;
+switch)
+	: "${DEVKITPRO:?Set DEVKITPRO to the devkitPro folder (see docs/SWITCH.md)}"
+	make -f Makefile.switch -j"$(nproc)"
+	echo "NRO: build_switch/dist/prism.nro (copy it and build_switch/dist/assets to sdmc:/switch/prism/)"
+	;;
 desktop)
 	dev=OFF
 	[ "$mode" = "--dev" ] && dev=ON
@@ -57,10 +63,10 @@ test)
 	build/stremio_ps4_tests
 	;;
 clean)
-	rm -rf build build_ps4
+	rm -rf build build_ps4 build_switch
 	;;
 *)
-	echo "usage: $0 ps4 [--local] | desktop [--dev] | test | clean" >&2
+	echo "usage: $0 ps4 [--local] | switch | desktop [--dev] | test | clean" >&2
 	exit 1
 	;;
 esac
