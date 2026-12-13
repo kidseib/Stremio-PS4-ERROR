@@ -26,6 +26,12 @@ Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alph
 
 Use the [releases page](../../releases) to download a package. New builds include the channel and version in the filename, for example `prism-ps4-alpha-1.2.0.pkg`. Historical builds retain their preview numbers and tags for rollback. Title ID `PRSM00001` and the internal PS4 install version are independent of the public channel numbering.
 
+2.0.8 fixes two faults from the deep pass: a column or list with nothing in it
+could move the highlight to "minus one" and the next Select read a row that is
+not there, and the sign-in page had lost its own Open in browser and Copy link
+buttons, so a PC had to type the address by hand. The sign-in page also no
+longer lets a long link run under the QR code.
+
 2.0.7 makes a search result open again on a PC: Enter selects it, T opens its
 card menu, and a click on the card works too. Before, the query field kept
 collecting keys, so Enter did nothing and T typed a letter.

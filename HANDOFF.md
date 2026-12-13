@@ -1105,6 +1105,38 @@ cancelled the Play Best wait in the same frame — the wait now ignores the pres
 that started it. Both were found by the CI build and by retesting, and both are
 in the shipped package.
 
+## Deep pass: empty lists, and the sign-in link (13 December 2026, 2.0.8)
+
+A deep pass over both builds, with no input taken from the owner's keyboard or
+mouse. Two faults and one layout fault, fixed and checked.
+
+- **Empty list, row −1.** `std::min(count - 1, selected + 1)` with no lower
+  bound gives −1 when the list is empty, and Select then reads row −1. Two live
+  sites: the Discover menu columns (`column_items(-1)`) and the player's audio
+  column (`audio_tracks_[-1]`). Both now go through `nav::list_move` /
+  `nav::list_valid`, which always return a real index.
+- **Sign-in page lost Open in browser and Copy link.** The declarations and the
+  header comment survived the 4 December restructure, the drawing and the mouse
+  targets did not, so a PC had to type the address by hand and a link that never
+  arrived had no Retry. Restored as two chips under the address, plus "Get a new
+  link" when there is none; both are absent on the console, where there is no
+  browser and no clipboard.
+- **Sign-in page overlapped at 1280×720.** The address ran under the QR code,
+  the chips sat on the status line and the button touched the hints. The left
+  column is now laid out as one block against the footer, the address takes the
+  largest font that shows all of it, and long text is cut with an ellipsis.
+- **`PRISM_WINDOW_POS=x,y`** was added so a test can run the real program off
+  screen. The pass used it with `PRISM_DATA_DIR` on a throwaway folder.
+
+**Checked here:** build clean, `ctest` 4 of 4, the new `nav` rules compiled and
+run on the PC against the exact cases of the new unit test, and an off-screen
+start of `prism.exe` on a throwaway profile that drew the sign-in page, ran the
+update check and created a link, with a capture showing no overlap.
+
+**Not checked:** anything that needs a click or a key (SDL reads the real
+keyboard and cursor, so posted messages cannot drive it), the sign-in round trip
+with a real account, and a PS4 console.
+
 ## Search results open again (13 December 2026, 2.0.7)
 
 Two faults from the clean-profile pass, fixed and driven on the built

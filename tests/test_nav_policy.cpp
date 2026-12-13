@@ -50,3 +50,24 @@ TEST(nav_back_order_is_stable) {
 	CHECK(order[2] == nav::OnBack::Pop);
 	CHECK(order[3] == nav::OnBack::FocusRail);
 }
+
+TEST(nav_list_move_stays_inside_the_list) {
+	// 2.0.8: a move never leaves the list, at either end or by any step.
+	CHECK(nav::list_move(5, 0, +1) == 1);
+	CHECK(nav::list_move(5, 4, +1) == 4);
+	CHECK(nav::list_move(5, 0, -1) == 0);
+	CHECK(nav::list_move(5, 3, -2) == 1);
+	CHECK(nav::list_move(1, 0, +1) == 0);
+}
+
+TEST(nav_empty_list_never_selects_index_minus_one) {
+	// The fault this covers: an empty filter column or audio list, Down, then
+	// Select. `min(count - 1, selected + 1)` left -1, and Select read row -1.
+	CHECK(nav::list_move(0, 0, +1) == 0);
+	CHECK(nav::list_move(0, -1, +1) == 0);
+	CHECK(nav::list_move(0, 0, -1) == 0);
+	CHECK(!nav::list_valid(0, -1));
+	CHECK(!nav::list_valid(0, 0));
+	CHECK(nav::list_valid(1, 0));
+	CHECK(!nav::list_valid(5, 5));
+}

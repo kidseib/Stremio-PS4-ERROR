@@ -313,13 +313,14 @@ void DiscoverScreen::update_menu(uint32_t pressed) {
 	}
 	const int count = (int)column_items(menu_column_).size();
 	Column &col = columns_[menu_column_];
-	if (pressed & platform::BUTTON_UP) col.selected = std::max(0, col.selected - 1);
-	if (pressed & platform::BUTTON_DOWN) col.selected = std::min(count - 1, col.selected + 1);
+	if (pressed & platform::BUTTON_UP) col.selected = nav::list_move(count, col.selected, -1);
+	if (pressed & platform::BUTTON_DOWN) col.selected = nav::list_move(count, col.selected, +1);
 	if ((pressed & platform::BUTTON_LEFT) && menu_column_ > TYPE) menu_column_--;
 	if ((pressed & platform::BUTTON_RIGHT) && menu_column_ + 1 < COLUMNS && !column_items(menu_column_ + 1).empty()) {
 		menu_column_++;
 	}
-	if ((pressed & platform::BUTTON_ACCEPT) && col.selected < count && col.selected != column_active(menu_column_)) {
+	if ((pressed & platform::BUTTON_ACCEPT) && nav::list_valid(count, col.selected) &&
+			col.selected != column_active(menu_column_)) {
 		// Applies at once; the drop-down stays open for the next choice.
 		Stremio &s = stremio();
 		const Discover &d = s.discover();

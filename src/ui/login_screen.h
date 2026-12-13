@@ -26,7 +26,7 @@ private:
 	bool available(int action) const;
 	int next(int from, int dir) const;
 	void perform(int action);
-	void note(const std::string &text, bool error);
+	void note(const std::string &text, bool error = false);
 
 	// True once at least one enabled native connection exists: Prism can then be
 	// entered without Stremio, and adding a server must not trap the user here.

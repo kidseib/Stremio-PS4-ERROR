@@ -466,6 +466,15 @@ bool init(int width, int height) {
 			win_y = area.y + (area.h - wh) / 2;
 		}
 	}
+	// PRISM_WINDOW_POS="x,y": place the window by hand. It exists so a test can
+	// run the real program off screen, without taking over the owner's display.
+	if (const char *pos = getenv("PRISM_WINDOW_POS")) {
+		int px = 0, py = 0;
+		if (sscanf(pos, "%d,%d", &px, &py) == 2) {
+			win_x = px;
+			win_y = py;
+		}
+	}
 	// 2.0.0: the window title carries the version, so the running build is
 	// identifiable from the taskbar and from any screenshot.
 	g_window = SDL_CreateWindow("Prism " APP_VERSION, win_x, win_y, ww, wh,

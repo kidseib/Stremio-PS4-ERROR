@@ -14,6 +14,7 @@
 #include "../net/urls.h"
 #include "../platform/platform.h"
 #include "details_screen.h"
+#include "nav_policy.h"
 #include "provider_play.h"
 #include "theme.h"
 
@@ -665,14 +666,16 @@ void PlayerScreen::update_menu(uint32_t pressed) {
 	}
 	const int count[2] = { (int)sub_rows_.size(), (int)audio_tracks_.size() };
 	Column &col = columns_[menu_column_];
-	if (pressed & platform::BUTTON_UP) col.selected = std::max(0, col.selected - 1);
-	if (pressed & platform::BUTTON_DOWN) col.selected = std::min(count[menu_column_] - 1, col.selected + 1);
+	// An audio list can be empty (a stream with no audio track of its own), and
+	// the clamp keeps the selection on a real row so Select cannot read -1.
+	if (pressed & platform::BUTTON_UP) col.selected = nav::list_move(count[menu_column_], col.selected, -1);
+	if (pressed & platform::BUTTON_DOWN) col.selected = nav::list_move(count[menu_column_], col.selected, +1);
 	if ((pressed & platform::BUTTON_LEFT) && menu_column_ == 1) menu_column_ = 0;
 	if ((pressed & platform::BUTTON_RIGHT) && menu_column_ == 0 && count[1] > 0) menu_column_ = 1;
 	if (pressed & platform::BUTTON_ACCEPT) {
-		if (menu_column_ == 0 && col.selected < count[0]) {
+		if (menu_column_ == 0 && nav::list_valid(count[0], col.selected)) {
 			choose_subtitle(sub_options_[sub_rows_[col.selected]], true);
-		} else if (menu_column_ == 1 && col.selected < count[1]) {
+		} else if (menu_column_ == 1 && nav::list_valid(count[1], col.selected)) {
 			choose_audio(audio_tracks_[col.selected].id, true);
 		}
 	}

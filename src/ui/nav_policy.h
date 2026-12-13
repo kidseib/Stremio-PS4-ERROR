@@ -16,6 +16,8 @@
 // same card, row and scroll position.
 #pragma once
 
+#include <algorithm>
+
 namespace nav {
 
 enum class OnBack {
@@ -41,5 +43,17 @@ inline OnBack policy(const Context &c) {
 // Shorthand: Back moves focus into the rail. Screens consume the press only
 // when this is true, so one press can never both dismiss and navigate.
 inline bool focuses_rail(const Context &c) { return policy(c) == OnBack::FocusRail; }
+
+// One move in any list: a column, a row, a menu. The result is always a real
+// index, so an empty list keeps 0 and never hands -1 to Select. `std::min(count
+// - 1, selected + 1)` alone returns -1 when the list is empty, and a filter
+// column or an audio track list can be empty while it still has the focus.
+inline int list_move(int count, int selected, int step) {
+	if (count <= 0) return 0;
+	return std::clamp(selected + step, 0, count - 1);
+}
+
+// A selection that Select may act on.
+inline bool list_valid(int count, int selected) { return selected >= 0 && selected < count; }
 
 } // namespace nav
