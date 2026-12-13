@@ -26,6 +26,10 @@ Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alph
 
 Use the [releases page](../../releases) to download a package. New builds include the channel and version in the filename, for example `prism-ps4-alpha-1.2.0.pkg`. Historical builds retain their preview numbers and tags for rollback. Title ID `PRSM00001` and the internal PS4 install version are independent of the public channel numbering.
 
+2.0.7 makes a search result open again on a PC: Enter selects it, T opens its
+card menu, and a click on the card works too. Before, the query field kept
+collecting keys, so Enter did nothing and T typed a letter.
+
 2.0.6 lets the pointer drive the video player: move it and the controls come
 back, click the picture to play or pause, and drag the bar to seek. The details
 page now names Q and E instead of L1 and R1, and one pad symbol that slipped

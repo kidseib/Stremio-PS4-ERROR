@@ -1104,3 +1104,73 @@ on disk is the build that was tested. `prompt_icons.txt` still reads `Off`
 cancelled the Play Best wait in the same frame — the wait now ignores the press
 that started it. Both were found by the CI build and by retesting, and both are
 in the shipped package.
+
+## Search results open again (13 December 2026, 2.0.7)
+
+Two faults from the clean-profile pass, fixed and driven on the built
+`build-clean\prism.exe` before anything was packaged.
+
+- **Typing belongs to the query field.** `SearchScreen` switched the platform's
+  text mode on for every frame, so Enter reached the page as Options, Space was
+  swallowed, `T` typed a letter instead of opening the card menu, and the raw
+  text block appended the query even with the results focused. Text mode is now
+  on only while `area_ == FIELD` and no menu is open.
+- **Result cards are click targets.** The grid registered none, so no pointer
+  could open a result (a click logged `target -1, 9 targets`). Each visible card
+  now adds a target under `MOUSE_CARD_BASE`, and hover and click both move the
+  highlight to it and open it, the same way Home does.
+- **Eight more units under the chip row**, so `Enter Type` no longer sits on the
+  `YouTube` chip.
+
+**Seen on the built exe**, clean profile, YouTube guest search, 1298x767 window:
+Enter searched `trailers`; Enter on a result logged
+`open card: card='…' meta_id='youtube:…' pinned=youtube` and opened its details
+page with one source; Enter there started playback (`player: FFmpeg backend`,
+`ffmpeg: opened in 8.8 s: hls, video vp9 3840x2160 yuv420p, audio aac 2 ch`,
+`player: state 3`); `T` on the search page opened the Actions menu; a click on a
+card logged `mouse click target 820000 accept 1` and opened that card. `ctest`
+4 of 4.
+
+**Not fixed:** with the rail hidden, a sliver of the Prism wordmark still shows
+through the page title on the standalone YouTube page.
+
+## Promo screenshots from a clean profile (13 December 2026)
+
+Clean shots for a PKG Zone post were taken from the installed 2.0.6 in
+`F:\AI\prism\t-204`, with no personal detail anywhere in the frame.
+
+**Throwaway profile.** Prism ran with `PRISM_DATA_DIR=E:\AI\prism\promo\profile`.
+The log was written inside that folder and reads `session: signed out`, so the
+app used the empty profile and not `C:\Users\Error\AppData\Local\Prism`. The
+owner's own profile was not opened.
+
+**Capture.** Window on the primary display with a 1280x720 client, which at
+150% scale draws a 1920x1080 framebuffer. Each frame came from `PRISM_SHOT`
+(glReadPixels of the backbuffer), so no taskbar or other window can appear, and
+each file was cropped to exactly 1920x1080.
+
+**Saved in `E:\AI\prism\promo\`.** `01-services.png` (the Connected services
+list: Stremio, YouTube, Add Jellyfin/Emby/Plex) and `02-search.png` (YouTube
+search for "trailers" with real public results). Both were checked at full size
+for emails, names, avatars, addresses and paths; none is present.
+
+**Skipped, and why.** Home, Discover, Library, add-ons, details, Settings and
+the player all need a Stremio session, or a Jellyfin/Plex server, and a clean
+profile has neither. The sign-in page is the third account-free screen, but it
+shows a live device QR code and link, so it is not publishable. No content was
+invented to fill them. The 1200x630 header crop was not made: it was asked for
+from the player shot.
+
+**Faults seen at 1920x1080 on the PC.**
+
+1. **Search results cannot be opened.** The search page keeps its text field in
+   typing mode for every frame, so Enter arrives as Options and does nothing,
+   and Space is swallowed. `T` does not open the card menu either: it types a
+   `t` into the query. The result cards register no mouse target at all (a
+   click at 799,530 logged `target -1, 9 targets`), so Details and Play Best
+   are unreachable from search on a PC. **Fixed in 2.0.7.**
+2. **The page header overlaps the brand mark** with the rail hidden: the Prism
+   wordmark is drawn at the content margin and a sliver of it shows through the
+   page title on the standalone YouTube page. **Still open.**
+3. **The hint row sits tight against the source chip** under the query field
+   (`Enter Type` directly below the `YouTube` chip). **Fixed in 2.0.7.**

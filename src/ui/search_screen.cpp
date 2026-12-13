@@ -34,7 +34,7 @@ float content_top() { return S(118); }
 float query_h() { return S(72); }
 float filter_y() { return content_top() + query_h() + S(12); }
 float filter_h() { return S(40); }
-float hints_y() { return filter_y() + filter_h() + S(18); }
+float hints_y() { return filter_y() + filter_h() + S(26); }
 float results_top() { return hints_y() + S(74); }
 float view_w() { return tabs::content_right() - margin_x(); }
 // The result cards follow the interface scale and the window, by the same rule
@@ -51,6 +51,8 @@ const float SEARCH_DELAY = 0.6f;
 // The field and the source chips are clickable; cards keep their own ids.
 const int MOUSE_FIELD_ID = 810000;
 const int MOUSE_CHIP_BASE = 810100;
+// A result card is a click target, as it is on Home: a click opens it.
+const int MOUSE_CARD_BASE = 820000; // + row * 1000 + card
 #endif
 const int SERVICE_RESULTS = 60;
 
@@ -552,7 +554,16 @@ void SearchScreen::move_results(int dx, int dy) {
 void SearchScreen::mouse_hover(int target) {
 	// The rail takes focus the moment the pointer is on it, so a click on a row
 	// opens that page on the same press; the results keep their own highlight.
-	if (target >= tabs::TabBar::MOUSE_BASE) {
+	if (target >= MOUSE_CARD_BASE && target < MOUSE_CARD_BASE + 1000000) {
+		// A result card puts the keys back on the results, so a click both
+		// highlights the card and opens it.
+		const int r = (target - MOUSE_CARD_BASE) / 1000;
+		const int card = (target - MOUSE_CARD_BASE) % 1000;
+		if (r < 0 || r >= (int)rows_.size() || card < 0 || card >= (int)rows_[r].cards.size()) return;
+		area_ = RESULTS;
+		row_ = r;
+		rows_[r].selected = card;
+	} else if (target >= tabs::TabBar::MOUSE_BASE) {
 		area_ = BAR;
 		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
 	} else if (target >= MOUSE_FIELD_ID) {
@@ -563,6 +574,12 @@ void SearchScreen::mouse_hover(int target) {
 }
 
 bool SearchScreen::mouse_click(int target) {
+	if (target >= MOUSE_CARD_BASE && target < MOUSE_CARD_BASE + 1000000) {
+		// Hover already moved the highlight onto this card. Returning true lets
+		// the main loop replay the click as Accept, which opens the result.
+		mouse_hover(target);
+		return area_ == RESULTS;
+	}
 	if (target == MOUSE_FIELD_ID) {
 		area_ = FIELD;
 		return true;
@@ -603,10 +620,15 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 	if (youtube_only_ && !youtube_allowed()) { navigator_.pop(); return; }
 #if defined(_WIN32)
 	// A physical keyboard types straight into the query field. The platform only
-	// queues text while its text mode is on, so it is switched on here for every
-	// frame this page is on top; the console keeps the shared on-screen keyboard.
-	platform::set_text_input_active(true);
-	if (!menu_.active()) {
+	// queues text while its text mode is on, so it is switched on here while the
+	// field has the keys; the console keeps the shared on-screen keyboard.
+	// 2.0.7: typing belongs to the query field alone. With the results or the
+	// rail holding the keys, the platform maps Enter to Accept and F, Space and T
+	// to the pad keys again — otherwise Enter did nothing on a result, and T
+	// typed a letter into the query instead of opening the card menu.
+	const bool typing = area_ == FIELD && !menu_.active();
+	platform::set_text_input_active(typing);
+	if (typing) {
 		bool changed = false;
 		std::string typed;
 		while (platform::take_text_input(typed)) {
@@ -635,7 +657,6 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 			}
 		}
 		if (changed) {
-			area_ = FIELD;
 			search_delay_ = SEARCH_DELAY; // search as the user stops typing
 		}
 	}
@@ -796,7 +817,20 @@ void SearchScreen::draw(Renderer &r) {
 	float y = results_top() - content_scroll_;
 	for (const CardRow &row : rows_) {
 		const float h = row_height(row, layout());
-		if (y < tabs::content_bottom() && y + h > results_top()) draw_row(r, fonts_, row, layout(), margin_x(), y, view_w());
+		if (y < tabs::content_bottom() && y + h > results_top()) {
+			draw_row(r, fonts_, row, layout(), margin_x(), y, view_w());
+#if !defined(STREMIO_PS4)
+			// 2.0.7: every visible card is a click target, the same rule Home uses,
+			// so a result opens with the pointer and not only the keys.
+			const CardRowLayout l = layout();
+			const int row_index = (int)(&row - rows_.data());
+			for (int i = 0; i < (int)row.cards.size(); i++) {
+				const float cx = margin_x() + i * (l.card_w + l.gap) - row.scroll;
+				if (cx > W() + S(40) || cx + l.card_w < margin_x() - S(40)) continue;
+				ui::mouse_target(MOUSE_CARD_BASE + row_index * 1000 + i, cx, y + l.cards_offset, l.card_w, l.card_h);
+			}
+#endif
+		}
 		y += h;
 	}
 

@@ -27,9 +27,10 @@ public:
 	// so the destructor always matches its class definition.
 	~SearchScreen() override;
 #if !defined(STREMIO_PS4)
-	// The query field is focused from the moment the page opens, so the main
-	// loop keeps the platform in text mode here: letters are text, not shortcuts.
-	bool wants_text_input() const override { return true; }
+	// 2.0.7: text mode belongs to the query field only. While the results or the
+	// rail have the keys, Enter has to arrive as Accept and F/Space/T as the pad
+	// keys they name, or a result could never be opened on a PC.
+	bool wants_text_input() const override { return area_ == FIELD && !menu_.active(); }
 #endif
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
