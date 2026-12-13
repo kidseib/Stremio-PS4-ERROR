@@ -9,6 +9,9 @@
 #include "net/http.h"
 #include "net/images.h"
 #include "platform/platform.h"
+#if defined(PRISM_SWITCH)
+#include "platform/platform_switch.h" // the start-up trace the console shows on screen
+#endif
 #include "render/font.h"
 #include "render/renderer.h"
 #include "ui/components.h"
@@ -121,6 +124,30 @@ bool load_fonts(Fonts &f) {
 
 } // namespace
 
+#if defined(PRISM_SWITCH)
+// The start-up trace drawn over the first frames: every step the platform layer
+// took, including a failure and its code, in the built-in font's fallback chain
+// and also in sdmc:/switch/prism/boot.log. A black screen is then never silent.
+void draw_boot_panel(Renderer &renderer, Fonts &fonts, double age, bool keep) {
+	const int count = platform::boot_line_count();
+	if (count <= 0) return;
+	if (!keep && age > 14.0) return; // the trace is a start-up aid, not a permanent panel
+	if (!fonts.small.loaded()) return; // no font file: the text console carries the list instead
+	const float line_height = 26.0f;
+	const float x = 40.0f, y = 40.0f;
+	const float width = std::min(theme::canvas_w() - 2 * x, 1600.0f);
+	renderer.rect(x, y, width, 18.0f + line_height * (float)count, Color{ 0.04f, 0.04f, 0.06f, 0.90f });
+	for (int i = 0; i < count; i++) {
+		const char *text = platform::boot_line(i);
+		const std::string line(text ? text : "");
+		const bool bad = line.find("FAILED") != std::string::npos || line.find("NOT ") != std::string::npos ||
+				line.find("MISSING") != std::string::npos || line.find("WARNING") != std::string::npos;
+		fonts.small.draw(renderer, line, x + 14.0f, y + 24.0f + line_height * (float)i,
+				bad ? Color{ 1.0f, 0.42f, 0.42f, 1.0f } : Color{ 0.92f, 0.94f, 1.0f, 1.0f });
+	}
+}
+#endif
+
 int main(int argc, char **argv) {
 	// Switch: argv[0] is the .nro the homebrew menu started, so the assets can
 	// sit beside it. Other platforms ignore the call.
@@ -142,6 +169,9 @@ int main(int argc, char **argv) {
 	static Fonts fonts; // large (glyph atlases); keep off the stack
 	bool ok = renderer.init(WIDTH, HEIGHT);
 	platform::log("renderer init: %d", ok);
+#if defined(PRISM_SWITCH)
+	platform::boot_note("renderer: %s", ok ? "ready" : "FAILED, see the shader lines above");
+#endif
 	// The legacy global file is read first only so the very first font atlas is
 	// built at the size the owner already had; the profile's choice replaces it
 	// below, once the session knows which profile is active.
@@ -158,13 +188,26 @@ int main(int argc, char **argv) {
 	providers::load_store();
 	ok = ok && http::init(HTTP_WORKERS);
 	platform::log("http: %d", ok);
+#if defined(PRISM_SWITCH)
+	platform::boot_note("start-up: %s", ok ? "all steps done, drawing the UI" : "FAILED, holding this list");
+#endif
 	if (!ok) {
 		platform::log("startup failed");
+#if defined(PRISM_SWITCH)
+		// Drawing here may be impossible (a shader failed), so the same list goes
+		// back to the text console as well, where nothing but libnx is needed.
+		if (!ok) platform::boot_console_retry();
+#endif
 		for (;;) { // keep the process alive on PS4 so the log can be read
 			uint32_t held;
 			if (!platform::poll(held) || platform::should_quit()) {
 				return 1;
 			}
+#if defined(PRISM_SWITCH)
+			renderer.begin_frame(theme::BASE_100);
+			draw_boot_panel(renderer, fonts, 0.0, true);
+			renderer.end_frame();
+#endif
 			platform::present();
 		}
 	}
@@ -233,6 +276,9 @@ int main(int argc, char **argv) {
 	// Launch splash: the Prism lockup over the app for a moment, then it fades
 	// out. It also covers the first profile/catalog requests.
 	double splash_left = 1.7;
+#if defined(PRISM_SWITCH)
+	double boot_panel_since = -1.0; // start of the on-screen start-up trace
+#endif
 	InputRepeater input;
 	// 1.8.6 screensaver: idle time is counted only away from playback. Any
 	// controller input dismisses it and is consumed, so waking never also
@@ -524,6 +570,11 @@ int main(int argc, char **argv) {
 			}
 		}
 		renderer.end_frame();
+#if defined(PRISM_SWITCH)
+		// The trace stays over the UI for its first seconds, then goes away.
+		if (boot_panel_since < 0) boot_panel_since = now;
+		draw_boot_panel(renderer, fonts, now - boot_panel_since, false);
+#endif
 		platform::present();
 		stack.apply();
 		if (!stack.screens.empty() && stack.screens.back().get() != shown) {

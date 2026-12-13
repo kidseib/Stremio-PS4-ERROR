@@ -80,6 +80,16 @@ LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -Wl,--b
 
 all: $(DIST)/$(TARGET).nro
 
+# The interface fonts are also copied into the .nro as RomFS. A card without the
+# assets folder then still draws text instead of a black screen; the SD copy is
+# used first, so a font on the card can still be replaced without a rebuild.
+ROMFS_DIR   := $(OUT)/romfs
+ROMFS_FONTS := $(patsubst assets/%,$(ROMFS_DIR)/%,$(wildcard assets/fonts/Inter-*.ttf))
+
+$(ROMFS_DIR)/%: assets/%
+	@mkdir -p $(dir $@)
+	@cp $< $@
+
 $(OUT)/obj/%.o: %.cpp $(wildcard src/*/*.h) Makefile.switch VERSION
 	@mkdir -p $(dir $@)
 	@echo "  CXX  $<"
@@ -98,15 +108,25 @@ $(NACP): Makefile.switch VERSION
 	@mkdir -p $(dir $@)
 	$(TOOLS)/nacptool --create "$(TITLE)" "$(AUTHOR)" "$(APP_VERSION)" $@
 
-$(DIST)/$(TARGET).nro: $(OUT)/$(TARGET).elf $(NACP)
+$(DIST)/$(TARGET).nro: $(OUT)/$(TARGET).elf $(NACP) $(ROMFS_FONTS)
 	@mkdir -p $(DIST)
-	$(TOOLS)/elf2nro $< $@ --nacp=$(NACP) $(if $(ICON),--icon=$(ICON))
+	$(TOOLS)/elf2nro $< $@ --nacp=$(NACP) $(if $(ICON),--icon=$(ICON)) --romfsdir=$(ROMFS_DIR)
 	@rm -rf $(DIST)/assets
 	@cp -r assets $(DIST)/assets
 	@printf 'Prism %s for Nintendo Switch\n\nOn the SD card:\n  sdmc:/switch/prism/prism.nro   (this file)\n  sdmc:/switch/prism/assets/     (copied from assets/)\n\nStart it from the homebrew menu. In applet mode (hbmenu from the Album) the\nconsole gives it about 425 MB; start hbmenu with a title override (hold R on a\ngame) for the ~3.2 GB application budget.\n' "$(APP_VERSION)" > $(DIST)/README.txt
 	@ls -l $@
 
+# The preview release offers the same binary twice: prism.nro, and
+# prism-switch-debug.nro for the build that draws the start-up trace. They are
+# byte-identical on purpose, so a downloaded checksum can be compared with a
+# local build.
+$(DIST)/prism-switch-debug.nro: $(DIST)/$(TARGET).nro
+	@cp $< $@
+	@sha256sum $@
+
+debug: $(DIST)/prism-switch-debug.nro
+
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all clean
+.PHONY: all debug clean

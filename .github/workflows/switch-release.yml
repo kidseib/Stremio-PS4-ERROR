@@ -45,6 +45,8 @@ jobs:
           set -euo pipefail
           mkdir -p release
           cp build_switch/dist/prism.nro release/prism.nro
+          # The same binary under the name the owner downloads for the boot trace.
+          cp build_switch/dist/prism.nro release/prism-switch-debug.nro
           # python3 is in the image; zip may not be.
           python3 - <<'PY'
           import os, zipfile
@@ -58,7 +60,7 @@ jobs:
           cp docs/switch-preview-README.txt release/README.txt
           cd release
           ls -l
-          sha256sum prism.nro prism-switch-assets.zip README.txt
+          sha256sum prism.nro prism-switch-debug.nro prism-switch-assets.zip README.txt
 
       # HOMEBREW magic at 0x0 and NRO0 at 0x10: a truncated file fails here.
       - name: Check the NRO header
@@ -89,6 +91,8 @@ jobs:
           set -euo pipefail
           ls -l release
           test -s release/prism.nro
+          test -s release/prism-switch-debug.nro
+          cmp release/prism.nro release/prism-switch-debug.nro
           test -s release/prism-switch-assets.zip
           test -s release/README.txt
           grep -q "hold R on any game for full memory" release/README.txt
@@ -114,7 +118,8 @@ jobs:
 
             | File | What it is |
             |---|---|
-            | `prism.nro` | The app for the Switch (23.5 MiB) |
+            | `prism-switch-debug.nro` | **The file to test.** Draws the start-up trace on screen and writes `boot.log` |
+            | `prism.nro` | The same app without the start-up panel (also updated) |
             | `prism-switch-assets.zip` | The fonts; unpack them into `sdmc:/switch/prism/assets/` |
             | `README.txt` | SD card layout, how to load it, known limits |
 
@@ -146,8 +151,18 @@ jobs:
             - Drawing, input, fonts, the memory mode and the decoder are untested on
               a console.
 
-            The log is `sdmc:/switch/prism/prism.log`.
+            ## If the screen stays black
+
+            `prism-switch-debug.nro` puts one line on screen for every start-up
+            step, and writes the same lines to `sdmc:/switch/prism/boot.log`:
+            SD card, assets folder, memory mode and heap, window, GL context,
+            shaders, renderer, first frame presented, or the failure with its
+            code. Before the screen can be drawn the lines come from the
+            console's own font, so they show even when nothing else does.
+
+            The logs are `sdmc:/switch/prism/boot.log` and `prism.log`.
           files: |
+            release/prism-switch-debug.nro
             release/prism.nro
             release/prism-switch-assets.zip
             release/README.txt

@@ -561,6 +561,9 @@ std::vector<std::string> Font::wrap_lines(const std::string &utf8, float max_wid
 }
 
 float Font::draw(Renderer &r, const std::string &utf8, float x, float baseline, const Color &c) {
+	// No font file, or the atlas texture failed to upload: draw nothing rather
+	// than sample texture 0 and fill the screen with a black sheet.
+	if (!loaded()) return 0;
 	if (!simple(utf8)) {
 		const Layout &l = layout(utf8);
 		// Every glyph in the atlas before drawing any of them (again if the
@@ -571,6 +574,7 @@ float Font::draw(Renderer &r, const std::string &utf8, float x, float baseline, 
 			if (generation == generation_) break;
 		}
 		upload_pending(r);
+		if (!atlas_.valid()) return 0;
 		for (const Placed &p : l.glyphs) {
 			const Glyph &g = glyph_key(p.key);
 			if (g.valid && g.width > 0) {
@@ -589,6 +593,7 @@ float Font::draw(Renderer &r, const std::string &utf8, float x, float baseline, 
 		if (generation == generation_) break;
 	}
 	upload_pending(r);
+	if (!atlas_.valid()) return 0;
 	float pen = x;
 	for (size_t i = 0; i < utf8.size();) {
 		const Glyph &g = glyph(next_codepoint(utf8, i));
