@@ -11,6 +11,9 @@
 #include "components.h"
 #include "nav_policy.h"
 #include "prism.h"
+#if defined(PRISM_SWITCH)
+#include "player_screen.h"
+#endif
 #include "provider_details_screen.h"
 #include "provider_play.h"
 #include "source_picker.h"
@@ -83,6 +86,26 @@ HomeScreen::HomeScreen(Fonts &fonts, Navigator &nav, bool stremio_only)
 HomeScreen::~HomeScreen() = default;
 
 // --- data -> rows -----------------------------------------------------------------
+
+#if defined(PRISM_SWITCH)
+void HomeScreen::open_switch_test_video() {
+	const std::string path = platform::data_dir() + "test.mp4";
+	FILE *file = fopen(path.c_str(), "rb");
+	if (!file) {
+		platform::log("switch video: no %s; copy an H.264 file there to use the + shortcut", path.c_str());
+		return;
+	}
+	fclose(file);
+	platform::log("switch video: opening %s", path.c_str());
+	PlayerScreen::Args args;
+	args.stream.source = StreamItem::URL;
+	args.stream.url = path;
+	args.stream.name = "Local test video";
+	args.title = "Local test video";
+	args.subtitle = "sdmc:/switch/prism/test.mp4";
+	navigator_.push(std::unique_ptr<Screen>(new PlayerScreen(fonts_, navigator_, args)));
+}
+#endif
 
 void HomeScreen::rebuild_rows() {
 	Stremio &s = stremio();
@@ -923,6 +946,11 @@ void HomeScreen::update(double dt, uint32_t pressed) {
 		}
 	}
 	if (pressed & platform::BUTTON_SQUARE) s.refresh_catalogs();
+#if defined(PRISM_SWITCH)
+	// Phase 2 of the Switch port. Press + on Home to play the file the owner
+	// copied to the SD card; without that file the key does nothing.
+	if (pressed & platform::BUTTON_OPTIONS) open_switch_test_video();
+#endif
 
 	// The featured panel follows the selected card; its details are fetched
 	// once the selection has settled, so browsing quickly doesn't spam add-ons.

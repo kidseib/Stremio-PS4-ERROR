@@ -28,6 +28,11 @@ public:
 #endif
 
 private:
+#if defined(PRISM_SWITCH)
+	// Phase 2 of the Switch port: play sdmc:/switch/prism/test.mp4 to prove the
+	// console's decoder. Does nothing when that file is absent.
+	void open_switch_test_video();
+#endif
 	// A click on a footer chip runs the same action as its key. hint_press_
 	// carries it into update(), where that key is already handled.
 	int hint_hover_ = -1;

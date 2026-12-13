@@ -10,8 +10,9 @@
 # already has them; see docs/SWITCH.md.
 #
 # Phase 1 of the port: the platform layer, the screens, the settings and the
-# data all work. There is no video decoder yet (src/video/video_player_switch.cpp),
-# so the NRO draws and browses but refuses to play.
+# data all work. Phase 2 adds the video seam (src/video/video_player_switch.cpp):
+# a local H.264 file plays through the console's decoder (NVTEGRA). There is no
+# audio output and no network video yet.
 
 APP_VERSION := $(shell cat VERSION)
 TARGET      := prism
@@ -59,12 +60,18 @@ CXXFLAGS    := -g -Wall -Wno-unused-function -O2 -ffunction-sections -fdata-sect
                $(INCLUDES)
 # SDL2 and Mesa's EGL/GLESv2 are static in the portlibs; the rest are their
 # dependencies. -lmbed* comes with switch-curl's TLS.
-# Mesa needs its nouveau winsys. WebP posters are decoded by libwebp, so no
-# FFmpeg sits in the NRO until the video path needs it (phase 2).
+# Mesa needs its nouveau winsys. WebP posters are decoded by libwebp.
+# FFmpeg (switch-ffmpeg) is built with --enable-nvtegra, so it carries the
+# console's hardware decoder; the video path uses libavformat/libavcodec and
+# libswscale for the RGBA conversion.
+FFLIBS      := -lavformat -lavcodec -lavutil -lswscale -ldav1d -lswresample
 LIBS        := -L$(PORTLIBS)/lib -L$(LIBNX)/lib \
                -lSDL2 -lEGL -lGLESv2 -lglapi -ldrm_nouveau \
+               $(FFLIBS) \
                -lwebp -lfreetype -lbz2 -lpng16 -lharfbuzz -lcurl -lmbedtls -lmbedx509 -lmbedcrypto \
-               -lz -lm -lnx
+               -lz -lm -lnx \
+               $(if $(wildcard $(PORTLIBS)/lib/libfribidi.a),-lfribidi) \
+               $(if $(wildcard $(PORTLIBS)/lib/libass.a),-lass)
 LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections
 
 all: $(DIST)/$(TARGET).nro
