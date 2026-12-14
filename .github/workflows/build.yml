@@ -425,7 +425,7 @@ jobs:
       - name: Require the Windows installer
         env:
           VERSION: ${{ needs.windows.outputs.version }}
-        run: tools/require_windows_installer.sh "$VERSION" dist
+        run: bash tools/require_windows_installer.sh "$VERSION" dist
 
       - name: Name the release and package
         id: naming
