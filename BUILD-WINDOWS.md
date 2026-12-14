@@ -383,6 +383,41 @@ A game controller works when Windows detects it.
 These are honest failures, not hidden fallbacks. Playback is available in the
 optional FFmpeg build, and the torrent engine is in the stage-1 option.
 
+## How CI builds it (2.0.9)
+
+Before 2.0.9 no build machine made a Windows installer: 2.0.0 to 2.0.8 were
+published with the PS4 package only, and a Setup.exe existed only when someone
+built one by hand. The `windows` job in `.github/workflows/build.yml` now does
+the same steps on `windows-latest`, from the same commit as the other jobs:
+
+1. **Libraries.** MSYS2 UCRT64 with `mingw-w64-ucrt-x86_64-toolchain`, `cmake`,
+   `ninja`, `pkgconf`, `SDL2` (this is `sdl2-compat`, so `SDL3` comes with it),
+   `angleproject` (`libEGL.dll`, `libGLESv2.dll`), `freetype`, `harfbuzz`,
+   `libiconv`, `ffmpeg` and `python`. FFmpeg is required because
+   `PRISM_WINDOWS_TORRENT` is `ON` by default and that turns the FFmpeg player
+   on. `actions/cache` keeps `D:/msys64/var/cache/pacman/pkg`, so a re-run does
+   not download them again.
+2. **Build.** `cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo`
+   then `cmake --build build-win`. The post-build steps copy `assets`,
+   `icon0.png` and every DLL the import tables need (`tools/copy_runtime_dlls.py`)
+   next to `prism.exe`.
+3. **Checks.** `prism.exe` exists, its VersionInfo is the `VERSION` value, and
+   the SDL2, SDL3, ANGLE and five FFmpeg DLLs are beside it. A build that would
+   fail to start on the owner's PC stops here, not after publishing.
+4. **Installer.** Inno Setup 6 from Chocolatey, then the repository's own
+   `installer/build_installer.ps1` (it stages `prism.exe`, every DLL, `assets`
+   and the icon) and `installer/Prism.iss`. The script's "not on C:" rule is
+   turned off with `-AllowSystemDrive`, because a runner's only writable disk is
+   C:. The result is `dist/Prism-Setup-<VERSION>.exe`, uploaded as the artifact
+   `prism-windows-<VERSION>`.
+5. **Release.** The `release` job downloads that artifact into `dist`, runs
+   `tools/require_windows_installer.sh`, publishes the installer beside the pkg,
+   writes both files into `SHA256SUMS.txt`, and downloads both back to check
+   them. A tag release with no installer in `dist` fails instead of publishing.
+
+Nothing on this page changed for a local build: the same script and the same
+`.iss` produce the same Setup.exe by hand.
+
 ## Notes
 
 - ANGLE must be present. Without it, `init()` fails and writes to the log that

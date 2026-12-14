@@ -215,11 +215,174 @@ jobs:
           rm -rf build
           ./build.sh desktop --dev
 
+  # 2.0.9: eight releases went out with the PS4 package only, because nothing
+  # here built a Windows installer: the Setup.exe was made by hand on the
+  # owner's PC. This job builds prism.exe from the same commit as the other
+  # jobs and packs it with the repository's own installer/Prism.iss, so a
+  # release has both downloads. See BUILD-WINDOWS.md for the same steps by hand.
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION:-}"
+          if [ -n "$version" ]; then
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::'$version' isn't MAJOR.MINOR.PATCH"
+              exit 1
+            fi
+            echo "$version" > VERSION
+          fi
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+
+      # Every third-party library (SDL2, ANGLE, FreeType, HarfBuzz, iconv,
+      # FFmpeg) reaches this job as a pacman package. The cache holds the
+      # downloaded tarballs, so a re-run installs from disk instead of the
+      # network. The key changes only with this file, which holds the list.
+      - name: Cache MSYS2 packages
+        uses: actions/cache@v4
+        with:
+          path: D:/msys64/var/cache/pacman/pkg
+          key: msys2-ucrt64-${{ hashFiles('.github/workflows/build.yml') }}
+          restore-keys: msys2-ucrt64-
+
+      - name: Install MSYS2 UCRT64 toolchain and libraries
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          # The system drive is small on a runner; D: has room for the build.
+          location: D:/msys64
+          # actions/cache above does the caching for this job.
+          cache: false
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-angleproject
+            mingw-w64-ucrt-x86_64-freetype
+            mingw-w64-ucrt-x86_64-harfbuzz
+            mingw-w64-ucrt-x86_64-libiconv
+            mingw-w64-ucrt-x86_64-ffmpeg
+            mingw-w64-ucrt-x86_64-python
+
+      # The same two commands BUILD-WINDOWS.md gives. RelWithDebInfo matches the
+      # local build; PRISM_WINDOWS_TORRENT defaults to ON and turns the FFmpeg
+      # player on, which is what the installed 2.0.8 has.
+      - name: Build prism.exe
+        shell: msys2 {0}
+        run: |
+          set -o pipefail
+          log="$(mktemp)"
+          status=0
+          cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo 2>&1 | tee "$log" || status=$?
+          if [ "$status" = 0 ]; then
+            cmake --build build-win 2>&1 | tee -a "$log" || status=$?
+          fi
+          if [ "$status" = 0 ]; then exit 0; fi
+          # The run page must show why it stopped, not only the exit code.
+          tail_lines="$(grep -n -i -E "error|fatal|undefined reference|Error [0-9]+|failed" "$log" | tail -40)"
+          if [ -z "$tail_lines" ]; then tail_lines="$(tail -40 "$log")"; fi
+          {
+            echo "### Windows build failed"
+            echo '```'
+            echo "$tail_lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$tail_lines" | while IFS= read -r line; do
+            echo "::error title=Windows build::${line}"
+          done
+          exit 1
+
+      # An installer built from an incomplete output folder would pass every
+      # later step and fail on the owner's PC. Check the program, its version
+      # and the DLLs it loads at run time first.
+      - name: Verify the program and its runtime DLLs
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          test -f build-win/prism.exe || { echo "::error::build-win/prism.exe is missing"; exit 1; }
+          test -d build-win/assets || { echo "::error::build-win/assets is missing"; exit 1; }
+          for dll in SDL2.dll SDL3.dll libEGL.dll libGLESv2.dll; do
+            test -f "build-win/$dll" || { echo "::error::$dll is missing next to prism.exe"; exit 1; }
+          done
+          # The FFmpeg player is on by default, so its five DLLs must be there.
+          for module in avformat avcodec avutil swscale swresample; do
+            ls build-win/${module}-*.dll > /dev/null 2>&1 || { echo "::error::$module-*.dll is missing next to prism.exe"; exit 1; }
+          done
+          echo "$(ls build-win/*.dll | wc -l) DLLs beside prism.exe"
+          ls -l build-win/prism.exe >> "$GITHUB_STEP_SUMMARY"
+
+      # The window title and the file's Properties page both take the version
+      # from VERSION through CMake, so a stale number here means the wrong
+      # source was built.
+      - name: Check the program's version
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $info = (Get-Item build-win\prism.exe).VersionInfo
+          if ($info.ProductVersion -notlike "$version*" -or $info.FileVersion -notlike "$version*") {
+            throw "prism.exe is $($info.ProductVersion) / $($info.FileVersion), expected $version"
+          }
+          "prism.exe VersionInfo: $($info.ProductVersion)"
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress --limit-output
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe was not installed at $iscc" }
+          "ISCC: $iscc"
+
+      # The repository's own script and script file, the same pair used by hand:
+      # it stages prism.exe, every DLL, the assets and the icon, then compiles
+      # installer/Prism.iss. -AllowSystemDrive is only needed on a runner, whose
+      # only writable disk is C:.
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & .\installer\build_installer.ps1 -BuildDir "$PWD\build-win" -OutDir "$PWD\dist" -AllowSystemDrive
+          $version = (Get-Content VERSION -Raw).Trim()
+          $setup = "dist\Prism-Setup-$version.exe"
+          if (-not (Test-Path $setup)) { throw "$setup was not produced" }
+          $info = (Get-Item $setup).VersionInfo
+          if ($info.ProductVersion -ne $version) {
+            throw "the installer carries ProductVersion $($info.ProductVersion), expected $version"
+          }
+          $bytes = (Get-Item $setup).Length
+          if ($bytes -lt 10000000) { throw "the installer is only $bytes bytes; the build is incomplete" }
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          "installer: $setup, $bytes bytes, sha256 $hash" >> $env:GITHUB_STEP_SUMMARY
+          "installer sha256: $hash"
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: prism-windows-${{ steps.version.outputs.version }}
+          path: dist/Prism-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 90
+
   release:
     name: Publish release
-    # A package is only published after BOTH the PS4 validation and the desktop
-    # tests succeeded, and never from a cancelled or failed run.
-    needs: [ps4, desktop]
+    # A package is only published after the PS4 validation, the desktop tests
+    # and the Windows installer all succeeded, and never from a cancelled or
+    # failed run.
+    needs: [ps4, desktop, windows]
     if: ${{ !cancelled() && !failure() && (github.ref_type == 'tag' || inputs.release_tag != '') }}
     runs-on: ubuntu-24.04
     steps:
@@ -230,6 +393,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: prism-ps4-${{ needs.ps4.outputs.version }}
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: prism-windows-${{ needs.windows.outputs.version }}
           path: dist
 
       # The tag must resolve to the source that built the package. An existing
@@ -249,6 +417,13 @@ jobs:
           else
             echo "Tag $TAG does not exist yet; it will be created at $GITHUB_SHA."
           fi
+
+      # 2.0.9: the hole this closes. A release may not go out with the PS4
+      # package only; the Windows installer must be built from this same commit.
+      - name: Require the Windows installer
+        env:
+          VERSION: ${{ needs.windows.outputs.version }}
+        run: tools/require_windows_installer.sh "$VERSION" dist
 
       - name: Name the release and package
         id: naming
@@ -281,7 +456,9 @@ jobs:
           # fails with "are the same file" and stopped the publish step before
           # the release was made. Only rename when the names differ.
           if [ "prism-ps4-$VERSION.pkg" != "$pkg" ]; then mv "prism-ps4-$VERSION.pkg" "$pkg"; fi
-          sha256sum "$pkg" > SHA256SUMS.txt
+          # The checksum file covers both downloads, so a person who has it can
+          # check the package and the installer.
+          { sha256sum "$pkg"; sha256sum "Prism-Setup-$VERSION.exe"; } > SHA256SUMS.txt
           echo "title=$title" >> "$GITHUB_OUTPUT"
 
       - name: Release notes
@@ -312,6 +489,9 @@ jobs:
             echo 'Prism is its own title from 1.6.0: it installs beside Catalog Stream and older Prism packages instead of replacing them. From 1.6.1 it owns `/data/prism_ps4/`; on first launch it copies the Stremio session, profiles, Jellyfin connections and settings from `/data/catalog_stream_ps4/` without touching that folder, so you do not sign in again.'
             echo 'The 1.6.1 keyboard and the Jellyfin session fix are described in the changelog above.'
             echo
+            echo '### Windows'
+            echo "\`Prism-Setup-$VERSION.exe\` — Windows 10 or 11, 64-bit. Run it and keep the default folder; Prism installs with a Start menu shortcut and, by default, a desktop shortcut. It needs nothing installed first, and the old version is replaced in place."
+            echo
             echo '### Install'
             echo '1. Copy the `.pkg` to the root of a USB drive as `prism-ps4.pkg` (FAT32, exFAT).'
             echo '2. On the PS4, enable GoldHEN and open **Settings → Debug Settings → Game → Package Installer**.'
@@ -339,6 +519,7 @@ jobs:
           files: |
             dist/prism-ps4-*.pkg
             dist/SHA256SUMS.txt
+            dist/Prism-Setup-*.exe
             docs/screenshots/home-hero.png
             docs/screenshots/home-collapsed.png
             docs/screenshots/profiles.png
@@ -356,8 +537,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p published
-          gh release download "$TAG" --pattern 'prism-ps4-*.pkg' --dir published --clobber
-          sha256sum published/prism-ps4-*.pkg
+          gh release download "$TAG" --pattern 'prism-ps4-*.pkg' --pattern 'Prism-Setup-*.exe' --dir published --clobber
+          sha256sum published/prism-ps4-*.pkg published/Prism-Setup-*.exe
           ( cd published && sha256sum -c ../dist/SHA256SUMS.txt )
           # The tag must name this exact source. The tag is created by the Publish
           # step moments ago, so it is not in the clone that actions/checkout made
@@ -365,4 +546,4 @@ jobs:
           # goes red even though the asset verified.
           git fetch --force --quiet origin "refs/tags/$TAG:refs/tags/$TAG"
           test "$(git rev-list -n1 "refs/tags/$TAG")" = "$GITHUB_SHA"
-          echo "Verified: $TAG -> $GITHUB_SHA, published package matches dist/SHA256SUMS.txt."
+          echo "Verified: $TAG -> $GITHUB_SHA, published package and installer match dist/SHA256SUMS.txt."

@@ -26,7 +26,10 @@ param(
     # Where Setup.exe is written. Must not be on C:.
     [string]$OutDir = "F:\AI\prism\dist",
     # ISCC.exe; found automatically when left empty.
-    [string]$Iscc = ""
+    [string]$Iscc = "",
+    # CI runs on a machine whose only writable disk is C:. Local builds keep
+    # the system-drive rule below unless this switch is given.
+    [switch]$AllowSystemDrive
 )
 
 $ErrorActionPreference = "Stop"
@@ -73,7 +76,9 @@ $dlls = @(Get-ChildItem -Path $buildDir -Filter *.dll -File)
 if ($dlls.Count -eq 0) { throw "no DLLs next to prism.exe in $buildDir; the build is incomplete" }
 
 # --- Stage -------------------------------------------------------------------
-if ($outDir -like "C:*") { throw "the output folder must not be on C: ($outDir)" }
+if ($outDir -like "C:*" -and -not $AllowSystemDrive) {
+    throw "the output folder must not be on C: ($outDir); pass -AllowSystemDrive to build there anyway"
+}
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $stage = Join-Path $outDir "installer-stage"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }

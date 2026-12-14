@@ -1228,3 +1228,37 @@ The three Prism shortcuts - `Desktop\Prism.lnk`, `Desktop\Prism Test.lnk` and
 - Each shortcut was read back and its target started off screen
   (`PRISM_WINDOW_POS=4000,2000`, own `PRISM_DATA_DIR`): all three logged 2.0.8.
   The shortcuts themselves could not be pressed; the owner's input is off limits.
+
+## CI builds the Windows installer (14 December 2026, 2.0.9 work)
+
+The `v2.0.8` release carried the PS4 package and the screenshots, and no Windows
+download. The same was true of 2.0.0 to 2.0.7: every `Prism-Setup-*.exe` on the
+owner's disk came from `installer/build_installer.ps1` run by hand, and the
+pipeline never made one or looked for one.
+
+- **`windows` job added to `.github/workflows/build.yml`.** It runs on
+  `windows-latest`, installs the MSYS2 UCRT64 toolchain and the same libraries a
+  local build needs (SDL2/sdl2-compat, ANGLE, FreeType, HarfBuzz, libiconv,
+  FFmpeg, Python), then runs the two commands from `BUILD-WINDOWS.md`. It checks
+  that `prism.exe` reports the `VERSION` value and that the SDL2, SDL3, ANGLE and
+  five FFmpeg DLLs sit next to it, builds `Prism-Setup-<VERSION>.exe` with the
+  repository's own `installer/build_installer.ps1` and `installer/Prism.iss`, and
+  uploads it as the artifact `prism-windows-<VERSION>`. `actions/cache` keeps the
+  MSYS2 package downloads (`D:/msys64/var/cache/pacman/pkg`).
+- **`build_installer.ps1` gained `-AllowSystemDrive`.** The "output folder must
+  not be on C:" rule is local; the job passes the switch, because a runner's
+  only writable disk is C:. Local builds keep the rule.
+- **`release` now needs `[ps4, desktop, windows]`,** downloads the installer
+  artifact into `dist`, publishes `dist/Prism-Setup-*.exe` beside the pkg, writes
+  both files into `SHA256SUMS.txt`, and downloads both back from the public
+  release to check them against that file. The pkg, checksum and screenshot
+  publishing is otherwise unchanged.
+- **The guard: `tools/require_windows_installer.sh`.** The release job runs it
+  before it publishes. It fails the run with a clear message when `dist` has no
+  `Prism-Setup-<VERSION>.exe`, when only an installer with another name is
+  there, or when the file is smaller than 10 MB. A tag release can no longer go
+  out with the PS4 package alone.
+- `BUILD-WINDOWS.md` has a "How CI builds it" section with the same steps.
+- Still built by hand: nothing for a release. The local `F:\AI\prism\dist`
+  installers stay as they are; a future release takes the installer from the
+  run's own artifact.
