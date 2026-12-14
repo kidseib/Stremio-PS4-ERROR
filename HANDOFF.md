@@ -1259,6 +1259,14 @@ pipeline never made one or looked for one.
   there, or when the file is smaller than 10 MB. A tag release can no longer go
   out with the PS4 package alone.
 - `BUILD-WINDOWS.md` has a "How CI builds it" section with the same steps.
+- **Tested on CI first, on a throwaway tag.** Run `49202126094` (dispatch on a
+  branch, `release_tag=ps4-alpha-0.0.1`) built the installer, published it with
+  the pkg and the screenshots, and the verify step reported
+  `Prism-Setup-2.0.8.exe: OK` against `SHA256SUMS.txt` next to
+  `prism-ps4-alpha-0.0.1.pkg: OK`. That throwaway release and its tag were
+  deleted afterwards; `v2.0.8` was not touched. Run `49202128917` removed the
+  installer before the check, and the release job stopped at
+  "no Prism-Setup-*.exe in dist" with no release created.
 - Still built by hand: nothing for a release. The local `F:\AI\prism\dist`
   installers stay as they are; a future release takes the installer from the
   run's own artifact.
