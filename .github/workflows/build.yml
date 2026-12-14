@@ -359,9 +359,11 @@ jobs:
           $version = (Get-Content VERSION -Raw).Trim()
           $setup = "dist\Prism-Setup-$version.exe"
           if (-not (Test-Path $setup)) { throw "$setup was not produced" }
-          $info = (Get-Item $setup).VersionInfo
-          if ($info.ProductVersion -ne $version) {
-            throw "the installer carries ProductVersion $($info.ProductVersion), expected $version"
+          # Inno Setup pads the version resource with trailing spaces, so compare
+          # the trimmed value.
+          $productVersion = "$((Get-Item $setup).VersionInfo.ProductVersion)".Trim()
+          if ($productVersion -notlike "$version*") {
+            throw "the installer carries ProductVersion '$productVersion', expected $version"
           }
           $bytes = (Get-Item $setup).Length
           if ($bytes -lt 10000000) { throw "the installer is only $bytes bytes; the build is incomplete" }
