@@ -11,6 +11,9 @@ std::unique_ptr<VideoPlayer> create_ffmpeg_player();
 #if defined(STREMIO_PS4)
 std::unique_ptr<VideoPlayer> create_avplayer_player();
 #endif
+#if defined(PRISM_SWITCH)
+std::unique_ptr<VideoPlayer> create_switch_player();
+#endif
 
 namespace {
 const char *PLAYER_CFG = "player.cfg";
@@ -41,6 +44,10 @@ std::unique_ptr<VideoPlayer> VideoPlayer::create() {
 	}
 	platform::log("player: FFmpeg backend");
 	return create_ffmpeg_player();
+#elif defined(PRISM_SWITCH)
+	// Phase 1 of the Switch port: no decoder yet (see video_player_switch.cpp).
+	platform::log("player: Switch backend not ready (phase 2)");
+	return create_switch_player();
 #else
 	platform::log("player: FFmpeg backend");
 	return create_ffmpeg_player();

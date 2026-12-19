@@ -72,7 +72,7 @@ ProviderDetailsScreen::ProviderDetailsScreen(Fonts &fonts, Navigator &nav, provi
 
 ProviderDetailsScreen::~ProviderDetailsScreen() = default;
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void ProviderDetailsScreen::mouse_hover(int target) {
 	if (!standalone_ && target >= tabs::TabBar::MOUSE_BASE) {
 		bar_.mouse_hover(target - tabs::TabBar::MOUSE_BASE);
@@ -273,7 +273,7 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 	r.text(fonts_.body, action, x + (pill_w - fonts_.body.measure(action)) / 2, y + pill_h / 2 + S(8),
 			theme::BASE_100);
 	ui::end_focus(r, x, y, pill_w, pill_h, theme::radius_field(), 1.0f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::mouse_target(1, x, y, pill_w, pill_h);
 #endif
 
@@ -289,7 +289,7 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 		r.rounded_rect(sx, y, sw, pill_h, theme::radius_field(), theme::BASE_300);
 		r.text(fonts_.body, label, sx + S(32), y + pill_h / 2 + S(8), theme::BASE_CONTENT);
 		ui::end_focus(r, sx, y, sw, pill_h, theme::radius_field(), 1.0f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(2, sx, y, sw, pill_h);
 #endif
 	}
@@ -308,7 +308,7 @@ void ProviderDetailsScreen::draw(Renderer &r) {
 	ui::hints(r, fonts_.small, hints, x, H - S(46));
 
 	if (!standalone_) bar_.draw(r, fonts_);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	else ui::mouse_back_edge(x);
 #endif
 }

@@ -125,7 +125,7 @@ void DisplaySettingsScreen::change(int direction) {
 	status_ = std::string(labels[selected_ - 1]) + ": " + value(selected_);
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void DisplaySettingsScreen::mouse_hover(int target) {
 	if (target >= 0 && target < ROWS) selected_ = target;
 }
@@ -222,7 +222,7 @@ void DisplaySettingsScreen::update(double dt, uint32_t pressed) {
 
 void DisplaySettingsScreen::draw(Renderer &r) {
 	r.rect(0, 0, theme::canvas_w(), theme::canvas_h(), theme::BASE_100);
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 	const float x = S(96);
 #else
 	const float x = std::max(S(96), tabs::rail_width() + S(20));
@@ -278,7 +278,7 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 		ui::hints(r, fonts_.small, { { ui::Prompt::LeftRight, "Change" }, { ui::Prompt::Accept, "Auto" } },
 				x + S(28), y + block_h() - S(22));
 		ui::end_focus(r, x, y, w, block_h(), R, f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(SCALE, track_x_, y + S(72) - S(30), track_w_, S(60));
 		ui::mouse_target(TARGET_AUTO, chip_x, chip_y, chip_w, chip_h);
 #endif
@@ -301,7 +301,7 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 		r.text(fonts_.body, v, x + w - S(28) - fonts_.body.measure(v), y + row_h() / 2 + S(9),
 				theme::PRIMARY.with_alpha(0.72f + 0.28f * f));
 		ui::end_focus(r, x, y, w, row_h(), theme::radius_field(), f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(row, x, y, w, row_h());
 #endif
 	}
@@ -320,7 +320,7 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 	ui::hints(r, fonts_.small,
 			{ { ui::Prompt::Accept, selected_ == SCALE ? "Auto" : "Change" }, { ui::Prompt::Triangle, "Preview" },
 				{ ui::Prompt::Back, "Back" } }, x, footer_y());
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::mouse_back_edge(x);
 #endif
 }

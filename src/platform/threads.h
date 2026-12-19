@@ -1,6 +1,8 @@
 // Threads, mutexes and condition variables.
 // PS4: kernel pthreads, so the stack size can be chosen (libSceHttp fails with
 // ORBIS_HTTP_ERROR_INSUFFICIENT_STACKSIZE on small stacks; 1 MiB is proven).
+// Switch: newlib pthreads, with the same explicit stack size (libcurl's TLS and
+// the decoder both need more than the newlib default).
 // Desktop: the standard library.
 #pragma once
 
@@ -9,6 +11,9 @@
 #if defined(STREMIO_PS4)
 #include <stdint.h>
 #include <orbis/libkernel.h>
+#elif defined(PRISM_SWITCH)
+#include <pthread.h>
+#include <unistd.h>
 #else
 #include <chrono>
 #include <condition_variable>
@@ -55,6 +60,44 @@ inline bool start(void *(*entry)(void *), void *arg, size_t stack_size, const ch
 	return rc == 0;
 }
 
+#elif defined(PRISM_SWITCH)
+
+class Mutex {
+public:
+	Mutex() { pthread_mutex_init(&m_, nullptr); }
+	~Mutex() { pthread_mutex_destroy(&m_); }
+	void lock() { pthread_mutex_lock(&m_); }
+	void unlock() { pthread_mutex_unlock(&m_); }
+	pthread_mutex_t *native() { return &m_; }
+
+private:
+	pthread_mutex_t m_;
+};
+
+class CondVar {
+public:
+	CondVar() { pthread_cond_init(&c_, nullptr); }
+	~CondVar() { pthread_cond_destroy(&c_); }
+	void wait(Mutex &m) { pthread_cond_wait(&c_, m.native()); }
+	void notify_one() { pthread_cond_signal(&c_); }
+	void notify_all() { pthread_cond_broadcast(&c_); }
+
+private:
+	pthread_cond_t c_;
+};
+
+inline bool start(void *(*entry)(void *), void *arg, size_t stack_size, const char *name) {
+	(void)name;
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setstacksize(&attr, stack_size < 512 * 1024 ? 512 * 1024 : stack_size);
+	pthread_t thread;
+	const int rc = pthread_create(&thread, &attr, entry, arg);
+	pthread_attr_destroy(&attr);
+	if (rc == 0) pthread_detach(thread);
+	return rc == 0;
+}
+
 #else
 
 class Mutex {
@@ -92,6 +135,8 @@ inline bool start(void *(*entry)(void *), void *arg, size_t /*stack_size*/, cons
 inline void sleep_ms(int ms) {
 #if defined(STREMIO_PS4)
 	sceKernelUsleep((uint32_t)ms * 1000);
+#elif defined(PRISM_SWITCH)
+	usleep((useconds_t)ms * 1000);
 #else
 	std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 #endif

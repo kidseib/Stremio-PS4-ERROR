@@ -1,9 +1,10 @@
 # Building Prism
 
-This repository builds two things:
+This repository builds three things:
 
 - the PS4 package (OpenOrbis homebrew);
-- a desktop build of the same code, for development.
+- a desktop build of the same code, for development;
+- a Nintendo Switch homebrew `.nro` (devkitA64, phase 1: draws, no video yet).
 
 ## PS4 package (Docker, recommended)
 
@@ -197,6 +198,23 @@ build/torrent_fetch 'magnet:?xt=urn:btih:…' [MiB to read] [seek fraction] [pac
 With a pace it reads no faster than a player would, so the engine's
 readahead behaves as during playback.
 
+## Switch build
+
+The Switch build produces `build_switch/dist/prism.nro` and `build_switch/dist/assets/`.
+It needs devkitPro with devkitA64, libnx and the SDL2, Mesa, FreeType, HarfBuzz,
+libcurl, mbedTLS, zlib and libwebp portlibs:
+
+```sh
+./build.sh switch        # or: make -f Makefile.switch -j"$(nproc)"
+```
+
+CI (`.github/workflows/switch.yml`) builds it in the `devkitpro/devkita64` image
+and uploads the SD card folder. Copy `prism.nro` and `assets/` to
+`sdmc:/switch/prism/`. Start it with a title override (hold `R` on a game) for
+about 3.2 GB of RAM; the Album's homebrew menu gives applet mode, about 425 MB.
+[docs/SWITCH.md](docs/SWITCH.md) has the layout, the memory modes and what the
+port still needs.
+
 ## Debugging on the console
 
 - **App log:** `/data/prism_ps4.log`. Every line is flushed immediately, so it
@@ -225,8 +243,8 @@ and the PS4 pitfalls it works around.
 | `src/render` | OpenGL ES 2 renderer, FreeType fonts with fallbacks, HarfBuzz shaping, bidi |
 | `src/ui` | Screens (sign-in, Home, Search, Library, Settings, details, player), theme tokens, shared components |
 | `src/video` | Players: FFmpeg (default), AvPlayer (PS4 hardware), YUV conversion |
-| `src/platform` | PS4 (Piglet, pad, kernel) and desktop (SDL2) back-ends |
-| `assets` | Inter fonts; Noto fonts for other scripts |
+| `src/platform` | PS4 (Piglet, pad, kernel), desktop (SDL2) and Switch (SDL2 + GLES2, libnx) back-ends |
+| `assets` | Inter fonts; Noto fonts for other scripts; `switch-icon.jpg` for the `.nro` |
 | `sce_sys` | Package icon |
 | `third_party/stb` | stb_image, stb_image_write |
 | `third_party/harfbuzz` | HarfBuzz licence (the source is fetched by `tools/build_harfbuzz_ps4.sh`) |

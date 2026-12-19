@@ -30,7 +30,7 @@ private:
         void authenticate();
         void fallback();
         void fail(const std::string &message);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
         // The PC pointer: the hint chips below the page are clickable, so the
         // same actions need no key at all.
         void mouse_hover(int target) override;

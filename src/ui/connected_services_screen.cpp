@@ -377,7 +377,7 @@ void ConnectedServicesScreen::toggle_enabled() {
 	const Row *row = selected_row();
 	if (!row) return;
 	if (row->kind == Kind::STREMIO) {
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 		status_ = stremio().logged_in() ? "Stremio is signed in. Options signs it out."
 									 : "Stremio is not connected. Cross opens sign-in.";
 #else
@@ -485,7 +485,7 @@ void ConnectedServicesScreen::remove_selected() {
 }
 
 void ConnectedServicesScreen::update(double dt, uint32_t pressed) {
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	// A click on a hint chip becomes the key it stands for.
 	if (queued_) {
 		pressed |= queued_;
@@ -543,7 +543,7 @@ void ConnectedServicesScreen::test_selected() {
 // from the remaining services (main.cpp chooses the root screen).
 void ConnectedServicesScreen::sign_out_stremio() {
 	if (!stremio().logged_in()) {
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 		status_ = "Stremio is not connected. Cross opens sign-in.";
 #else
 		status_ = "Stremio is not connected. " + ui::prompt_name(ui::Prompt::Accept) + " opens sign-in.";
@@ -590,7 +590,7 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 		if (!add) ui::status(r, margin_x() + item_w() - S(30), y + item_h() / 2,
 				row.enabled ? theme::ACCENT : theme::BASE_300);
 		if (focused) ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, 1.0f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(MOUSE_ROW + i, margin_x(), y, item_w(), item_h());
 #endif
 	}
@@ -626,14 +626,14 @@ void ConnectedServicesScreen::draw(Renderer &r) {
 	} else {
 		hints = { { "\xE2\x97\x8B", "Back" } };
 	}
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 	ui::hints(r, fonts_.small, hints, margin_x(), hint_baseline);
 #else
 	ui::pc_hints(r, fonts_.small, hints, margin_x(), hint_baseline, ui::MOUSE_HINTS, hint_hover_);
 #endif
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void ConnectedServicesScreen::mouse_hover(int target) {
 	hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
 	if (target >= MOUSE_ROW && target < MOUSE_ROW + 256) {

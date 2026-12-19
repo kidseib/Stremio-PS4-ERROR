@@ -26,7 +26,7 @@ public:
 	// Declared for every build (its body switches text mode off on Windows only),
 	// so the destructor always matches its class definition.
 	~SearchScreen() override;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	// 2.0.7: text mode belongs to the query field only. While the results or the
 	// rail have the keys, Enter has to arrive as Accept and F/Space/T as the pad
 	// keys they name, or a result could never be opened on a PC.
@@ -34,7 +34,7 @@ public:
 #endif
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
 #endif

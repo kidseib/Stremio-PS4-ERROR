@@ -1,8 +1,11 @@
 # Prism development handoff
 
 Prism is an independent, native media centre for jailbroken PS4 consoles. One
-C++17 codebase builds the PS4 package (OpenOrbis, Piglet, FFmpeg) and a desktop
-build (SDL2) used only for development and regression testing.
+C++17 codebase builds the PS4 package (OpenOrbis, Piglet, FFmpeg), a desktop
+build (SDL2) used only for development and regression testing, and, from
+December 2026, a Nintendo Switch homebrew `.nro` (devkitA64, libnx, SDL2, GLES2).
+The Switch port is in phase 1: it builds and should draw, and it has no video
+yet. See [docs/SWITCH.md](docs/SWITCH.md).
 
 - **Repository:** https://github.com/kidseib/Stremio-PS4-ERROR
 - **Branches:** `main` is the default published-source branch; `dev` is the ongoing integration branch. Release tags remain immutable.
@@ -14,6 +17,101 @@ build (SDL2) used only for development and regression testing.
 - **Next providers:** [docs/PROVIDER_PIPELINE.md](docs/PROVIDER_PIPELINE.md).
 - **Release index and checksums:** [docs/releases/README.md](docs/releases/README.md),
   [docs/releases/package-history.txt](docs/releases/package-history.txt).
+
+## Nintendo Switch port, phase 1 (13 December 2026)
+
+The owner asked for the port in cloud only, no use of his Windows PC, and for
+phase 1 to stop before video. Phase 1 is done: the Switch build exists, links
+and produces an `.nro`. **Nothing has run on a real Switch.**
+
+**Proven, in this order:**
+
+- The Switch build compiles and links with devkitA64 15.2.0: `make -f Makefile.switch`
+  makes `build_switch/dist/prism.nro`, **10,880,987 bytes** (10.4 MiB), with the
+  `HOMEBREW`/`NRO0` header checked, plus `dist/assets/` about 23 MiB (mostly the
+  CJK font) and a `README.txt` for the SD card. CI is `.github/workflows/switch.yml`.
+- The desktop build still compiles and links: same source list as `CMakeLists.txt`,
+  host g++ with SDL2, FFmpeg, FreeType, HarfBuzz and curl, `-O2`, no errors.
+- The unit tests pass: **350 tests, 0 failed**, built from the test target's own
+  source list.
+- `tools/check_sources.py` passes for all four lists (88 tracked sources: 79
+  desktop, 80 PS4, 78 Switch, 74 Windows). CI runs it before any compile.
+- **The PS4 build was not compiled here.** This machine has no OpenOrbis toolchain
+  and no PS4 FFmpeg/HarfBuzz. Nothing in the port touches a PS4-only file except
+  the shared `-DPRISM_CONSOLE` define that `Makefile.ps4` now also passes; the
+  guard sweep replaced `STREMIO_PS4` with `PRISM_CONSOLE` in `src/ui/**` and
+  `src/main.cpp`, which keeps the PS4 branch identical. A PS4 build is the first
+  thing to run before any Switch release.
+
+**What was added:**
+
+- `src/platform/platform_switch.{h,cpp}` — SDL2 + GLES2 platform layer: window,
+  pad and touch input, `appletMainLoop()`, `appletGetAppletType()` for the memory
+  mode, `sdmc:/switch/prism/` as the data folder, `prism.log`, host name
+  resolution through libnx, GLSL shaders compiled at start.
+- `Makefile.switch` — hand-written source list like `Makefile.ps4`, `elf2nro` and
+  `nacptool`, icon from `assets/switch-icon.jpg`, stages `dist/assets` and
+  `dist/README.txt`.
+- `src/core/system_profile.cpp` — `fixed_switch()`: application mode (4 cores,
+  ~3.2 GB) or applet mode (~425 MB), picked from the applet type at start and
+  shown in Settings and About.
+- `src/core/charset.cpp` + `charset_pages_switch.h` — no `iconv` on newlib; the
+  single-byte code pages are tables, the multi-byte ones are logged as
+  unsupported.
+- `src/net/images.cpp` — WebP posters decode with libwebp instead of FFmpeg, so
+  the `.nro` stays at 10.4 MiB instead of 21.8 MiB.
+- `src/video/video_player_switch.cpp` — the phase-2 seam. It answers "not ready"
+  and no screen promises playback.
+- `PRISM_CONSOLE` (set by PS4 and Switch) replaces 158 console-vs-PC tests in
+  `src/ui/**` and `src/main.cpp`; `PRISM_SWITCH` marks the Switch alone.
+- `main.cpp` takes `argc`/`argv` and passes `argv[0]` down, because an `.nro`
+  has no fixed install path.
+- `build.sh switch`, `.gitignore`, `tools/check_sources.py`, this note and
+  `docs/SWITCH.md`.
+
+**What the owner needs to know to try it:** copy `prism.nro` and `assets/` to
+`sdmc:/switch/prism/` and start it **with a title override** (hold `R` on a game)
+for about 3.2 GB; hbmenu from the Album gives applet mode, about 425 MB, and
+Prism then runs with small caches.
+
+### Phase 2: the video seam (13 December 2026)
+
+One seam, local file only, no audio and no network, as the owner asked.
+
+- `src/video/video_player_switch.cpp` is now a real backend: FFmpeg opens the
+  file, decodes it with the console's hardware decoder (`AV_HWDEVICE_TYPE_NVTEGRA`,
+  the Tegra NVDEC carried by devkitPro's switch-ffmpeg portlib), transfers each
+  NV12 frame out of NVMAP, converts it to RGBA with libswscale and uploads it
+  through the same `Texture` path as the PS4 and desktop players. Decoding runs
+  on its own thread; only the upload touches GL.
+- If the console refuses the decoder, FFmpeg falls back to the CPU and the log
+  says so; the same texture path still works, slowly.
+- **To see it:** copy an H.264 file to `sdmc:/switch/prism/test.mp4` and press
+  **+** on Home. `StreamItem::playable_url()` accepts an `sdmc:/` path on this
+  build only, so nothing else can reach the file path.
+- `Makefile.switch` now links libavformat, libavcodec, libavutil, libswscale,
+  libdav1d and libswresample (plus fribidi/libass when the portlibs have them).
+  The `.nro` grows from **10,880,987 to 24,618,971 bytes**.
+- Proven here: the Switch build links and the ELF contains `ff_h264_nvtegra_hwaccel`,
+  `ff_hwcontext_type_nvtegra` and `av_nvtegra_channel_open`, so the hardware path
+  is in the binary; the desktop build still links; 350 unit tests still pass;
+  `tools/check_sources.py` passes.
+- **Not proven:** that the decoder opens a channel on a real console, that frames
+  reach the screen, and the conversion speed. No console here. Audio output and
+  network video are the next steps, then the zero-copy EGLImage import.
+
+**Deliberately not done:** FFmpeg and the video path, a forwarder NSP
+(`hacbrewpack` needs the console's `prod.keys`), the multi-byte code pages, and
+any Play/Stream promise in the UI.
+
+**Next:** phase 2 is video (FFmpeg with the Switch hardware decoder, the player
+screen on GLES2, seek buffers that fit applet mode), then Jellyfin, then Stremio
+and YouTube with the cookie sign-in from a browser over Wi-Fi.
+
+The two reference projects were read first. GMCA is **Apache-2.0** (allows use
+and redistribution in a GPL-3.0 project with licence, NOTICE and change
+markers) and ytb-player is **GPL-3.0**, as Prism is. No code was copied from
+either; only their patterns are used. See [docs/SWITCH.md](docs/SWITCH.md).
 
 ## Repository consolidation (8 December 2026)
 

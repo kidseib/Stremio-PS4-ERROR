@@ -1243,7 +1243,7 @@ void PlayerScreen::draw(Renderer &r) {
 		r.text(fonts_.body, total, right - fonts_.body.measure(total), ty, theme::BASE_CONTENT);
 		// 2.0.6: on a PC the stats page sits on a real key, I, not on the pad's
 		// right stick, so a keyboard never reads a pad button name.
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play / Pause" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Seek" },
 				{ "Options", "Audio & subtitles" }, { "\xE2\x96\xB3", "Aspect ratio" }, { "R3", "Stats" },
 				{ "\xE2\x97\x8B", "Back" } };

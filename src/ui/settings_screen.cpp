@@ -122,14 +122,14 @@ public:
 			window(top, 5, menu_, S(64), first, visible);
 			const float y0 = std::min(top, body_bottom() - visible * S(64));
 			for (int i = first; i < first + visible; ++i) choice(r, labels[i], y0 + (i - first) * S(64), i == menu_);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			// The menu rows are click targets, measured from the same rectangle.
 			for (int i = first; i < first + visible; ++i)
 				ui::mouse_target(MOUSE_MENU + i, margin_x(), y0 + (i - first) * S(64), row_w(), S(52));
 #endif
 			if (!status_.empty()) line(r, status_, footer_y() - S(26));
 		}
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 		line(r, mode_ == Catalogs ? "D-pad  Browse / Page     Circle  Back" : "Cross  Select     Circle  Back", footer_y());
 #else
 		// The PC names its own keys: no pad words on a keyboard footer.
@@ -178,7 +178,7 @@ private:
 				display += i == digit_ ? "[" + digits_.substr(i, 1) + "]   " : "*   ";
 			}
 			choice(r, display, body_top(), true);
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 			line(r, "Up / Down  Change digit     Left / Right  Move     Cross  Submit     Circle  Back",
 					body_top() + S(78));
 #else
@@ -201,7 +201,7 @@ private:
 				const auto &p = profiles[i];
 				choice(r, p.name + (p.selected ? "  (active)" : p.pin ? "  (PIN)" : ""), y0 + (i - first) * S(55),
 						i == cursor_);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			// Each profile row is a click target, from the same rectangle.
 			for (int i = first; i < first + visible; ++i)
 				ui::mouse_target(MOUSE_PROFILE + i, margin_x(), y0 + (i - first) * S(55), row_w(), S(52));
@@ -210,7 +210,7 @@ private:
 		}
 		if (s.switching_profile()) line(r, "Authenticating profile...", footer_y() - S(26));
 		else if (!s.profile_error().empty()) line(r, s.profile_error(), footer_y() - S(26), true);
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 		line(r, "Circle  Back", footer_y());
 #else
 		line(r, std::string(ui::prompt_name(ui::Prompt::Back)) + "  Back", footer_y());
@@ -239,7 +239,7 @@ private:
 			if (row.order) title += "  #" + std::to_string(row.order);
 			choice(r, title, y0 + (i - first) * S(56), i == selected);
 		}
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		// Each catalog row is a click target, from the same rectangle.
 		for (int i = first; i < first + visible; ++i)
 			ui::mouse_target(MOUSE_CATALOG + i, margin_x(), y0 + (i - first) * S(56), row_w(), S(52));
@@ -252,7 +252,7 @@ private:
 	}
 
 	enum Mode { Menu, Catalogs, Profiles, Pin };
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	// The PC pointer: the menu, the catalog list and the profile list are click
 	// targets, and the wheel walks whichever one is on screen.
 	void mouse_hover(int target) override {
@@ -342,7 +342,7 @@ public:
 		} else {
 			row(r, "Smart Stream Selection", "", 0);
 		}
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 		r.text(fonts_.small, "Cross  Select     Circle  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
 #else
 		r.text(fonts_.small, std::string(ui::prompt_name(ui::Prompt::Accept)) + "  Select     " +
@@ -356,13 +356,13 @@ private:
 		r.rounded_rect(margin_x(), y, item_w(), item_h(), theme::radius_field(), background);
 		r.text(fonts_.card_title, label, margin_x() + S(28), y + S(52), theme::BASE_CONTENT);
 		r.text(fonts_.body, value, margin_x() + item_w() - S(28) - fonts_.body.measure(value), y + S(52), theme::BASE_CONTENT_MUTED);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		// The row is a click target, measured from the same rectangle.
 		ui::mouse_target(MOUSE_ROW + i, margin_x(), y, item_w(), item_h());
 #endif
 	}
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	// The PC pointer: a click selects a row and runs it, the wheel moves.
 	void mouse_hover(int target) override {
 		if (target < MOUSE_ROW) return;
@@ -425,13 +425,13 @@ public:
 			r.text(fonts_.body, value, margin_x() + item_w() - S(28) - fonts_.body.measure(value), y + S(52),
 					enabled ? theme::ACCENT : theme::BASE_CONTENT_MUTED);
 		}
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		// Each row is a click target, measured from the same rectangle.
 		for (int i = 0; i < ROWS; i++)
 			ui::mouse_target(MOUSE_ROW + i, margin_x(), items_top() + i * (item_h() + item_gap()), item_w(), item_h());
 #endif
 		if (save_error_) r.text(fonts_.small, "Could not save this profile's Home rows", margin_x(), S(640), theme::ERROR);
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 		r.text(fonts_.small, "Cross  Show / hide     Circle  Back", margin_x(), S(750), theme::BASE_CONTENT_MUTED);
 #else
 		r.text(fonts_.small, std::string(ui::prompt_name(ui::Prompt::Accept)) + "  Show / hide     " +
@@ -440,7 +440,7 @@ public:
 	}
 
 private:
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	// The PC pointer: a click selects a row and shows or hides it, the wheel moves.
 	void mouse_hover(int target) override {
 		if (target >= MOUSE_ROW && target < MOUSE_ROW + ROWS) index_ = target - MOUSE_ROW;
@@ -523,7 +523,7 @@ void SettingsScreen::refresh_items() {
         add(UI_SCALE, "Interface scale",
                 chosen_scale == theme::UI_SCALE_AUTO ? std::string("Auto") : std::to_string(chosen_scale) + "%");
         add(RAIL_MODE, "Navigation rail", std::string(tabs::rail_mode_name(tabs::rail_mode())));
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
         // 2.0.5: a PC speaks the keyboard and the mouse by default. The pad's
         // glyphs are an opt-in choice here, never a result of a pad plugged in.
         add(PROMPT_STYLE, "Button prompts", theme::prompt_style_label(theme::prompt_style()));
@@ -535,7 +535,7 @@ void SettingsScreen::refresh_items() {
         header("Display & Screensaver");
         add(DISPLAY, "Display & Screensaver", screensaver::mode_name(screensaver::load().mode));
 
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
         header("Performance");
         add(VIDEO_PLAYER, "Video player", avplayer_ ? "PS4 hardware (MP4 only)" : "FFmpeg (plays everything)");
 #endif
@@ -634,7 +634,7 @@ void SettingsScreen::activate() {
 		navigator_.push(std::make_unique<DisplaySettingsScreen>(fonts_, navigator_));
 	} else if (action == RAIL_MODE) {
 		step_rail(1);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	} else if (action == PROMPT_STYLE) {
 		const theme::PromptStyle next = theme::next_prompt_style();
 		if (!theme::set_prompt_style(next)) {
@@ -786,7 +786,7 @@ void SettingsScreen::draw(Renderer &r) {
                                 y + item_h() / 2 + S(9), item.danger ? theme::ERROR : theme::BASE_CONTENT);
                 r.text(fonts_.body, value, margin_x() + item_w() - S(28) - vw, y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
                 ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, item.focus);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
                 // The row is a click target, measured from the rectangle just drawn,
                 // so it holds at any window size and any interface scale.
                 ui::mouse_target(MOUSE_ROW + i, margin_x(), y, item_w(), item_h());
@@ -807,7 +807,7 @@ void SettingsScreen::draw(Renderer &r) {
 	bar_.draw(r, fonts_);
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void SettingsScreen::mouse_hover(int target) {
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		on_bar_ = true;

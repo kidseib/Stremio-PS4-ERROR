@@ -515,7 +515,7 @@ void DiscoverScreen::update(double dt, uint32_t pressed) {
 // --- drawing --------------------------------------------------------------------------
 
 namespace {
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 const int DISCOVER_MOUSE_CARD_BASE = 1000;
 const int DISCOVER_MOUSE_MENU_BASE = 10000; // + column * 1000 + row
 #endif
@@ -551,7 +551,7 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 			r.text(fonts_.body, fonts_.body.ellipsize(items[i], w - (tx - x) - S(14)), tx,
 					y + menu_row_h() / 2 + fonts_.body.size() * 0.36f, theme::BASE_CONTENT);
 			r.pop();
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			ui::mouse_target(DISCOVER_MOUSE_MENU_BASE + c * 1000 + i, x, y, w, menu_row_h());
 #endif
 		}
@@ -560,7 +560,7 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 	r.pop();
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void DiscoverScreen::mouse_hover(int target) {
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		menu_open_ = false;
@@ -636,7 +636,7 @@ void DiscoverScreen::draw(Renderer &r) {
 			const float y = grid_top() + (i / columns()) * pitch() - scroll_;
 			if (y > tabs::content_bottom() || y + cell_h() < 0) continue; // off screen: don't load its art
 			draw_poster(r, fonts_, cards_[i], x, y, card_w(), card_h());
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			ui::mouse_target(DISCOVER_MOUSE_CARD_BASE + i, x, y, card_w(), card_h());
 #endif
 		}

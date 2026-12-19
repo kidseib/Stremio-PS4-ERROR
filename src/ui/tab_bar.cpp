@@ -415,7 +415,7 @@ bool TabBar::handle_focused(uint32_t pressed, Fonts &fonts, Navigator &nav) {
 	return (bool)(pressed & (platform::BUTTON_UP | platform::BUTTON_DOWN | platform::BUTTON_ACCEPT));
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void TabBar::mouse_hover(int local) {
 	if (local < 0 || local > (int)items().size()) return;
 	index_ = local;
@@ -496,7 +496,7 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 		const bool focused = focused_ && index_ == i;
 		nav_item(r, item.kind == ITEM_TAB ? fonts.body : fonts.small, item.label, S(12), y, w - S(24), active,
 				focused, i < MAX_ITEMS ? focus_[i] : 0.0f, item.icon, !compact);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(ui::rail_id(i), S(12), y, w - S(24), item_h());
 #endif
 	}
@@ -524,7 +524,7 @@ void TabBar::draw(Renderer &r, Fonts &fonts) {
 		r.text(fonts.small, fonts.small.ellipsize(pfocus > 0.5f ? "Switch profile" : "Watch profile", room), tx, py + S(62),
 				pfocus > 0.5f ? theme::PRIMARY : theme::BASE_CONTENT_MUTED);
 	}
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::mouse_target(ui::rail_id(profile), px, py, pw, S(86));
 #endif
 

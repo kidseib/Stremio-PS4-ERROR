@@ -29,7 +29,7 @@ using namespace poster_grid;
 
 #define W (theme::canvas_w())
 #define H (theme::canvas_h())
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 const int PROVIDER_MOUSE_CHIP_BASE = 100;
 const int PROVIDER_MOUSE_HOME_BASE = 10000; // + row * 1000 + card
 const int PROVIDER_MOUSE_GRID_BASE = 20000;
@@ -355,7 +355,7 @@ ProviderScreen::ProviderScreen(Fonts &fonts, Navigator &nav, std::string connect
 	load_libraries();
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 // The pointer picks a chip, a shelf card or a grid card; the wheel moves the
 // same selection the pad moves. The rail keeps its own targets.
 void ProviderScreen::mouse_hover(int target) {
@@ -858,7 +858,7 @@ void ProviderScreen::rebuild_chip_layout() {
 }
 
 void ProviderScreen::update(double dt, uint32_t pressed) {
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	if (queued_) {
 		pressed |= queued_;
 		queued_ = 0;
@@ -1089,7 +1089,7 @@ void ProviderScreen::draw(Renderer &r) {
 				const float focus = i < (int)chip_focus_.size() ? chip_focus_[i] : 0.0f;
 				ui::chip(r, fonts_.small, chip_labels_[i], cx, cy, chip_widths_[i], chips_h(), active, focus,
 						theme::BASE_100);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 				ui::mouse_target(PROVIDER_MOUSE_CHIP_BASE + i, cx, cy, chip_widths_[i], chips_h());
 #endif
 				cx += chip_widths_[i] + gap;
@@ -1101,7 +1101,7 @@ void ProviderScreen::draw(Renderer &r) {
 		r.text(fonts_.body, fonts_.body.ellipsize(error_, w), x, content_top() + S(40), theme::ERROR);
 		const std::vector<ui::Hint> hints = { { "\xE2\x96\xB3", auth_error_ ? "Sign in again" : "Retry" },
 			{ standalone_ ? "\xE2\x97\x8B" : "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" } };
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 		ui::hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46));
 #else
 		ui::pc_hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46), ui::MOUSE_HINTS, hint_hover_);
@@ -1138,7 +1138,7 @@ void ProviderScreen::draw(Renderer &r) {
 						// either content edge is not drawn at all.
 						if (cx < x - S(2) || cx + card_w > tabs::content_right() + S(2)) continue;
 						draw_poster(r, fonts_, row.cards[i], cx, cards_y, card_w, card_h, true);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 						ui::mouse_target(PROVIDER_MOUSE_HOME_BASE + ri * 1000 + i, cx, cards_y, card_w, card_h);
 #endif
 					}
@@ -1161,7 +1161,7 @@ void ProviderScreen::draw(Renderer &r) {
 				if (py > view_bottom() || py + cell_h() < content_top()) continue;
 				if (px + card_w() > tabs::content_right() + S(2)) continue;
 				draw_poster(r, fonts_, cards_[i], px, py, card_w(), card_h());
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 				ui::mouse_target(PROVIDER_MOUSE_GRID_BASE + i, px, py, card_w(), card_h());
 #endif
 			}
@@ -1183,7 +1183,7 @@ void ProviderScreen::draw(Renderer &r) {
 	}
 	if (libraries_.size() > 1) hints.push_back({ "L1/R1", "Library" });
 	hints.push_back({ "\xE2\x97\x8B", standalone_ ? "Back" : "Rail" });
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 	ui::hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46));
 #else
 	ui::pc_hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46), ui::MOUSE_HINTS, hint_hover_);

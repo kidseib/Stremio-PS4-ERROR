@@ -72,7 +72,7 @@ private:
 	bool status_is_error_ = false;
 	float remove_armed_ = 0, sign_out_armed_ = 0;
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 public:
 	// The PC pointer: every service row and every hint chip is a click target.
 	void mouse_hover(int target) override;

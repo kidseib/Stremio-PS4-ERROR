@@ -40,7 +40,7 @@ public:
 	// screen is on top. It never asks the navigator to pop.
 	bool wants_back_repeat() const override { return !submit_on_back_; }
 	bool wants_text_input() const override { return true; }
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
 	void mouse_down(int target, float x, float y) override;
@@ -69,7 +69,7 @@ private:
 	void set_mode(int mode);
 	void cancel();
 	void submit();
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	void apply_menu(int action);
 #endif
 
@@ -89,7 +89,7 @@ private:
 	float cursor_time_ = 0;
 	float field_scroll_ = 0;
 	bool dragging_text_ = false;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::TextMenu menu_;
 	int menu_hover_ = -1;
 #endif

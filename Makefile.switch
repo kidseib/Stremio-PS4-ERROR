@@ -1,0 +1,132 @@
+# Nintendo Switch build (devkitA64 + libnx + SDL2 + Mesa GLES2) of Prism.
+#
+#   make -f Makefile.switch         -> build_switch/dist/prism.nro + assets/
+#   make -f Makefile.switch clean
+#
+# Needs devkitPro (DEVKITPRO set, devkitA64 + libnx) and these portlibs:
+# switch-sdl2 switch-mesa switch-freetype switch-harfbuzz switch-curl
+# switch-mbedtls switch-zlib switch-libwebp. The CI job
+# (.github/workflows/switch.yml) uses the devkitpro/devkita64 image, which
+# already has them; see docs/SWITCH.md.
+#
+# Phase 1 of the port: the platform layer, the screens, the settings and the
+# data all work. Phase 2 adds the video seam (src/video/video_player_switch.cpp):
+# a local H.264 file plays through the console's decoder (NVTEGRA). There is no
+# audio output and no network video yet.
+
+APP_VERSION := $(shell cat VERSION)
+TARGET      := prism
+TITLE       := Prism - Media Center
+AUTHOR      := kidseib
+
+DEVKITPRO   ?= /opt/devkitpro
+DEVKITA64   := $(DEVKITPRO)/devkitA64
+LIBNX       := $(DEVKITPRO)/libnx
+PORTLIBS    := $(DEVKITPRO)/portlibs/switch
+TOOLS       := $(DEVKITPRO)/tools/bin
+OUT         := build_switch
+DIST        := $(OUT)/dist
+CXX         := $(DEVKITA64)/bin/aarch64-none-elf-g++
+
+# The shared sources, the console branches of the screens, and the Switch
+# platform layer. The FFmpeg player, the range reader and the byte sources are
+# phase 2; video_player_switch.cpp keeps every screen truthful until then.
+SRCS        := src/main.cpp src/platform/platform_switch.cpp src/render/renderer.cpp src/render/font.cpp src/render/bidi.cpp \
+               src/core/charset.cpp src/core/data_migration.cpp src/core/diagnostics.cpp src/core/system_profile.cpp src/core/failure.cpp src/core/json.cpp \
+               src/core/media_resolver.cpp src/core/confirmed_matches.cpp src/core/collections.cpp src/core/models.cpp src/core/profile_controls.cpp \
+               src/core/access_policy.cpp src/core/sha256.cpp src/core/unified.cpp src/core/stremio.cpp src/core/update.cpp \
+               src/core/stream_selection.cpp src/core/subtitles.cpp \
+               src/providers/connection_store.cpp src/providers/jellyfin.cpp src/providers/plex.cpp src/providers/plex_tokens.cpp \
+               src/providers/provider_client.cpp src/providers/server_discovery.cpp src/providers/youtube.cpp src/providers/youtube_account.cpp \
+               src/net/http.cpp src/net/http_curl.cpp src/net/artwork.cpp src/net/images.cpp src/net/urls.cpp \
+               src/torrent/bencode.cpp src/torrent/cache.cpp src/torrent/dht.cpp src/torrent/magnet.cpp src/torrent/net.cpp src/torrent/sha1.cpp \
+               src/torrent/torrent_stream.cpp src/torrent/trackers.cpp \
+               src/ui/home_screen.cpp src/ui/discover_screen.cpp src/ui/about_screen.cpp src/ui/screensaver.cpp src/ui/view_all_screen.cpp \
+               src/ui/display_settings_screen.cpp src/ui/card.cpp src/ui/components.cpp src/ui/text_field.cpp src/ui/tab_bar.cpp src/ui/prism.cpp \
+               src/ui/theme.cpp src/ui/search_screen.cpp src/ui/library_screen.cpp src/ui/settings_screen.cpp src/ui/connected_services_screen.cpp \
+               src/ui/youtube_account_screen.cpp src/ui/qr_code.cpp src/ui/plex_link_screen.cpp src/ui/jellyfin_quick_connect_screen.cpp \
+               src/ui/server_discovery_screen.cpp src/ui/keyboard_screen.cpp src/ui/provider_screen.cpp src/ui/provider_details_screen.cpp \
+               src/ui/provider_play.cpp src/ui/source_picker.cpp src/ui/login_screen.cpp src/ui/profile_screen.cpp src/ui/profile_controls_screen.cpp \
+               src/ui/details_screen.cpp src/ui/player_screen.cpp src/ui/youtube_screen.cpp \
+               src/video/video_player.cpp src/video/video_player_switch.cpp \
+               third_party/qrcodegen/qrcodegen.cpp
+OBJS        := $(patsubst %.cpp,$(OUT)/obj/%.o,$(SRCS))
+
+INCLUDES    := -Ithird_party/stb -Ithird_party/qrcodegen -isystem $(PORTLIBS)/include -isystem $(PORTLIBS)/include/freetype2 \
+               -isystem $(PORTLIBS)/include/harfbuzz -isystem $(LIBNX)/include
+ARCH        := -march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIE
+CXXFLAGS    := -g -Wall -Wno-unused-function -O2 -ffunction-sections -fdata-sections $(ARCH) -std=gnu++17 \
+               -D__SWITCH__ -DPRISM_SWITCH -DPRISM_CONSOLE -DAPP_VERSION='"$(APP_VERSION)"' \
+               $(INCLUDES)
+# SDL2 and Mesa's EGL/GLESv2 are static in the portlibs; the rest are their
+# dependencies. -lmbed* comes with switch-curl's TLS.
+# Mesa needs its nouveau winsys. WebP posters are decoded by libwebp.
+# FFmpeg (switch-ffmpeg) is built with --enable-nvtegra, so it carries the
+# console's hardware decoder; the video path uses libavformat/libavcodec and
+# libswscale for the RGBA conversion.
+FFLIBS      := -lavformat -lavcodec -lavutil -lswscale -ldav1d -lswresample
+LIBS        := -L$(PORTLIBS)/lib -L$(LIBNX)/lib \
+               -lSDL2 -lEGL -lGLESv2 -lglapi -ldrm_nouveau \
+               $(FFLIBS) \
+               -lwebp -lfreetype -lbz2 -lpng16 -lharfbuzz -lcurl -lmbedtls -lmbedx509 -lmbedcrypto \
+               -lz -lm -lnx \
+               $(if $(wildcard $(PORTLIBS)/lib/libfribidi.a),-lfribidi) \
+               $(if $(wildcard $(PORTLIBS)/lib/libass.a),-lass)
+# --build-id=none: the GNU build id changes with every link, and a release
+# checksum that never matches the build it came from cannot be checked. Without
+# it two builds of the same sources (and same day, see about_screen.cpp) are
+# byte-identical.
+LDFLAGS     := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -Wl,--build-id=none
+
+all: $(DIST)/$(TARGET).nro
+
+# The interface fonts are also copied into the .nro as RomFS. A card without the
+# assets folder then still draws text instead of a black screen; the SD copy is
+# used first, so a font on the card can still be replaced without a rebuild.
+ROMFS_DIR   := $(OUT)/romfs
+ROMFS_FONTS := $(patsubst assets/%,$(ROMFS_DIR)/%,$(wildcard assets/fonts/Inter-*.ttf))
+
+$(ROMFS_DIR)/%: assets/%
+	@mkdir -p $(dir $@)
+	@cp $< $@
+
+$(OUT)/obj/%.o: %.cpp $(wildcard src/*/*.h) Makefile.switch VERSION
+	@mkdir -p $(dir $@)
+	@echo "  CXX  $<"
+	@$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(OUT)/$(TARGET).elf: $(OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
+
+# The NACP carries the name, author and version hbmenu shows; the icon is
+# optional and left out when switch-icon.jpg is absent.
+NACP        := $(OUT)/$(TARGET).nacp
+ICON        := assets/switch-icon.jpg
+
+$(NACP): Makefile.switch VERSION
+	@mkdir -p $(dir $@)
+	$(TOOLS)/nacptool --create "$(TITLE)" "$(AUTHOR)" "$(APP_VERSION)" $@
+
+$(DIST)/$(TARGET).nro: $(OUT)/$(TARGET).elf $(NACP) $(ROMFS_FONTS)
+	@mkdir -p $(DIST)
+	$(TOOLS)/elf2nro $< $@ --nacp=$(NACP) $(if $(ICON),--icon=$(ICON)) --romfsdir=$(ROMFS_DIR)
+	@rm -rf $(DIST)/assets
+	@cp -r assets $(DIST)/assets
+	@printf 'Prism %s for Nintendo Switch\n\nOn the SD card:\n  sdmc:/switch/prism/prism.nro   (this file)\n  sdmc:/switch/prism/assets/     (copied from assets/)\n\nStart it from the homebrew menu. In applet mode (hbmenu from the Album) the\nconsole gives it about 425 MB; start hbmenu with a title override (hold R on a\ngame) for the ~3.2 GB application budget.\n' "$(APP_VERSION)" > $(DIST)/README.txt
+	@ls -l $@
+
+# The preview release offers the same binary twice: prism.nro, and
+# prism-switch-debug.nro for the build that draws the start-up trace. They are
+# byte-identical on purpose, so a downloaded checksum can be compared with a
+# local build.
+$(DIST)/prism-switch-debug.nro: $(DIST)/$(TARGET).nro
+	@cp $< $@
+	@sha256sum $@
+
+debug: $(DIST)/prism-switch-debug.nro
+
+clean:
+	rm -rf $(OUT)
+
+.PHONY: all debug clean
