@@ -132,15 +132,19 @@ TEST(autoplay_requested_episode_wins_over_saved_progress) {
 }
 
 TEST(autoplay_waits_for_every_source_resolution_path) {
-	using playback_intent::sources_ready;
-	CHECK(!sources_ready(true, false, false, false, true, false));
-	CHECK(!sources_ready(false, true, false, false, true, false));
-	CHECK(!sources_ready(false, false, true, false, true, false));
-	CHECK(!sources_ready(false, false, false, true, true, false));
-	CHECK(!sources_ready(false, false, false, false, false, false));
-	CHECK(sources_ready(false, false, false, false, true, false));
+	using playback_intent::autoplay_ready;
+	// Without an early add-on source, every path must finish first.
+	auto ready = [](bool meta, bool native, bool direct, bool episodes, bool streams_done, bool no_video) {
+		return autoplay_ready(meta, native, direct, episodes, streams_done, false, no_video);
+	};
+	CHECK(!ready(true, false, false, false, true, false));
+	CHECK(!ready(false, true, false, false, true, false));
+	CHECK(!ready(false, false, true, false, true, false));
+	CHECK(!ready(false, false, false, true, true, false));
+	CHECK(!ready(false, false, false, false, false, false));
+	CHECK(ready(false, false, false, false, true, false));
 	// A series with no episode and no sources must conclude rather than hang.
-	CHECK(sources_ready(false, false, false, false, false, true));
+	CHECK(ready(false, false, false, false, false, true));
 }
 
 TEST(autoplay_does_not_use_an_early_addon_source_while_a_server_copy_loads) {

@@ -1309,21 +1309,26 @@ platforms.
 - `src/ui/playback_intent.h`: new `autoplay_ready(meta, native, direct,
   episodes, streams_done, source_arrived, no_video)`. Every native path must
   settle first; a stalled add-on still cannot hold Play Best once one add-on
-  source has arrived. `sources_ready()` now calls it with
-  `source_arrived = false`.
+  source has arrived. `sources_ready()` is removed (it had no production
+  caller; its checks now live in the `autoplay_ready` test with
+  `source_arrived = false`).
 - `src/ui/details_screen.cpp`: `maybe_autoplay()` uses `autoplay_ready()` with
   `!streams_.empty()`. `refilter()` reads and writes `streams_list_.selected`
   in the combined row space (server copies first, then add-on rows) instead of
-  treating it as an add-on index, so a filter change keeps the highlight on the
-  same row.
+  treating it as an add-on index, so the Square toggle and late add-on answers
+  keep the highlight on the same row. A resolution or add-on chip press still
+  resets the highlight to row 0 (`set_filter()`), as before.
 - `src/providers/jellyfin.cpp`: the SubtitleProfiles block added by `c006a0a`
-  had an inverted platform check (`if (!av1_decode_available())`). The PC never
-  sent the sidecar-subtitle profile, so Jellyfin kept burning the default
-  subtitle into a full re-encode (the 10-bit one-frame stall that commit meant
-  to stop), while the PS4 sent a block the commit said it would leave alone.
-  Now `if (av1_decode_available())`: the PC gets the profile, the console keeps
-  its old shape. `SubtitleStreamIndex=-1` and `SubtitleMethod=External` stay on
-  both.
+  had an inverted platform check (`if (!av1_decode_available())`): the PS4 sent
+  a block the commit said it would leave alone, and the PC did not send it.
+  Now `if (av1_decode_available())`: the PC gets the sidecar formats, the
+  console keeps its old shape. `SubtitleStreamIndex=-1` and
+  `SubtitleMethod=External` stay on both. **This is a profile-shape fix, not a
+  proven burn-in fix:** the request already sends `SubtitleStreamIndex=-1`,
+  which Jellyfin's `StreamBuilder` treats as "no subtitle selected" (the
+  default subtitle is only chosen when the index is absent), so a real server
+  was not burning a subtitle because of the missing profile. The PC 10-bit
+  stall is not proven fixed by this line.
 - Tests: `autoplay_does_not_use_an_early_addon_source_while_a_server_copy_loads`
   and `jellyfin_profile_asks_for_sidecar_subtitles_on_the_desktop`.
 - Same index space in two more places: the Options button read
@@ -1335,9 +1340,11 @@ platforms.
   unused `DetailsScreen::sources_ready()` helper is gone.
 
 **Checked here.** Linux desktop build (`-DSTREMIO_DEV=ON -DSTREMIO_TESTS=ON`)
-builds; `stremio_ps4_tests` 352 tests, 0 failed checks;
-`python3 tools/check_sources.py` agrees (88 sources); `git diff --check` clean;
-the before/after run against the mock above.
+builds; `stremio_ps4_tests` 354 tests, 0 failed checks; `jellyfin_live` and
+`plex_live` against their mocks pass; `python3 tools/check_sources.py` agrees
+(88 sources); `git diff --check` clean; the before/after run against the mock
+above, and the auditor re-ran the same headless Play Best scenario on the
+final tree (exit 0, same log lines).
 
 **Not checked here.** The Windows exe and installer (built only by CI here), the
 PS4, a real Jellyfin or Plex server, and real video playback (the mock serves
@@ -1372,10 +1379,12 @@ next-episode autoplay). Found and fixed:
   now fills the card as soon as any server copy exists. Play Best still waits
   for every path in `maybe_autoplay()`.
 - **Plex transcode asked Plex to choose a subtitle (`subtitles=auto`).** Plex's
-  API: `burn` is "auto if no selected subtitle", and Prism never selects a Plex
-  subtitle. With a user subtitle preference that burns a subtitle into every
-  transcode (full video re-encode). `plex::transcode_url()` now sends
-  `subtitles=none`. Direct play is unchanged. Tests in
+  API defines `auto` as "compute the appropriate subtitle setting
+  automatically" and `burn` as "burn the selected subtitle; auto if no selected
+  subtitle". Prism never selects a Plex subtitle and cannot show Plex sidecar
+  subtitles, so `auto` can burn a default subtitle into every transcode (a full
+  video re-encode). `plex::transcode_url()` now sends `subtitles=none`. Direct
+  play is unchanged. Tests in
   `plex_playback_prefers_direct_and_keeps_an_hls_route`,
   `plex_av1_never_becomes_direct_play` and `tests/plex_live.cpp` (mock Plex
   checks the query).
@@ -1405,3 +1414,10 @@ Found, not changed here (recorded so the next pass starts from facts):
   "desktop vs console" test in the Jellyfin profile because it is the existing
   platform constant (true on PC, false on PS4). Its name says AV1, so keep that
   in mind when editing the profile.
+- **Audit follow-ups (same day).** `play_native_source()`'s `next()` clears
+  `native_launch_pending_` first and returns false (so the error is shown) when
+  the list generation changed while a launch was negotiating; a rebuilt native
+  list that drops the row the user was on rests the highlight at the top so new
+  server copies land under it; the production-dead `sources_ready()` is
+  deleted; the PR text and comments now call the Jellyfin SubtitleProfiles line
+  a profile-shape restoration, not a proven burn-in fix.

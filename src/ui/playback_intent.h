@@ -42,12 +42,6 @@ inline bool autoplay_ready(bool meta_pending, bool native_pending, bool direct_p
 		(streams_done || source_arrived || no_video);
 }
 
-inline bool sources_ready(bool meta_pending, bool native_pending, bool direct_pending,
-		bool episodes_pending, bool streams_done, bool no_video) {
-	return autoplay_ready(meta_pending, native_pending, direct_pending, episodes_pending,
-			streams_done, false, no_video);
-}
-
 // streams_list_.selected counts the whole source list: the server copies first,
 // then the add-on rows. When the server copies change after the list is drawn
 // (a slow lookup answers late, or the list is rebuilt), a highlight the user

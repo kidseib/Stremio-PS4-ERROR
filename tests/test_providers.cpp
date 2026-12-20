@@ -627,10 +627,10 @@ TEST(jellyfin_playback_profile_caps_ps4_to_1080p) {
 }
 
 TEST(jellyfin_profile_asks_for_sidecar_subtitles_on_the_desktop) {
-	// 2.0.9: the platform check was inverted. Jellyfin burns the default track
-	// into the picture (a full re-encode, the 10-bit stall) unless the profile
-	// lists external subtitle formats; that profile belongs on the PC, and the
-	// console keeps its old profile shape.
+	// 2.0.9: the platform check was inverted: the console got the sidecar
+	// subtitle formats and the PC did not. The profile belongs on the PC; the
+	// console keeps its old shape. (SubtitleStreamIndex=-1 already asks for no
+	// subtitle selection; this pins the profile shape, not a burn-in change.)
 	fake::reset();
 	std::string sent;
 	fake::handler = [&](const http::Request &r) {

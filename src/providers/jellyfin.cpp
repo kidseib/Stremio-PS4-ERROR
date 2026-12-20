@@ -891,11 +891,11 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	profile.set("DirectPlayProfiles", Json::Array{direct});
 	profile.set("TranscodingProfiles", Json::Array{transcode});
 	profile.set("CodecProfiles", Json::Array{codec_profile});
-	// Subtitles: if the profile says nothing about them, Jellyfin picks the default
-	// track and burns it into the picture (SubtitleMethod=Encode). Burn-in forces a
-	// full re-encode, and that re-encode of a 10-bit 1080p file stops after one
-	// frame. Sidecar subtitles never touch the video, so ask for those and let the
-	// player draw them itself. The console build is left as it was.
+	// Subtitles: list the text formats the desktop player can draw itself as
+	// sidecar files, so PlaybackInfo reports them as External. Both platforms send
+	// SubtitleStreamIndex=-1 (no subtitle selected, so no burn-in); this block
+	// only restores the profile shape c006a0a intended for the PC and leaves the
+	// console build as it was.
 	if (av1_decode_available()) {
 		std::vector<Json> subtitles;
 		for (const char *format : {"srt", "subrip", "ass", "ssa", "webvtt", "mov_text", "ttml"}) {

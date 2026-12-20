@@ -511,6 +511,7 @@ void DetailsScreen::play_best() {
 void DetailsScreen::resolve_native() {
 	const int gen = ++native_gen_;
 	const int previous_rows = static_cast<int>(native_sources_.size());
+	const bool was_on_native = stream_selection_moved_ && streams_list_.selected < previous_rows;
 	if (native_episodes_loading_) {
 		native_episodes_loading_ = false;
 		native_episodes_requested_ = false;
@@ -523,6 +524,12 @@ void DetailsScreen::resolve_native() {
 	watched_ = collections::contains(collections::Kind::Watched, saved);
 	native_sources_.clear();
 	native_rows_changed(previous_rows);
+	if (was_on_native) {
+		// The user was on a server row that is being rebuilt: rest at the top so
+		// the new server copies land under the highlight, not an add-on row.
+		stream_selection_moved_ = false;
+		streams_list_.selected = 0;
+	}
 	native_card_ = Card();
 	native_loading_ = false;
 	native_direct_loading_ = false;
@@ -741,8 +748,11 @@ void DetailsScreen::play_native_source(int index, bool allow_stream) {
 	const int gen = native_gen_;
 	const int identified = (int)native_sources_.size() - native_title_only_;
 	auto next = [this, gen, index, identified, allow_stream]() -> bool {
-		if (gen != native_gen_) return true;
 		native_launch_pending_ = false;
+		// The list was rebuilt while this launch was negotiating (the Stremio meta
+		// arrived, or the profile rules changed). Do not retry stale rows, but
+		// return false so the error is still shown instead of a silent nothing.
+		if (gen != native_gen_) return false;
 		if (index + 1 < identified) {
 			play_native_source(index + 1, allow_stream);
 			return true;
