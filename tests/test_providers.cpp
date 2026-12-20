@@ -626,6 +626,36 @@ TEST(jellyfin_playback_profile_caps_ps4_to_1080p) {
         CHECK(capped);
 }
 
+TEST(jellyfin_profile_asks_for_sidecar_subtitles_on_the_desktop) {
+	// 2.0.9: the platform check was inverted: the console got the sidecar
+	// subtitle formats and the PC did not. The profile belongs on the PC; the
+	// console keeps its old shape. (SubtitleStreamIndex=-1 already asks for no
+	// subtitle selection; this pins the profile shape, not a burn-in change.)
+	fake::reset();
+	std::string sent;
+	fake::handler = [&](const http::Request &r) {
+		sent = r.body;
+		return fake::json(R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":true}]})");
+	};
+	jellyfin::fetch_playback(jellyfin_connection(), "i1", [](bool, std::vector<jellyfin::MediaSource> &, const std::string &) {});
+	fake::settle();
+	const Json body = Json::parse(sent);
+	CHECK_EQ(body["SubtitleStreamIndex"].as_int(), int64_t(-1));
+	CHECK_EQ(body["SubtitleMethod"].as_string(), std::string("External"));
+	const Json &subtitles = body["DeviceProfile"]["SubtitleProfiles"];
+	if (jellyfin::av1_decode_available()) {
+		CHECK(subtitles.is_array());
+		CHECK(subtitles.size() > 0);
+		bool external = false;
+		for (const Json &one : subtitles.elements()) {
+			if (one["Format"].as_string() == "srt" && one["Method"].as_string() == "External") external = true;
+		}
+		CHECK(external);
+	} else {
+		CHECK(subtitles.is_null());
+	}
+}
+
 TEST(jellyfin_builds_the_static_route_when_only_direct_play_is_flagged) {
 	// Real servers may answer SupportsDirectPlay without DirectStreamUrl. That is
 	// still playable through Jellyfin's documented static stream route.
@@ -881,6 +911,30 @@ TEST(plex_maps_metadata_and_provider_ids) {
         }
 }
 
+TEST(plex_metadata_keeps_the_library_it_came_from) {
+        // Real Plex metadata names its section (librarySectionID). Without it,
+        // the card's own-item lookup returned no library id, so a profile with
+        // library allowlists refused the card's Plex copy.
+        fake::reset();
+        fake::handler = [](const http::Request &r) {
+                CHECK(r.url.find("/library/metadata/10") != std::string::npos);
+                return fake::json(R"({"MediaContainer":{"Metadata":[{"ratingKey":"10","type":"movie",)"
+                                  R"("title":"Dune","librarySectionID":"2"}]}})");
+        };
+        providers::Connection plex = jellyfin_connection();
+        plex.kind = providers::Kind::PLEX;
+        plex.base_url = "http://plex.local:32400";
+        jellyfin::Item item;
+        bool ok = false;
+        jellyfin::fetch_item(plex, "10", [&](bool result, jellyfin::Item &out, const std::string &) {
+                ok = result;
+                if (result) item = out;
+        });
+        fake::settle();
+        CHECK(ok);
+        CHECK_EQ(item.library_id, std::string("2"));
+}
+
 TEST(plex_playback_prefers_direct_and_keeps_an_hls_route) {
         fake::reset();
         fake::handler = [](const http::Request &) {
@@ -905,6 +959,10 @@ TEST(plex_playback_prefers_direct_and_keeps_an_hls_route) {
                 CHECK_EQ(sources[0].video_codec, std::string("h264"));
                 CHECK_EQ(sources[0].bitrate, int64_t(8000000));
                 CHECK(sources[0].transcoding_url.find("videoResolution=1920x1080") != std::string::npos);
+                // Plex's "auto" lets the server pick and burn a default subtitle
+                // into the video; Prism asks for no subtitle on a transcode.
+                CHECK(sources[0].transcoding_url.find("subtitles=none") != std::string::npos);
+                CHECK(sources[0].transcoding_url.find("subtitles=auto") == std::string::npos);
         }
 }
 
@@ -928,6 +986,7 @@ TEST(plex_av1_never_becomes_direct_play) {
                 CHECK_EQ(sources[0].play_method, std::string("UnsupportedAV1"));
                 CHECK(sources[0].direct_url.empty());
                 CHECK(!sources[0].transcoding_url.empty());
+                CHECK(sources[0].transcoding_url.find("subtitles=none") != std::string::npos);
         }
 }
 

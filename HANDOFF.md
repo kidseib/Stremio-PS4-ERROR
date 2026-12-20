@@ -1270,3 +1270,154 @@ pipeline never made one or looked for one.
 - Still built by hand: nothing for a release. The local `F:\AI\prism\dist`
   installers stay as they are; a future release takes the installer from the
   run's own artifact.
+
+## Play Best waits for the server copy, Jellyfin sidecar subtitles (20 December 2026, 2.0.9 work)
+
+The owner said both the PC app and the PS4 app "have been having playback
+issues". No log from his PC or PS4 is in this cloud copy (no `F:` drive, no
+Prism data folder, no crash log), so this pass starts from the code and a local
+mock Jellyfin server.
+
+**Reproduced here.** The local desktop build ran against the mock Jellyfin
+(`.qa-mock/serve.py`) behind a small proxy that holds the server's search and
+episode replies for 8 s, with a local add-on that returns a 1080p stream at
+once. Library -> the Breaking Bad card (pinned `conn-mock-jellyfin` `jf-4`) ->
+Play Best:
+
+- **Before:** Play Best did nothing. The log shows the card open, the server
+  item loaded, and then no stream, no `PlaybackInfo` request and no player.
+  The same code plays the add-on stream instead of the card's copy when the
+  add-on answers before the server item does.
+- **After:** Play Best waits for the server lookup and the episode list to
+  finish, then asks the server for the card's own copy first
+  (`/Shows/jf-4/Episodes` from the pinned source) and uses the add-on stream
+  only when the server cannot supply the episode. The mock has no second
+  season and no video bytes, so no picture was played here.
+
+**Cause.** 2.0.6 (`be8adcc`) changed the `maybe_autoplay()` gate to
+`if (!sources_ready() && visible_.empty()) return false;`. A non-empty add-on
+list made the gate pass while `meta_loading_`, `native_loading_` (the server
+lookup) or `native_direct_loading_` (the card's own item) were still true.
+`pinned_native()` was then -1 (the card played an add-on stream in place of
+its server copy), or it matched and `play_native_source()` returned at its
+"Finding server sources..." guard after `play_best_pending_` was already
+cleared (Play Best did nothing and never retried). Shared code, so both
+platforms.
+
+**Changed.**
+
+- `src/ui/playback_intent.h`: new `autoplay_ready(meta, native, direct,
+  episodes, streams_done, source_arrived, no_video)`. Every native path must
+  settle first; a stalled add-on still cannot hold Play Best once one add-on
+  source has arrived. `sources_ready()` is removed (it had no production
+  caller; its checks now live in the `autoplay_ready` test with
+  `source_arrived = false`).
+- `src/ui/details_screen.cpp`: `maybe_autoplay()` uses `autoplay_ready()` with
+  `!streams_.empty()`. `refilter()` reads and writes `streams_list_.selected`
+  in the combined row space (server copies first, then add-on rows) instead of
+  treating it as an add-on index, so the Square toggle and late add-on answers
+  keep the highlight on the same row. A resolution or add-on chip press still
+  resets the highlight to row 0 (`set_filter()`), as before.
+- `src/providers/jellyfin.cpp`: the SubtitleProfiles block added by `c006a0a`
+  had an inverted platform check (`if (!av1_decode_available())`): the PS4 sent
+  a block the commit said it would leave alone, and the PC did not send it.
+  Now `if (av1_decode_available())`: the PC gets the sidecar formats, the
+  console keeps its old shape. `SubtitleStreamIndex=-1` and
+  `SubtitleMethod=External` stay on both. **This is a profile-shape fix, not a
+  proven burn-in fix:** the request already sends `SubtitleStreamIndex=-1`,
+  which Jellyfin's `StreamBuilder` treats as "no subtitle selected" (the
+  default subtitle is only chosen when the index is absent), so a real server
+  was not burning a subtitle because of the missing profile. The PC 10-bit
+  stall is not proven fixed by this line.
+- Tests: `autoplay_does_not_use_an_early_addon_source_while_a_server_copy_loads`
+  and `jellyfin_profile_asks_for_sidecar_subtitles_on_the_desktop`.
+- Same index space in two more places: the Options button read
+  `visible_[streams_list_.selected]` and could read past the add-on list when
+  server rows were present (now it subtracts the server rows and checks the
+  range), and a Details page opened with `play_best` (next episode, quick-menu
+  Play Best) now stamps `play_best_at_` in the constructor, so the first button
+  press no longer cancels that autoplay now that the gate can wait longer. The
+  unused `DetailsScreen::sources_ready()` helper is gone.
+
+**Checked here.** Linux desktop build (`-DSTREMIO_DEV=ON -DSTREMIO_TESTS=ON`)
+builds; `stremio_ps4_tests` 354 tests, 0 failed checks; `jellyfin_live` and
+`plex_live` against their mocks pass; `python3 tools/check_sources.py` agrees
+(88 sources); `git diff --check` clean; the before/after run against the mock
+above, and the auditor re-ran the same headless Play Best scenario on the
+final tree (exit 0, same log lines).
+
+**Not checked here.** The Windows exe and installer (built only by CI here), the
+PS4, a real Jellyfin or Plex server, and real video playback (the mock serves
+no video bytes). The standing rule still applies: the exact show for each card
+must start on both platforms before this is proven.
+
+**Seen once, not explained.** Two runs of the delayed-mock scenario on the old
+build segfaulted (exit 139) about 1 s after the details page opened; with line
+buffering and after the change it did not happen again, and no trace was
+captured. Run the Windows build by hand before trusting it.
+
+### Self-review of the playback fix (20 December 2026, same branch)
+
+Read through the Play Best path against what a real Jellyfin or Plex server
+returns (direct play, transcode, subtitles on and off, series episode start,
+next-episode autoplay). Found and fixed:
+
+- **Late server copies moved the highlight to another source.** Server copies
+  are drawn above the add-on rows. When one arrived after the list was drawn
+  (slow title lookup, or the list was rebuilt), the stored row number kept its
+  number and now pointed at a different source. New
+  `playback_intent::row_after_native_change()`: a moved highlight on an add-on
+  row moves down with its row; a highlight on a server row stays in range.
+  `DetailsScreen::native_rows_changed()` applies it wherever `native_sources_`
+  changes (clear, direct item, resolver answer). Test:
+  `source_row_stays_on_its_addon_when_server_copies_arrive_late`.
+- **A listed server row refused to play while the title lookup was running.**
+  `play_native_source()` said "Finding server sources..." and returned when
+  `meta_loading_`, `native_loading_` or `native_direct_loading_` was true, even
+  for a row already on screen (the card's own item often answers before the
+  title search). It no longer bails: the picked row plays, and `build_native_card()`
+  now fills the card as soon as any server copy exists. Play Best still waits
+  for every path in `maybe_autoplay()`.
+- **Plex transcode asked Plex to choose a subtitle (`subtitles=auto`).** Plex's
+  API defines `auto` as "compute the appropriate subtitle setting
+  automatically" and `burn` as "burn the selected subtitle; auto if no selected
+  subtitle". Prism never selects a Plex subtitle and cannot show Plex sidecar
+  subtitles, so `auto` can burn a default subtitle into every transcode (a full
+  video re-encode). `plex::transcode_url()` now sends `subtitles=none`. Direct
+  play is unchanged. Tests in
+  `plex_playback_prefers_direct_and_keeps_an_hls_route`,
+  `plex_av1_never_becomes_direct_play` and `tests/plex_live.cpp` (mock Plex
+  checks the query).
+- **Plex items lost their library id.** `plex::item_from()` did not read
+  `librarySectionID`, so the card's own-item lookup (`resolve_native` ->
+  `fetch_item`) returned an empty library id, and a profile with library
+  allowlists refused the card's Plex copy. Mapped `librarySectionID` to
+  `library_id`; test `plex_metadata_keeps_the_library_it_came_from` and the
+  mock Plex now carries `librarySectionID`.
+
+Found, not changed here (recorded so the next pass starts from facts):
+
+- **Sidecar subtitle files from Jellyfin/Plex are not listed.** The player
+  draws embedded text tracks the decoder reports (FFmpeg `subtitle_tracks()`),
+  and add-on subtitles for Stremio streams. Prism does not yet fetch a server's
+  separate `.srt`/`.ass` subtitle streams, so with burn-in off a server title's
+  sidecar subtitles do not appear in the Audio & subtitles panel. Embedded
+  tracks still do.
+- **Jellyfin sends the season id as `ParentId` on an episode.**
+  `jellyfin::item_from()` stores `ParentId` in `library_id`; for an episode that
+  is its season, not its library. Under a library allowlist the pinned episode's
+  direct lookup is therefore refused (`library_id_allowed`), and the episode is
+  found by the title resolver instead (same episode, one extra lookup). The
+  route still plays the exact episode; the mapping should be corrected when the
+  library-provenance work is touched.
+- **Jellyfin sidecar profile naming.** `av1_decode_available()` is used as the
+  "desktop vs console" test in the Jellyfin profile because it is the existing
+  platform constant (true on PC, false on PS4). Its name says AV1, so keep that
+  in mind when editing the profile.
+- **Audit follow-ups (same day).** `play_native_source()`'s `next()` clears
+  `native_launch_pending_` first and returns false (so the error is shown) when
+  the list generation changed while a launch was negotiating; a rebuilt native
+  list that drops the row the user was on rests the highlight at the top so new
+  server copies land under it; the production-dead `sources_ready()` is
+  deleted; the PR text and comments now call the Jellyfin SubtitleProfiles line
+  a profile-shape restoration, not a proven burn-in fix.

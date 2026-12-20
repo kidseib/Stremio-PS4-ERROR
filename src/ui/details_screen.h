@@ -51,8 +51,11 @@ private:
 	// with the reason when nothing is credible.
 	void play_best();
 	bool maybe_autoplay();
-	bool sources_ready() const;
 	void finish_native_resolution();
+	void build_native_card();
+	// Keep streams_list_.selected on the same source after native_sources_ grows
+	// or shrinks (server copies sit above the add-on rows).
+	void native_rows_changed(int previous_rows);
 	// 1.8.1 Watch Later recovery: when this title is identified by IMDb, ask the
 	// permitted servers whether they already hold it, and offer those sources
 	// without changing the Stremio library entry.

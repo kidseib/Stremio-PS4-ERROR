@@ -129,6 +129,7 @@ void rating_colours(smart::Rating rating, Color &bg, Color &fg) {
 DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 	: fonts_(fonts), nav_(nav), target_(target) {
 	play_best_pending_ = target_.play_best;
+	if (play_best_pending_) play_best_at_ = platform::now(); // a button press may not cancel it at once
 	Stremio &s = stremio();
 	const LibraryItem *item = s.library_item(target_.meta_id);
 	video_id_ = playback_intent::initial_video(target_.video_id, item ? item->resume_video_id() : "",
@@ -406,8 +407,13 @@ void DetailsScreen::set_filter(int filter) {
 }
 
 void DetailsScreen::refilter() {
-	const int prior = stream_selection_moved_ && streams_list_.selected < static_cast<int>(visible_.size())
-			? visible_[streams_list_.selected] : -1;
+	// streams_list_.selected is a row in the combined list: the server copies
+	// come first, then the visible add-on rows. Read and write it in that same
+	// space, or a filter change jumps the highlight to another source.
+	const int native_rows = static_cast<int>(native_sources_.size());
+	const int prior_row = stream_selection_moved_ ? streams_list_.selected : -1;
+	const int prior = prior_row >= native_rows && prior_row - native_rows < static_cast<int>(visible_.size())
+			? visible_[prior_row - native_rows] : -1;
 	visible_.clear();
 	const std::string *addon = addon_filter_ > 0 && addon_filter_ <= (int)addons_.size()
 			? &addons_[addon_filter_ - 1] : nullptr;
@@ -423,9 +429,17 @@ void DetailsScreen::refilter() {
 			return smart::preferred(assessments_[a], assessments_[b], smart_settings_.preferred_height);
 		});
 	}
-	const auto still_present = std::find(visible_.begin(), visible_.end(), prior);
-	streams_list_.selected = still_present == visible_.end() ? 0 : static_cast<int>(still_present - visible_.begin());
-	streams_list_.focus.resize(visible_.size(), 0.0f);
+	if (prior >= 0) {
+		const auto still_present = std::find(visible_.begin(), visible_.end(), prior);
+		streams_list_.selected = still_present == visible_.end() ? 0
+				: native_rows + static_cast<int>(still_present - visible_.begin());
+	} else if (prior_row >= 0) {
+		// The user was on a server copy; keep that row while it exists.
+		streams_list_.selected = std::clamp(prior_row, 0, std::max(0, native_rows + static_cast<int>(visible_.size()) - 1));
+	} else {
+		streams_list_.selected = 0;
+	}
+	streams_list_.focus.resize(static_cast<size_t>(native_rows + static_cast<int>(visible_.size())), 0.0f);
 	// The "Best Match" tag is worked out once per list, not once per drawn row.
 	// draw() used to call best_index() for every row, so each frame copied and
 	// sorted the whole visible list for each row: a 1105-source title cost
@@ -494,13 +508,10 @@ void DetailsScreen::play_best() {
 	if (!maybe_autoplay()) toast_.show("Finding the best source\xE2\x80\xA6");
 }
 
-bool DetailsScreen::sources_ready() const {
-	return playback_intent::sources_ready(meta_loading_, native_loading_, native_direct_loading_,
-			native_episodes_loading_, streams_done_, video_id_.empty());
-}
-
 void DetailsScreen::resolve_native() {
 	const int gen = ++native_gen_;
+	const int previous_rows = static_cast<int>(native_sources_.size());
+	const bool was_on_native = stream_selection_moved_ && streams_list_.selected < previous_rows;
 	if (native_episodes_loading_) {
 		native_episodes_loading_ = false;
 		native_episodes_requested_ = false;
@@ -512,6 +523,13 @@ void DetailsScreen::resolve_native() {
 	saved_library_ = collections::contains(collections::Kind::Library, saved);
 	watched_ = collections::contains(collections::Kind::Watched, saved);
 	native_sources_.clear();
+	native_rows_changed(previous_rows);
+	if (was_on_native) {
+		// The user was on a server row that is being rebuilt: rest at the top so
+		// the new server copies land under the highlight, not an add-on row.
+		stream_selection_moved_ = false;
+		streams_list_.selected = 0;
+	}
 	native_card_ = Card();
 	native_loading_ = false;
 	native_direct_loading_ = false;
@@ -602,6 +620,7 @@ void DetailsScreen::resolve_native() {
 							converted.resume_ticks = 0;
 						}
 						converted.meta_id = converted.item_id;
+						const int previous_rows = static_cast<int>(native_sources_.size());
 						auto duplicate = std::find_if(native_sources_.begin(), native_sources_.end(), [&](const CardSource &source) {
 							return source.provider_id == converted.provider_id && source.item_id == converted.item_id;
 						});
@@ -612,6 +631,8 @@ void DetailsScreen::resolve_native() {
 						// Keep identified copies ahead of title-only matches, even when
 						// this asynchronous direct request finishes last.
 						native_sources_.insert(native_sources_.begin(), std::move(converted));
+						native_rows_changed(previous_rows);
+						build_native_card(); // the row is playable before the title lookup ends
 						finish_native_resolution();
 					});
 		}
@@ -620,6 +641,7 @@ void DetailsScreen::resolve_native() {
 		if (alive.expired() || gen != native_gen_) return; // stale answer
 		native_loading_ = false;
 		native_note_ = outcome.note;
+		const int previous_rows = static_cast<int>(native_sources_.size());
 		for (const media_resolver::Source &source : outcome.sources) {
 			CardSource converted;
 			converted.provider_id = source.connection_id;
@@ -646,12 +668,21 @@ void DetailsScreen::resolve_native() {
 				if (source.confidence != media_resolver::Confidence::IDENTIFIED) native_title_only_++;
 			}
 		}
+		native_rows_changed(previous_rows);
+		build_native_card();
 		finish_native_resolution();
 	});
 }
 
-void DetailsScreen::finish_native_resolution() {
-	if (native_loading_ || native_direct_loading_ || native_sources_.empty()) return;
+void DetailsScreen::native_rows_changed(int previous_rows) {
+	const int now_rows = static_cast<int>(native_sources_.size());
+	if (now_rows == previous_rows) return;
+	streams_list_.selected = playback_intent::row_after_native_change(previous_rows, now_rows,
+			streams_list_.selected, stream_selection_moved_);
+}
+
+void DetailsScreen::build_native_card() {
+	if (native_sources_.empty()) return;
 	native_card_ = Card();
 	native_card_.title = target_.name;
 	native_card_.subtitle = meta_.release_info;
@@ -663,6 +694,11 @@ void DetailsScreen::finish_native_resolution() {
 	}
 	if (!target_.images.empty()) native_card_.images.push_back(target_.images.front());
 	native_card_.sources = native_sources_;
+}
+
+void DetailsScreen::finish_native_resolution() {
+	if (native_loading_ || native_direct_loading_ || native_sources_.empty()) return;
+	build_native_card();
 	if (native_title_only_ == (int)native_sources_.size()) {
 		toast_.show(native_sources_.size() == 1
 				? "Possible match on " + native_sources_[0].label + " \xE2\x80\x94 confirm it before playing"
@@ -696,7 +732,9 @@ void DetailsScreen::remember_native(const CardSource &source) {
 
 void DetailsScreen::play_native_source(int index, bool allow_stream) {
 	if (native_launch_pending_) return;
-	if (meta_loading_ || native_loading_ || native_direct_loading_) { toast_.show("Finding server sources..."); return; }
+	// A row that is already in the list is playable now, even while the Stremio
+	// meta or the title lookup is still answering: the card's own copy often
+	// arrives first. Play Best still waits for every path in maybe_autoplay().
 	if (index < 0 || index >= (int)native_sources_.size()) {
 		toast_.show("No other source could play this title.", true);
 		return;
@@ -710,8 +748,11 @@ void DetailsScreen::play_native_source(int index, bool allow_stream) {
 	const int gen = native_gen_;
 	const int identified = (int)native_sources_.size() - native_title_only_;
 	auto next = [this, gen, index, identified, allow_stream]() -> bool {
-		if (gen != native_gen_) return true;
 		native_launch_pending_ = false;
+		// The list was rebuilt while this launch was negotiating (the Stremio meta
+		// arrived, or the profile rules changed). Do not retry stale rows, but
+		// return false so the error is still shown instead of a silent nothing.
+		if (gen != native_gen_) return false;
 		if (index + 1 < identified) {
 			play_native_source(index + 1, allow_stream);
 			return true;
@@ -863,10 +904,15 @@ bool DetailsScreen::try_native() {
 
 bool DetailsScreen::maybe_autoplay() {
 	if (!play_best_pending_) return false;
-	// 2.0.6: a source that has already arrived is enough to play. Play Best used
-	// to wait for every add-on to answer, so one stalled add-on left the button
-	// on "Finding best..." for ever with a full list of sources on screen.
-	if (!sources_ready() && visible_.empty()) return false;
+	// 2.0.6: a source that has already arrived is enough to play, so one stalled
+	// add-on cannot leave the button on "Finding best..." for ever. The native
+	// paths must still settle first: while the card's own server item or the
+	// server lookup is loading, its copy is not in the list yet (Play Best
+	// started an add-on stream in its place) or is still loading (Play Best did
+	// nothing, because play_native_source will not start yet).
+	if (!playback_intent::autoplay_ready(meta_loading_, native_loading_, native_direct_loading_,
+			native_episodes_loading_, streams_done_, !streams_.empty(), video_id_.empty()))
+		return false;
 	play_best_pending_ = false;
 	if (!playable_rating()) {
 		toast_.show("Blocked by this profile's age rating limit.", true);
@@ -1129,10 +1175,14 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_TRIANGLE) { play_best(); return; }
 	if (pressed & platform::BUTTON_OPTIONS) {
 		if (!provider_error_.empty()) toast_.show(provider_error_, true);
-		else if (column_ == 1 && !visible_.empty()) {
-			const auto &stream = streams_[visible_[streams_list_.selected]];
-			const auto details = clean(stream.details());
-			if (!details.empty()) toast_.show(details);
+		else if (column_ == 1) {
+			// streams_list_.selected counts the server rows first, like the list.
+			const int row = streams_list_.selected - static_cast<int>(native_sources_.size());
+			if (row >= 0 && row < static_cast<int>(visible_.size())) {
+				const auto &stream = streams_[visible_[row]];
+				const auto details = clean(stream.details());
+				if (!details.empty()) toast_.show(details);
+			}
 		}
 	}
 	const bool has_episodes = has_meta_ && meta_.videos.size() > 1;

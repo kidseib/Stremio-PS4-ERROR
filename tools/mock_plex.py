@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 
 MOVIE = {
     "ratingKey": "10", "type": "movie", "title": "Dune", "year": 2021,
+    "librarySectionID": "1",
     "summary": "A desert planet and a family at war.", "contentRating": "PG-13",
     "duration": 9360000, "addedAt": 1700000000, "viewOffset": 600000,
     "thumb": "/library/metadata/10/thumb/1", "art": "/library/metadata/10/art/2",
@@ -28,6 +29,7 @@ MOVIE = {
 
 SHOW = {
     "ratingKey": "20", "type": "show", "title": "The Expanse", "year": 2015,
+    "librarySectionID": "2",
     "summary": "A missing woman and a solar system on edge.", "contentRating": "TV-14",
     "addedAt": 1700000100, "thumb": "/library/metadata/20/thumb/1",
     "art": "/library/metadata/20/art/2",
@@ -35,13 +37,13 @@ SHOW = {
 }
 
 EPISODES = [
-    {"ratingKey": "21", "type": "episode", "title": "Dulcinea", "grandparentTitle": "The Expanse",
+    {"ratingKey": "21", "type": "episode", "title": "Dulcinea", "librarySectionID": "2", "grandparentTitle": "The Expanse",
      "grandparentRatingKey": "20", "parentIndex": 1, "index": 1, "duration": 2700000,
      "summary": "A rescue turns into a mystery.", "contentRating": "TV-14",
      "grandparentGuid": "imdb://tt3230854", "addedAt": 1700000200,
      "Media": [{"id": "210", "videoCodec": "h264", "audioCodec": "aac", "height": 1080,
                 "Part": [{"id": "6", "key": "/library/parts/6/episode.mp4", "container": "mp4"}]}]},
-    {"ratingKey": "22", "type": "episode", "title": "The Big Empty", "grandparentTitle": "The Expanse",
+    {"ratingKey": "22", "type": "episode", "title": "The Big Empty", "librarySectionID": "2", "grandparentTitle": "The Expanse",
      "grandparentRatingKey": "20", "parentIndex": 1, "index": 2, "duration": 2700000,
      "summary": "The crew follows a signal.", "contentRating": "TV-14",
      "grandparentGuid": "imdb://tt3230854", "addedAt": 1700000300,
