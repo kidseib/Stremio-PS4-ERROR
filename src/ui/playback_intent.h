@@ -30,10 +30,22 @@ inline int episode_part(const std::string &id, int index) {
 	return result;
 }
 
+// Play Best waits for every local/server path to settle, because that is where
+// the card's own copy comes from. The add-ons are the only path that can stall
+// for ever, so an add-on source that has already arrived is enough: the 2.0.6
+// shortcut must not wait for a stuck add-on. It must not run before the native
+// paths settle either: it once started an add-on stream in place of the card's
+// server copy, or did nothing because the server copy was still loading.
+inline bool autoplay_ready(bool meta_pending, bool native_pending, bool direct_pending,
+		bool episodes_pending, bool streams_done, bool source_arrived, bool no_video) {
+	return !meta_pending && !native_pending && !direct_pending && !episodes_pending &&
+		(streams_done || source_arrived || no_video);
+}
+
 inline bool sources_ready(bool meta_pending, bool native_pending, bool direct_pending,
 		bool episodes_pending, bool streams_done, bool no_video) {
-	return !meta_pending && !native_pending && !direct_pending && !episodes_pending &&
-		(streams_done || no_video);
+	return autoplay_ready(meta_pending, native_pending, direct_pending, episodes_pending,
+			streams_done, false, no_video);
 }
 // Drop the previous player's Details page too when it is directly below the
 // player, so episode transitions retain one Details page instead of a chain.

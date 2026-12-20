@@ -406,8 +406,13 @@ void DetailsScreen::set_filter(int filter) {
 }
 
 void DetailsScreen::refilter() {
-	const int prior = stream_selection_moved_ && streams_list_.selected < static_cast<int>(visible_.size())
-			? visible_[streams_list_.selected] : -1;
+	// streams_list_.selected is a row in the combined list: the server copies
+	// come first, then the visible add-on rows. Read and write it in that same
+	// space, or a filter change jumps the highlight to another source.
+	const int native_rows = static_cast<int>(native_sources_.size());
+	const int prior_row = stream_selection_moved_ ? streams_list_.selected : -1;
+	const int prior = prior_row >= native_rows && prior_row - native_rows < static_cast<int>(visible_.size())
+			? visible_[prior_row - native_rows] : -1;
 	visible_.clear();
 	const std::string *addon = addon_filter_ > 0 && addon_filter_ <= (int)addons_.size()
 			? &addons_[addon_filter_ - 1] : nullptr;
@@ -423,9 +428,17 @@ void DetailsScreen::refilter() {
 			return smart::preferred(assessments_[a], assessments_[b], smart_settings_.preferred_height);
 		});
 	}
-	const auto still_present = std::find(visible_.begin(), visible_.end(), prior);
-	streams_list_.selected = still_present == visible_.end() ? 0 : static_cast<int>(still_present - visible_.begin());
-	streams_list_.focus.resize(visible_.size(), 0.0f);
+	if (prior >= 0) {
+		const auto still_present = std::find(visible_.begin(), visible_.end(), prior);
+		streams_list_.selected = still_present == visible_.end() ? 0
+				: native_rows + static_cast<int>(still_present - visible_.begin());
+	} else if (prior_row >= 0) {
+		// The user was on a server copy; keep that row while it exists.
+		streams_list_.selected = std::clamp(prior_row, 0, std::max(0, native_rows + static_cast<int>(visible_.size()) - 1));
+	} else {
+		streams_list_.selected = 0;
+	}
+	streams_list_.focus.resize(static_cast<size_t>(native_rows + static_cast<int>(visible_.size())), 0.0f);
 	// The "Best Match" tag is worked out once per list, not once per drawn row.
 	// draw() used to call best_index() for every row, so each frame copied and
 	// sorted the whole visible list for each row: a 1105-source title cost
@@ -863,10 +876,15 @@ bool DetailsScreen::try_native() {
 
 bool DetailsScreen::maybe_autoplay() {
 	if (!play_best_pending_) return false;
-	// 2.0.6: a source that has already arrived is enough to play. Play Best used
-	// to wait for every add-on to answer, so one stalled add-on left the button
-	// on "Finding best..." for ever with a full list of sources on screen.
-	if (!sources_ready() && visible_.empty()) return false;
+	// 2.0.6: a source that has already arrived is enough to play, so one stalled
+	// add-on cannot leave the button on "Finding best..." for ever. The native
+	// paths must still settle first: while the card's own server item or the
+	// server lookup is loading, its copy is not in the list yet (Play Best
+	// started an add-on stream in its place) or is still loading (Play Best did
+	// nothing, because play_native_source will not start yet).
+	if (!playback_intent::autoplay_ready(meta_loading_, native_loading_, native_direct_loading_,
+			native_episodes_loading_, streams_done_, !streams_.empty(), video_id_.empty()))
+		return false;
 	play_best_pending_ = false;
 	if (!playable_rating()) {
 		toast_.show("Blocked by this profile's age rating limit.", true);

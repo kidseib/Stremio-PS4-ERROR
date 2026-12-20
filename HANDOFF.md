@@ -1270,3 +1270,74 @@ pipeline never made one or looked for one.
 - Still built by hand: nothing for a release. The local `F:\AI\prism\dist`
   installers stay as they are; a future release takes the installer from the
   run's own artifact.
+
+## Play Best waits for the server copy, Jellyfin sidecar subtitles (20 December 2026, 2.0.9 work)
+
+The owner said both the PC app and the PS4 app "have been having playback
+issues". No log from his PC or PS4 is in this cloud copy (no `F:` drive, no
+Prism data folder, no crash log), so this pass starts from the code and a local
+mock Jellyfin server.
+
+**Reproduced here.** The local desktop build ran against the mock Jellyfin
+(`.qa-mock/serve.py`) behind a small proxy that holds the server's search and
+episode replies for 8 s, with a local add-on that returns a 1080p stream at
+once. Library -> the Breaking Bad card (pinned `conn-mock-jellyfin` `jf-4`) ->
+Play Best:
+
+- **Before:** Play Best did nothing. The log shows the card open, the server
+  item loaded, and then no stream, no `PlaybackInfo` request and no player.
+  The same code plays the add-on stream instead of the card's copy when the
+  add-on answers before the server item does.
+- **After:** Play Best waits for the server lookup and the episode list to
+  finish, then asks the server for the card's own copy first
+  (`/Shows/jf-4/Episodes` from the pinned source) and uses the add-on stream
+  only when the server cannot supply the episode. The mock has no second
+  season and no video bytes, so no picture was played here.
+
+**Cause.** 2.0.6 (`be8adcc`) changed the `maybe_autoplay()` gate to
+`if (!sources_ready() && visible_.empty()) return false;`. A non-empty add-on
+list made the gate pass while `meta_loading_`, `native_loading_` (the server
+lookup) or `native_direct_loading_` (the card's own item) were still true.
+`pinned_native()` was then -1 (the card played an add-on stream in place of
+its server copy), or it matched and `play_native_source()` returned at its
+"Finding server sources..." guard after `play_best_pending_` was already
+cleared (Play Best did nothing and never retried). Shared code, so both
+platforms.
+
+**Changed.**
+
+- `src/ui/playback_intent.h`: new `autoplay_ready(meta, native, direct,
+  episodes, streams_done, source_arrived, no_video)`. Every native path must
+  settle first; a stalled add-on still cannot hold Play Best once one add-on
+  source has arrived. `sources_ready()` now calls it with
+  `source_arrived = false`.
+- `src/ui/details_screen.cpp`: `maybe_autoplay()` uses `autoplay_ready()` with
+  `!streams_.empty()`. `refilter()` reads and writes `streams_list_.selected`
+  in the combined row space (server copies first, then add-on rows) instead of
+  treating it as an add-on index, so a filter change keeps the highlight on the
+  same row.
+- `src/providers/jellyfin.cpp`: the SubtitleProfiles block added by `c006a0a`
+  had an inverted platform check (`if (!av1_decode_available())`). The PC never
+  sent the sidecar-subtitle profile, so Jellyfin kept burning the default
+  subtitle into a full re-encode (the 10-bit one-frame stall that commit meant
+  to stop), while the PS4 sent a block the commit said it would leave alone.
+  Now `if (av1_decode_available())`: the PC gets the profile, the console keeps
+  its old shape. `SubtitleStreamIndex=-1` and `SubtitleMethod=External` stay on
+  both.
+- Tests: `autoplay_does_not_use_an_early_addon_source_while_a_server_copy_loads`
+  and `jellyfin_profile_asks_for_sidecar_subtitles_on_the_desktop`.
+
+**Checked here.** Linux desktop build (`-DSTREMIO_DEV=ON -DSTREMIO_TESTS=ON`)
+builds; `stremio_ps4_tests` 352 tests, 0 failed checks;
+`python3 tools/check_sources.py` agrees (88 sources); `git diff --check` clean;
+the before/after run against the mock above.
+
+**Not checked here.** The Windows exe and installer (built only by CI here), the
+PS4, a real Jellyfin or Plex server, and real video playback (the mock serves
+no video bytes). The standing rule still applies: the exact show for each card
+must start on both platforms before this is proven.
+
+**Seen once, not explained.** Two runs of the delayed-mock scenario on the old
+build segfaulted (exit 139) about 1 s after the details page opened; with line
+buffering and after the change it did not happen again, and no trace was
+captured. Run the Windows build by hand before trusting it.

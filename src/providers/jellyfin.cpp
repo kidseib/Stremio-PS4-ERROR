@@ -896,7 +896,7 @@ void fetch_playback(const Connection &connection, const std::string &item_id, Pl
 	// full re-encode, and that re-encode of a 10-bit 1080p file stops after one
 	// frame. Sidecar subtitles never touch the video, so ask for those and let the
 	// player draw them itself. The console build is left as it was.
-	if (!av1_decode_available()) {
+	if (av1_decode_available()) {
 		std::vector<Json> subtitles;
 		for (const char *format : {"srt", "subrip", "ass", "ssa", "webvtt", "mov_text", "ttml"}) {
 			Json one = Json::object();

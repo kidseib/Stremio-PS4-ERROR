@@ -626,6 +626,36 @@ TEST(jellyfin_playback_profile_caps_ps4_to_1080p) {
         CHECK(capped);
 }
 
+TEST(jellyfin_profile_asks_for_sidecar_subtitles_on_the_desktop) {
+	// 2.0.9: the platform check was inverted. Jellyfin burns the default track
+	// into the picture (a full re-encode, the 10-bit stall) unless the profile
+	// lists external subtitle formats; that profile belongs on the PC, and the
+	// console keeps its old profile shape.
+	fake::reset();
+	std::string sent;
+	fake::handler = [&](const http::Request &r) {
+		sent = r.body;
+		return fake::json(R"({"MediaSources":[{"Id":"s1","SupportsDirectPlay":true}]})");
+	};
+	jellyfin::fetch_playback(jellyfin_connection(), "i1", [](bool, std::vector<jellyfin::MediaSource> &, const std::string &) {});
+	fake::settle();
+	const Json body = Json::parse(sent);
+	CHECK_EQ(body["SubtitleStreamIndex"].as_int(), int64_t(-1));
+	CHECK_EQ(body["SubtitleMethod"].as_string(), std::string("External"));
+	const Json &subtitles = body["DeviceProfile"]["SubtitleProfiles"];
+	if (jellyfin::av1_decode_available()) {
+		CHECK(subtitles.is_array());
+		CHECK(subtitles.size() > 0);
+		bool external = false;
+		for (const Json &one : subtitles.elements()) {
+			if (one["Format"].as_string() == "srt" && one["Method"].as_string() == "External") external = true;
+		}
+		CHECK(external);
+	} else {
+		CHECK(subtitles.is_null());
+	}
+}
+
 TEST(jellyfin_builds_the_static_route_when_only_direct_play_is_flagged) {
 	// Real servers may answer SupportsDirectPlay without DirectStreamUrl. That is
 	// still playable through Jellyfin's documented static stream route.

@@ -143,6 +143,24 @@ TEST(autoplay_waits_for_every_source_resolution_path) {
 	CHECK(sources_ready(false, false, false, false, false, true));
 }
 
+TEST(autoplay_does_not_use_an_early_addon_source_while_a_server_copy_loads) {
+	using playback_intent::autoplay_ready;
+	// An add-on stream that arrived early must not let Play Best run while the
+	// card's server item, the server lookup, the Stremio meta or the episode
+	// list is still loading.
+	CHECK(!autoplay_ready(true, false, false, false, false, true, false));
+	CHECK(!autoplay_ready(false, true, false, false, false, true, false));
+	CHECK(!autoplay_ready(false, false, true, false, false, true, false));
+	CHECK(!autoplay_ready(false, false, false, true, false, true, false));
+	// Once those have settled, one arrived source is enough: a stalled add-on
+	// cannot hold Play Best.
+	CHECK(autoplay_ready(false, false, false, false, false, true, false));
+	CHECK(autoplay_ready(false, false, false, false, true, false, false));
+	// No source yet and the add-ons still loading: keep waiting.
+	CHECK(!autoplay_ready(false, false, false, false, false, false, false));
+	CHECK(autoplay_ready(false, false, false, false, false, false, true));
+}
+
 TEST(autoplay_replaces_prior_details_instead_of_growing_the_stack) {
 	using playback_intent::autoplay_pop_count;
 	int depth = 3; // home, details, player
