@@ -51,7 +51,6 @@ private:
 	// with the reason when nothing is credible.
 	void play_best();
 	bool maybe_autoplay();
-	bool sources_ready() const;
 	void finish_native_resolution();
 	// 1.8.1 Watch Later recovery: when this title is identified by IMDb, ask the
 	// permitted servers whether they already hold it, and offer those sources

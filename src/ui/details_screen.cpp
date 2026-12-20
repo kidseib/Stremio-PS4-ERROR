@@ -129,6 +129,7 @@ void rating_colours(smart::Rating rating, Color &bg, Color &fg) {
 DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 	: fonts_(fonts), nav_(nav), target_(target) {
 	play_best_pending_ = target_.play_best;
+	if (play_best_pending_) play_best_at_ = platform::now(); // a button press may not cancel it at once
 	Stremio &s = stremio();
 	const LibraryItem *item = s.library_item(target_.meta_id);
 	video_id_ = playback_intent::initial_video(target_.video_id, item ? item->resume_video_id() : "",
@@ -505,11 +506,6 @@ void DetailsScreen::play_best() {
 	play_best_pending_ = true;
 	play_best_at_ = platform::now();
 	if (!maybe_autoplay()) toast_.show("Finding the best source\xE2\x80\xA6");
-}
-
-bool DetailsScreen::sources_ready() const {
-	return playback_intent::sources_ready(meta_loading_, native_loading_, native_direct_loading_,
-			native_episodes_loading_, streams_done_, video_id_.empty());
 }
 
 void DetailsScreen::resolve_native() {
@@ -1147,10 +1143,14 @@ void DetailsScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_TRIANGLE) { play_best(); return; }
 	if (pressed & platform::BUTTON_OPTIONS) {
 		if (!provider_error_.empty()) toast_.show(provider_error_, true);
-		else if (column_ == 1 && !visible_.empty()) {
-			const auto &stream = streams_[visible_[streams_list_.selected]];
-			const auto details = clean(stream.details());
-			if (!details.empty()) toast_.show(details);
+		else if (column_ == 1) {
+			// streams_list_.selected counts the server rows first, like the list.
+			const int row = streams_list_.selected - static_cast<int>(native_sources_.size());
+			if (row >= 0 && row < static_cast<int>(visible_.size())) {
+				const auto &stream = streams_[visible_[row]];
+				const auto details = clean(stream.details());
+				if (!details.empty()) toast_.show(details);
+			}
 		}
 	}
 	const bool has_episodes = has_meta_ && meta_.videos.size() > 1;

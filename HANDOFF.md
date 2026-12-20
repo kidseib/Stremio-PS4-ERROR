@@ -1326,6 +1326,13 @@ platforms.
   both.
 - Tests: `autoplay_does_not_use_an_early_addon_source_while_a_server_copy_loads`
   and `jellyfin_profile_asks_for_sidecar_subtitles_on_the_desktop`.
+- Same index space in two more places: the Options button read
+  `visible_[streams_list_.selected]` and could read past the add-on list when
+  server rows were present (now it subtracts the server rows and checks the
+  range), and a Details page opened with `play_best` (next episode, quick-menu
+  Play Best) now stamps `play_best_at_` in the constructor, so the first button
+  press no longer cancels that autoplay now that the gate can wait longer. The
+  unused `DetailsScreen::sources_ready()` helper is gone.
 
 **Checked here.** Linux desktop build (`-DSTREMIO_DEV=ON -DSTREMIO_TESTS=ON`)
 builds; `stremio_ps4_tests` 352 tests, 0 failed checks;
