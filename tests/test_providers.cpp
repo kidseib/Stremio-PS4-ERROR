@@ -911,6 +911,30 @@ TEST(plex_maps_metadata_and_provider_ids) {
         }
 }
 
+TEST(plex_metadata_keeps_the_library_it_came_from) {
+        // Real Plex metadata names its section (librarySectionID). Without it,
+        // the card's own-item lookup returned no library id, so a profile with
+        // library allowlists refused the card's Plex copy.
+        fake::reset();
+        fake::handler = [](const http::Request &r) {
+                CHECK(r.url.find("/library/metadata/10") != std::string::npos);
+                return fake::json(R"({"MediaContainer":{"Metadata":[{"ratingKey":"10","type":"movie",)"
+                                  R"("title":"Dune","librarySectionID":"2"}]}})");
+        };
+        providers::Connection plex = jellyfin_connection();
+        plex.kind = providers::Kind::PLEX;
+        plex.base_url = "http://plex.local:32400";
+        jellyfin::Item item;
+        bool ok = false;
+        jellyfin::fetch_item(plex, "10", [&](bool result, jellyfin::Item &out, const std::string &) {
+                ok = result;
+                if (result) item = out;
+        });
+        fake::settle();
+        CHECK(ok);
+        CHECK_EQ(item.library_id, std::string("2"));
+}
+
 TEST(plex_playback_prefers_direct_and_keeps_an_hls_route) {
         fake::reset();
         fake::handler = [](const http::Request &) {
@@ -935,6 +959,10 @@ TEST(plex_playback_prefers_direct_and_keeps_an_hls_route) {
                 CHECK_EQ(sources[0].video_codec, std::string("h264"));
                 CHECK_EQ(sources[0].bitrate, int64_t(8000000));
                 CHECK(sources[0].transcoding_url.find("videoResolution=1920x1080") != std::string::npos);
+                // Plex's "auto" lets the server pick and burn a default subtitle
+                // into the video; Prism asks for no subtitle on a transcode.
+                CHECK(sources[0].transcoding_url.find("subtitles=none") != std::string::npos);
+                CHECK(sources[0].transcoding_url.find("subtitles=auto") == std::string::npos);
         }
 }
 
@@ -958,6 +986,7 @@ TEST(plex_av1_never_becomes_direct_play) {
                 CHECK_EQ(sources[0].play_method, std::string("UnsupportedAV1"));
                 CHECK(sources[0].direct_url.empty());
                 CHECK(!sources[0].transcoding_url.empty());
+                CHECK(sources[0].transcoding_url.find("subtitles=none") != std::string::npos);
         }
 }
 

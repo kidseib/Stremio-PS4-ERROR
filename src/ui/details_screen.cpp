@@ -510,6 +510,7 @@ void DetailsScreen::play_best() {
 
 void DetailsScreen::resolve_native() {
 	const int gen = ++native_gen_;
+	const int previous_rows = static_cast<int>(native_sources_.size());
 	if (native_episodes_loading_) {
 		native_episodes_loading_ = false;
 		native_episodes_requested_ = false;
@@ -521,6 +522,7 @@ void DetailsScreen::resolve_native() {
 	saved_library_ = collections::contains(collections::Kind::Library, saved);
 	watched_ = collections::contains(collections::Kind::Watched, saved);
 	native_sources_.clear();
+	native_rows_changed(previous_rows);
 	native_card_ = Card();
 	native_loading_ = false;
 	native_direct_loading_ = false;
@@ -611,6 +613,7 @@ void DetailsScreen::resolve_native() {
 							converted.resume_ticks = 0;
 						}
 						converted.meta_id = converted.item_id;
+						const int previous_rows = static_cast<int>(native_sources_.size());
 						auto duplicate = std::find_if(native_sources_.begin(), native_sources_.end(), [&](const CardSource &source) {
 							return source.provider_id == converted.provider_id && source.item_id == converted.item_id;
 						});
@@ -621,6 +624,8 @@ void DetailsScreen::resolve_native() {
 						// Keep identified copies ahead of title-only matches, even when
 						// this asynchronous direct request finishes last.
 						native_sources_.insert(native_sources_.begin(), std::move(converted));
+						native_rows_changed(previous_rows);
+						build_native_card(); // the row is playable before the title lookup ends
 						finish_native_resolution();
 					});
 		}
@@ -629,6 +634,7 @@ void DetailsScreen::resolve_native() {
 		if (alive.expired() || gen != native_gen_) return; // stale answer
 		native_loading_ = false;
 		native_note_ = outcome.note;
+		const int previous_rows = static_cast<int>(native_sources_.size());
 		for (const media_resolver::Source &source : outcome.sources) {
 			CardSource converted;
 			converted.provider_id = source.connection_id;
@@ -655,12 +661,21 @@ void DetailsScreen::resolve_native() {
 				if (source.confidence != media_resolver::Confidence::IDENTIFIED) native_title_only_++;
 			}
 		}
+		native_rows_changed(previous_rows);
+		build_native_card();
 		finish_native_resolution();
 	});
 }
 
-void DetailsScreen::finish_native_resolution() {
-	if (native_loading_ || native_direct_loading_ || native_sources_.empty()) return;
+void DetailsScreen::native_rows_changed(int previous_rows) {
+	const int now_rows = static_cast<int>(native_sources_.size());
+	if (now_rows == previous_rows) return;
+	streams_list_.selected = playback_intent::row_after_native_change(previous_rows, now_rows,
+			streams_list_.selected, stream_selection_moved_);
+}
+
+void DetailsScreen::build_native_card() {
+	if (native_sources_.empty()) return;
 	native_card_ = Card();
 	native_card_.title = target_.name;
 	native_card_.subtitle = meta_.release_info;
@@ -672,6 +687,11 @@ void DetailsScreen::finish_native_resolution() {
 	}
 	if (!target_.images.empty()) native_card_.images.push_back(target_.images.front());
 	native_card_.sources = native_sources_;
+}
+
+void DetailsScreen::finish_native_resolution() {
+	if (native_loading_ || native_direct_loading_ || native_sources_.empty()) return;
+	build_native_card();
 	if (native_title_only_ == (int)native_sources_.size()) {
 		toast_.show(native_sources_.size() == 1
 				? "Possible match on " + native_sources_[0].label + " \xE2\x80\x94 confirm it before playing"
@@ -705,7 +725,9 @@ void DetailsScreen::remember_native(const CardSource &source) {
 
 void DetailsScreen::play_native_source(int index, bool allow_stream) {
 	if (native_launch_pending_) return;
-	if (meta_loading_ || native_loading_ || native_direct_loading_) { toast_.show("Finding server sources..."); return; }
+	// A row that is already in the list is playable now, even while the Stremio
+	// meta or the title lookup is still answering: the card's own copy often
+	// arrives first. Play Best still waits for every path in maybe_autoplay().
 	if (index < 0 || index >= (int)native_sources_.size()) {
 		toast_.show("No other source could play this title.", true);
 		return;

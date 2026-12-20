@@ -91,6 +91,7 @@ int main(int argc, char **argv) {
         check(wait_for([&] { return item_done; }), "item details answer");
         check(!detail_item.overview.empty(), "synopsis is mapped");
         check(!detail_item.backdrop_tag.empty(), "wide artwork tag is mapped");
+        check(detail_item.library_id == "1", "item details keep their library section");
 
         bool episodes_done = false;
         std::vector<jellyfin::Item> episodes;
@@ -117,6 +118,8 @@ int main(int argc, char **argv) {
                         "the direct URL points at the part");
         check(!sources.empty() && sources[0].transcoding_url.find("/video/:/transcode/universal/start.m3u8") != std::string::npos,
                         "an HLS transcode route is offered");
+        check(!sources.empty() && sources[0].transcoding_url.find("subtitles=none") != std::string::npos,
+                        "the transcode route does not burn in a subtitle");
 
         if (!sources.empty() && sources[0].has_direct_url()) {
                 http::Request video;

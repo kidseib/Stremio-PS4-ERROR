@@ -1348,3 +1348,60 @@ must start on both platforms before this is proven.
 build segfaulted (exit 139) about 1 s after the details page opened; with line
 buffering and after the change it did not happen again, and no trace was
 captured. Run the Windows build by hand before trusting it.
+
+### Self-review of the playback fix (20 December 2026, same branch)
+
+Read through the Play Best path against what a real Jellyfin or Plex server
+returns (direct play, transcode, subtitles on and off, series episode start,
+next-episode autoplay). Found and fixed:
+
+- **Late server copies moved the highlight to another source.** Server copies
+  are drawn above the add-on rows. When one arrived after the list was drawn
+  (slow title lookup, or the list was rebuilt), the stored row number kept its
+  number and now pointed at a different source. New
+  `playback_intent::row_after_native_change()`: a moved highlight on an add-on
+  row moves down with its row; a highlight on a server row stays in range.
+  `DetailsScreen::native_rows_changed()` applies it wherever `native_sources_`
+  changes (clear, direct item, resolver answer). Test:
+  `source_row_stays_on_its_addon_when_server_copies_arrive_late`.
+- **A listed server row refused to play while the title lookup was running.**
+  `play_native_source()` said "Finding server sources..." and returned when
+  `meta_loading_`, `native_loading_` or `native_direct_loading_` was true, even
+  for a row already on screen (the card's own item often answers before the
+  title search). It no longer bails: the picked row plays, and `build_native_card()`
+  now fills the card as soon as any server copy exists. Play Best still waits
+  for every path in `maybe_autoplay()`.
+- **Plex transcode asked Plex to choose a subtitle (`subtitles=auto`).** Plex's
+  API: `burn` is "auto if no selected subtitle", and Prism never selects a Plex
+  subtitle. With a user subtitle preference that burns a subtitle into every
+  transcode (full video re-encode). `plex::transcode_url()` now sends
+  `subtitles=none`. Direct play is unchanged. Tests in
+  `plex_playback_prefers_direct_and_keeps_an_hls_route`,
+  `plex_av1_never_becomes_direct_play` and `tests/plex_live.cpp` (mock Plex
+  checks the query).
+- **Plex items lost their library id.** `plex::item_from()` did not read
+  `librarySectionID`, so the card's own-item lookup (`resolve_native` ->
+  `fetch_item`) returned an empty library id, and a profile with library
+  allowlists refused the card's Plex copy. Mapped `librarySectionID` to
+  `library_id`; test `plex_metadata_keeps_the_library_it_came_from` and the
+  mock Plex now carries `librarySectionID`.
+
+Found, not changed here (recorded so the next pass starts from facts):
+
+- **Sidecar subtitle files from Jellyfin/Plex are not listed.** The player
+  draws embedded text tracks the decoder reports (FFmpeg `subtitle_tracks()`),
+  and add-on subtitles for Stremio streams. Prism does not yet fetch a server's
+  separate `.srt`/`.ass` subtitle streams, so with burn-in off a server title's
+  sidecar subtitles do not appear in the Audio & subtitles panel. Embedded
+  tracks still do.
+- **Jellyfin sends the season id as `ParentId` on an episode.**
+  `jellyfin::item_from()` stores `ParentId` in `library_id`; for an episode that
+  is its season, not its library. Under a library allowlist the pinned episode's
+  direct lookup is therefore refused (`library_id_allowed`), and the episode is
+  found by the title resolver instead (same episode, one extra lookup). The
+  route still plays the exact episode; the mapping should be corrected when the
+  library-provenance work is touched.
+- **Jellyfin sidecar profile naming.** `av1_decode_available()` is used as the
+  "desktop vs console" test in the Jellyfin profile because it is the existing
+  platform constant (true on PC, false on PS4). Its name says AV1, so keep that
+  in mind when editing the profile.

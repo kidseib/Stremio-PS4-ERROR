@@ -161,6 +161,25 @@ TEST(autoplay_does_not_use_an_early_addon_source_while_a_server_copy_loads) {
 	CHECK(autoplay_ready(false, false, false, false, false, false, true));
 }
 
+TEST(source_row_stays_on_its_addon_when_server_copies_arrive_late) {
+	using playback_intent::row_after_native_change;
+	// The user moved onto add-on row 2 when no server copy was listed yet.
+	// One server copy arrives above it: the highlight moves down with the row.
+	CHECK_EQ(row_after_native_change(0, 1, 2, true), 3);
+	CHECK_EQ(row_after_native_change(1, 2, 3, true), 4);
+	// A highlight on a server row stays on a server row.
+	CHECK_EQ(row_after_native_change(1, 2, 0, true), 0);
+	CHECK_EQ(row_after_native_change(2, 1, 1, true), 0);
+	// The list is rebuilt without server rows: row 3 becomes add-on row 1.
+	CHECK_EQ(row_after_native_change(2, 0, 3, true), 1);
+	CHECK_EQ(row_after_native_change(2, 0, 1, true), 0);
+	// A selection the user never moved is left at the top of the list.
+	CHECK_EQ(row_after_native_change(0, 2, 0, false), 0);
+	CHECK_EQ(row_after_native_change(2, 0, 3, false), 3);
+	// With no server rows yet, row 0 is the first add-on row: it moves to 1.
+	CHECK_EQ(row_after_native_change(0, 1, 0, true), 1);
+}
+
 TEST(autoplay_replaces_prior_details_instead_of_growing_the_stack) {
 	using playback_intent::autoplay_pop_count;
 	int depth = 3; // home, details, player

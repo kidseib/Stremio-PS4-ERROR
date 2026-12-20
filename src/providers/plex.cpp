@@ -130,6 +130,9 @@ Item item_from(const Json &j) {
         Item item;
         item.id = j["ratingKey"].as_string();
         item.name = j["title"].as_string();
+        // Plex names the section on every item. It is the library provenance the
+        // profile's library rules check, including the card's own-item lookup.
+        item.library_id = j["librarySectionID"].as_string();
         const std::string type = folded(j["type"].as_string());
         if (type == "movie") item.type = "Movie";
         else if (type == "show") item.type = "Series";
@@ -212,10 +215,13 @@ std::string all_path(const std::string &library_id, const std::string &sort, con
 }
 
 std::string transcode_url(const Connection &c, const std::string &id, int media_index, int preferred_height) {
+        // subtitles=none: with "auto" Plex picks the account's default subtitle
+        // and burns it into the picture, a full video re-encode. Prism does not
+        // list Plex's sidecar subtitles, so it asks for none.
         return c.base_url + "/video/:/transcode/universal/start.m3u8?path=" +
                         urls::encode_unreserved("/library/metadata/" + id) + "&mediaIndex=" +
                         std::to_string(media_index) + "&partIndex=0&protocol=hls&fastSeek=1&directPlay=0"
-                        "&directStream=0&subtitles=auto&videoResolution=" +
+                        "&directStream=0&subtitles=none&videoResolution=" +
                         std::to_string(video::streaming_width(preferred_height)) + "x" + std::to_string(video::streaming_height(preferred_height)) +
                         "&videoBitrate=" + std::to_string(video::streaming_bitrate(preferred_height) / 1000) +
                         "&session=" + urls::encode_unreserved(c.device_id);

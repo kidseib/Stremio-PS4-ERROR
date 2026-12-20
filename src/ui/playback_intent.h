@@ -47,6 +47,16 @@ inline bool sources_ready(bool meta_pending, bool native_pending, bool direct_pe
 	return autoplay_ready(meta_pending, native_pending, direct_pending, episodes_pending,
 			streams_done, false, no_video);
 }
+
+// streams_list_.selected counts the whole source list: the server copies first,
+// then the add-on rows. When the server copies change after the list is drawn
+// (a slow lookup answers late, or the list is rebuilt), a highlight the user
+// moved must stay on the same source.
+inline int row_after_native_change(int old_rows, int new_rows, int selected, bool moved) {
+	if (!moved || selected < 0) return selected;
+	if (selected >= old_rows) return selected - old_rows + new_rows; // add-on row
+	return new_rows > 0 ? (selected < new_rows ? selected : new_rows - 1) : 0; // server row
+}
 // Drop the previous player's Details page too when it is directly below the
 // player, so episode transitions retain one Details page instead of a chain.
 inline int autoplay_pop_count(bool has_underlying_details, bool has_parent_below_details) {
