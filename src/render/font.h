@@ -43,6 +43,9 @@ public:
 	std::vector<std::string> wrap(const std::string &utf8, float max_width, int max_lines = 0);
 
 	int size() const { return size_; }
+	// False when load() failed (no font file): draw() then has no face to
+	// rasterise and must not be called.
+	bool loaded() const { return !faces_.empty() && size_ > 0; }
 	// Changes the pixel size (the UI scale setting); glyphs are redrawn.
 	void set_size(int pixel_size);
 

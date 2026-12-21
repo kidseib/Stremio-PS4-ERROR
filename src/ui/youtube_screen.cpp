@@ -127,7 +127,7 @@ void YouTubeScreen::update(double dt, uint32_t pressed) {
 	}
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void YouTubeScreen::mouse_hover(int target) {
 	if (target == mouse_search_row()) {
 		selected_ = 0;
@@ -200,7 +200,7 @@ void YouTubeScreen::draw(Renderer &r) {
 			}
 		}
 		if (focused) ui::end_focus(r, margin_x(), y, view_w(), row_h(), theme::radius_field(), 1.0f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(i == 0 ? mouse_search_row() : mouse_row_base() + (i - 1), margin_x(), y, view_w(), row_h());
 #endif
 	}
@@ -209,7 +209,7 @@ void YouTubeScreen::draw(Renderer &r) {
 		{ ui::Prompt::Triangle, "New search" }, { ui::Prompt::Back, "Back" } };
 	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
 	toast_.draw(r, fonts_.body, 960, 1080 - S(120));
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::mouse_back_edge(margin_x());
 #endif
 }

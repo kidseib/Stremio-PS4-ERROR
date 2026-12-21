@@ -102,7 +102,7 @@ private:
 	};
 	void draw_list(Renderer &r, ListState &list, const std::vector<ListRow> &rows, int active, float x, float y, float w,
 			float h, int mouse_base);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
 	void mouse_wheel(float delta) override;

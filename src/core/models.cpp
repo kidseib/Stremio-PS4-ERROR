@@ -540,6 +540,11 @@ SubtitleItem SubtitleItem::from_json(const Json &j, const std::string &addon) {
 
 std::string StreamItem::playable_url() const {
 	if (source == URL && (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0)) return url;
+#if defined(PRISM_SWITCH)
+	// Phase 2 of the Switch port: a file the owner put on the SD card. Nothing
+	// else uses sdmc: paths, so this cannot reach a provider stream.
+	if (url.rfind("sdmc:/", 0) == 0) return url;
+#endif
 	if (source == TORRENT && !info_hash.empty()) return torrent::make_magnet(info_hash, file_idx, trackers);
 	return "";
 }

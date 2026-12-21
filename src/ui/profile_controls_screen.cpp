@@ -40,7 +40,7 @@ ProfileControlsScreen::ProfileControlsScreen(Fonts &fonts, Navigator &nav) : fon
 	rebuild();
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void ProfileControlsScreen::mouse_hover(int target) {
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		on_bar_ = true;
@@ -400,7 +400,7 @@ void ProfileControlsScreen::draw(Renderer &r) {
 		const float vw = fonts_.body.measure(row.value);
 		r.text(fonts_.body, row.value, margin_x() + item_w() - S(26) - vw, y + item_h() / 2 + S(8), shown);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), R, row.focus);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(i, margin_x(), y, item_w(), item_h());
 #endif
 	}

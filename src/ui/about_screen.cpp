@@ -26,10 +26,18 @@ float content_bottom() { return tabs::content_bottom() - S(10); }
 
 AboutScreen::AboutScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav) {
 	rows_ = {
+#if defined(PRISM_SWITCH)
+		{ "Prism for Nintendo Switch", "", true },
+		{ "Version", APP_VERSION },
+		{ "Package", std::string("prism.nro · homebrew, preview 0.1") },
+#else
 		{ "Prism for PlayStation 4", "", true },
 		{ "Version", APP_VERSION },
 		{ "Package", std::string("prism-ps4-") + APP_VERSION + ".pkg · title PRSM00001" },
-		{ "Build", std::string(__DATE__) + " " + __TIME__ },
+#endif
+		// The date only: a clock in the binary makes two builds of the same
+		// sources differ, and then a release checksum proves nothing.
+		{ "Build", std::string(__DATE__) },
 		{ "Maintainer", "kidseib · github.com/kidseib" },
 		{ "Original upstream developer", "Navinas3460 (Catalog Stream, the project Prism grew from)" },
 		{ "Contributors", "Navinas3460, kidseib and the contributors listed in the GitHub history" },
@@ -49,7 +57,7 @@ AboutScreen::AboutScreen(Fonts &fonts, Navigator &nav) : fonts_(fonts), nav_(nav
 	};
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void AboutScreen::mouse_hover(int) {}
 
 bool AboutScreen::mouse_click(int) { return false; } // read-only page

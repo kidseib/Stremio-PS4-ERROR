@@ -35,7 +35,7 @@ bool LoginScreen::available(int action) const {
 	switch (action) {
 		case ACT_OPEN:
 		case ACT_COPY:
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 			return false; // no browser and no clipboard on the console
 #else
 			return ready;
@@ -108,7 +108,7 @@ void LoginScreen::update(double dt, uint32_t pressed) {
 	if (pressed & platform::BUTTON_ACCEPT) perform(choice_);
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 // The pointer picks any row and runs it, exactly as Select does. The two link
 // chips are mouse-only affordances, but Up/Down can reach them too (they are in
 // the same cycle), so a keyboard can copy the link without a mouse.
@@ -198,7 +198,7 @@ void LoginScreen::draw(Renderer &r) {
 		const float cw = ui::chip_width(fonts_.small, label);
 		const bool focused = choice_ == action;
 		ui::chip(r, fonts_.small, label, cx, chip_y, cw, ch, false, focused ? 1.0f : 0.0f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(action, cx, chip_y, cw, ch);
 #endif
 		cx += cw + S(14);
@@ -232,7 +232,7 @@ void LoginScreen::draw(Renderer &r) {
 		r.text(fonts_.small, fit(fonts_.small, subtitle, bw - S(56)), x + S(28), by + bh / 2 - S(20),
 				theme::BASE_CONTENT_MUTED);
 		if (choice_ == action) ui::end_focus(r, x, by, bw, bh, theme::radius_field(), 1.0f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(action, x, by, bw, bh);
 #endif
 		by += bh + gap;

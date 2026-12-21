@@ -24,7 +24,7 @@ public:
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
 	void on_show() override;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
 #endif

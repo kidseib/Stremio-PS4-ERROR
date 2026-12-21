@@ -14,7 +14,7 @@
 #include "keyboard_screen.h"
 #include "nav_policy.h"
 #include "theme.h"
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 #include "text_input.h"
 #endif
 
@@ -47,7 +47,7 @@ CardRowLayout layout() {
 	return { g.card_w, h, g.gap, S(56), h + S(104), S(100) };
 }
 const float SEARCH_DELAY = 0.6f;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 // The field and the source chips are clickable; cards keep their own ids.
 const int MOUSE_FIELD_ID = 810000;
 const int MOUSE_CHIP_BASE = 810100;
@@ -550,7 +550,7 @@ void SearchScreen::move_results(int dx, int dy) {
 	}
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void SearchScreen::mouse_hover(int target) {
 	// The rail takes focus the moment the pointer is on it, so a click on a row
 	// opens that page on the same press; the results keep their own highlight.
@@ -710,7 +710,7 @@ void SearchScreen::update(double dt, uint32_t pressed) {
 		if (bar_.handle_focused(pressed, fonts_, navigator_)) return;
 	} else if (area_ == FIELD) {
 		if (pressed & (platform::BUTTON_ACCEPT | platform::BUTTON_OPTIONS)) {
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			// Enter searches what was typed. An empty field still opens the
 			// keyboard, which is how a user finds the on-screen keys.
 			if (!query_.empty()) {
@@ -819,7 +819,7 @@ void SearchScreen::draw(Renderer &r) {
 		const float h = row_height(row, layout());
 		if (y < tabs::content_bottom() && y + h > results_top()) {
 			draw_row(r, fonts_, row, layout(), margin_x(), y, view_w());
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 			// 2.0.7: every visible card is a click target, the same rule Home uses,
 			// so a result opens with the pointer and not only the keys.
 			const CardRowLayout l = layout();
@@ -842,7 +842,7 @@ void SearchScreen::draw(Renderer &r) {
 	r.text(fonts_.page_header, youtube_only_ ? "YouTube search" : "Search", margin_x(), S(96), theme::BASE_CONTENT);
 
 	const float ring = area_ == FIELD ? 1.0f : 0.0f;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::mouse_target_text(MOUSE_FIELD_ID, margin_x(), content_top(), view_w(), query_h());
 #endif
 	ui::begin_focus(r, margin_x(), content_top(), view_w(), query_h(), theme::radius_field(), ring, 1.0f, theme::BASE_300);
@@ -873,7 +873,7 @@ void SearchScreen::draw(Renderer &r) {
 		const bool on = youtube_only_ || i == filter_;
 		const float cw = fonts_.small.measure(labels[i]) + S(30);
 		if (cx + cw > tabs::content_right()) break;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(MOUSE_CHIP_BASE + i, cx, cy, cw, filter_h());
 #endif
 		r.rounded_rect(cx, cy, cw, filter_h(), filter_h() / 2,

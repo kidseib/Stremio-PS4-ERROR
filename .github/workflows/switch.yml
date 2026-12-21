@@ -1,0 +1,85 @@
+name: Switch
+
+# Phase 1 of the Nintendo Switch port: build the .nro on every change, so the
+# platform layer, the console branches of the screens and the Switch build file
+# can never rot unnoticed. Nothing here runs on a console.
+#
+# The job uses devkitPro's own image, which already carries devkitA64, libnx and
+# the portlibs the build needs (SDL2, Mesa EGL/GLESv2, FreeType, HarfBuzz,
+# libcurl, libwebp). See docs/SWITCH.md.
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: switch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # A new shared source that only one build file knows about is the failure this
+  # catches before any compile starts. It runs outside the container so it does
+  # not depend on what that image ships.
+  sources:
+    name: Source lists
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source lists agree
+        run: python3 tools/check_sources.py
+
+  nro:
+    name: Switch NRO
+    needs: sources
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkita64:20260219
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build prism.nro
+        shell: bash
+        run: |
+          set -o pipefail
+          log="$(mktemp)"
+          if make -f Makefile.switch -j"$(nproc)" 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          tail_lines="$(grep -n -i -E "error|fatal|undefined reference|Error [0-9]+" "$log" | tail -40)"
+          if [ -z "$tail_lines" ]; then tail_lines="$(tail -40 "$log")"; fi
+          {
+            echo "### Switch build failed"
+            echo '```'
+            echo "$tail_lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$tail_lines" | while IFS= read -r line; do
+            echo "::error title=Switch build::${line}"
+          done
+          exit 1
+
+      # hbmenu loads an NRO whole into memory, so its size is a property worth
+      # watching: it belongs in the run log, not in someone's memory.
+      - name: Size and header
+        # The job container's default shell is sh, which has no pipefail.
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l build_switch/dist/prism.nro
+          echo "prism.nro is $(stat -c%s build_switch/dist/prism.nro) bytes"
+          # HOMEBREW magic at 0x0 and NRO0 at 0x10: a truncated file fails here.
+          od -A d -t x1z -N 32 build_switch/dist/prism.nro
+
+      - name: Upload the SD card folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: prism-switch-${{ github.sha }}
+          path: |
+            build_switch/dist/prism.nro
+            build_switch/dist/assets
+            build_switch/dist/README.txt
+          if-no-files-found: error
+          retention-days: 30

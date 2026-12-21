@@ -14,7 +14,7 @@ public:
 	AboutScreen(Fonts &fonts, Navigator &nav);
 	void update(double dt, uint32_t pressed) override;
 	void draw(Renderer &r) override;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
 	void mouse_wheel(float delta) override;

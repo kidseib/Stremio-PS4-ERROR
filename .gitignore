@@ -1,6 +1,7 @@
-# Build outputs: desktop build.sh/CMake, PS4 package, bundled dependencies.
+# Build outputs: desktop build.sh/CMake, PS4 package, Switch NRO, bundled dependencies.
 /build/
 /build_ps4/
+/build_switch/
 /ffmpeg_ps4/
 /harfbuzz_ps4/
 /mbedtls_ps4/

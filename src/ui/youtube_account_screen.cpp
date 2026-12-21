@@ -32,7 +32,7 @@ YouTubeAccountScreen::YouTubeAccountScreen(Fonts &fonts, Navigator &nav, bool st
     if (!account_permitted()) { status_ = "Guest search only for this profile."; return; }
     token_ = session(profile_);
     if (!token_.access.empty()) load();
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
     else status_ = "Cross: sign in with Google and scan the QR code.";
 #else
     else status_ = "Sign in with Google and scan the QR code.";
@@ -176,7 +176,7 @@ void YouTubeAccountScreen::check_code() {
             if (result != Poll::Pending) interval_ = interval_ + 5;
             next_poll_ = platform::now() + interval_;
         } else {
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
             fail(result == Poll::Denied ? "Google authorization was declined." :
                  result == Poll::Expired ? "Device code expired. Press Cross to retry." : "Google sign-in failed.");
 #else
@@ -464,7 +464,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
     // The same words the rest of the app uses for a key. On the console these
     // are the pad glyphs it always printed; on the PC they follow the prompt
     // style chosen in Settings, so a keyboard never reads "Cross".
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
     const std::string kAccept = "Cross", kBack = "Circle", kSquare = "Square";
     const std::string kOptions = "Options", kTriangle = "Triangle", kL1 = "L1", kR1 = "R1";
 #else
@@ -510,7 +510,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
                 ? std::to_string(left / 60) + " min " + std::to_string(left % 60) + " s left"
                 : std::to_string(left) + " s left";
         r.text(fonts_.body, countdown, x, S(444), left > 60 ? theme::BASE_CONTENT_MUTED : theme::WARNING);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
         ui::mouse_target(MOUSE_URL, x, S(238), std::min(text_room, fonts_.card_title.measure(address) + S(24)), S(32));
         ui::mouse_target(MOUSE_CODE, x, S(300), std::min(text_room, S(520)), S(104));
         if (hover_ == MOUSE_URL || hover_ == MOUSE_CODE) {
@@ -535,7 +535,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
                 const float cy = top + (i / cols) * feed_pitch() - feed_scroll_;
                 if (cy > bottom || cy + card_h + poster_tile_caption_h() < top) continue; // off screen: don't load its art
                 draw_poster(r, fonts_, feed_cards_[(size_t)i], cx, cy, card_w, card_h, true);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
                 ui::mouse_target(MOUSE_ROW + i, cx, cy, card_w, card_h + poster_tile_caption_h());
 #endif
             }
@@ -557,7 +557,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
             const float y = list_top + (i-first)*row_step;
             r.rounded_rect(x, y, room, S(66), theme::radius_field(), i == index_ && !rail_focus_ ? theme::BASE_300 : theme::BASE_200);
             r.text(fonts_.body, fonts_.body.ellipsize(page_.items[i].title, room-S(40)), x+S(20), y+S(43), theme::BASE_CONTENT);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
             // A click on a row opens it, the same as Accept.
             ui::mouse_target(MOUSE_ROW + i, x, y, room, S(66));
 #endif
@@ -572,7 +572,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
         r.text(fonts_.section, "Link your Google account", x+S(24), S(380), theme::BASE_CONTENT);
         r.text(fonts_.small, fonts_.small.ellipsize(account_permitted() ? (code_expired_ ? std::string("That code ran out. ") + kAccept + " for a new one." : kAccept + ": show a QR code and sign in on your phone") : "Account linking unavailable on restricted profiles.", room-S(48)), x+S(24), S(419), theme::BASE_CONTENT_MUTED);
         r.text(fonts_.small, fonts_.small.ellipsize("No Google Cloud setup needed; " + kOptions + " for a custom client", room-S(48)), x+S(24), S(455), theme::BASE_CONTENT_MUTED);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
         // Both cards are click targets: the whole card, not just its text.
         ui::mouse_target(MOUSE_SEARCH, x, S(200), room, S(112));
         ui::mouse_target(MOUSE_LINK, x, S(332), room, S(150));
@@ -611,7 +611,7 @@ void YouTubeAccountScreen::draw(Renderer &r) {
     if (!standalone_) bar_.draw(r, fonts_);
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 // The PC pointer: the two cards, the rows and the hint chips are clickable, so
 // signing in needs no key at all. Hover moves the screen's own selection and a
 // click returns true, which the main loop turns into its Accept press.

@@ -198,7 +198,7 @@ void PlexLinkScreen::fail(const std::string &message) {
 }
 
 void PlexLinkScreen::update(double dt, uint32_t pressed) {
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
         if (queued_) {
                 pressed |= queued_;
                 queued_ = 0;
@@ -259,7 +259,7 @@ void PlexLinkScreen::draw_button(Renderer &r, int index, const char *title, cons
         r.text(fonts_.card_title, title, x + S(28), y + h / 2 + S(9), theme::BASE_CONTENT);
         r.text(fonts_.small, subtitle, x + S(28), y + h / 2 - S(20), theme::BASE_CONTENT_MUTED);
         if (focused) ui::end_focus(r, x, y, w, h, theme::radius_field(), 1.0f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
         // The row is a click target, so signing in needs no key on the PC.
         ui::mouse_target(MOUSE_BUTTON_BASE + index, x, y, w, h);
         if (card_hover_ == MOUSE_BUTTON_BASE + index) {
@@ -311,7 +311,7 @@ void PlexLinkScreen::draw(Renderer &r) {
                 r.text(fonts_.body, status_, x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
                 y += S(60);
                 r.text(fonts_.small, "The code is single use and expires automatically.", x, y, theme::BASE_CONTENT_MUTED);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
                 if (!code_.empty()) {
                         ui::mouse_target(MOUSE_URL, x, y - S(212), S(700), S(44));
                         ui::mouse_target(MOUSE_CODE, x, y - S(160), S(460), S(56));
@@ -334,7 +334,7 @@ void PlexLinkScreen::draw(Renderer &r) {
                         r.text(fonts_.card_title, servers_[i].name, x + S(28), y + h / 2 + S(9), theme::BASE_CONTENT);
                         r.text(fonts_.small, servers_[i].uri, x + S(28), y + h / 2 - S(20), theme::BASE_CONTENT_MUTED);
                         if (focused) ui::end_focus(r, x, y, w, h, theme::radius_field(), 1.0f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
                         // A server row takes a click, the same as Cross on it.
                         ui::mouse_target(MOUSE_SERVER_BASE + i, x, y, w, h);
                         if (card_hover_ == MOUSE_SERVER_BASE + i) {
@@ -355,7 +355,7 @@ void PlexLinkScreen::draw(Renderer &r) {
                 r.text(fonts_.body, status_, x, y, status_error_ ? theme::ERROR : theme::BASE_CONTENT_MUTED);
                 if (phase_ == Phase::ERROR) {
                         y += S(48);
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
                         r.text(fonts_.small, "Press Cross to try the account code again, or Square for a token.",
                                         x, y, theme::BASE_CONTENT_MUTED);
 #else
@@ -366,7 +366,7 @@ void PlexLinkScreen::draw(Renderer &r) {
                 }
         }
 
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
         std::vector<ui::Hint> hints;
         switch (phase_) {
                 case Phase::CHOICE:
@@ -426,7 +426,7 @@ void PlexLinkScreen::draw(Renderer &r) {
 #endif
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void PlexLinkScreen::mouse_hover(int target) {
         hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
         card_hover_ = target;

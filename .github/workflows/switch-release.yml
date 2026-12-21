@@ -1,0 +1,168 @@
+name: Switch preview release
+
+# Publishes the Nintendo Switch test build as a GitHub pre-release, so the owner
+# can download it without digging into Actions artifacts.
+#
+# It cannot be mistaken for, or install over, the PS4 or Windows release:
+#   - it is its own tag line (prism-switch-preview-*), never ps4-alpha-* or
+#     ps4-beta-*;
+#   - it is marked "pre-release", so GitHub never shows it as "latest";
+#   - the only installable file is a Switch .nro, which no PS4 or Windows
+#     installer reads.
+#
+# The build runs in devkitPro's image; the publish step runs on the plain runner
+# because uploading needs the Node action and the container has no Node.
+
+on:
+  push:
+    branches: [switch-phase-1]
+    tags: ["prism-switch-preview-*"]
+  workflow_dispatch:
+
+concurrency:
+  group: switch-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build the download
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkita64:20260219
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build prism.nro
+        shell: bash
+        run: make -f Makefile.switch -j"$(nproc)"
+
+      - name: Stage the download
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp build_switch/dist/prism.nro release/prism.nro
+          # The same binary under the name the owner downloads for the boot trace.
+          cp build_switch/dist/prism.nro release/prism-switch-debug.nro
+          # python3 is in the image; zip may not be.
+          python3 - <<'PY'
+          import os, zipfile
+          root = "build_switch/dist/assets"
+          with zipfile.ZipFile("release/prism-switch-assets.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+              for folder, _, files in os.walk(root):
+                  for name in sorted(files):
+                      full = os.path.join(folder, name)
+                      archive.write(full, os.path.relpath(full, "build_switch/dist"))
+          PY
+          cp docs/switch-preview-README.txt release/README.txt
+          cd release
+          ls -l
+          sha256sum prism.nro prism-switch-debug.nro prism-switch-assets.zip README.txt
+
+      # HOMEBREW magic at 0x0 and NRO0 at 0x10: a truncated file fails here.
+      - name: Check the NRO header
+        shell: bash
+        run: od -A d -t x1z -N 32 release/prism.nro
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: switch-preview-download
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    name: Publish the pre-release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: switch-preview-download
+          path: release
+
+      - name: Check the files are there
+        run: |
+          set -euo pipefail
+          ls -l release
+          test -s release/prism.nro
+          test -s release/prism-switch-debug.nro
+          cmp release/prism.nro release/prism-switch-debug.nro
+          test -s release/prism-switch-assets.zip
+          test -s release/README.txt
+          grep -q "hold R on any game for full memory" release/README.txt
+
+      - name: Publish prism-switch-preview-0.1
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: prism-switch-preview-0.1
+          target_commitish: ${{ github.sha }}
+          name: "Prism Switch preview 0.1 - test build (not 2.0.8)"
+          prerelease: true
+          draft: false
+          body: |
+            **Test build of the Nintendo Switch port. Not a finished version, and
+            not the PS4 or Windows 2.0.8 release.** It is a homebrew `.nro`, so it
+            cannot install over a PS4 package or a Windows install, and its tag
+            (`prism-switch-preview-0.1`) never matches the `ps4-alpha-*` tags.
+
+            **No build has run on a real Switch yet.** Every claim below comes from
+            the code and from CI.
+
+            ## Files
+
+            | File | What it is |
+            |---|---|
+            | `prism-switch-debug.nro` | **The file to test.** Draws the start-up trace on screen and writes `boot.log` |
+            | `prism.nro` | The same app without the start-up panel (also updated) |
+            | `prism-switch-assets.zip` | The fonts; unpack them into `sdmc:/switch/prism/assets/` |
+            | `README.txt` | SD card layout, how to load it, known limits |
+
+            ## Install
+
+            ```
+            sdmc:/switch/prism/prism.nro
+            sdmc:/switch/prism/assets/        (the contents of prism-switch-assets.zip)
+            ```
+
+            To load it: start the homebrew menu and **hold R on any game for full
+            memory** (about 3.2 GB). The Album gives applet mode (about 425 MB),
+            which draws and browses but is not enough for video.
+
+            ## What works
+
+            - The screens, the theme, settings, logins, cache and data, all under
+              `sdmc:/switch/prism/`.
+            - Posters, including WebP.
+            - A local H.264 file through the console's hardware decoder: copy it to
+              `sdmc:/switch/prism/test.mp4` and press **+** on the Home screen.
+
+            ## What does not work yet
+
+            - **No audio output.**
+            - **No network video.** Jellyfin, Stremio and YouTube cannot play yet.
+            - Frames are copied out of the decoder and converted on the CPU, not yet
+              drawn zero-copy.
+            - Drawing, input, fonts, the memory mode and the decoder are untested on
+              a console.
+
+            ## If the screen stays black
+
+            `prism-switch-debug.nro` puts one line on screen for every start-up
+            step, and writes the same lines to `sdmc:/switch/prism/boot.log`:
+            SD card, assets folder, memory mode and heap, window, GL context,
+            shaders, renderer, first frame presented, or the failure with its
+            code. Before the screen can be drawn the lines come from the
+            console's own font, so they show even when nothing else does.
+
+            The logs are `sdmc:/switch/prism/boot.log` and `prism.log`.
+          files: |
+            release/prism-switch-debug.nro
+            release/prism.nro
+            release/prism-switch-assets.zip
+            release/README.txt

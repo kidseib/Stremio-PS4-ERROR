@@ -164,7 +164,7 @@ DetailsScreen::DetailsScreen(Fonts &fonts, Navigator &nav, const Target &target)
 	}
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void DetailsScreen::mouse_hover(int target) {
 	hover_filter_ = -1;
 	if (target >= 0 && target < action_count()) {
@@ -1328,7 +1328,7 @@ void DetailsScreen::draw_list(Renderer &r, ListState &list, const std::vector<Li
 	for (size_t i = 0; i < rows.size(); i++) {
 		const float ry = y + i * (row_h() + row_gap()) - list.scroll - list.wheel;
 		if (ry < y - S(6) || ry + row_h() > y + h + S(6)) continue; // only whole rows (the hint line is below)
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(mouse_base + (int)i, x, ry, w, row_h());
 #endif
 		const ListRow &row = rows[i];
@@ -1389,7 +1389,7 @@ void DetailsScreen::draw_filter(Renderer &r, float x, float y, float w) {
 			if (inside && (pass == 0) != (f > 0.5f)) {
 				ui::chip(r, fonts_.body, RESOLUTION_LABELS[i], cx, y + box_pad(), widths[i], chip_h(),
 						(int)i == filter_, f, theme::BASE_200);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 				ui::mouse_target(DETAILS_MOUSE_FILTER_BASE + (int)i, cx, y + box_pad(), widths[i], chip_h());
 #endif
 			}
@@ -1468,7 +1468,7 @@ void DetailsScreen::draw_actions(Renderer &r, float x, float y) {
 					y + h / 2 + fonts_.card_title.size() * 0.36f, theme::BASE_CONTENT);
 		}
 		ui::end_focus(r, bx, y, bw, h, R, f);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(i, bx, y, bw, h);
 #endif
 		bx += bw + gap;
@@ -1532,7 +1532,7 @@ void DetailsScreen::draw(Renderer &r) {
 	const float sw = W - MARGIN - streams_x;
 	r.text(fonts_.section, fonts_.section.ellipsize(sources_title, sw), streams_x, lists_top(), theme::BASE_CONTENT);
 	const std::string ranked = 
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 			"Ranked for this PS4";
 #else
 			"Ranked for this PC";

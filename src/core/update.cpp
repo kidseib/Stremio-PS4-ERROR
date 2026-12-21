@@ -83,6 +83,8 @@ std::string asset_url(const std::string &body) {
 		const bool wanted =
 #if defined(STREMIO_PS4)
 				name.rfind("prism-ps4-", 0) == 0 && name.size() > 4 && name.substr(name.size() - 4) == ".pkg";
+#elif defined(PRISM_SWITCH)
+				name.rfind("prism-switch-", 0) == 0 && name.size() > 4 && name.substr(name.size() - 4) == ".nro";
 #else
 				name.rfind("Prism-Setup-", 0) == 0 && name.size() > 4 && name.substr(name.size() - 4) == ".exe";
 #endif

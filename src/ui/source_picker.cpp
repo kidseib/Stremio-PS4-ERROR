@@ -45,7 +45,7 @@ SourcePickerScreen::SourcePickerScreen(Fonts &fonts, Navigator &nav, std::string
 	focus_.assign(sources_.size(), 0.0f);
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 void SourcePickerScreen::mouse_hover(int target) {
 	if (target >= 0 && target < (int)sources_.size()) selected_ = target;
 }
@@ -107,7 +107,7 @@ void SourcePickerScreen::draw(Renderer &r) {
 		r.text(fonts_.small, right, margin_x() + item_w() - S(26) - fonts_.small.measure(right),
 				y + item_h() / 2 + S(8), theme::BASE_CONTENT_MUTED);
 		ui::end_focus(r, margin_x(), y, item_w(), item_h(), theme::radius_field(), focus_[i]);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		ui::mouse_target(i, margin_x(), y, item_w(), item_h());
 #endif
 	}
@@ -118,7 +118,7 @@ void SourcePickerScreen::draw(Renderer &r) {
 	}
 	ui::hints(r, fonts_.small, { { ui::Prompt::Accept, "Play" }, { ui::Prompt::Back, "Back" } },
 			margin_x(), 1080 - S(46));
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	ui::mouse_back_edge(margin_x());
 #endif
 }

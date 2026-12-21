@@ -1,11 +1,22 @@
 // Platform layer: window + GPU context, controller input, time, files, logs.
 // Implemented by platform_ps4.cpp (Piglet, scePad), platform_desktop.cpp
-// (SDL2 + OpenGL ES 2) and platform_windows.cpp (SDL2 + ANGLE on Windows).
+// (SDL2 + OpenGL ES 2), platform_windows.cpp (SDL2 + ANGLE on Windows) and
+// platform_switch.cpp (SDL2 + GLES2 on the Nintendo Switch).
 // Everything above this layer is shared.
 #pragma once
 
 #ifndef APP_VERSION
-#define APP_VERSION "dev" // set from the VERSION file by CMake / Makefile.ps4
+#define APP_VERSION "dev" // set from the VERSION file by CMake / Makefile.ps4 / Makefile.switch
+#endif
+
+// A console: a pad, no pointer, no browser, no clipboard. The screens test this
+// instead of one console's name, so the PS4 and the Switch share one branch.
+// The build files also pass it to the compiler; it is repeated here so a source
+// that includes this header can never disagree with them.
+#if defined(STREMIO_PS4) || defined(PRISM_SWITCH)
+#ifndef PRISM_CONSOLE
+#define PRISM_CONSOLE 1
+#endif
 #endif
 
 #include <cstdint>
@@ -108,6 +119,15 @@ bool read_text(std::string &out);
 // Creates the window / display and a current OpenGL ES 2 context.
 // The UI always draws in a logical `width` x `height` space.
 bool init(int width, int height);
+
+// The path of the running program (Switch: the .nro on the SD card), so the
+// asset folder can sit beside it. Other platforms know their folder already and
+// ignore this.
+#if defined(PRISM_SWITCH)
+void set_program_path(const char *path);
+#else
+inline void set_program_path(const char *) {}
+#endif
 
 // Pixel size of the window's client area, in device pixels. The PC lays its
 // interface out at this size; the console reports its fixed 1920x1080.

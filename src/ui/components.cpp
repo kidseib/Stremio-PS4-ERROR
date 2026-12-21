@@ -3,7 +3,7 @@
 // Button bits are shared with the console (the quick-action menu reads them),
 // so this header is needed by every build.
 #include "../platform/platform.h"
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 #include "mouse_targets.h"
 #endif
 
@@ -124,7 +124,7 @@ namespace {
 // same row on a PC reads the key that does that job in the set chosen in
 // Settings: Enter, Esc, T, F, F10, Q and E. A key with no pad meaning (the
 // arrows, "R3") keeps its literal spelling, because a keyboard has those.
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 struct PadSymbol {
 	const char *key;
 	Prompt prompt;
@@ -158,7 +158,7 @@ bool named_key(const std::string &key, std::string &out) {
 // console uses the list exactly as the screen wrote it, so nothing changes
 // there.
 std::vector<Hint> named_hints(const std::vector<Hint> &list) {
-#if defined(STREMIO_PS4)
+#if defined(PRISM_CONSOLE)
 	return list;
 #else
 	std::vector<Hint> out;
@@ -247,7 +247,7 @@ void status(Renderer &r, float cx, float cy, const Color &c) {
 	r.rounded_rect(cx - d / 2, cy - d / 2, d, d, d / 2, c);
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 namespace {
 MouseTargets g_mouse_targets;
 }
@@ -571,7 +571,7 @@ float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float
 		else kbd(r, font, hint.key, cx + pad, text_baseline);
 		r.text(font, hint.label, cx + pad + key_w + font.size() * 0.45f, text_baseline,
 				hot ? theme::BASE_CONTENT : theme::BASE_CONTENT_MUTED);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 		mouse_target(base + (int)i, cx, y, w, h);
 #endif
 		cx += w + gap;
@@ -579,7 +579,7 @@ float hint_buttons(Renderer &r, Font &font, const std::vector<Hint> &list, float
 	return named.empty() ? 0 : cx - gap - x;
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 namespace {
 
 // Filled by the last pc_hints call, so a click maps back to the same action.
@@ -711,7 +711,7 @@ void text_field(Renderer &r, Font &font, TextField &field, float &scroll, float 
 	}
 }
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 namespace {
 const float MENU_ROW = 44.0f; // at 100% UI scale
 const char *MENU_LABEL[ui::TextMenu::ACT_COUNT] = { "Cut", "Copy", "Paste", "Select all" };

@@ -23,7 +23,7 @@ public:
 private:
         int row_count() const;
         void finish(bool picked, const std::string &url, const std::string &name);
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
         // The PC pointer: every row and every hint chip is a click target.
         void mouse_hover(int target) override;
         bool mouse_click(int target) override;

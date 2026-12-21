@@ -36,7 +36,7 @@ private:
 	void step_rail(int steps);
 	void step_row(int direction);
 
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	// The PC pointer: a click runs the row under it, the wheel walks the list.
 	void mouse_hover(int target) override;
 	bool mouse_click(int target) override;
@@ -52,7 +52,7 @@ private:
 	bool on_bar_ = false;
 	float sign_out_armed_ = 0; // seconds left to confirm sign-out
 	bool avplayer_ = false;
-#if !defined(STREMIO_PS4)
+#if !defined(PRISM_CONSOLE)
 	static const int MOUSE_ROW = 16000; // + item index
 #endif
 };
