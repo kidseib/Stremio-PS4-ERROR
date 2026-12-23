@@ -32,7 +32,12 @@ TEST(stream_selection_uses_hints_without_inventing_compatibility) {
 	CHECK_EQ(format.kbps, 24500);
 	CHECK_EQ(format.fps, 59);
 	CHECK(format.hdr && format.ten_bit);
+#if defined(STREMIO_PS4)
 	CHECK(smart::assess_format(hdr, false).rating == Rating::MayStutter);
+#else
+	// 2.0.10: desktop FFmpeg plays 4K HDR 10-bit; only the PS4 is capped at 1080p.
+	CHECK(smart::assess_format(hdr, false).rating == Rating::Compatible);
+#endif
 	CHECK(smart::assess_format(hdr, true).rating == Rating::MayStutter);
 
 	CHECK(smart::assess_format(source("Untitled HTTP stream"), false).rating == Rating::Unknown);
@@ -55,8 +60,13 @@ TEST(stream_selection_reads_frame_dimensions_from_release_names) {
 	CHECK(smart::assess_format(source("Movie.2023.1920x1080.h264.mp4.aac"), false).rating == Rating::Recommended);
 
 	const auto uhd = smart::advertised_format(source("Movie.2023.3840x2160.BluRay.x265.MKV"));
-	CHECK_EQ(uhd.height, 2160);
+#if defined(STREMIO_PS4)
+	CHECK_EQ(uhd.height, 1440); // inflated so the PS4 cap rejects it
 	CHECK(smart::assess_format(source("Movie.2023.3840x2160.BluRay.x265.MKV"), false).rating == Rating::MayStutter);
+#else
+	CHECK_EQ(uhd.height, 2160);
+	CHECK(smart::assess_format(source("Movie.2023.3840x2160.BluRay.x265.MKV"), false).rating == Rating::Compatible);
+#endif
 
 	// Not every pair of numbers is a resolution.
 	CHECK_EQ(smart::advertised_format(source("Movie.2023.2160x90.weird")).height, 0);
@@ -71,7 +81,11 @@ TEST(stream_selection_detected_media_can_correct_mislabeled_sources) {
 	const smart::Format matroska{ "hevc", "eac3", "matroska", 2160, 60, 26000, true, true };
 	const auto native = smart::assess_format(falsely_advertised, true, &matroska);
 	CHECK(native.rating == Rating::Unsupported);
+#if defined(STREMIO_PS4)
 	CHECK(smart::assess_format(falsely_advertised, false, &matroska).rating == Rating::MayStutter);
+#else
+	CHECK(smart::assess_format(falsely_advertised, false, &matroska).rating == Rating::Compatible);
+#endif
 	const smart::Format mp4{ "h264", "aac", "mp4", 720, 24, 5000, false, false };
 	const auto actually_compatible = smart::assess_format(source("AV1 4k Dolby Vision MKV"), false, &mp4);
 	CHECK(actually_compatible.rating == Rating::Recommended);
@@ -105,7 +119,48 @@ TEST(stream_selection_play_best_only_launches_credible_sources) {
 	// The preferred resolution breaks ties between equally compatible sources.
 	const std::vector<smart::Assessment> sizes = { { Rating::Compatible, "", 2160, 0 }, { Rating::Compatible, "", 1080, 0 } };
 	CHECK(smart::best_candidate(sizes, 1080) == 1);
+#if defined(STREMIO_PS4)
 	CHECK(smart::best_candidate(sizes, 2160) == 1); // old preference cannot override the PS4 limit
+#else
+	// 2.0.10: on desktop the 4K source is credible and wins when 2160p is preferred.
+	CHECK(smart::credible(sizes[0]));
+	CHECK(smart::best_candidate(sizes, 2160) == 0);
+#endif
+}
+
+TEST(play_best_defaults_to_automatic_fallback) {
+	fake::reset();
+	// No saved setting: the default is On, so a failed source retries the next one.
+	CHECK(smart::load_settings().fallback);
+	smart::Settings off;
+	off.fallback = false;
+	CHECK(smart::save_settings(off));
+	CHECK(!smart::load_settings().fallback);
+}
+
+TEST(play_best_expires_an_old_failure) {
+	fake::reset();
+	const auto stream = source("1080p x264 AAC MP4");
+	// Record a failure now: the source is not credible.
+	smart::History history;
+	history.record(stream, false, false);
+	CHECK_EQ(history.assess(stream, false).history, -3);
+	CHECK(!smart::credible(history.assess(stream, false)));
+	// An old failure (more than six hours ago) is ignored: the source is ranked
+	// on its format again.
+	std::string &file = fake::files["/fake/stream-history.json"];
+	size_t at = file.find("\"time\":");
+	CHECK(at != std::string::npos);
+	if (at != std::string::npos) {
+		const size_t begin = at + 7;
+		size_t end = begin;
+		while (end < file.size() && file[end] >= '0' && file[end] <= '9') end++;
+		const long long old_time = 1000;
+		file.replace(begin, end - begin, std::to_string(old_time));
+	}
+	const smart::Assessment fresh = smart::History().assess(stream, false);
+	CHECK_EQ(fresh.history, 0);
+	CHECK(smart::credible(fresh));
 }
 
 TEST(stream_selection_labels_are_honest) {
@@ -228,10 +283,17 @@ TEST(play_best_route_and_resolution_are_ordered_after_reliability) {
 }
 
 
-TEST(stream_selection_rejects_known_uhd_even_with_success_history) {
+TEST(stream_selection_uhd_limits_follow_the_platform) {
     const smart::Assessment prior{smart::Rating::MayStutter, "4K", 2160, 5};
+    const auto cropped = smart::advertised_format(source("Movie.3840x1000.H264.AAC.MP4"));
+#if defined(STREMIO_PS4)
     CHECK(!smart::credible(prior));
     CHECK(smart::best_candidate({prior}, 1080) == -1);
-    const auto cropped = smart::advertised_format(source("Movie.3840x1000.H264.AAC.MP4"));
     CHECK(cropped.height > 1088);
+#else
+    // 2.0.10: the desktop build plays 4K, so UHD is not rejected there.
+    CHECK(smart::credible(prior));
+    CHECK_EQ(smart::best_candidate({prior}, 1080), 0);
+    CHECK_EQ(cropped.height, 1000); // a cropped 4K frame stays 4K-wide, not inflated
+#endif
 }

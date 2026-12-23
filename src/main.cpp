@@ -335,23 +335,38 @@ int main() {
 		platform::set_pointer(over < 0 ? platform::Pointer::Arrow
 				: (ui::mouse_is_text(over) ? platform::Pointer::Text : platform::Pointer::Hand));
 #endif
+		// 2.0.10: the left edge of a pushed page is a Back button, not a card or
+		// row that happens to sit under it. It is handled here, before the screen
+		// hooks, so a click on it never opens the item behind it.
+		const bool back_edge = over == ui::MOUSE_BACK;
 		if (over != mouse_over) {
 			mouse_over = over;
-			top.mouse_hover(over);
+			// 2.0.10: only real pointer movement moves the highlight. When a list
+			// or a grid scrolls under a still pointer, the target under it changes
+			// without the user pointing at anything; hovering then pulled focus
+			// back to whatever scrolled under the cursor and undid the wheel or
+			// the arrow keys.
+			if (mouse.moved && !back_edge) top.mouse_hover(over);
 		}
-		if (mouse.right_clicked && over >= 0) top.mouse_right_click(over, mouse.x, mouse.y);
+		if (mouse.right_clicked && over >= 0 && !back_edge) top.mouse_right_click(over, mouse.x, mouse.y);
 		// Press, drag and release: a slider follows the held pointer, the same
 		// way the player's progress bar does on the console.
-		if (mouse.left_clicked) top.mouse_down(over, mouse.x, mouse.y);
+		if (mouse.left_clicked && !back_edge) top.mouse_down(over, mouse.x, mouse.y);
 		// 2.0.6: every frame the button is held, because Windows does not report a
 		// relative motion for every move, so a seek bar drag would stop updating.
 		// A screen that owns a draggable control reads the position itself.
+		// Drag and release always reach the screen: a drag that ends over the
+		// Back edge still has to release the slider or the seek bar it holds.
 		if (mouse.left_held) top.mouse_drag(over, mouse.x, mouse.y);
 		if (mouse.left_up) top.mouse_up(over, mouse.x, mouse.y);
-		if (mouse.left_clicked) {
+		if (mouse.left_clicked && back_edge) pressed |= platform::BUTTON_BACK;
+		if (mouse.left_clicked && !back_edge) {
 			bool accept_click = top.mouse_click(over);
 			// A rail row opens on one click, exactly as Select on that row does.
-			if (!accept_click && over >= tabs::TabBar::MOUSE_BASE) {
+			// Only a rail row is opened this way. The rail ids live below
+			// MOUSE_HINTS (910000); menus and player buttons above that range are
+			// handled by the screen itself and must not turn into Accept here.
+			if (!accept_click && over >= tabs::TabBar::MOUSE_BASE && over < ui::MOUSE_HINTS) {
 				top.mouse_hover(over);
 				accept_click = true;
 			}

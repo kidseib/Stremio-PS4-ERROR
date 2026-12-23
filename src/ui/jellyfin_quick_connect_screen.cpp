@@ -143,7 +143,7 @@ void JellyfinQuickConnectScreen::draw(Renderer &r) {
                 if (phase_ == Phase::ERROR) {
                         y += S(48);
 #if defined(STREMIO_PS4)
-                        r.text(fonts_.small, "Press Cross to sign in with a password instead, or Square to try Quick Connect again.",
+                        r.text(fonts_.small, "Press " + std::string(ui::prompt_name(ui::Prompt::Accept)) + " to sign in with a password instead, or " + ui::prompt_name(ui::Prompt::Square) + " to try Quick Connect again.",
                                         x, y, theme::BASE_CONTENT_MUTED);
 #else
                         r.text(fonts_.small, "Press " + ui::prompt_name(ui::Prompt::Accept) +

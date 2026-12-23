@@ -357,7 +357,7 @@ void PlexLinkScreen::draw(Renderer &r) {
                 if (phase_ == Phase::ERROR) {
                         y += S(48);
 #if defined(STREMIO_PS4)
-                        r.text(fonts_.small, "Press Cross to try the account code again, or Square for a token.",
+                        r.text(fonts_.small, "Press " + std::string(ui::prompt_name(ui::Prompt::Accept)) + " to try the account code again, or " + ui::prompt_name(ui::Prompt::Square) + " for a token.",
                                         x, y, theme::BASE_CONTENT_MUTED);
 #else
                         r.text(fonts_.small, "Press " + ui::prompt_name(ui::Prompt::Accept) +

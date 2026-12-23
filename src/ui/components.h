@@ -233,11 +233,22 @@ public:
         // Returns the chosen action index, or -1 (still open, or closed by Back).
         int update(double dt, uint32_t pressed);
         void draw(Renderer &r, Fonts &fonts) const;
+#if !defined(STREMIO_PS4)
+        // 2.0.10: the menu takes the pointer too. draw() registers a full-screen
+        // backdrop and one target per row. A click on a row picks it (update()
+        // returns that row next frame); a click anywhere else closes the menu.
+        // While active, every click belongs to the menu, so nothing behind it
+        // opens. The keyboard path (up/down/accept/back) is unchanged.
+        static const int MOUSE_BASE = 920000;
+        void mouse_hover(int target);
+        bool mouse_click(int target);
+#endif
 
 private:
         std::vector<Item> items_;
         int selected_ = 0;
         bool active_ = false;
+        bool choose_pending_ = false; // a mouse click chose selected_; update() returns it
         float anim_ = 0;
         std::vector<float> focus_;
 };

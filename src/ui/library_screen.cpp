@@ -278,7 +278,7 @@ void LibraryScreen::rebuild(bool keep_selection) {
 		}
 		if (cards_.empty()) {
 			status_ = g_type == "@favorites" ? "No favorites yet. Open a title and choose Favorite."
-				: g_type == "@library" ? "Nothing saved yet. Press Triangle on a card and choose Add to Library."
+				: g_type == "@library" ? "Nothing saved yet. Press " + std::string(ui::prompt_name(ui::Prompt::Triangle)) + " on a card and choose Add to Library."
 											  : "Watch later is empty. Open a title and choose Watch later.";
 		}
 	} else {
@@ -744,6 +744,10 @@ void LibraryScreen::update(double dt, uint32_t pressed) {
 // The pointer picks a chip or a card, and the wheel scrolls the grid the way
 // the pad does: one row per notch. The rail keeps its own targets.
 void LibraryScreen::mouse_hover(int target) {
+	if (menu_.active()) {
+		menu_.mouse_hover(target);
+		return;
+	}
 	user_moved_ = true;
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		zone_ = BAR;
@@ -768,6 +772,10 @@ void LibraryScreen::mouse_hover(int target) {
 }
 
 bool LibraryScreen::mouse_click(int target) {
+	if (menu_.active()) {
+		menu_.mouse_click(target);
+		return false;
+	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
 		// Open the page on the click itself. The old path returned true and

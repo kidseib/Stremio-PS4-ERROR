@@ -164,12 +164,20 @@ const int VIEW_ALL_MOUSE_CARD_BASE = 1000;
 }
 
 void ViewAllScreen::mouse_hover(int target) {
+	if (menu_.active()) {
+		menu_.mouse_hover(target);
+		return;
+	}
 	if (target < VIEW_ALL_MOUSE_CARD_BASE) return;
 	const int i = target - VIEW_ALL_MOUSE_CARD_BASE;
 	if (i >= 0 && i < (int)cards_.size()) selected_ = i;
 }
 
 bool ViewAllScreen::mouse_click(int target) {
+	if (menu_.active()) {
+		menu_.mouse_click(target);
+		return false;
+	}
 	if (target < VIEW_ALL_MOUSE_CARD_BASE) return false;
 	mouse_hover(target);
 	return selected_ >= 0 && selected_ < (int)cards_.size();

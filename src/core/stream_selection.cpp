@@ -16,6 +16,10 @@ namespace {
 
 constexpr size_t HistoryLimit = 48;
 constexpr int64_t HistoryAge = 14 * 24 * 60 * 60;
+// A failure bans a source from Play Best for six hours, not fourteen days: one
+// network drop (Wi-Fi reconnect, server restart, expired CDN token) must not
+// keep a working source out of Play Best for two weeks.
+constexpr int64_t FailureMemory = 6 * 60 * 60;
 
 Json read(const char *name) {
 	std::string contents;
@@ -67,7 +71,7 @@ int dimension_height(const std::string &text) {
 		const int width = std::atoi(text.substr(start, x - start).c_str());
 		const int height = std::atoi(text.substr(x + 1, end - x - 1).c_str());
 		if (width >= 640 && height >= 240 && width > height && height <= 4320)
-			return !video::ps4_dimensions_supported(width, height) ? std::max(1440, height) : height;
+			return !video::dimensions_supported(width, height) ? std::max(1440, height) : height;
 	}
 	return 0;
 }
@@ -119,7 +123,7 @@ Settings load_settings() {
 	Settings settings;
 	settings.sorting = j["sorting"].as_bool(true);
 	settings.hide_unsupported = j["hideUnsupported"].as_bool(true);
-	settings.fallback = j["fallback"].as_bool();
+	settings.fallback = j["fallback"].as_bool(true);
 	const auto height = j["preferredHeight"].as_int(1080);
 	if (height == 0 || height == 480 || height == 720 || height == 1080) {
 		settings.preferred_height = static_cast<int>(height);
@@ -207,6 +211,10 @@ Assessment assess_format(const StreamItem &s, bool hardware, const Format *obser
 	if (hls && f.video.empty()) {
 		return result(Rating::MayStutter, evidence + "HLS playlist without a codec hint");
 	}
+#if defined(STREMIO_PS4)
+	// The PS4 decoder budget is 1080p. The same rule must not run on the PC
+	// build, where the FFmpeg player decodes 4K, 10-bit and HDR files itself:
+	// there it rated every 4K source "May Stutter" and Play Best refused it.
 	if (f.height > 1080 || f.fps > 45 || f.kbps > 20000 || f.hdr || f.ten_bit || f.video == "av1") {
 		std::string reason;
 		if (f.height > 1080) reason += std::to_string(f.height) + "p, ";
@@ -218,6 +226,7 @@ Assessment assess_format(const StreamItem &s, bool hardware, const Format *obser
 		reason.resize(reason.size() - 2);
 		return result(Rating::MayStutter, evidence + reason + " can strain PS4 playback");
 	}
+#endif
 	if (f.video.empty() || f.height == 0 || f.container.empty()) {
 		return result(Rating::Unknown, evidence + "metadata does not specify video codec, resolution and container");
 	}
@@ -244,6 +253,7 @@ History::History() {
 }
 
 Assessment History::assess(const StreamItem &stream, bool hardware) const {
+	const auto now = platform::unix_time();
 	const std::string key = source_key(stream);
 	const Format advertised = advertised_format(stream);
 	const std::string family = format_key(advertised);
@@ -257,6 +267,10 @@ Assessment History::assess(const StreamItem &stream, bool hardware) const {
 		if (item["source"].as_string() == key) {
 			if (!checked) {
 				checked = true;
+				const bool success = item["success"].as_bool();
+				// An old failure has expired: the source is tried and ranked on its
+				// format again instead of being treated as bad for two weeks.
+				if (!success && item["time"].as_int() + FailureMemory < now) continue;
 				const Format actual = unpack(item["observed"]);
 				if (!actual.video.empty() || !actual.container.empty()) result = assess_format(stream, hardware, &actual);
 				result.history = item["success"].as_bool() ? 3 : -3;
@@ -341,7 +355,7 @@ bool preferred(const Assessment &a, const Assessment &b, int height) {
 }
 
 bool credible(const Assessment &a) {
-	if (!video::ps4_dimensions_supported(0, a.height) || a.history < 0 || a.rating == Rating::Unsupported) return false;
+	if (!video::dimensions_supported(0, a.height) || a.history < 0 || a.rating == Rating::Unsupported) return false;
 	if (a.availability == -2) return false; // explicitly dead swarm
 	return a.rating == Rating::Recommended || a.rating == Rating::Compatible || a.history > 0;
 }

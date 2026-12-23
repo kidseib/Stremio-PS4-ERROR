@@ -18,7 +18,10 @@ struct Settings {
 	bool sorting = true;
 	bool hide_unsupported = true;
 	int preferred_height = 1080; // 0 = no preference
-	bool fallback = false;
+	// 2.0.10: retrying the next-best source when the chosen one fails is on by
+	// default. It used to be off, so a dead Play Best pick left the viewer on
+	// the error screen even when a playable source was listed below it.
+	bool fallback = true;
 };
 
 struct Assessment {

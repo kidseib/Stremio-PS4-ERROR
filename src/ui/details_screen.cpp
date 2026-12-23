@@ -438,7 +438,7 @@ void DetailsScreen::load_streams(const std::string &video_id) {
 				streams_loading_ = false;
 				streams_done_ = true;
 				if (streams_.empty()) streams_status_ = provider_error_.empty() ? "No streams returned by your add-ons." : provider_error_;
-				else if (visible_.empty()) streams_status_ = "No compatible results in this view. Press Square to show all.";
+				else if (visible_.empty()) streams_status_ = "No compatible results in this view. Press " + std::string(ui::prompt_name(ui::Prompt::Square)) + " to show all.";
 			});
 }
 
@@ -488,24 +488,22 @@ void DetailsScreen::refilter() {
 	// draw() used to call best_index() for every row, so each frame copied and
 	// sorted the whole visible list for each row: a 1105-source title cost
 	// O(n^2 log n) per frame and could stall the interface on slower hardware.
-	best_stream_ = -1;
-	if (!visible_.empty()) {
-		std::vector<smart::Assessment> ordered;
-		ordered.reserve(visible_.size());
-		for (int i : visible_) ordered.push_back(assessments_[i]);
-		const int pick = smart::best_candidate(ordered, smart_settings_.preferred_height);
-		if (pick >= 0) best_stream_ = visible_[pick];
-	}
+	// The "Best Match" tag and Play Best use the same rule: the best credible
+	// source in the whole returned list, not only the rows a filter leaves
+	// visible (2.0.10).
+	best_stream_ = best_index();
 	if (!streams_loading_ && !streams_.empty()) streams_status_ = visible_.empty() ?
-			"No compatible results in this view. Press Square to show all." : "";
+			"No compatible results in this view. Press " + std::string(ui::prompt_name(ui::Prompt::Square)) + " to show all." : "";
 }
 
 int DetailsScreen::best_index() const {
-	std::vector<smart::Assessment> ordered;
-	ordered.reserve(visible_.size());
-	for (int i : visible_) ordered.push_back(assessments_[i]);
-	const int pick = smart::best_candidate(ordered, smart_settings_.preferred_height);
-	return pick < 0 ? -1 : visible_[pick];
+	// 2.0.10: Play Best looks at every returned source, not only the rows that
+	// pass the current filter chips. A resolution or add-on filter left set from
+	// earlier hid the best source from Play Best while it sat right there in the
+	// full list. Manual browsing still uses visible_; only this automatic pick
+	// ignores the filters.
+	if (streams_.empty()) return -1;
+	return smart::best_candidate(assessments_, smart_settings_.preferred_height);
 }
 
 smart::Assessment DetailsScreen::native_assessment(int index) const {
@@ -984,6 +982,10 @@ bool DetailsScreen::maybe_autoplay() {
 		return true;
 	}
 	if (const int pinned = pinned_native(); pinned >= 0) {
+		// 2.0.10: the log names the Play Best pick and why it won.
+		platform::log("play best: pick=server copy (the card's own) provider='%s' item='%s' title='%s' ranked_addons=%zu",
+				native_sources_[pinned].provider_id.c_str(), native_sources_[pinned].item_id.c_str(),
+				target_.name.c_str(), streams_.size());
 		play_native_source(pinned, true); // the card's own copy first, add-ons after
 		return true;
 	}
@@ -991,11 +993,34 @@ bool DetailsScreen::maybe_autoplay() {
 	const int pick = best_index();
 	if (native >= 0 && (pick < 0 ||
 			!smart::preferred(assessments_[pick], native_assessment(native), smart_settings_.preferred_height))) {
+		const smart::Assessment a = native_assessment(native);
+		platform::log("play best: pick=server provider='%s' item='%s' score=%d reason='%s' addon_sources=%zu",
+				native_sources_[native].provider_id.c_str(), native_sources_[native].item_id.c_str(),
+				smart::score(a, smart_settings_.preferred_height), a.reason.c_str(), streams_.size());
 		play_native_source(native, true);
 		return true;
 	}
 	if (pick >= 0) {
-		play(static_cast<size_t>(pick), native >= 0);
+		const smart::Assessment &a = assessments_[pick];
+		platform::log("play best: pick=add-on source='%s' addon='%s' score=%d rating='%s' height=%d preferred=%d reason='%s' addon_sources=%zu",
+				streams_[pick].name.c_str(), streams_[pick].addon_name.c_str(),
+				smart::score(a, smart_settings_.preferred_height), smart::label(a.rating), a.height,
+				smart_settings_.preferred_height, a.reason.c_str(), streams_.size());
+		// Name the next-ranked credible sources, so the log shows what Play Best
+		// would retry and why the pick beat it.
+		std::vector<int> ranked;
+		for (int i = 0; i < (int)streams_.size(); i++)
+			if (i != pick && smart::credible(assessments_[i])) ranked.push_back(i);
+		std::stable_sort(ranked.begin(), ranked.end(), [&](int x, int y) {
+			return smart::preferred(assessments_[x], assessments_[y], smart_settings_.preferred_height);
+		});
+		for (int i = 0; i < (int)ranked.size() && i < 2; i++) {
+			const smart::Assessment &r = assessments_[ranked[i]];
+			platform::log("play best: runner-up #%d source='%s' addon='%s' score=%d rating='%s' height=%d reason='%s'",
+					i + 2, streams_[ranked[i]].name.c_str(), streams_[ranked[i]].addon_name.c_str(),
+					smart::score(r, smart_settings_.preferred_height), smart::label(r.rating), r.height, r.reason.c_str());
+		}
+		play(static_cast<size_t>(pick), native >= 0, true);
 		return true;
 	}
 	if (try_native()) return true;
@@ -1015,7 +1040,7 @@ std::vector<float> DetailsScreen::filter_widths() {
 	return w;
 }
 
-void DetailsScreen::play(size_t index, bool allow_native) {
+void DetailsScreen::play(size_t index, bool allow_native, bool automatic) {
 	if (target_.provider_id != "youtube" && !access_policy::stremio_allowed(profile_controls::current())) {
 		toast_.show("Stremio is blocked for this profile.", true); return;
 	}
@@ -1031,21 +1056,36 @@ void DetailsScreen::play(size_t index, bool allow_native) {
 	play_best_note_.clear();
 	PlayerScreen::Args args;
 	args.stream = stream;
-	if (smart_settings_.fallback) {
-		auto alternatives = visible_;
+	// 2.0.10: the next-best sources are collected up to four, from the whole
+	// returned list (not only the filtered rows), so a failed source retries the
+	// next credible one. Play Best always gets them; a manual start gets them
+	// when Automatic fallback is on (the default since 2.0.10).
+	if ((automatic || smart_settings_.fallback) && streams_.size() > 1) {
+		std::vector<int> alternatives;
+		for (int i = 0; i < (int)streams_.size(); i++) {
+			if (i == (int)index || !smart::credible(assessments_[i])) continue;
+			if (streams_[i].playable_url().empty()) continue;
+			alternatives.push_back(i);
+		}
 		std::stable_sort(alternatives.begin(), alternatives.end(), [&](int a, int b) {
 			return smart::preferred(assessments_[a], assessments_[b], smart_settings_.preferred_height);
 		});
 		std::vector<std::string> seen{ stream.playable_url() };
 		for (int candidate : alternatives) {
-			if (assessments_[candidate].rating == smart::Rating::Unsupported) continue;
 			const auto url = streams_[candidate].playable_url();
 			if (url.empty() || std::find(seen.begin(), seen.end(), url) != seen.end()) continue;
 			args.fallback.push_back(streams_[candidate]);
 			seen.push_back(url);
-			if (args.fallback.size() == 2) break;
+			if (args.fallback.size() == 4) break;
 		}
 	}
+	const smart::Assessment &chosen_assessment = assessments_[index];
+	platform::log("play: chosen source='%s' addon='%s' score=%d rating='%s' height=%d preferred=%d reason='%s' fallback_options=%zu",
+			stream.name.c_str(), stream.addon_name.c_str(), smart::score(chosen_assessment, smart_settings_.preferred_height),
+			smart::label(chosen_assessment.rating), chosen_assessment.height, smart_settings_.preferred_height,
+			chosen_assessment.reason.c_str(), args.fallback.size());
+	for (const StreamItem &alt : args.fallback)
+		platform::log("play: next source='%s' addon='%s'", alt.name.c_str(), alt.addon_name.c_str());
 	if (allow_native) {
 		const int gen = native_gen_;
 		args.on_exhausted = [this, gen] {

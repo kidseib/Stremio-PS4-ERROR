@@ -1078,7 +1078,11 @@ int direct_copy_score(const MediaSource &source) {
         else if (source.height <= 800) score += 8;
         else if (source.height <= 1200) score += 30;
         else if (source.height <= 1600) score += 4;
-        else score -= 20; // 2160p and above
+#if defined(STREMIO_PS4)
+        else score -= 20; // 2160p and above: too heavy for the console
+#else
+        else score += 20; // 4K plays with the desktop decoder
+#endif
         const std::string codec = folded(source.video_codec);
         if (codec == "h264" || codec == "avc1" || codec == "avc") score += 20;
         else if (codec == "hevc" || codec == "h265") score += 10;
@@ -1115,13 +1119,26 @@ PlaybackChoice choose_source(const std::vector<MediaSource> &sources, bool hardw
         if (!candidate || direct_copy_score(source) > direct_copy_score(*candidate)) candidate = &source;
     }
     if (best) return {best, false};
+#if defined(STREMIO_PS4)
     if (!hardware_backend) {
         // A server-provided transcode is preferred to any over-target direct
-        // stream. Prefer the best known HD copy's transcode if available.
+        // stream on the console. Prefer the best known HD copy's transcode.
         if (oversized_hd && !oversized_hd->transcoding_url.empty()) return {oversized_hd, true};
         for (const MediaSource &source : sources)
             if (!source.transcoding_url.empty()) return {&source, true};
     }
+#else
+    if (!hardware_backend) {
+        // On desktop, at the default 1080p target a 4K direct copy is playable
+        // as-is, so it must not be sent to a transcode just because it is above
+        // 1080p. An explicit 720p/480p request still prefers the transcode.
+        const bool default_target = video::streaming_height(preferred_height) == 1080;
+        for (const MediaSource &source : sources) {
+            if (source.transcoding_url.empty()) continue;
+            if (!default_target || !direct_eligible(source, hardware_backend)) return {&source, true};
+        }
+    }
+#endif
     // A safe 1080p copy may exceed the 12 Mbps target on a fast connection.
     // Explicit 480p/720p requests instead fail clearly when no bounded route exists.
     if (oversized_hd && video::streaming_height(preferred_height) == 1080) return {oversized_hd, false};
@@ -1153,7 +1170,9 @@ std::vector<MediaSource> fallback_sources(const std::vector<MediaSource> &source
 }
 
 bool MediaSource::direct_dimensions_safe() const {
-    return video::ps4_dimensions_supported(width, height);
+    // 2.0.10: 1080p is the PS4 limit, not the desktop's; a 4K-only server copy
+    // is direct-playable on Windows.
+    return video::dimensions_supported(width, height);
 }
 
 bool audio_codec_playable(const std::string &codec) {

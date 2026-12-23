@@ -178,7 +178,7 @@ void YouTubeAccountScreen::check_code() {
         } else {
 #if defined(STREMIO_PS4)
             fail(result == Poll::Denied ? "Google authorization was declined." :
-                 result == Poll::Expired ? "Device code expired. Press Cross to retry." : "Google sign-in failed.");
+                 result == Poll::Expired ? "Device code expired. Press " + std::string(ui::prompt_name(ui::Prompt::Accept)) + " to retry." : "Google sign-in failed.");
 #else
             fail(result == Poll::Denied
                              ? std::string("Google authorization was declined.")

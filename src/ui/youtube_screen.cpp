@@ -160,7 +160,7 @@ void YouTubeScreen::mouse_wheel(float delta) {
 #endif
 
 void YouTubeScreen::draw(Renderer &r) {
-	r.vertical_fade(0, 0, 1920, 1080, theme::BASE_100, 0.0f, 0.42f);
+	r.vertical_fade(0, 0, theme::canvas_w(), theme::canvas_h(), theme::BASE_100, 0.0f, 0.42f);
 	r.text(fonts_.page_header, "YouTube", margin_x(), S(82), theme::BASE_CONTENT);
 	const std::string line = query_.empty() ? "Search public videos and play them. No account is needed."
 											: "Results for \"" + query_ + "\"";
@@ -207,8 +207,8 @@ void YouTubeScreen::draw(Renderer &r) {
 
 	const std::vector<ui::Hint> hints = { { ui::Prompt::Accept, selected_ == 0 ? "Search" : "Play" },
 		{ ui::Prompt::Triangle, "New search" }, { ui::Prompt::Back, "Back" } };
-	ui::hints(r, fonts_.small, hints, margin_x(), 1080 - S(46));
-	toast_.draw(r, fonts_.body, 960, 1080 - S(120));
+	ui::hints(r, fonts_.small, hints, margin_x(), theme::canvas_h() - S(46));
+	toast_.draw(r, fonts_.body, theme::canvas_w() / 2, theme::canvas_h() - S(120));
 #if !defined(STREMIO_PS4)
 	ui::mouse_back_edge(margin_x());
 #endif

@@ -165,7 +165,7 @@ void SearchScreen::cycle_filter(int step) {
 void SearchScreen::open_editor() {
 	std::weak_ptr<int> alive = alive_;
 	navigator_.push(std::make_unique<TextEntryScreen>(fonts_, navigator_, "Search",
-			youtube_only_ ? "Type a YouTube video or channel title." : "Type a title, or part of one. Square on this screen switches source.", query_, false,
+			youtube_only_ ? "Type a YouTube video or channel title." : "Type a title, or part of one. " + std::string(ui::prompt_name(ui::Prompt::Square)) + " on this screen switches source.", query_, false,
 			[this, alive](bool accepted, const std::string &text) {
 				if (!accepted || alive.expired()) return; // Cancel keeps the previous query
 				query_ = text;
@@ -552,6 +552,10 @@ void SearchScreen::move_results(int dx, int dy) {
 
 #if !defined(STREMIO_PS4)
 void SearchScreen::mouse_hover(int target) {
+	if (menu_.active()) {
+		menu_.mouse_hover(target);
+		return;
+	}
 	// The rail takes focus the moment the pointer is on it, so a click on a row
 	// opens that page on the same press; the results keep their own highlight.
 	if (target >= MOUSE_CARD_BASE && target < MOUSE_CARD_BASE + 1000000) {
@@ -574,6 +578,10 @@ void SearchScreen::mouse_hover(int target) {
 }
 
 bool SearchScreen::mouse_click(int target) {
+	if (menu_.active()) {
+		menu_.mouse_click(target);
+		return false;
+	}
 	if (target >= MOUSE_CARD_BASE && target < MOUSE_CARD_BASE + 1000000) {
 		// Hover already moved the highlight onto this card. Returning true lets
 		// the main loop replay the click as Accept, which opens the result.
@@ -791,8 +799,9 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 #else
 		lead = "Press \xC3\x97 on the field above to type with the controller keyboard.";
 #endif
-		hint = stremio_offered() ? "Square switches between Stremio, a server, YouTube, or all sources."
-															 : "Square switches between a service and all sources.";
+		hint = std::string(ui::prompt_name(ui::Prompt::Square)) + (stremio_offered()
+						? " switches between Stremio, a server, YouTube, or all sources."
+						: " switches between a service and all sources.");
 	} else if (searching) {
 		title = "Searching" + std::string(1 + (int)(cursor_time_ * 2.0f) % 3, '.');
 		lead = "Asking the selected sources for \"" + query_ + "\".";
@@ -800,7 +809,7 @@ void SearchScreen::draw_empty(Renderer &r, bool searching) {
 	} else {
 		title = "No results";
 		lead = "Nothing matched \"" + query_ + "\".";
-		hint = "Check the spelling, or press Square to search a different source.";
+		hint = "Check the spelling, or press " + std::string(ui::prompt_name(ui::Prompt::Square)) + " to search a different source.";
 	}
 	r.rounded_rect(x, y, w, h, theme::radius_box(), theme::BASE_200.with_alpha(0.85f));
 	r.text(fonts_.section, title, x + (w - fonts_.section.measure(title)) / 2, y + S(62), theme::BASE_CONTENT);

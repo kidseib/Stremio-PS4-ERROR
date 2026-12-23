@@ -95,7 +95,7 @@ private:
 	};
 
 	void open_source(double resume);
-	bool try_fallback(bool force = false);
+	bool try_fallback(bool force = false, const char *why = "");
 	bool exhaust_provider();
 	void queue_seek(double step);
 	void exit();
@@ -148,6 +148,12 @@ private:
 	// Seconds a stream has been playing with at most one frame and a stopped
 	// clock: the shape a stalled server transcode makes.
 	double stall_at_start_ = 0;
+	// 2.0.10: mid-play progress watchdog. When the clock stops advancing for
+	// 15 s while the player says it is playing, the source is treated as
+	// stalled and the next source is tried.
+	double progress_pos_ = -1, stalled_progress_ = 0;
+	// Seconds spent in OPENING: a dead HLS URL can stay there with no error.
+	double opening_time_ = 0;
 	bool session_ = false;
 	double state_since_ = 0, resume_ = 0;
 	size_t next_fallback_ = 0;
@@ -194,6 +200,10 @@ private:
 	float bar_x_ = 0, bar_y_ = 0, bar_w_ = 0;
 	bool bar_drag_ = false;
 	float last_pointer_x_ = -1, last_pointer_y_ = -1;
+#endif
+#if !defined(STREMIO_PS4)
+	int hint_hover_ = -1; // HUD hint chip under the pointer
+	std::vector<int> hud_actions_; // action each drawn HUD hint chip runs
 #endif
 
 	// The Audio & subtitles panel.

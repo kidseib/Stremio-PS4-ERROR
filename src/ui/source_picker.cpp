@@ -117,7 +117,7 @@ void SourcePickerScreen::draw(Renderer &r) {
 				status_error_ ? theme::ERROR : theme::ACCENT);
 	}
 	ui::hints(r, fonts_.small, { { ui::Prompt::Accept, "Play" }, { ui::Prompt::Back, "Back" } },
-			margin_x(), 1080 - S(46));
+			margin_x(), theme::canvas_h() - S(46));
 #if !defined(STREMIO_PS4)
 	ui::mouse_back_edge(margin_x());
 #endif

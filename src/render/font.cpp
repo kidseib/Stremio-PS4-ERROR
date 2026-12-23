@@ -6,6 +6,7 @@
 #include <hb.h>
 #include FT_MODULE_H
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -14,7 +15,11 @@
 #endif
 
 namespace {
+#if defined(STREMIO_PS4)
 const int ATLAS = 1024;
+#else
+const int ATLAS = 2048;
+#endif
 // Atlas keys: a character of the primary font (fast path), or this bit plus
 // face << 16 | glyph index for shaped text.
 const uint32_t SHAPED = 0x80000000u;
@@ -226,6 +231,8 @@ bool Font::load(const std::string &path, int pixel_size) {
 		platform::log("font atlas texture failed");
 		return false;
 	}
+	dirty_y0_ = ATLAS;
+	dirty_y1_ = 0;
 	return true;
 }
 
@@ -238,6 +245,8 @@ void Font::clear_atlas() {
 	pen_x_ = pen_y_ = 1;
 	row_height_ = 0;
 	cleared_ = dirty_ = true;
+	dirty_y0_ = 0;
+	dirty_y1_ = ATLAS;
 	generation_++;
 }
 
@@ -326,6 +335,8 @@ const Font::Glyph &Font::rasterise(uint32_t key, FT_Face ft, FT_UInt index) {
 			pen_x_ += g.width + 1;
 			row_height_ = row_height_ > g.height ? row_height_ : g.height;
 			dirty_ = true;
+			dirty_y0_ = std::min(dirty_y0_, pen_y_);
+			dirty_y1_ = std::max(dirty_y1_, pen_y_ + g.height + 1);
 		}
 	}
 	return glyphs_.emplace(key, g).first->second;
@@ -354,13 +365,25 @@ void Font::upload_pending(Renderer &r) {
 	}
 	// Quads queued with the old atlas contents are drawn first.
 	r.flush();
-	// Re-upload the used part of the atlas (glyphs are added rarely), or all
-	// of it after it was cleared.
-	int rows = pen_y_ + row_height_ + 1 < ATLAS ? pen_y_ + row_height_ + 1 : ATLAS;
-	if (cleared_) rows = ATLAS;
+	// 2.0.10: upload only the rows that changed (one new glyph is a thin band),
+	// or the whole atlas after it was cleared. The old upload sent every used
+	// row on every glyph added mid-frame, which at desktop atlas size is many
+	// megabytes each time.
+	int y0 = 0, y1 = ATLAS;
+	if (!cleared_) {
+		y0 = std::clamp(dirty_y0_, 0, ATLAS);
+		y1 = std::clamp(dirty_y1_, y0, ATLAS);
+		if (y1 <= y0) {
+			dirty_ = false;
+			return;
+		}
+	}
 	glBindTexture(GL_TEXTURE_2D, atlas_.id);
-	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ATLAS, rows, GL_RGBA, GL_UNSIGNED_BYTE, pixels_.data());
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y0, ATLAS, y1 - y0, GL_RGBA, GL_UNSIGNED_BYTE,
+			pixels_.data() + (size_t)y0 * ATLAS * 4);
 	dirty_ = cleared_ = false;
+	dirty_y0_ = ATLAS;
+	dirty_y1_ = 0;
 }
 
 // Whether the fast path can draw `utf8`: every character is in the primary

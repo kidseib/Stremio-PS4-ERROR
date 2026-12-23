@@ -359,6 +359,10 @@ ProviderScreen::ProviderScreen(Fonts &fonts, Navigator &nav, std::string connect
 // The pointer picks a chip, a shelf card or a grid card; the wheel moves the
 // same selection the pad moves. The rail keeps its own targets.
 void ProviderScreen::mouse_hover(int target) {
+	if (card_menu_.active()) {
+		card_menu_.mouse_hover(target);
+		return;
+	}
 	hint_hover_ = target >= ui::MOUSE_HINTS ? target - ui::MOUSE_HINTS : -1;
 	if (!standalone_ && target >= tabs::TabBar::MOUSE_BASE) {
 		focus_on_rail_ = true;
@@ -399,6 +403,10 @@ void ProviderScreen::mouse_hover(int target) {
 }
 
 bool ProviderScreen::mouse_click(int target) {
+	if (card_menu_.active()) {
+		card_menu_.mouse_click(target);
+		return false;
+	}
 	if (target >= ui::MOUSE_HINTS) {
 		const uint32_t button = ui::pc_hint_button_at(target - ui::MOUSE_HINTS);
 		if (!button) return false;

@@ -413,7 +413,9 @@ public:
 
 	void draw(Renderer &r) override {
 		r.text(fonts_.page_header, "Home rows", margin_x(), S(96), theme::BASE_CONTENT);
-		r.text(fonts_.small, "The four built-in rows, in their fixed order. Turning one off only hides that shelf; everything stays reachable in Discover, Search and Library.",
+		// 2.0.10: the line is cut to the column, so it no longer runs off the
+		// right edge in a narrow window or at a high interface scale.
+		r.text(fonts_.small, fonts_.small.ellipsize("The four built-in rows, in their fixed order. Turning one off only hides that shelf; everything stays reachable in Discover, Search and Library.", item_w()),
 				margin_x(), S(150), theme::BASE_CONTENT_MUTED);
 		for (int i = 0; i < ROWS; i++) {
 			const float y = items_top() + i * (item_h() + item_gap());

@@ -92,9 +92,9 @@ void ServerDiscoveryScreen::draw(Renderer &r) {
         const std::vector<ui::Hint> hints = { { "\xE2\x96\xBC \xE2\x96\xB2", "Choose" }, { "\xC3\x97", "Select" },
                 { "\xE2\x97\x8B", "Back" } };
 #if defined(STREMIO_PS4)
-        ui::hints(r, fonts_.small, hints, x, 1080 - S(46));
+        ui::hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46));
 #else
-        ui::pc_hints(r, fonts_.small, hints, x, 1080 - S(46), ui::MOUSE_HINTS, hint_hover_);
+        ui::pc_hints(r, fonts_.small, hints, x, theme::canvas_h() - S(46), ui::MOUSE_HINTS, hint_hover_);
 #endif
 }
 
