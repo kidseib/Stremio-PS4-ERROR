@@ -265,3 +265,60 @@ TEST(unified_idless_primary_cannot_bridge_conflicting_ids) {
         CHECK(agree.size() == 1);
         if (agree.size() == 1) CHECK(agree[0].sources.size() == 3);
 }
+
+TEST(unified_never_merges_two_different_shows_that_share_an_id) {
+        // A real server carried another show's IMDb id on a series: the card
+        // titled The Suite Life of Zack & Cody was merged with the server item
+        // of The Suite Life on Deck, and the card then pinned the other show.
+        // A shared id with two different show names must keep them apart.
+        unified::Item zack = movie("alpha", "s1", "tt1181917", "The Suite Life of Zack & Cody", 2005);
+        zack.type = "series";
+        unified::Item deck = movie("alpha", "s2", "tt1181917", "The Suite Life on Deck", 2008);
+        deck.type = "series";
+        std::vector<unified::Group> groups = unified::group({ zack, deck }, 10);
+        CHECK(groups.size() == 2);
+        if (groups.size() == 2) {
+                CHECK(groups[0].primary.title == "The Suite Life of Zack & Cody");
+                CHECK(groups[0].primary.item_id == "s1");
+                CHECK(groups[0].sources.size() == 1);
+                CHECK(groups[1].primary.title == "The Suite Life on Deck");
+                CHECK(groups[1].sources.size() == 1);
+        }
+        // A Stremio entry for Zack & Cody and a server item for Deck that carries
+        // Zack & Cody's id: merging them would pin the Deck copy under the Zack
+        // & Cody title, which is exactly the wrong show that played.
+        unified::Item stremio = movie("", "tt0426371", "tt0426371", "The Suite Life of Zack & Cody", 2005);
+        stremio.kind = unified::Kind::STREMIO;
+        unified::Item wrong = movie("alpha", "deck-item", "tt0426371", "The Suite Life on Deck", 2008);
+        wrong.type = "series";
+        groups = unified::group({ stremio, wrong }, 10);
+        CHECK(groups.size() == 2);
+        if (groups.size() == 2) CHECK(groups[0].sources.size() == 1);
+        // The same show from two sources with "and" against "&" still merges
+        // on its id: a spelling difference is not a different show.
+        unified::Item spelled = movie("alpha", "s3", "tt0426371", "The Suite Life of Zack and Cody", 2005);
+        spelled.type = "series";
+        unified::Item ampersand = movie("beta", "s4", "tt0426371", "The Suite Life of Zack & Cody", 2005);
+        ampersand.type = "series";
+        groups = unified::group({ spelled, ampersand }, 10);
+        CHECK(groups.size() == 1);
+        if (groups.size() == 1) CHECK(groups[0].sources.size() == 2);
+        // names that are not the same title do not agree, and a missing name
+        // agrees with nothing.
+        CHECK(unified::titles_agree("The Suite Life of Zack and Cody", "The Suite Life of Zack & Cody"));
+        CHECK(!unified::titles_agree("The Suite Life of Zack & Cody", "The Suite Life on Deck"));
+        CHECK(!unified::titles_agree("", ""));
+}
+
+TEST(unified_titles_agree_ignores_a_naming_habit_but_not_a_country_note) {
+        // Jellyfin and an add-on often name the same show a little differently.
+        CHECK(unified::titles_agree("Marvel's Daredevil", "Daredevil"));
+        CHECK(unified::titles_agree("Daredevil", "Marvel's Daredevil"));
+        CHECK(unified::titles_agree("The Office (US)", "The Office"));
+        CHECK(unified::titles_agree("The Office", "The Office (US)"));
+        // Two versions of a show with different notes are two shows.
+        CHECK(!unified::titles_agree("The Office (US)", "The Office (UK)"));
+        CHECK(!unified::titles_agree("The Suite Life (2005)", "The Suite Life (2008)"));
+        // Different shows stay apart whatever the brackets.
+        CHECK(!unified::titles_agree("The Suite Life of Zack & Cody (2005)", "The Suite Life on Deck (2008)"));
+}

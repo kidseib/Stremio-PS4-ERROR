@@ -1105,6 +1105,71 @@ cancelled the Play Best wait in the same frame — the wait now ignores the pres
 that started it. Both were found by the CI build and by retesting, and both are
 in the shipped package.
 
+## Wrong Jellyfin show, connection log, Plex code and Settings keys (23 December 2026, 2.0.9)
+
+The owner reported on 2.0.8 that The Suite Life of Zack & Cody from Jellyfin
+played a two-girls-sharing-a-room show, that connections still failed, that the
+Plex link was a long external account id and that Settings needed keys.
+
+- **Cause of the wrong show (inferred; his server is not reachable from here).**
+  His Jellyfin carries wrong IMDb ids on shows (seen earlier: "Trackmaster NZ"
+  carried Taskmaster NZ's id). A server item that carries another show's id
+  was merged into that id's card (`unified::group`) and accepted by the id
+  resolver; a card pinned to the server then took the meta of that id — the
+  other show's name, year, episodes and add-on streams.
+- **Id merge needs the titles to agree** (`unified::titles_agree`: "and" equals
+  "&"). `MediaResolver` refuses an IMDb-matched item whose title disagrees, and
+  its title match folds "and"/"&".
+- **A server-pinned card ignores another show's meta** (`meta_other_show_` in
+  `details_screen`): it keeps the card title, year and overview, drops the
+  meta's videos and streams, uses the server item id for episode video ids so
+  no add-on is asked about the other show, and logs
+  `details: ignored meta '<name>' id='<id>' for card '<card>' item='<id>'`.
+- **Episodes of another series are dropped** (`jellyfin::owned_episodes`, used
+  by `resolve_series` and `load_native_episodes`): an episode is kept only when
+  its `SeriesId` is this series; "The server listed episodes for another show,
+  not this one." when none is left.
+- **Confirmed matches are judged by name too** (`media_resolver`): a remembered
+  copy titled another show is skipped and the normal lookups run; an item the
+  server returns for a confirmed match must agree with the target's name.
+  `remember_native` saves nothing while `meta_other_show_`, so the other
+  show's id is not bound to this copy; library, watched and Stremio-library
+  actions on such a card never use the other show's id or art. `title_key`
+  folds "Marvel's" and a trailing bracket note ("(US)"); two different notes
+  (US against UK) stay apart.
+- **`native play:` log line** gives the name, item id, source id, method and
+  URL (no token, no query) of every server copy that opens.
+- **Connections.** Jellyfin `request()` retries a GET once when the server gave
+  no answer (status 0), logs every request outcome with its time
+  (`jellyfin: GET /Users/... -> 200 (12 ms)`) and trims a trailing slash from
+  the address; `Store::add` and `assign_missing` trim it too.
+- **Plex.** The pin request uses `?strong=false`; a code longer than 4
+  characters is refused with a message; the link and QR are
+  `https://plex.tv/link/?pin=<code>` (was `?code=`).
+- **Settings keys.** Tab maps to R1 and Shift+Tab to L1 on Windows when not
+  typing, so the Settings tabs change from the keyboard.
+
+**Checked here:** 364 unit tests, 0 failed (from the repo root);
+`jellyfin_live` against two mock servers and `plex_live` both pass; and a
+headless before/after run of the Linux build against a mock Jellyfin whose two
+Suite Life series both carry Deck's `tt1181917` plus a mock add-on that answers
+`tt1181917` as Deck, same card and key script. 2.0.8 (`6501177`) showed The
+Suite Life on Deck on the details page (Deck's art, 2008–2011, Deck episodes)
+and asked the add-on for `/stream/series/tt1181917:1:1.json`. 2.0.9 logs
+`open card: card='The Suite Life of Zack & Cody' meta_id='tt1181917'
+pinned=conn-sl item='sl-zack'`, `details: ignored meta 'The Suite Life on Deck'
+id='tt1181917' for card 'The Suite Life of Zack & Cody' item='sl-zack'`,
+shows 2005 and S1 E1 Hotel Hangout / S1 E2 The Fairest of Them All, asks the
+add-on only for `sl-zack:1:1`, and `native play` shows name='Hotel Hangout'
+item='sl-zack-e1' url=http://127.0.0.1:28191/Videos/sl-zack-e1/stream.
+A fresh run with the final build writes no `confirmed_matches.json`; before the
+remembered-match guard it bound Deck's `tt1181917` to `sl-zack-e1`.
+
+**Not checked:** the owner's own Jellyfin, his PC and his PS4. The Windows
+build was compiled by CI only (Tab/Shift+Tab and the Plex link were not pressed
+on a PC). Playback of the exact show on PS4 stays unproven until the owner
+checks it.
+
 ## Deep pass: empty lists, and the sign-in link (13 December 2026, 2.0.8)
 
 A deep pass over both builds, with no input taken from the owner's keyboard or

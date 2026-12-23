@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cstdarg>
 #include <cstdio>
+#include <memory>
 
 namespace jellyfin {
 
@@ -156,29 +157,61 @@ Item item_from(const Json &j) {
 	return item;
 }
 
-// The common request/response plumbing: one GET or POST, callback only with a
-// parsed answer or a readable error. Every request carries the connection's
-// Authorization header and nothing that identifies the token in the URL.
-void request(const Connection &c, const std::string &method, const std::string &path, const std::string &body,
-		std::function<void(bool, const http::Response &, const std::string &)> done) {
+// A connection address saved before normalization (or written by hand) may end
+// in a slash; every Jellyfin route already starts with one.
+std::string server_base(const std::string &base_url) {
+	std::string out = base_url;
+	while (out.size() > 7 && out.back() == '/') out.pop_back();
+	return out;
+}
+
+void send_once(const Connection &c, const std::string &method, const std::string &path, const std::string &body,
+		const std::function<void(bool, const http::Response &, const std::string &)> &done,
+		const std::string &logged_path, double started, std::shared_ptr<int> attempt);
+
+void finish_request(const std::function<void(bool, const http::Response &, const std::string &)> &done,
+		const std::string &method, const http::Response &res, const std::string &logged_path, double started) {
+	const long ms = (long)((platform::now() - started) * 1000.0 + 0.5);
+	// Path, outcome and time only: no token, no query string, no body.
+	const std::string outcome = res.ok() || res.error.empty() ? std::to_string(res.status) : res.error;
+	platform::log("jellyfin: %s %s -> %s (%ld ms)", method.c_str(), logged_path.c_str(), outcome.c_str(), ms);
+	done(res.ok(), res, res.ok() ? std::string() : request_error_for(res, "The server did not answer"));
+}
+
+void send_once(const Connection &c, const std::string &method, const std::string &path, const std::string &body,
+		const std::function<void(bool, const http::Response &, const std::string &)> &done,
+		const std::string &logged_path, double started, std::shared_ptr<int> attempt) {
 	http::Request r;
 	r.method = method;
-	r.url = c.base_url + path;
+	r.url = server_base(c.base_url) + path;
 	r.headers = auth_headers(c);
 	if (!body.empty()) {
 		r.body = body;
 		r.headers.push_back("Content-Type: application/json");
 	}
 	r.max_body = 16 * 1024 * 1024;
-	const std::string logged_path = path_for_log(path);
-	http::send(r, [done, method, logged_path](http::Response &res) {
-		if (!res.ok()) {
-			// Status and path only: no token, no body, no credentials.
-			platform::log("jellyfin: %s %s -> %s", method.c_str(), logged_path.c_str(),
-					res.error.empty() ? std::to_string(res.status).c_str() : res.error.c_str());
+	http::send(r, [c, method, path, body, done, logged_path, started, attempt](http::Response &res) {
+		// An HTTP status is the server's answer, even an error status. Only a
+		// request that got no answer at all can be a transient transport fault
+		// (a dropped connection, a DNS hiccup, or a socket the console woke up
+		// with), and only a GET is safe to repeat on its own.
+		if (!res.ok() && res.status == 0 && method == "GET" && *attempt == 0) {
+			(*attempt)++;
+			platform::log("jellyfin: GET %s got no answer (%s); retrying once", logged_path.c_str(),
+					res.error.empty() ? "no status" : res.error.c_str());
+			send_once(c, method, path, body, done, logged_path, started, attempt);
+			return;
 		}
-		done(res.ok(), res, res.ok() ? std::string() : request_error_for(res, "The server did not answer"));
+		finish_request(done, method, res, logged_path, started);
 	});
+}
+
+// The common request/response plumbing: one GET or POST, callback only with a
+// parsed answer or a readable error. Every request carries the connection's
+// Authorization header and nothing that identifies the token in the URL.
+void request(const Connection &c, const std::string &method, const std::string &path, const std::string &body,
+		std::function<void(bool, const http::Response &, const std::string &)> done) {
+	send_once(c, method, path, body, done, path_for_log(path), platform::now(), std::make_shared<int>(0));
 }
 
 } // namespace
@@ -1161,6 +1194,20 @@ bool MediaSource::video_playable_hardware() const {
         if (!c.empty() && c != "h264" && c != "avc1" && c != "avc") return false;
         const std::string box = folded(container);
         return box.empty() || box == "mp4" || box == "m4v" || box == "mov";
+}
+
+std::vector<Item> owned_episodes(const std::vector<Item> &episodes, const std::string &series_id) {
+        if (series_id.empty()) return episodes;
+        std::vector<Item> owned;
+        bool any_named = false;
+        for (const Item &episode : episodes) {
+                if (episode.series_id.empty()) continue;
+                any_named = true;
+                if (episode.series_id == series_id) owned.push_back(episode);
+        }
+        // Only a server that named no series at all keeps its list as it is.
+        if (!owned.empty()) return owned;
+        return any_named ? std::vector<Item>() : episodes;
 }
 
 namespace {

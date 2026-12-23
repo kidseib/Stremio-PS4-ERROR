@@ -42,7 +42,8 @@ void PlexLinkScreen::start_account() {
 void PlexLinkScreen::build_qr() {
         // The QR carries exactly the code the page shows, so a scan types it.
         // No code means no QR: the link alone would ask for a code nobody can see.
-        const std::string text = code_.empty() ? std::string() : "https://plex.tv/link/?code=" + code_;
+        // plex.tv/link fills its code box from the `pin` parameter.
+        const std::string text = code_.empty() ? std::string() : "https://plex.tv/link/?pin=" + code_;
         if (text == qr_text_) return;
         qr_text_ = text;
         qr_modules_.clear();
@@ -446,7 +447,7 @@ bool PlexLinkScreen::mouse_click(int target) {
         if (target == MOUSE_URL || target == MOUSE_CODE) {
                 if (code_.empty()) return false;
                 platform::copy_text(code_);
-                platform::open_url("https://plex.tv/link/?code=" + code_);
+                platform::open_url("https://plex.tv/link/?pin=" + code_);
                 status_ = "Opening your browser. The code " + code_ + " is on the clipboard.";
                 status_error_ = false;
                 return false;

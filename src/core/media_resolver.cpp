@@ -3,6 +3,7 @@
 #include "confirmed_matches.h"
 
 #include "access_policy.h"
+#include "unified.h"
 
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
@@ -65,9 +66,15 @@ void add_source(const providers::Connection &connection, const jellyfin::Item &i
 // An identifier lookup is still the server's answer, not proof. When the
 // request carried an IMDb id, only that id may match: a server that ignores the
 // filter (or reports no ids) must not fall back to title/year and hand back a
-// different show. Without an id, the strict title/year check is the fallback.
+// different show. A matching id on an item with another show's name is refused
+// too: a server item can carry the wrong id (The Suite Life of Zack & Cody vs
+// The Suite Life on Deck), and playing it would open the wrong show. Without
+// an id, the strict title/year check is the fallback.
 bool lookup_agrees(const Target &target, const jellyfin::Item &item, const std::string &imdb) {
-        if (!imdb.empty()) return item.imdb_id == imdb;
+        if (!imdb.empty()) {
+                if (item.imdb_id != imdb) return false;
+                return target.title.empty() || unified::titles_agree(target.title, item.name);
+        }
         Target titled = target;
         if (is_episode_type(target.type)) titled.type = "series";
         return title_only_match(titled, item.name, item_kind(item), item.year);
@@ -118,7 +125,7 @@ bool title_only_match(const Target &target, const std::string &name, const std::
 	if (target.year <= 0 || year <= 0 || target.year != year) return false;
 	const bool same_kind = (is_movie_type(target.type) && !is_series_type(type) && !is_episode_type(type)) ||
 			(is_series_type(target.type) && is_series_type(type));
-	return same_kind && fold(target.title) == fold(name);
+	return same_kind && unified::titles_agree(target.title, name);
 }
 
 // A candidate is the same title and kind with at least one unknown year. It is
@@ -129,7 +136,7 @@ bool candidate_match(const Target &target, const std::string &name, const std::s
 	if (target.year > 0 && year > 0) return false; // both known: title_only_match decides
 	const bool same_kind = (is_movie_type(target.type) && !is_series_type(type) && !is_episode_type(type)) ||
 			(is_series_type(target.type) && is_series_type(type));
-	return same_kind && fold(target.title) == fold(name);
+	return same_kind && unified::titles_agree(target.title, name);
 }
 
 
@@ -291,6 +298,12 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 		const std::string viewer = profile_controls::current().profile_id;
 		const confirmed_matches::Match *confirmed = viewer.empty() ? nullptr :
 				confirmed_matches::find(target.meta_id, connection.id, viewer);
+		// A remembered copy whose title is another show is not this target: the
+		// id it was saved under can belong to the other show. Fall through to the
+		// normal lookups instead of trusting it.
+		if (confirmed && !target.title.empty() && !confirmed->title.empty() &&
+				!unified::titles_agree(target.title, confirmed->title))
+			confirmed = nullptr;
 		if (confirmed) {
 			// The owner already chose this copy: ask for that exact item. The
 			// remembered provenance wins over an episode's season-level ParentId.
@@ -301,6 +314,14 @@ void resolve(const Target &target, std::weak_ptr<int> alive, Done done) {
 						if (alive.expired()) return;
 						if (!ok || item.id != mapping.item_id) {
 							if (pending->outcome.note.empty()) pending->outcome.note = error;
+							finish();
+							return;
+						}
+						// The copy the server returned must carry this title's name; an
+						// episode is judged by its series name.
+						const std::string &found_name = item.is_episode() ? item.series_name : item.name;
+						if (!target.title.empty() && !found_name.empty() &&
+								!unified::titles_agree(target.title, found_name)) {
 							finish();
 							return;
 						}

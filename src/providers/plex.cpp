@@ -299,10 +299,11 @@ std::string artwork_url(const std::string &base_url, const std::string &tag, con
 void create_account_pin(const std::string &device_id, PinDone done) {
         http::Request r;
         r.method = "POST";
-        // No strong=true here. A strong pin's code is one long opaque string that
-        // plex.tv/link refuses, because that page takes only the four characters
-        // of a short pin. The id is used to poll the pin, and nothing else.
-        r.url = "https://plex.tv/api/v2/pins";
+        // strong=false is sent explicitly: a strong pin's code is one long opaque
+        // string (an account-style id) that plex.tv/link refuses, because that
+        // page takes only the four characters of a short pin. The id is used to
+        // poll the pin, and nothing else.
+        r.url = "https://plex.tv/api/v2/pins?strong=false";
         r.headers = account_headers(device_id);
         r.max_body = 1024 * 1024;
         http::send(r, [done](http::Response &res) {
@@ -316,6 +317,12 @@ void create_account_pin(const std::string &device_id, PinDone done) {
                 // reply without one is said plainly: the id is not shown instead.
                 if (pin.code.empty()) {
                         done(false, pin, "Plex gave no sign-in code this time. Try again.");
+                        return;
+                }
+                // A long code cannot be typed at plex.tv/link: say so instead of
+                // showing an identifier the owner cannot use.
+                if (pin.code.size() > 4) {
+                        done(false, pin, "Plex gave a long sign-in code instead of a 4-character link code. Try again.");
                         return;
                 }
                 if (pin.id == 0) {

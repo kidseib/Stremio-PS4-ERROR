@@ -205,6 +205,13 @@ std::string new_device_id(Kind kind) {
 	return std::string(prefix) + make_id();
 }
 
+// An address saved by an older build or written by hand can end in a slash;
+// every provider route already starts with one, so "https://host//Users" would
+// be asked for and refused by the server.
+void trim_base_url(std::string &url) {
+	while (url.size() > 7 && url.back() == '/') url.pop_back();
+}
+
 void Store::assign_missing() {
 	// Orders are explicit, including 0: a saved first connection must not be
 	// mistaken for "no order" and moved behind the second one on reload.
@@ -213,6 +220,7 @@ void Store::assign_missing() {
 		if (c.id.empty()) c.id = make_id();
 		if (c.device_id.empty()) c.device_id = new_device_id(c.kind);
 		if (c.label.empty()) c.label = c.username.empty() ? kind_name(c.kind) : c.username;
+		if (is_server(c.kind)) trim_base_url(c.base_url);
 		if (c.order >= 0) highest = std::max(highest, c.order);
 	}
 	next_order_ = std::max(next_order_, highest + 1);
@@ -305,6 +313,7 @@ Connection Store::add(Connection connection) {
 	if (connection.id.empty()) connection.id = make_id();
 	if (connection.device_id.empty()) connection.device_id = new_device_id(connection.kind);
 	if (connection.label.empty()) connection.label = connection.username.empty() ? kind_name(connection.kind) : connection.username;
+	if (is_server(connection.kind)) trim_base_url(connection.base_url);
 	// A new connection goes last, never on a slot already in the file.
 	for (const Connection &c : list_) next_order_ = std::max(next_order_, c.order + 1);
 	connection.order = next_order_++;

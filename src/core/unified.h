@@ -81,6 +81,12 @@ std::string identity_of(const Item &item); // "" when the identity is not confid
 // Case-folded, punctuation-free title with a leading article dropped. Exposed
 // so screens and tests can explain a merge without duplicating the rule.
 std::string title_key(const std::string &title);
+// True when two names are the same title for matching: equal after case,
+// punctuation, spacing and leading-article folding, and a spelled-out "and"
+// counts as "&". An empty name agrees with nothing. A spin-off or a metadata
+// mix-up that carries another show's id has a different name, so a shared id
+// alone is never proof that two items are the same show.
+bool titles_agree(const std::string &a, const std::string &b);
 // The conservative rule above. A bare title never merges without a year.
 bool same_title(const Item &a, const Item &b);
 // Groups in first-seen order and stops after `limit` groups.

@@ -640,7 +640,9 @@ bool poll(uint32_t &held) {
 		// player's stats page is reachable with the keyboard alone.
 		if (k[SDL_SCANCODE_I]) held |= BUTTON_R3;
 		if (k[SDL_SCANCODE_F]) held |= BUTTON_SQUARE;
-		if (k[SDL_SCANCODE_TAB]) held |= (mods & KMOD_SHIFT) ? BUTTON_SHIFT_TAB : BUTTON_TAB;
+		// Tab / Shift+Tab switch tabs, the same as the shoulder buttons (Q / E):
+		// the key a PC user presses first must not be dead code.
+		if (k[SDL_SCANCODE_TAB]) held |= (mods & KMOD_SHIFT) ? BUTTON_L1 : BUTTON_R1;
 	} else {
 		// In a text field, Enter submits and printable keys only type.
 		if (k[SDL_SCANCODE_RETURN]) held |= BUTTON_OPTIONS;
