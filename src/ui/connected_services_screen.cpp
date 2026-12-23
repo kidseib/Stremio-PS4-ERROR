@@ -378,8 +378,8 @@ void ConnectedServicesScreen::toggle_enabled() {
 	if (!row) return;
 	if (row->kind == Kind::STREMIO) {
 #if defined(STREMIO_PS4)
-		status_ = stremio().logged_in() ? "Stremio is signed in. Options signs it out."
-									 : "Stremio is not connected. Cross opens sign-in.";
+		status_ = stremio().logged_in() ? "Stremio is signed in. " + std::string(ui::prompt_name(ui::Prompt::Options)) + " signs it out."
+									 : "Stremio is not connected. " + std::string(ui::prompt_name(ui::Prompt::Accept)) + " opens sign-in.";
 #else
 		status_ = stremio().logged_in() ? std::string("Stremio is signed in. ") +
 						ui::prompt_name(ui::Prompt::Options) + " signs it out."
@@ -463,14 +463,14 @@ void ConnectedServicesScreen::remove_selected() {
 	const Row *row = selected_row();
 	if (!row) return;
 	if (row->kind != Kind::SERVER) {
-		status_ = row->kind == Kind::STREMIO ? "Sign out of Stremio with Options; its account is not removed here."
+		status_ = row->kind == Kind::STREMIO ? "Sign out of Stremio with " + std::string(ui::prompt_name(ui::Prompt::Options)) + "; its account is not removed here."
 											 : "There is nothing to remove on this row.";
 		status_is_error_ = false;
 		return;
 	}
 	if (remove_armed_ <= 0) {
 		remove_armed_ = REMOVE_CONFIRM_SECONDS;
-		status_ = "Press Triangle again to remove " + row->label;
+		status_ = "Press " + std::string(ui::prompt_name(ui::Prompt::Triangle)) + " again to remove " + row->label;
 		status_is_error_ = false;
 		return;
 	}
@@ -517,7 +517,7 @@ void ConnectedServicesScreen::test_selected() {
 	const Row *row = selected_row();
 	if (!row) return;
 	if (row->kind == Kind::ADD) {
-		status_ = "Add a server first; Options then checks its session.";
+		status_ = "Add a server first; " + std::string(ui::prompt_name(ui::Prompt::Options)) + " then checks its session.";
 		status_is_error_ = false;
 		return;
 	}
@@ -544,7 +544,7 @@ void ConnectedServicesScreen::test_selected() {
 void ConnectedServicesScreen::sign_out_stremio() {
 	if (!stremio().logged_in()) {
 #if defined(STREMIO_PS4)
-		status_ = "Stremio is not connected. Cross opens sign-in.";
+		status_ = "Stremio is not connected. " + std::string(ui::prompt_name(ui::Prompt::Accept)) + " opens sign-in.";
 #else
 		status_ = "Stremio is not connected. " + ui::prompt_name(ui::Prompt::Accept) + " opens sign-in.";
 #endif

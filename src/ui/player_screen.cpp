@@ -35,6 +35,22 @@ const double SEEK_STEP = 10.0;
 const double SEEK_APPLY_DELAY = 0.6; // wait for more presses before seeking
 const double OVERLAY_HIDE = 4.0;
 const double REPORT_EVERY = 1.0;
+const double PROGRESS_STALL = 15.0; // seconds of a frozen clock before a source is called stalled
+const double OPENING_TIMEOUT = 20.0; // seconds before a source that never opens is abandoned
+
+#if !defined(STREMIO_PS4)
+// Pointer targets in the player: the Audio & subtitles panel, the stats
+// overlay and the HUD hint chips. They sit between the rail ids (900000) and
+// the text menu ids (940000), like the quick menu (920000).
+const int MOUSE_MENU_SUB_BASE = 930000;
+const int MOUSE_MENU_AUDIO_BASE = 931000;
+const int MOUSE_MENU_TAB_BASE = 932000;
+const int MOUSE_MENU_CLOSE = 932999;
+const int MOUSE_STATS_CLOSE = 933000;
+const int MOUSE_STATS_PREV = 933001;
+const int MOUSE_STATS_NEXT = 933002;
+const int MOUSE_HUD_HINT_BASE = 934000;
+#endif
 
 // Numeric codec identity for the sanitized export: 1 H.264, 2 HEVC, 3 AV1,
 // 4 VP9, 5 other. The human-readable codec stays in the platform log.
@@ -174,6 +190,7 @@ void PlayerScreen::open_source(double resume) {
 	recovery_error_.clear();
 	playback_format_ = {};
 	playback_format_known_ = false;
+	opening_time_ = 0;
 	format_probe_at_ = 0;
 	format_recorded_ = false;
 	stats_ = {};
@@ -209,11 +226,17 @@ void PlayerScreen::export_diagnostics(const char *message) {
 	toast_.show(saved ? message : "Could not export diagnostics", !saved);
 }
 
-bool PlayerScreen::try_fallback(bool force) {
+bool PlayerScreen::try_fallback(bool force, const char *why) {
 	if (next_fallback_ >= args_.fallback.size() || (!force && !player_->can_retry())) return false;
 	resume_ = std::max(resume_, player_->position());
 	const size_t index = next_fallback_++;
+	const std::string failed = args_.stream.name.empty() ? args_.stream.addon_name : args_.stream.name;
 	args_.stream = args_.fallback[index];
+	// 2.0.10: name the source that failed, the one tried next and why, so a
+	// fallback can be read from the log without guessing.
+	platform::log("fallback: try %zu/%zu from='%s' to='%s' addon='%s' why='%s' resume=%.1fs errors='%s'", index + 1,
+			args_.fallback.size(), failed.c_str(), args_.stream.name.c_str(), args_.stream.addon_name.c_str(),
+			why ? why : "", resume_, player_->error().c_str());
 	if (index < args_.fallback_media_source_ids.size()) args_.media_source_id = args_.fallback_media_source_ids[index];
 	if (index < args_.fallback_play_methods.size()) args_.media_play_method = args_.fallback_play_methods[index];
 	// An in-flight subtitle reply for the old source must not update this one.
@@ -269,13 +292,100 @@ void PlayerScreen::seek_to(float fraction) {
 	show_overlay();
 }
 
-void PlayerScreen::mouse_hover(int) {
+void PlayerScreen::mouse_hover(int target) {
+#if !defined(STREMIO_PS4)
+	if (show_stats_) return; // the stats overlay has its own buttons
+	if (menu_open_) {
+		// Moving over a row of the panel highlights that row, so a click
+		// chooses what is under the pointer.
+		if (target >= MOUSE_MENU_SUB_BASE && target < MOUSE_MENU_SUB_BASE + 1000) {
+			menu_column_ = 0;
+			columns_[0].selected = target - MOUSE_MENU_SUB_BASE;
+		} else if (target >= MOUSE_MENU_AUDIO_BASE && target < MOUSE_MENU_AUDIO_BASE + 1000) {
+			menu_column_ = 1;
+			columns_[1].selected = target - MOUSE_MENU_AUDIO_BASE;
+		}
+		return;
+	}
+	hint_hover_ = target >= MOUSE_HUD_HINT_BASE && target < MOUSE_HUD_HINT_BASE + 16 ? target - MOUSE_HUD_HINT_BASE : -1;
+#else
+	(void)target;
+#endif
 	// Over the picture there is no target, so the pointer alone brings the
 	// controls back: the overlay never needs a key press to appear.
 	show_overlay();
 }
 
-bool PlayerScreen::mouse_click(int) {
+bool PlayerScreen::mouse_click(int target) {
+#if !defined(STREMIO_PS4)
+	if (show_stats_) {
+		// 2.0.10: the stats page closes and changes page with the pointer too.
+		if (target == MOUSE_STATS_CLOSE) show_stats_ = false;
+		else if (target == MOUSE_STATS_NEXT) {
+			stats_page_ = (stats_page_ + 1) % 4;
+			next_stats_ = 0;
+		} else if (target == MOUSE_STATS_PREV) {
+			stats_page_ = (stats_page_ + 3) % 4;
+			next_stats_ = 0;
+		}
+		return false; // nothing under the overlay may pause or seek
+	}
+	if (menu_open_) {
+		// 2.0.10: rows, language tabs and Close of Audio & subtitles are real
+		// targets. Before this, the panel could only be driven by keys.
+		if (target >= MOUSE_MENU_SUB_BASE && target < MOUSE_MENU_SUB_BASE + 1000) {
+			const int row = target - MOUSE_MENU_SUB_BASE;
+			if (row >= 0 && row < (int)sub_rows_.size()) {
+				menu_column_ = 0;
+				columns_[0].selected = row;
+				choose_subtitle(sub_options_[sub_rows_[row]], true);
+				menu_open_ = false;
+			}
+		} else if (target >= MOUSE_MENU_AUDIO_BASE && target < MOUSE_MENU_AUDIO_BASE + 1000) {
+			const int row = target - MOUSE_MENU_AUDIO_BASE;
+			if (row >= 0 && row < (int)audio_tracks_.size()) {
+				menu_column_ = 1;
+				columns_[1].selected = row;
+				choose_audio(audio_tracks_[row].id, true);
+				menu_open_ = false;
+			}
+		} else if (target >= MOUSE_MENU_TAB_BASE && target < MOUSE_MENU_TAB_BASE + 1000) {
+			const int tab = target - MOUSE_MENU_TAB_BASE;
+			if (tab >= 0 && tab < (int)sub_tabs_.size()) {
+				show_language_tab(tab);
+				menu_column_ = 0;
+				columns_[0].selected = sub_rows_.size() > 1 ? 1 : 0;
+			}
+		} else if (target == MOUSE_MENU_CLOSE || target < 0) {
+			menu_open_ = false;
+		}
+		return false;
+	}
+	if (target >= MOUSE_HUD_HINT_BASE && target < MOUSE_HUD_HINT_BASE + 16) {
+		const int hint = target - MOUSE_HUD_HINT_BASE;
+		const int action = hint >= 0 && hint < (int)hud_actions_.size() ? hud_actions_[hint] : -1;
+		show_overlay();
+		switch (action) {
+			case 0: player_->state() == VideoPlayer::PAUSED ? player_->play() : player_->pause(); break;
+			case 1: queue_seek(SEEK_STEP); break; // the Seek chip steps forward like Right
+			case 2: open_menu(); break;
+			case 3:
+				aspect_ = (aspect_ + 1) % ASPECT_COUNT;
+				write_pref(PREF_ASPECT, ASPECTS[aspect_].name);
+				toast_.show(std::string("Aspect ratio: ") + ASPECTS[aspect_].name);
+				break;
+			case 4:
+				show_stats_ = true;
+				stats_page_ = 0;
+				next_stats_ = 0;
+				refresh_stats();
+				break;
+			case 5: exit(); break;
+			default: break;
+		}
+		return false;
+	}
+#endif
 	if (menu_open_) return false;
 	// A press on the bar starts a seek, not a pause.
 	if (bar_drag_) return false;
@@ -283,11 +393,17 @@ bool PlayerScreen::mouse_click(int) {
 	return true; // the player's own play/pause runs, exactly as Enter does
 }
 
-void PlayerScreen::mouse_down(int, float x, float y) {
+void PlayerScreen::mouse_down(int target, float x, float y) {
 	if (std::getenv("PRISM_MOUSE_LOG")) {
 		platform::log("player mouse down %.0f,%.0f bar %.0f,%.0f w %.0f overlay %.2f", x, y, bar_x_, bar_y_, bar_w_, overlay_);
 	}
-	if (menu_open_ || overlay_ < 0.05f || bar_w_ <= 0) return;
+#if !defined(STREMIO_PS4)
+	// Over the panel, the stats page or a hint chip the press is not a seek.
+	if (show_stats_ || menu_open_ || target >= MOUSE_HUD_HINT_BASE) return;
+#else
+	(void)target;
+#endif
+	if (overlay_ < 0.05f || bar_w_ <= 0) return;
 	if (y < bar_y_ - S(14) || y > bar_y_ + S(26)) return;
 	if (x < bar_x_ || x > bar_x_ + bar_w_) return;
 	bar_drag_ = true;
@@ -404,7 +520,7 @@ bool PlayerScreen::advance() {
 	advance_deadline_ = platform::now() + 20.0;
 	advance_timeout_ = [this] {
 		advancing_ = false;
-		recovery_error_ = "The server timed out while finding the next episode. Press Circle to go back.";
+		recovery_error_ = "The server timed out while finding the next episode. Press " + std::string(ui::prompt_name(ui::Prompt::Back)) + " to go back.";
 		toast_.show(recovery_error_, true);
 	};
 	show_overlay();
@@ -423,7 +539,7 @@ bool PlayerScreen::advance() {
 				advancing_ = false;
 				advance_timeout_ = {};
 				if (error == "This was the last episode.") { exit(); return; }
-				recovery_error_ = "Could not start the next episode: " + error + " Press Circle to go back.";
+				recovery_error_ = "Could not start the next episode: " + error + " Press " + std::string(ui::prompt_name(ui::Prompt::Back)) + " to go back.";
 				toast_.show(error, true);
 			},
 			args_.series_meta_id);
@@ -754,8 +870,31 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			return;
 		}
 	}
+	// 2.0.10: a source that never leaves OPENING (a dead HLS URL or a stalled
+	// server handshake) used to wait for ever. After 20 s it is abandoned like a
+	// failed source and the next ranked one is tried.
+	if (recovery_error_.empty() && state == VideoPlayer::OPENING) {
+		opening_time_ += dt;
+		if (opening_time_ >= OPENING_TIMEOUT) {
+			opening_time_ = 0;
+			platform::log("playback: opening timed out after %.0f s (source %d), trying the next source",
+					OPENING_TIMEOUT, static_cast<int>(args_.stream.source));
+			player_->pause();
+			history_.record(args_.stream, hardware_, false, playback_format_);
+			outcome_recorded_ = true;
+			if (try_fallback(true, "opening timed out")) return;
+			if (exhaust_provider()) return;
+			recovery_error_ = "This source did not start within " + std::to_string((int)OPENING_TIMEOUT) +
+					" s. Press " + std::string(ui::prompt_name(ui::Prompt::Back)) + " to choose another stream.";
+		}
+	} else {
+		opening_time_ = 0;
+	}
 	if (state == VideoPlayer::FAILED && !(pressed & platform::BUTTON_BACK)) {
-		if (try_fallback(true)) return;
+		const std::string error = player_->error();
+		if (try_fallback(true, error.empty() ? "playback failed" : error.c_str())) return;
+		platform::log("fallback: none left (%zu tried), source='%s' error='%s'", next_fallback_,
+				args_.stream.name.c_str(), error.c_str());
 		if (exhaust_provider()) return;
 	}
 
@@ -778,7 +917,7 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 					(unsigned long long)player_->presented_frames(), player_->position(),
 					static_cast<int>(args_.stream.source));
 			player_->pause();
-			if (try_fallback(true)) return;
+			if (try_fallback(true, "stalled at the start")) return;
 			if (exhaust_provider()) return;
 			recovery_error_ = "This stream stopped after its first frame. Audio was stopped.";
 		}
@@ -816,15 +955,48 @@ void PlayerScreen::update(double dt, uint32_t pressed) {
 			player_->pause();
 			history_.record(args_.stream, hardware_, false, format);
 			outcome_recorded_ = true;
-			if (try_fallback(true)) return;
+			if (try_fallback(true, "no video frame")) return;
 			if (exhaust_provider()) return;
 			recovery_error_ = "The stream reports " + (format.video.empty() ? std::string("a video") : format.video) +
 					" video, but no new video frame was presented for " + std::to_string(waited) +
 					" s. Audio was stopped. " +
-					(args_.provider_id.empty() ? "Press Circle to choose another stream." : "Press Circle to go back.");
+					(args_.provider_id.empty() ? "Press " + std::string(ui::prompt_name(ui::Prompt::Back)) + " to choose another stream."
+							: "Press " + std::string(ui::prompt_name(ui::Prompt::Back)) + " to go back.");
 		}
 	} else if (recovery_error_.empty()) {
 		video_watchdog_.reset(); // pause/opening: wait the full timeout again
+	}
+	// 2.0.10: mid-play stall watchdog. A blocked read (an HLS segment, a dead
+	// server connection) freezes the picture and the clock without an error or a
+	// BUFFERING state. If PLAYING reports no forward progress for 15 s, treat the
+	// source as stalled and try the next ranked one. Paused, opening, buffering
+	// and a pending seek reset the timer, so normal pauses never trigger it.
+	if (recovery_error_.empty() && state == VideoPlayer::PLAYING && pending_seek_ < 0 &&
+			player_->presented_frames() >= 1) {
+		const double pos = player_->position();
+		if (progress_pos_ < 0 || pos > progress_pos_ + 0.05 || pos < progress_pos_ - 0.5) {
+			progress_pos_ = pos;
+			stalled_progress_ = 0;
+		} else {
+			stalled_progress_ += dt;
+			if (stalled_progress_ >= PROGRESS_STALL) {
+				platform::log("playback: no progress for %.0f s at %.1f s (source %d), trying the next source",
+						stalled_progress_, pos, static_cast<int>(args_.stream.source));
+				stalled_progress_ = 0;
+				progress_pos_ = -1;
+				player_->pause();
+				history_.record(args_.stream, hardware_, false, playback_format_);
+				outcome_recorded_ = true;
+				if (try_fallback(true, "playback stopped moving")) return;
+				if (exhaust_provider()) return;
+				recovery_error_ = "Playback stopped moving for " + std::to_string((int)PROGRESS_STALL) +
+						" s and no other source could play this title. Press " +
+						std::string(ui::prompt_name(ui::Prompt::Back)) + " to go back.";
+			}
+		}
+	} else {
+		progress_pos_ = -1;
+		stalled_progress_ = 0;
 	}
 	if (!recovery_error_.empty()) {
 		if (pressed & platform::BUTTON_BACK) {
@@ -1032,8 +1204,12 @@ void PlayerScreen::draw_stats(Renderer &r) {
 				{ "Seek recovery", stats_.seek_recovery_ms > 0 ? video::ms_label(stats_.seek_recovery_ms) : "n/a" },
 				{ "Source status", player_->source_status().empty() ? "n/a" : player_->source_status() },
 				{ "Last error", player_->error().empty() ? "none" : player_->error() },
-				{ "Report", "Triangle exports a sanitized file" },
+				{ "Report", std::string(ui::prompt_name(ui::Prompt::Triangle)) + " exports a sanitized file" },
+#if defined(STREMIO_PS4)
 				{ "Note", "Press R3 to close" },
+#else
+				{ "Note", "Press I to close, or click Close" },
+#endif
 			};
 			break;
 	}
@@ -1042,7 +1218,24 @@ void PlayerScreen::draw_stats(Renderer &r) {
 	r.rounded_rect(x, y, w, h, S(18), rgb(0x000000, 0.88f));
 	r.text(fonts_.page_header, "Stats for nerds", x + S(28), y + S(48), theme::BASE_CONTENT);
 	const std::string page = std::string(pages[stats_page_]) + "   " + std::to_string(stats_page_ + 1) + "/4";
+#if !defined(STREMIO_PS4)
+	// 2.0.10: page arrows and Close are buttons on the stats page itself, so it
+	// works with the pointer. The keyboard (I, Q / E, T) still works as before.
+	const float close_w = S(110);
+	const float close_x = x + w - S(28) - close_w;
+	r.rounded_rect(close_x, y + S(20), close_w, S(44), theme::radius_selector(), mix(theme::BASE_300, theme::PRIMARY, 0.25f));
+	r.text(fonts_.body, "Close", close_x + (close_w - fonts_.body.measure("Close")) / 2, y + S(50), theme::BASE_CONTENT);
+	ui::mouse_target(MOUSE_STATS_CLOSE, close_x, y + S(20), close_w, S(44));
+	const float next_x = close_x - S(64), prev_x = next_x - S(52);
+	r.text(fonts_.body, "<", prev_x, y + S(50), theme::PRIMARY);
+	r.text(fonts_.body, ">", next_x, y + S(50), theme::PRIMARY);
+	ui::mouse_target(MOUSE_STATS_PREV, prev_x - S(10), y + S(20), S(48), S(44));
+	ui::mouse_target(MOUSE_STATS_NEXT, next_x - S(10), y + S(20), S(48), S(44));
+	const std::string arrow_page = page;
+	r.text(fonts_.body, arrow_page, prev_x - S(22) - fonts_.body.measure(arrow_page), y + S(50), theme::PRIMARY);
+#else
 	r.text(fonts_.body, page, x + w - fonts_.body.measure(page) - S(28), y + S(48), theme::PRIMARY);
+#endif
 	float row_y = y + S(100);
 	const float label_x = x + S(28), value_x = x + S(300), value_w = w - S(328);
 	for (const auto &row : rows) {
@@ -1050,7 +1243,11 @@ void PlayerScreen::draw_stats(Renderer &r) {
 		r.text(fonts_.body, fonts_.body.ellipsize(row.second, value_w), value_x, row_y, theme::BASE_CONTENT);
 		row_y += S(39);
 	}
+#if defined(STREMIO_PS4)
 	const std::string hint = "R3 close   L1/R1 page   Triangle export report";
+#else
+	const std::string hint = "I close   Q / E page   T export report   (or click Close and < >)";
+#endif
 	r.text(fonts_.small, hint, x + S(28), y + h - S(24), theme::BASE_CONTENT_MUTED);
 }
 
@@ -1087,6 +1284,15 @@ void PlayerScreen::draw_menu(Renderer &r) {
 	r.push(W / 2, H / 2, 1.0f, menu_); // fades in and out as a whole
 	r.rect(panel_x(), 0, panel_w(), H, theme::BASE_100.with_alpha(0.94f));
 	r.text(fonts_.page_header, "Audio & subtitles", col_sub_x(), S(96), theme::BASE_CONTENT);
+#if !defined(STREMIO_PS4)
+	// A visible Close button on the panel, next to the clickable rows and tabs.
+	const float panel_close_w = S(110);
+	const float panel_close_x = panel_x() + panel_w() - S(48) - panel_close_w;
+	r.rounded_rect(panel_close_x, S(58), panel_close_w, S(44), theme::radius_selector(),
+			mix(theme::BASE_300, theme::PRIMARY, 0.25f));
+	r.text(fonts_.body, "Close", panel_close_x + (panel_close_w - fonts_.body.measure("Close")) / 2, S(88), theme::BASE_CONTENT);
+	ui::mouse_target(MOUSE_MENU_CLOSE, panel_close_x, S(58), panel_close_w, S(44));
+#endif
 
 	auto column = [&](int index, const char *title, float x, float w, float top,
 						  const std::vector<std::pair<std::string, std::string>> &rows, int active) {
@@ -1109,6 +1315,9 @@ void PlayerScreen::draw_menu(Renderer &r) {
 				r.text(fonts_.small, fonts_.small.ellipsize(rows[i].second, tw), tx, y + S(56), theme::BASE_CONTENT_MUTED);
 			}
 			r.pop();
+#if !defined(STREMIO_PS4)
+			ui::mouse_target((index == 0 ? MOUSE_MENU_SUB_BASE : MOUSE_MENU_AUDIO_BASE) + i, x, y, w, row_h());
+#endif
 		}
 		if (rows.empty()) r.text(fonts_.body, "None in this video", x, top + S(30), theme::BASE_CONTENT_MUTED);
 	};
@@ -1151,6 +1360,9 @@ void PlayerScreen::draw_menu(Renderer &r) {
 		for (int i = sub_tabs_first_; i <= last; i++) {
 			const LanguageTab &t = sub_tabs_[i];
 			ui::chip(r, fonts_.small, t.label, x, list_top() + lang_box_pad(), t.w + extra, lang_tab_h(), i == sub_tab_, 0.0f, theme::BASE_200);
+#if !defined(STREMIO_PS4)
+			ui::mouse_target(MOUSE_MENU_TAB_BASE + i, x, list_top() + lang_box_pad(), t.w + extra, lang_tab_h());
+#endif
 			x += t.w + extra + lang_tab_gap();
 		}
 	}
@@ -1159,7 +1371,7 @@ void PlayerScreen::draw_menu(Renderer &r) {
 	if (more_right) r.text(fonts_.body, ">", col_sub_x() + col_sub_w() + S(10), arrow_y, theme::BASE_CONTENT_MUTED);
 
 	std::vector<ui::Hint> hints = { { "\xC3\x97", "Select" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Column" } };
-	if (sub_tabs_.size() > 1) hints.push_back({ "L1 R1", "Language" });
+	if (sub_tabs_.size() > 1) hints.push_back({ "L1/R1", "Language" });
 	hints.push_back({ "\xE2\x97\x8B", "Close" });
 	ui::hints(r, fonts_.small, hints, col_sub_x(), H - S(52));
 	r.pop();
@@ -1247,12 +1459,23 @@ void PlayerScreen::draw(Renderer &r) {
 		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play / Pause" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Seek" },
 				{ "Options", "Audio & subtitles" }, { "\xE2\x96\xB3", "Aspect ratio" }, { "R3", "Stats" },
 				{ "\xE2\x97\x8B", "Back" } };
+		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, ty);
 #else
-		const std::vector<ui::Hint> hints = { { "\xC3\x97", "Play / Pause" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Seek" },
+		// 2.0.10: clickable HUD chips for the pointer. If the full row does not fit
+		// (high interface scale, small window) a shorter set is drawn instead of
+		// a row clipped off both sides. Each chip keeps its action in hud_actions_.
+		std::vector<ui::Hint> hint_buttons = { { "\xC3\x97", "Play / Pause" }, { "\xE2\x97\x80 \xE2\x96\xB6", "Seek" },
 				{ "Options", "Audio & subtitles" }, { "\xE2\x96\xB3", "Aspect ratio" }, { "I", "Stats" },
 				{ "\xE2\x97\x8B", "Back" } };
+		hud_actions_ = { 0, 1, 2, 3, 4, 5 };
+		if (ui::hint_buttons_width(fonts_.small, hint_buttons) > W - S(48)) {
+			hint_buttons = { { "\xC3\x97", "Pause" }, { "Options", "Audio" }, { "\xE2\x96\xB3", "Aspect" },
+					{ "I", "Stats" }, { "\xE2\x97\x8B", "Back" } };
+			hud_actions_ = { 0, 2, 3, 4, 5 };
+		}
+		const float hint_x = (W - ui::hint_buttons_width(fonts_.small, hint_buttons)) / 2;
+		ui::hint_buttons(r, fonts_.small, hint_buttons, hint_x, ty, MOUSE_HUD_HINT_BASE, hint_hover_);
 #endif
-		ui::hints(r, fonts_.small, hints, (W - ui::hints_width(fonts_.small, hints)) / 2, ty);
 		r.pop();
 	}
 

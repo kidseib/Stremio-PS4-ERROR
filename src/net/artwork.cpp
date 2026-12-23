@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <thread>
 
 namespace artwork {
 namespace {
@@ -32,12 +33,15 @@ struct State {
 	size_t bytes = 0;
 	uint64_t clock = 0;
 	bool loaded = false, dirty = false;
+	bool saving = false; // a background index write is in flight
 	double last_save = -1;
 };
 
 State &state() {
-	static State s;
-	return s;
+	// 2.0.10: heap-owned so the background index writer can never race a
+	// static destructor at process exit (the OS reclaims it).
+	static State *s = new State();
+	return *s;
 }
 
 std::string index_path() { return platform::data_dir() + "artwork-index.json"; }
@@ -183,16 +187,52 @@ void init() {
 }
 
 void flush() {
-	// At most one index write a second, on the main thread; downloading workers
-	// only mark the index dirty. A full serialization per picture would stall
-	// the loop and fight the workers for the one lock.
+	// 2.0.10: at most one index write a second, and the serialization and file
+	// write run on a worker thread. The old flush built the JSON of every
+	// cached picture and wrote the file on the UI thread, once a second, while
+	// holding the artwork lock that image workers also need. A picture saved
+	// just marks the index dirty; the next second's flush picks it up.
 	State &s = state();
-	threads::Lock guard(s.lock);
-	if (!s.dirty) return;
-	const double now = platform::now();
-	if (s.last_save >= 0 && now - s.last_save < 1.0) return;
-	s.last_save = now;
-	save_locked();
+	std::map<std::string, Entry> by_key;
+	std::map<std::string, std::string> by_id;
+	{
+		threads::Lock guard(s.lock);
+		if (!s.dirty || s.saving) return;
+		const double now = platform::now();
+		if (s.last_save >= 0 && now - s.last_save < 1.0) return;
+		s.last_save = now;
+		s.dirty = false;
+		s.saving = true;
+		by_key = s.by_key;
+		by_id = s.by_id;
+	}
+	std::thread([by_key = std::move(by_key), by_id = std::move(by_id)]() {
+		Json root = Json::object();
+		root.set("v", 1);
+		Json entries = Json::object();
+		for (const auto &kv : by_key) {
+			Json e = Json::object();
+			e.set("url", kv.second.url).set("title", kv.second.title).set("file", kv.second.file)
+					.set("bytes", (int64_t)kv.second.bytes).set("used", (int64_t)kv.second.used);
+			entries.set(kv.first, e);
+		}
+		Json ids = Json::object();
+		for (const auto &kv : by_id) ids.set(kv.first, kv.second);
+		root.set("entries", entries).set("ids", ids);
+		// Write a temporary file and swap it in, so a crash or exit mid-write
+		// cannot leave a truncated artwork index behind.
+		const std::string path = index_path();
+		const std::string temporary = path + ".tmp";
+		bool ok = platform::write_file(temporary, root.dump()) && platform::replace_file(temporary, path);
+		if (!ok) platform::remove_file(temporary);
+		State &st = state();
+		{
+			threads::Lock guard(st.lock);
+			st.saving = false;
+			if (!ok) st.dirty = true;
+		}
+		if (!ok) platform::log("artwork: could not write the cache index");
+	}).detach();
 }
 
 size_t cached_count() {

@@ -26,6 +26,22 @@ Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alph
 
 Use the [releases page](../../releases) to download a package. New builds include the channel and version in the filename, for example `prism-ps4-alpha-1.2.0.pkg`. Historical builds retain their preview numbers and tags for rollback. Title ID `PRSM00001` and the internal PS4 install version are independent of the public channel numbering.
 
+2.0.10 fixes the PC build's interface, mouse, lag and Play Best faults. The
+interface scale slider now clicks where its handle is drawn, 4K/high-scale text
+uses a larger font atlas with small row updates, fixed 1080/1920 positions and
+clipped lines are fixed, and PC status text no longer says "Cross" or
+"Square". Arrow keys in a text field no longer move focus or change filters.
+The quick menu, player Audio & subtitles panel, stats page and HUD hints work
+with the mouse, the Back edge goes Back without opening the card under it, and
+hover no longer pulls focus back while scrolling. Lag fixes: the auto-update
+file is no longer read every frame, the artwork index is written on a worker
+thread, Windows no longer writes every log line to stderr and the debugger, and
+the extra post-vsync frame sleep is gone. Play Best no longer applies PS4
+1080p limits on a PC, looks at all sources even when filters are set, retries
+up to four next-best sources by default (failures expire after six hours), and
+logs the pick, score, reason and each fallback; a 15 s no-progress watchdog
+tries the next source.
+
 2.0.9 fixes the wrong Jellyfin show: a server item that carries another show's
 IMDb id is no longer merged into a card or played, and a card pinned to the
 server keeps its own title and episodes even when an add-on knows that id as a

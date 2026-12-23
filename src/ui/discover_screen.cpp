@@ -562,6 +562,10 @@ void DiscoverScreen::draw_menu(Renderer &r) {
 
 #if !defined(STREMIO_PS4)
 void DiscoverScreen::mouse_hover(int target) {
+	if (card_menu_.active()) {
+		card_menu_.mouse_hover(target);
+		return;
+	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		menu_open_ = false;
 		zone_ = BAR;
@@ -589,6 +593,10 @@ void DiscoverScreen::mouse_hover(int target) {
 }
 
 bool DiscoverScreen::mouse_click(int target) {
+	if (card_menu_.active()) {
+		card_menu_.mouse_click(target);
+		return false;
+	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
 		// Open the page now. Waiting for the main loop to replay the click as

@@ -797,6 +797,7 @@ void QuickMenu::open(std::vector<Item> items) {
         items_ = std::move(items);
         selected_ = 0;
         active_ = !items_.empty();
+        choose_pending_ = false;
         anim_ = 0;
         focus_.assign(items_.size(), 0.0f);
 }
@@ -804,6 +805,13 @@ void QuickMenu::open(std::vector<Item> items) {
 int QuickMenu::update(double dt, uint32_t pressed) {
         if (!active_) return -1;
         anim_ = std::min(1.0f, anim_ + (float)dt * 7.0f);
+        if (choose_pending_) {
+                choose_pending_ = false;
+                const int index = selected_;
+                const bool enabled = index >= 0 && index < (int)items_.size() && items_[(size_t)index].enabled;
+                close();
+                return enabled ? index : -1;
+        }
         focus_.resize(items_.size(), 0.0f);
         if (pressed & platform::BUTTON_BACK) {
                 close();
@@ -830,6 +838,11 @@ void QuickMenu::draw(Renderer &r, Fonts &fonts) const {
         const float h = header + (float)items_.size() * (item_h + gap) + pad;
         const float screen_w = theme::canvas_w(), screen_h = theme::canvas_h();
         const float x = screen_w - w - S(56), y = (screen_h - h) / 2;
+#if !defined(STREMIO_PS4)
+        // Backdrop first, rows after: the last target registered wins, so a row
+        // on top of the backdrop is what the pointer hits there.
+        mouse_target(MOUSE_BASE, 0, 0, screen_w, screen_h);
+#endif
         r.push(screen_w / 2, screen_h / 2, 1.0f, anim_);
         r.rounded_rect(x - 2, y - 2, w + 4, h + 4, theme::radius_box() + 2,
                         mix(theme::BASE_100, theme::PRIMARY, 0.45f).with_alpha(0.85f));
@@ -849,9 +862,32 @@ void QuickMenu::draw(Renderer &r, Fonts &fonts) const {
                         ui::badge(r, fonts.small, "On", x + w - pad - ui::badge_width(fonts.small, "On"), iy + S(15),
                                         theme::ACCENT, theme::ACCENT_CONTENT);
                 }
+#if !defined(STREMIO_PS4)
+                mouse_target(MOUSE_BASE + 1 + (int)i, x + S(10), iy, w - S(20), item_h);
+#endif
                 iy += item_h + gap;
         }
         r.pop();
 }
+
+#if !defined(STREMIO_PS4)
+void QuickMenu::mouse_hover(int target) {
+        if (!active_) return;
+        const int index = target - MOUSE_BASE - 1;
+        if (index >= 0 && index < (int)items_.size()) selected_ = index;
+}
+
+bool QuickMenu::mouse_click(int target) {
+        if (!active_) return false;
+        const int index = target - MOUSE_BASE - 1;
+        if (index >= 0 && index < (int)items_.size()) {
+                selected_ = index;
+                if (items_[(size_t)index].enabled) choose_pending_ = true;
+        } else {
+                close(); // the backdrop or anything outside the menu dismisses it
+        }
+        return true;
+}
+#endif
 
 } // namespace ui

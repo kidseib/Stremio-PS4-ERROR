@@ -65,18 +65,32 @@ std::string DisplaySettingsScreen::scale_text() const {
 
 // Saves the choice in this profile, with the profile's other settings. The
 // live size is already applied; a write failure only costs the restart value.
-void DisplaySettingsScreen::apply_scale(int percent) {
+void DisplaySettingsScreen::save_scale() {
+	profile_controls::Settings settings = profile_controls::current();
+	settings.ui_scale = theme::ui_scale_chosen();
+	if (!profile_controls::save(settings)) status_ = "Could not save the interface scale for this profile.";
+	else if (theme::ui_scale_chosen() == theme::UI_SCALE_AUTO) status_ = "Interface scale: Auto (fits the window)";
+	else status_ = "Interface scale: " + std::to_string(theme::ui_scale_chosen()) + "%";
+}
+
+void DisplaySettingsScreen::apply_scale(int percent, bool persist) {
 	const int before = theme::ui_scale_chosen();
 	theme::set_ui_scale(percent);
 	if (theme::ui_scale_chosen() == before) return;
 	// One call rebuilds every font at the new pixel size, so text is drawn at
 	// the new size (crisp) instead of being stretched from the old atlas.
 	fonts_.resize();
-	profile_controls::Settings settings = profile_controls::current();
-	settings.ui_scale = theme::ui_scale_chosen();
-	if (!profile_controls::save(settings)) status_ = "Could not save the interface scale for this profile.";
-	else if (theme::ui_scale_chosen() == theme::UI_SCALE_AUTO) status_ = "Interface scale: Auto (fits the window)";
-	else status_ = "Interface scale: " + std::to_string(theme::ui_scale_chosen()) + "%";
+	if (persist) {
+		save_pending_ = false;
+		save_scale();
+	} else {
+		// While the pointer is dragging, the profile write waits for mouse_up:
+		// one save per drag instead of one per 5% step.
+		save_pending_ = true;
+		status_ = theme::ui_scale_chosen() == theme::UI_SCALE_AUTO
+				? std::string("Interface scale: Auto (fits the window)")
+				: "Interface scale: " + std::to_string(theme::ui_scale_chosen()) + "%";
+	}
 }
 
 void DisplaySettingsScreen::step_scale(int steps) {
@@ -154,20 +168,27 @@ void DisplaySettingsScreen::mouse_down(int target, float x, float y) {
 	dragging_ = true;
 	drag_x_ = track_x_;
 	drag_w_ = track_w_;
-	apply_scale(percent_at(x));
+	apply_scale(percent_at(x), false);
 }
 
 void DisplaySettingsScreen::mouse_drag(int target, float x, float y) {
 	(void)target;
 	(void)y;
-	if (dragging_) apply_scale(percent_at(x));
+	if (dragging_) apply_scale(percent_at(x), false);
 }
 
 void DisplaySettingsScreen::mouse_up(int target, float x, float y) {
 	(void)target;
 	(void)x;
 	(void)y;
-	if (dragging_) status_ = "Interface scale: " + scale_text();
+	if (dragging_) {
+		if (save_pending_) {
+			save_pending_ = false;
+			save_scale();
+		} else {
+			status_ = "Interface scale: " + scale_text();
+		}
+	}
 	dragging_ = false;
 }
 
@@ -265,7 +286,12 @@ void DisplaySettingsScreen::draw(Renderer &r) {
 		}
 		const int chosen = theme::ui_scale_chosen();
 		if (chosen != theme::UI_SCALE_AUTO) {
-			const float fraction = (float)theme::ui_scale_position(chosen) / (float)(theme::UI_SCALE_POSITIONS - 1);
+			// 2.0.10: the handle sits on the step its value selects. Position 1 is
+			// 75% (the left end of the track) and the last position is 200% (the
+			// right end); the old / (count - 1) divided by one step too many, so a
+			// click on the handle selected a value up to 5% away from the one drawn.
+			const float fraction = (float)(theme::ui_scale_position(chosen) - 1) /
+					(float)(theme::UI_SCALE_POSITIONS - 2);
 			const float hx = track_x_ + track_w_ * fraction;
 			r.rounded_rect(track_x_, track_y_ - th / 2, std::max(th, hx - track_x_), th, th / 2, theme::PRIMARY);
 			r.rounded_rect(hx - S(11), track_y_ - S(11), S(22), S(22), S(11), theme::PRIMARY);

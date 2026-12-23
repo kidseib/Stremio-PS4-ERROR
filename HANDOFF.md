@@ -1105,6 +1105,77 @@ cancelled the Play Best wait in the same frame — the wait now ignores the pres
 that started it. Both were found by the CI build and by retesting, and both are
 in the shipped package.
 
+## Windows UI, mouse, lag, Play Best (23 December 2026, 2.0.10)
+
+The owner reported on 2.0.9 that the PC build still had UI issues, mouse and
+keyboard control fighting, lag, and Play Best not always picking the best
+source or playing it back well. His PC is not reachable from here; the faults
+below were found in the shared code and the Windows-only paths.
+
+**UI / 4K.** The display scale handle was at `position / 26` while clicks use
+25 steps, so clicking the drawn handle picked a value up to 5% away; the handle
+now uses `(position - 1) / (positions - 2)`. Dragging saves the profile once on
+release instead of every step. Desktop font atlas is 2048×2048 (PS4 keeps
+1024) and only changed atlas rows are uploaded (`dirty_y0_`/`dirty_y1_`); at 4K
+and high scale the 1024 atlas cleared and re-uploaded mid-screen. Source picker,
+Server discovery and YouTube footers/toasts use `theme::canvas_h()/w()` instead
+of 1080/1920. Settings Home-rows description is ellipsized; the player HUD row
+switches to short chips when it does not fit. Hard-coded pad words in status
+text (Search, Home, Details, Library, Connected services, Jellyfin, Plex,
+YouTube, player stats) now use `ui::prompt_name()`.
+
+**Mouse / keys.** `platform_windows.cpp` now keeps Up/Down/Left/Right and the
+pad stick out of `held` while `g_text_active`; typing arrows no longer changed
+filters or selection. `main.cpp` calls `mouse_hover` only when `mouse.moved`,
+so scrolling under a still pointer does not pull focus back. The Back edge
+(`ui::MOUSE_BACK`) is handled once in the main loop as Back, and the rail-row
+shortcut is limited to ids below `ui::MOUSE_HINTS` (it used to swallow QuickMenu
+and player targets). `ui::QuickMenu` registers a backdrop and one target per
+row (`MOUSE_BASE = 920000`); `mouse_click` sets a pending choice that
+`update()` returns, so the existing per-screen action code is unchanged. Hooks
+added in Home, Discover, Library, Search, View All, Provider. `PlayerScreen`
+registers rows, language tabs, Close (`930000`–`932999`), stats Close/prev/next
+(`933000`–`933002`) and HUD hint chips (`934000+`); `mouse_down` no longer
+seeks under the panel or stats page. Windows-only mouse hooks are under
+`_WIN32` and were not compiled on this Linux host; CI compiles them.
+
+**Lag.** `update.cpp` caches `auto_update_enabled()` (was one file open per
+frame in `tick()`), checks `g_busy` first. `artwork::flush()` snapshots the
+index under the lock and serializes/writes on a detached worker thread (was a
+full JSON build and file write on the UI thread every second under the artwork
+lock). Windows `log()` keeps the flushed file line but only writes stderr and
+`OutputDebugStringA` with `PRISM_LOG_VERBOSE=1`. `present()` no longer sleeps
+to a 16 ms budget after `eglSwapInterval(1)`. Font atlas uploads use the dirty
+row band. `HomeScreen::hero_cache_` is capped at 32 titles. Jellyfin/Plex JSON
+parsing on the UI thread was found but left for the next pass.
+
+**Play Best / playback.** PS4 decoder limits (1080p, 45 fps, 20 Mbps, HDR,
+10-bit, AV1) in `assess_format()`, `credible()` and `dimension_height()` are
+now inside `#if defined(STREMIO_PS4)`; desktop uses
+`video::dimensions_supported` (≤3840×2160), and Jellyfin
+`direct_dimensions_safe()` / `direct_copy_score()` follow it. Jellyfin
+`choose_source()` no longer prefers a transcode over a desktop 4K direct copy
+(the transcode preference is inside the PS4 branch). `refilter()`'s
+`best_stream_` badge now calls `best_index()`, so the badge and Play Best agree. `best_index()`
+ranks all `streams_`, not only the filtered `visible_`. `Settings::fallback`
+defaults to true; `play()` takes `automatic` (true from Play Best) and builds
+up to four credible alternatives from all streams. Failure history expires
+after 6 h (`FailureMemory`). Logs: `play best: pick=… score=… reason=…`,
+`runner-up #2…`, `play: chosen …`, `play: next source=…`, `fallback: try N/M …
+why='<error>'`. Mid-play 15 s frozen-progress watchdog (`presented_frames() >=
+1`) and 20 s OPENING timeout in `PlayerScreen::update` call `try_fallback`;
+desktop FFmpeg queue is 12 frames / 2.5 s audio (PS4 6 / 1.0 s). The audio &
+subtitles hint row uses `L1/R1` (maps to `Q / E` on PC), the HUD Seek chip
+steps +10 s, and the artwork index is written to a `.tmp` file then swapped in.
+Not converted this pass: EpisodesScreen mouse hooks and read-only footer hints
+on Home, Details, Search, Settings and Source picker.
+
+Tests: 366 tests, 0 failed (new: `play_best_defaults_to_automatic_fallback`,
+`play_best_expires_an_old_failure`; 4K tests branched for desktop vs PS4).
+`tools/check_version.py`, `tools/check_sources.py`, `git diff --check` pass.
+Windows build is compiled and tested by CI only. Not verified: anything on the
+owner's PC/PS4, actual frame rate, or the Windows mouse hooks at runtime.
+
 ## Wrong Jellyfin show, connection log, Plex code and Settings keys (23 December 2026, 2.0.9)
 
 The owner reported on 2.0.8 that The Suite Life of Zack & Cody from Jellyfin

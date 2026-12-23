@@ -1,5 +1,8 @@
-// FreeType text: glyphs are rasterised on demand into a 1024x1024 atlas
-// texture (white, alpha = coverage) and drawn with the fpAlphaColor shader.
+// FreeType text: glyphs are rasterised on demand into an atlas texture (white,
+// alpha = coverage) and drawn with the fpAlphaColor shader. The atlas is
+// 1024x1024 on the PS4 and 2048x2048 on desktop: at 4K and high interface
+// scale the larger glyphs filled the 1024 atlas during one screen and cleared
+// it again and again, dropping text and re-uploading the atlas each time.
 //
 // Characters the font lacks come from fallback fonts (Noto: Arabic, Hebrew,
 // Indic, Thai, CJK...). Text that needs them is shaped with HarfBuzz and
@@ -103,6 +106,9 @@ private:
 	std::vector<uint8_t> pixels_; // CPU copy of the atlas (RGBA)
 	int pen_x_ = 1, pen_y_ = 1, row_height_ = 0;
 	bool dirty_ = false, cleared_ = false;
+	// The atlas rows changed since the last upload: only that band is sent to
+	// the GPU instead of the whole used part of the atlas.
+	int dirty_y0_ = 0, dirty_y1_ = 0;
 	unsigned generation_ = 0; // bumped when the atlas is cleared
 };
 

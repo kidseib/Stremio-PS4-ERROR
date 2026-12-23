@@ -50,8 +50,17 @@ namespace {
 // releases (e.g. 2160x1080) on the fast path.
 const int MAX_WIDTH = 2560;
 const int TEXTURE_ALIGN = 32; // frame rows are padded to this many pixels (see the converter)
+// 2.0.10: the desktop build keeps a deeper read-ahead (12 frames, 2.5 s of
+// audio) than the console, so a short network hiccup on an HLS or server
+// transcode does not drain the queue and freeze the picture. The PS4 keeps its
+// budgeted 6 frames / 1 s.
+#if defined(STREMIO_PS4)
 const size_t MAX_FRAMES = 6;
 const double MAX_QUEUED_AUDIO = 1.0; // seconds
+#else
+const size_t MAX_FRAMES = 12;
+const double MAX_QUEUED_AUDIO = 2.5; // seconds
+#endif
 const int RATE = 48000, CHANNELS = 2;
 const size_t THREAD_STACK = 1024 * 1024;
 const int AVIO_BUFFER = 256 * 1024;

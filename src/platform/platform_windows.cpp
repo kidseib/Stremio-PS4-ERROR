@@ -83,6 +83,7 @@ bool g_text_active = false;
 platform::Mouse g_mouse;
 bool g_fullscreen = false;
 bool g_quit = false;
+bool g_vsync = false; // eglSwapInterval(1) was accepted
 
 // Global cursor minus the window's own position: both numbers come from SDL, so
 // they are in the same space and stay right after the window is moved by another
@@ -229,6 +230,7 @@ bool init_egl(HWND window) {
 	}
 	eglGetError();
 	const EGLBoolean interval = eglSwapInterval(g_display, 1);
+	g_vsync = interval == EGL_TRUE;
 	if (gl_debug_enabled()) {
 		platform::log("GLDEBUG eglSwapInterval=%d eglError=0x%04X", interval ? 1 : 0, eglGetError());
 	}
@@ -624,11 +626,15 @@ bool poll(uint32_t &held) {
 	}
 	const Uint8 *k = SDL_GetKeyboardState(nullptr);
 	held = 0;
-	if (k[SDL_SCANCODE_UP]) held |= BUTTON_UP;
-	if (k[SDL_SCANCODE_DOWN]) held |= BUTTON_DOWN;
-	if (k[SDL_SCANCODE_LEFT]) held |= BUTTON_LEFT;
-	if (k[SDL_SCANCODE_RIGHT]) held |= BUTTON_RIGHT;
 	if (!g_text_active) {
+		// 2.0.10: in a text field the arrows edit the text (edit_key_of above)
+		// and must not also reach the screen as navigation. Before this they
+		// were left in `held`, so typing Left/Right moved the selection or
+		// changed a filter while the caret was in the field.
+		if (k[SDL_SCANCODE_UP]) held |= BUTTON_UP;
+		if (k[SDL_SCANCODE_DOWN]) held |= BUTTON_DOWN;
+		if (k[SDL_SCANCODE_LEFT]) held |= BUTTON_LEFT;
+		if (k[SDL_SCANCODE_RIGHT]) held |= BUTTON_RIGHT;
 		if (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_SPACE]) held |= BUTTON_ACCEPT;
 		if (k[SDL_SCANCODE_Q]) held |= BUTTON_L1;
 		if (k[SDL_SCANCODE_E]) held |= BUTTON_R1;
@@ -672,10 +678,13 @@ bool poll(uint32_t &held) {
 		const int deadzone = 16384;
 		const int stick_x = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTX);
 		const int stick_y = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTY);
-		if (stick_x <= -deadzone) held |= BUTTON_LEFT;
-		if (stick_x >= deadzone) held |= BUTTON_RIGHT;
-		if (stick_y <= -deadzone) held |= BUTTON_UP;
-		if (stick_y >= deadzone) held |= BUTTON_DOWN;
+		// A resting stick must not steer a screen while a text field has the keys.
+		if (!g_text_active) {
+			if (stick_x <= -deadzone) held |= BUTTON_LEFT;
+			if (stick_x >= deadzone) held |= BUTTON_RIGHT;
+			if (stick_y <= -deadzone) held |= BUTTON_UP;
+			if (stick_y >= deadzone) held |= BUTTON_DOWN;
+		}
 	}
 	int mx = 0, my = 0;
 	const Uint32 buttons = SDL_GetMouseState(&mx, &my);
@@ -919,12 +928,17 @@ void present() {
 		debug_window_capture("window_after_swap");
 		g_debug_done = true;
 	}
-	// Cap at 60 fps like the console build.
-	static auto last = std::chrono::steady_clock::now();
-	const auto frame = std::chrono::milliseconds(16);
-	const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - last);
-	if (elapsed < frame) SDL_Delay((Uint32)(frame - elapsed).count());
-	last = std::chrono::steady_clock::now();
+	// 2.0.10: when the swap really waits for the display's refresh (vsync is on
+	// in init), the old extra 16 ms sleep on top of it added judder on 60 Hz
+	// screens and held 120/144 Hz screens to 60 fps, so it is skipped. When the
+	// driver refused vsync, keep the cap so a frame cannot spin the CPU.
+	if (!g_vsync) {
+		static auto last = std::chrono::steady_clock::now();
+		const auto frame = std::chrono::milliseconds(16);
+		const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - last);
+		if (elapsed < frame) SDL_Delay((Uint32)(frame - elapsed).count());
+		last = std::chrono::steady_clock::now();
+	}
 }
 
 double now() {
@@ -976,10 +990,17 @@ void log(const char *fmt, ...) {
 			fflush(g_log);
 		}
 	}
-	fprintf(stderr, "[prism] %s\n", text);
-	OutputDebugStringA("[prism] ");
-	OutputDebugStringA(text);
-	OutputDebugStringA("\n");
+	// 2.0.10: the log file already has the line. Writing every line to stderr
+	// and the debugger as well cost three more formatted/converted writes per
+	// line on the UI thread under the same lock. Opt in when a console run
+	// wants them (PRISM_LOG_VERBOSE=1).
+	static const bool verbose = std::getenv("PRISM_LOG_VERBOSE") != nullptr;
+	if (verbose) {
+		fprintf(stderr, "[prism] %s\n", text);
+		OutputDebugStringA("[prism] ");
+		OutputDebugStringA(text);
+		OutputDebugStringA("\n");
+	}
 }
 
 unsigned int load_program(const char *vertex_name, const char *fragment_name) {

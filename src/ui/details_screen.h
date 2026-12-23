@@ -46,7 +46,9 @@ private:
 	void on_meta(const MetaItem &meta);
 	void load_streams(const std::string &video_id);
 	void resolve_youtube();
-	void play(size_t index, bool allow_native = false);
+	// `automatic` is true when Play Best chose the source: its next-best list
+	// is built even if the user turned Automatic fallback off.
+	void play(size_t index, bool allow_native = false, bool automatic = false);
 	// Play Best: the highest-ranked credible source, or a ranked manual list
 	// with the reason when nothing is credible.
 	void play_best();

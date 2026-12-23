@@ -32,6 +32,10 @@ bool g_result_newer = false;
 std::string g_result_text;
 double g_next_check = -1;
 std::string g_chosen_url;
+// 2.0.10: the auto-update choice is read once and cached. tick() runs every
+// frame, and reading and parsing auto_update.txt there was one file open per
+// frame, even during playback. set_auto_update_enabled() keeps the cache true.
+int g_auto_update = -1; // -1 unknown, 0 off, 1 on
 
 std::string auto_path() { return platform::data_dir() + "auto_update.txt"; }
 std::string stamp_path() { return platform::data_dir() + "update_check.txt"; }
@@ -238,13 +242,19 @@ bool newer(const std::string &candidate, const std::string &current) {
 }
 
 bool auto_update_enabled() {
+	if (g_auto_update >= 0) return g_auto_update == 1;
 	std::string text;
-	if (!platform::read_file(auto_path(), text)) return true; // on by default
-	std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-	return text.find("off") == std::string::npos;
+	bool on = true; // on by default
+	if (platform::read_file(auto_path(), text)) {
+		std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+		on = text.find("off") == std::string::npos;
+	}
+	g_auto_update = on ? 1 : 0;
+	return on;
 }
 
 void set_auto_update_enabled(bool on) {
+	g_auto_update = on ? 1 : 0;
 	platform::write_file(auto_path(), on ? "on\n" : "off\n");
 }
 
@@ -272,7 +282,7 @@ void tick(double now_seconds) {
 		g_next_check = now_seconds + 8.0;
 		return;
 	}
-	if (!auto_update_enabled() || g_busy) return;
+	if (g_busy || !auto_update_enabled()) return;
 	if (g_status.state == State::Available && !g_downloading && g_status.file.empty()) start_download();
 	if (now_seconds < g_next_check) return;
 	g_next_check = now_seconds + CHECK_EVERY_SECONDS;

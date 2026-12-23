@@ -150,7 +150,7 @@ void HomeScreen::rebuild_rows() {
 		err.key = "board-error";
 		err.title = "Catalog sync";
 		err.status = s.board_status().message;
-		if (!s.catalog_syncing()) err.status += " Press Square to retry.";
+		if (!s.catalog_syncing()) err.status += " Press " + ui::prompt_name(ui::Prompt::Square) + " to retry.";
 		err.status_is_error = !s.catalog_syncing();
 		rows.push_back(std::move(err));
 	}
@@ -235,7 +235,7 @@ void HomeScreen::rebuild_stremio_rows() {
 		err.key = "stremio-board-error";
 		err.title = "Catalog sync";
 		err.status = s.board_status().message;
-		if (!s.catalog_syncing()) err.status += " Press Square to retry.";
+		if (!s.catalog_syncing()) err.status += " Press " + ui::prompt_name(ui::Prompt::Square) + " to retry.";
 		err.status_is_error = !s.catalog_syncing();
 		rows.push_back(std::move(err));
 	}
@@ -741,6 +741,10 @@ const Card *HomeScreen::focused_card() const {
 const HomeScreen::Hero &HomeScreen::hero_for(const Card &c) {
 	auto it = hero_cache_.find(hero_key(c));
 	if (it != hero_cache_.end()) return it->second;
+	// 2.0.10: the hero cache holds the focused title's full meta (episodes
+	// included). Cap it so browsing hundreds of titles does not keep every one
+	// of them in memory for the whole session.
+	if (hero_cache_.size() >= 32) hero_cache_.erase(hero_cache_.begin());
 	Hero empty;
 	empty.meta.id = c.meta_id;
 	empty.meta.type = c.type;
@@ -754,7 +758,9 @@ const HomeScreen::Hero &HomeScreen::hero_for(const Card &c) {
 void HomeScreen::request_hero_meta(const Card &c) {
 	// draw() pre-fills the entry with what the card already knows, so the
 	// check is on the fetch state, not on the entry existing.
-	Hero &h = hero_cache_[hero_key(c)];
+	const std::string key = hero_key(c);
+	if (hero_cache_.size() >= 32 && hero_cache_.find(key) == hero_cache_.end()) hero_cache_.erase(hero_cache_.begin());
+	Hero &h = hero_cache_[key];
 	if (h.loaded || h.pending) return;
 	h.meta.id = c.meta_id;
 	h.meta.type = c.type;
@@ -1018,6 +1024,10 @@ const int HOME_MOUSE_CARD_BASE = 10000; // + row * 1000 + card
 }
 
 void HomeScreen::mouse_hover(int target) {
+	if (card_menu_.active()) {
+		card_menu_.mouse_hover(target);
+		return;
+	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		focus_row_ = -1;
 		user_moved_ = true;
@@ -1034,6 +1044,11 @@ void HomeScreen::mouse_hover(int target) {
 }
 
 bool HomeScreen::mouse_click(int target) {
+	if (card_menu_.active()) {
+		// The menu owns the click: its row is run by card_menu_.update().
+		card_menu_.mouse_click(target);
+		return false;
+	}
 	if (target >= tabs::TabBar::MOUSE_BASE) {
 		mouse_hover(target);
 		// Open the page now, as Select on that row would, instead of relying on

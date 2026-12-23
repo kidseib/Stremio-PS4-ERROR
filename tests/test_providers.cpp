@@ -1303,7 +1303,13 @@ TEST(jellyfin_choose_source_prefers_a_reliable_1080p_copy_over_4k) {
 
         // The same rule applies to fallbacks after the first copy fails.
         auto rest = jellyfin::fallback_sources(sources, false, "hd");
-        CHECK(rest.empty()); // never fall back to the raw 4K version
+#if defined(STREMIO_PS4)
+        CHECK(rest.empty()); // never fall back to the raw 4K version on the console
+#else
+        // 2.0.10: the desktop player decodes 4K, so the raw UHD copy is a valid fallback.
+        CHECK_EQ(rest.size(), size_t(1));
+        if (!rest.empty()) CHECK_EQ(rest[0].id, std::string("uhd"));
+#endif
 
         // DirectPlay still wins when the copies are otherwise comparable.
         MediaSource play = hd;
@@ -1547,6 +1553,7 @@ TEST(jellyfin_uhd_only_requires_transcode_even_with_gigabit_bitrate) {
     raw.direct_url = "https://server/uhd.mp4";
     raw.play_method = "DirectPlay";
     std::vector<MediaSource> sources{raw};
+#if defined(STREMIO_PS4)
     for (bool hardware : {false, true}) {
         CHECK(!jellyfin::choose_source(sources, hardware).source);
         CHECK(jellyfin::fallback_sources(sources, hardware, "other").empty());
@@ -1558,6 +1565,19 @@ TEST(jellyfin_uhd_only_requires_transcode_even_with_gigabit_bitrate) {
     CHECK(jellyfin::fallback_sources(sources, false, "uhd", true).empty());
     auto fallback = jellyfin::fallback_sources(sources, false, "other");
     CHECK(fallback.size() == 1 && fallback[0].direct_url.empty());
+#else
+    // 2.0.10: on desktop a 4K H.264 copy is direct-playable, not transcoded,
+    // even when the server also offers a transcode URL for it.
+    sources[0].transcoding_url = "https://server/master.m3u8";
+    for (bool hardware : {false, true}) {
+        auto choice = jellyfin::choose_source(sources, hardware);
+        CHECK(choice.source != nullptr);
+        CHECK(!choice.transcode);
+        if (choice.source) CHECK_EQ(choice.source->id, std::string("uhd"));
+        auto rest = jellyfin::fallback_sources(sources, hardware, "other");
+        CHECK(rest.size() >= 1);
+    }
+#endif
 }
 
 TEST(jellyfin_720p_does_not_fall_back_to_1080p_without_permission) {
@@ -1575,7 +1595,12 @@ TEST(jellyfin_720p_does_not_fall_back_to_1080p_without_permission) {
 TEST(jellyfin_parses_width_and_requests_bounded_width) {
     std::vector<jellyfin::MediaSource> sources;
     CHECK(jellyfin::parse_playback(R"({"MediaSources":[{"Id":"s","SupportsDirectPlay":true,"DirectStreamUrl":"/v","MediaStreams":[{"Type":"Video","Codec":"h264","Width":3840,"Height":1000}]}]})", sources));
-    CHECK(sources.size() == 1 && sources[0].width == 3840 && !sources[0].direct_dimensions_safe());
+    CHECK(sources.size() == 1 && sources[0].width == 3840);
+#if defined(STREMIO_PS4)
+    CHECK(!sources[0].direct_dimensions_safe());
+#else
+    CHECK(sources[0].direct_dimensions_safe()); // 2.0.10: 4K is safe on desktop
+#endif
     fake::reset();
     fake::handler = [](const http::Request &r) {
         const Json body = Json::parse(r.body);

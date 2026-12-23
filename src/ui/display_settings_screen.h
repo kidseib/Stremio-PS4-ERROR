@@ -39,7 +39,10 @@ private:
 	// One step of the slider, from the position the current value sits on.
 	void step_scale(int steps);
 	// Applies a percent (0 = Auto) at once: sizes, fonts, then this profile.
-	void apply_scale(int percent);
+	// `persist` false keeps the write for mouse_up, so a drag saves once.
+	void apply_scale(int percent, bool persist = true);
+	// Writes the current scale to this profile and updates the status line.
+	void save_scale();
 	// The percent the pointer is over on the track, using the geometry the
 	// draw last recorded (frozen while a drag is in progress).
 	int percent_at(float x) const;
@@ -54,6 +57,7 @@ private:
 	// Track geometry in canvas pixels, recorded by draw().
 	float track_x_ = 0, track_w_ = 1, track_y_ = 0;
 	bool dragging_ = false;
+	bool save_pending_ = false; // dragged scale not written to the profile yet
 	float drag_x_ = 0, drag_w_ = 1;
 	// The body scrolls when the scale makes it taller than the window.
 	float scroll_ = 0;
