@@ -8,6 +8,7 @@
 #include "../core/diagnostics.h"
 #include "../core/media_resolver.h"
 #include "../core/profile_controls.h"
+#include "../core/unified.h"
 #include "../providers/connection_store.h"
 #include "../providers/jellyfin.h"
 #include "../providers/provider.h"
@@ -240,6 +241,46 @@ void DetailsScreen::mouse_wheel(float delta) {
 void DetailsScreen::on_meta(const MetaItem &meta) {
 	has_meta_ = true;
 	meta_ = meta;
+	// A server card names its own item. When the id it carries points at a meta
+	// with a different show's name (the server's provider id belongs to another
+	// show), that meta is not this card's title: keep the card's own name,
+	// synopsis and year, and never list the other show's episodes or ask the
+	// add-ons for them. The card's server copy stays the playable source.
+	const bool pinned = !target_.provider_id.empty() && target_.provider_id != "youtube" && !target_.item_id.empty();
+	meta_other_show_ = pinned && !target_.name.empty() && !meta.name.empty() && !unified::titles_agree(target_.name, meta.name);
+	if (meta_other_show_) {
+		platform::log("details: ignored meta '%s' id='%s' for card '%s' item='%s'", meta.name.c_str(), meta.id.c_str(),
+				target_.name.c_str(), target_.item_id.c_str());
+		description_ = clean(target_.overview);
+		meta_.id.clear();
+		meta_.name = target_.name;
+		meta_.release_info = target_.release_info;
+		meta_.released.clear();
+		meta_.certification.clear();
+		meta_.videos.clear();
+		// Its poster, backdrop and logo are the other show's pictures too.
+		meta_.poster.clear();
+		meta_.background.clear();
+		meta_.logo.clear();
+		// Any resume position came from the other show's library entry.
+		video_id_.clear();
+		streams_gen_++; // drop answers to the other show's video id
+		streams_.clear();
+		assessments_.clear();
+		visible_.clear();
+		addons_.clear();
+		addon_filter_ = 0;
+		filter_ = 0;
+		filter_focused_ = false;
+		streams_loading_ = false;
+		streams_done_ = true;
+		streams_status_.clear();
+		streams_list_ = ListState();
+		episodes_list_ = ListState();
+		column_ = 1;
+		resolve_native();
+		return;
+	}
 	// The meta fetch is where most titles first reveal a certification; the
 	// library and row caches can then judge them without another request.
 	access_policy::remember_certification(meta.id.empty() ? target_.meta_id : meta.id, meta.certification);
@@ -276,9 +317,12 @@ bool DetailsScreen::playable_rating() const {
 	// The title's own certification is the strongest evidence. A title that
 	// only exists on a server has none in its Stremio meta, so use the rating
 	// of the server copy the resolver already checked against this profile.
-	std::string rating = has_meta_ ? meta_.certification : std::string();
+	std::string rating = has_meta_ && !meta_other_show_ ? meta_.certification : std::string();
 	if (rating.empty()) rating = native_card_.age_rating;
-	const std::string id = has_meta_ && !meta_.id.empty() ? meta_.id : target_.meta_id;
+	// An ignored meta's id belongs to another show, so its cached rating is not
+	// this card's rating either: the server copy's own rating decides here.
+	const std::string id = meta_other_show_ ? std::string()
+			: has_meta_ && !meta_.id.empty() ? meta_.id : target_.meta_id;
 	return access_policy::rating_allowed(profile_controls::current(), access_policy::effective_certification(id, rating));
 }
 
@@ -548,13 +592,23 @@ void DetailsScreen::resolve_native() {
 	// title's origin: an IMDb id when there is one, otherwise the strict
 	// legacy fallback the resolver applies (exact title, type and known year).
 	media_resolver::Target target;
-	target.meta_id = meta_.id.empty() ? target_.meta_id : meta_.id;
-	target.imdb_id = media_resolver::valid_imdb_id(meta_.id) ? meta_.id
-		: (media_resolver::valid_imdb_id(target_.meta_id) ? target_.meta_id : "");
-	target.title = meta_.name.empty() ? target_.name : meta_.name;
-	target.type = target_.type;
-	target.year = media_resolver::year_from_text(meta_.release_info);
-	if (target.year == 0) target.year = media_resolver::year_from_text(meta_.released);
+	if (meta_other_show_) {
+		// The meta belongs to a different show (see on_meta): resolve the card's
+		// own title and year, and never the other show's id or year.
+		target.meta_id = target_.meta_id;
+		target.imdb_id.clear();
+		target.title = target_.name;
+		target.type = target_.type;
+		target.year = media_resolver::year_from_text(target_.release_info);
+	} else {
+		target.meta_id = meta_.id.empty() ? target_.meta_id : meta_.id;
+		target.imdb_id = media_resolver::valid_imdb_id(meta_.id) ? meta_.id
+			: (media_resolver::valid_imdb_id(target_.meta_id) ? target_.meta_id : "");
+		target.title = meta_.name.empty() ? target_.name : meta_.name;
+		target.type = target_.type;
+		target.year = media_resolver::year_from_text(meta_.release_info);
+		if (target.year == 0) target.year = media_resolver::year_from_text(meta_.released);
+	}
 	target.season = playback_intent::episode_part(video_id_, 1);
 	target.episode = playback_intent::episode_part(video_id_, 2);
 	if (const Video *video = meta_.find_video(video_id_)) {
@@ -713,6 +767,10 @@ void DetailsScreen::finish_native_resolution() {
 }
 
 void DetailsScreen::remember_native(const CardSource &source) {
+	// A card whose meta belongs to another show has no id of its own to bind a
+	// confirmed copy to: saving one under that other show's id would make the
+	// other show's card open this server copy.
+	if (meta_other_show_) return;
 	confirmed_matches::Match match;
 	match.connection_id = source.provider_id;
 	match.item_id = source.item_id;
@@ -797,17 +855,24 @@ void DetailsScreen::load_native_episodes() {
         native_episodes_loading_ = true;
         auto pending = std::make_shared<Pending>();
         pending->left = (int)series.size();
-        const std::string meta_id = target_.meta_id.empty() ? target_.name : target_.meta_id;
+        // An ignored meta's id belongs to another show: a Stremio-addressable
+        // episode id built from it would make add-ons answer with that other
+        // show's streams. The card's own server item id is used instead.
+        const std::string meta_id = meta_other_show_ && !target_.item_id.empty() ? target_.item_id
+                : (target_.meta_id.empty() ? target_.name : target_.meta_id);
         const std::string series_name = target_.name;
         const int gen = native_gen_;
         std::weak_ptr<int> alive = alive_;
         for (const SeriesSource &entry : series) {
+                const std::string wanted_series = entry.item_id;
                 jellyfin::fetch_episodes(entry.connection, entry.item_id,
-                                [this, alive, pending, meta_id, series_name, gen](bool ok, std::vector<jellyfin::Item> &episodes,
+                                [this, alive, pending, meta_id, series_name, gen, wanted_series](bool ok, std::vector<jellyfin::Item> &episodes,
                                                 const std::string &error) {
                                         if (alive.expired() || gen != native_gen_ || pending->left <= 0) return;
                                         if (ok) {
-                                                for (const jellyfin::Item &episode : episodes) {
+                                                // Only episodes the server assigns to this series count.
+                                                const std::vector<jellyfin::Item> own = jellyfin::owned_episodes(episodes, wanted_series);
+                                                for (const jellyfin::Item &episode : own) {
                                                         if (episode.season < 0 || episode.episode <= 0) continue;
                                                         const std::pair<int, int> key(episode.season, episode.episode);
                                                         if (pending->episodes.find(key) != pending->episodes.end()) continue;
@@ -1020,6 +1085,10 @@ void DetailsScreen::play(size_t index, bool allow_native) {
 
 void DetailsScreen::toggle_library() {
 	Stremio &s = stremio();
+	if (meta_other_show_) {
+		toast_.show("This server entry carries another show's id, so it cannot join the Stremio library.", true);
+		return;
+	}
 	if (s.in_library(target_.meta_id)) {
 		s.remove_from_library(target_.meta_id);
 		toast_.show("Removed from your library");
@@ -1070,6 +1139,7 @@ collections::Entry DetailsScreen::collection_entry() const {
 }
 
 void DetailsScreen::sync_stremio_library(bool saved) {
+	if (meta_other_show_) return; // the id is another show's: never mirror it to Stremio
 	if (!stremio().logged_in() || target_.meta_id.empty()) return;
 	if (!has_meta_ && !media_resolver::valid_imdb_id(target_.meta_id)) return;
 	if (saved) {
@@ -1129,7 +1199,7 @@ void DetailsScreen::toggle_watched() {
 	// the Prism collection still records the choice. A merged card carries both
 	// Stremio metadata and server sources, so provider_id being set is not a
 	// reason to skip Stremio. A server-only local item id is never sent.
-	if (has_meta_) {
+	if (has_meta_ && !meta_other_show_) {
 		const std::string id = meta_.id.empty() ? target_.meta_id : meta_.id;
 		if (media_resolver::valid_imdb_id(id)) stremio().set_watched(id, video_id_, watched);
 	}

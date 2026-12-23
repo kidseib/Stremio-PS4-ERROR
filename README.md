@@ -26,6 +26,13 @@ Prism is in alpha. The public version line starts at **Prism Alpha 1.2.0**. Alph
 
 Use the [releases page](../../releases) to download a package. New builds include the channel and version in the filename, for example `prism-ps4-alpha-1.2.0.pkg`. Historical builds retain their preview numbers and tags for rollback. Title ID `PRSM00001` and the internal PS4 install version are independent of the public channel numbering.
 
+2.0.9 fixes the wrong Jellyfin show: a server item that carries another show's
+IMDb id is no longer merged into a card or played, and a card pinned to the
+server keeps its own title and episodes even when an add-on knows that id as a
+different series. Jellyfin requests now log their outcome and time and retry a
+GET once if the server gave no answer. The Plex sign-in link shows a 4-character
+code again, and Tab and Shift+Tab change the Settings tab on a PC.
+
 2.0.8 fixes two faults from the deep pass: a column or list with nothing in it
 could move the highlight to "minus one" and the next Select read a row that is
 not there, and the sign-in page had lost its own Open in browser and Copy link

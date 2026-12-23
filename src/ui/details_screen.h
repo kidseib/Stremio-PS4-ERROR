@@ -125,6 +125,10 @@ private:
 	std::shared_ptr<int> alive_ = std::make_shared<int>(0); // guards async callbacks
 
 	bool has_meta_ = false, meta_loading_ = false;
+	// The loaded meta names a different show than the server card (its id belongs
+	// to another show on the server): the card's own name, year and episodes are
+	// kept and the other show's id, art and episodes are never used.
+	bool meta_other_show_ = false;
 	MetaItem meta_;
 	std::string description_;
 	std::string meta_error_;

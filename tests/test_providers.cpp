@@ -1360,7 +1360,9 @@ TEST(plex_account_pin_and_server_discovery) {
         fake::handler = [](const http::Request &r) {
                 // The short pin, not a strong one: a strong pin's code is a long
                 // opaque string that plex.tv/link refuses.
-                if (r.url == "https://plex.tv/api/v2/pins") {
+                // The short pin is asked for explicitly (strong=false): a strong
+                // pin's code is one long opaque string that plex.tv/link refuses.
+                if (r.url == "https://plex.tv/api/v2/pins?strong=false") {
                         return fake::json(R"({"id":42,"code":"ABCD","authToken":null})");
                 }
                 if (r.url.find("https://plex.tv/api/v2/pins/42?code=ABCD") == 0) {
@@ -1584,4 +1586,131 @@ TEST(jellyfin_parses_width_and_requests_bounded_width) {
     };
     jellyfin::fetch_playback(jellyfin_connection(), "s", [](bool, std::vector<jellyfin::MediaSource>&, const std::string&) {}, 720);
     fake::settle();
+}
+
+TEST(plex_refuses_a_long_link_code_instead_of_showing_it) {
+        fake::reset();
+        fake::handler = [](const http::Request &r) {
+                CHECK_EQ(r.url, std::string("https://plex.tv/api/v2/pins?strong=false"));
+                // A strong pin's long code (what the owner saw as a long account id).
+                return fake::json(R"({"id":7,"code":"anavekcjf8qyzts86aum60g4p","authToken":null})");
+        };
+        bool called = false, ok = true;
+        std::string error;
+        plex::create_account_pin("PRISM-PLEX-dev", [&](bool good, const plex::AccountPin &, const std::string &err) {
+                called = true;
+                ok = good;
+                error = err;
+        });
+        fake::settle();
+        CHECK(called);
+        CHECK(!ok);
+        CHECK(error.find("4-character") != std::string::npos);
+}
+
+TEST(jellyfin_ignores_an_episode_that_belongs_to_another_series) {
+        std::vector<jellyfin::Item> episodes(3);
+        episodes[0].id = "deck-e1"; episodes[0].series_id = "deck"; episodes[0].season = 1; episodes[0].episode = 1;
+        episodes[1].id = "zack-e1"; episodes[1].series_id = "zack"; episodes[1].season = 1; episodes[1].episode = 1;
+        episodes[2].id = "zack-e2"; episodes[2].series_id = "zack"; episodes[2].season = 1; episodes[2].episode = 2;
+        // The foreign episode comes first and carries the same season/episode
+        // numbers: without the ownership check it would be played.
+        const std::vector<jellyfin::Item> owned = jellyfin::owned_episodes(episodes, "zack");
+        CHECK_EQ(owned.size(), size_t(2));
+        const jellyfin::Item *chosen = jellyfin::choose_episode(owned, 1, 1);
+        CHECK(chosen && chosen->id == "zack-e1");
+        // An answer that names only another series hands back nothing, so the
+        // player reports it instead of playing the other show's episode.
+        const std::vector<jellyfin::Item> foreign = jellyfin::owned_episodes({ episodes[0] }, "zack");
+        CHECK(foreign.empty());
+        CHECK(jellyfin::choose_episode(foreign, 1, 1) == nullptr);
+        // A server that never sends SeriesId keeps its list as it was, and an
+        // episode with no SeriesId beside matched ones is not invented into one.
+        std::vector<jellyfin::Item> unnamed(1);
+        unnamed[0].id = "only"; unnamed[0].season = 1; unnamed[0].episode = 1;
+        CHECK_EQ(jellyfin::owned_episodes(unnamed, "zack").size(), size_t(1));
+}
+
+TEST(jellyfin_retries_a_get_once_when_the_server_gave_no_answer) {
+        fake::reset();
+        int calls = 0;
+        fake::handler = [&calls](const http::Request &) {
+                calls++;
+                if (calls == 1) {
+                        http::Response down; // transport fault: no HTTP status at all
+                        down.error = "Couldn't connect to server";
+                        return down;
+                }
+                return fake::json(R"({"Items":[{"Id":"lib1","Name":"Shows","CollectionType":"tvshows"}]})");
+        };
+        bool ok = false;
+        std::vector<jellyfin::Library> views;
+        jellyfin::fetch_views(jellyfin_connection(), [&](bool good, std::vector<jellyfin::Library> &list, const std::string &) {
+                ok = good;
+                views = list;
+        });
+        fake::settle();
+        CHECK(ok);
+        CHECK_EQ(calls, 2);
+        CHECK_EQ(views.size(), size_t(1));
+        // An HTTP error is the server's answer: it is reported, never repeated.
+        fake::reset();
+        calls = 0;
+        fake::handler = [&calls](const http::Request &) {
+                calls++;
+                return fake::json("{}", 500);
+        };
+        std::string error;
+        jellyfin::fetch_views(jellyfin_connection(), [&](bool, std::vector<jellyfin::Library> &, const std::string &err) {
+                error = err;
+        });
+        fake::settle();
+        CHECK_EQ(calls, 1);
+        CHECK(error.find("internal error") != std::string::npos);
+}
+
+TEST(jellyfin_does_not_retry_a_post_when_the_server_gave_no_answer) {
+        // A GET may be repeated once after a transport fault; a POST that may
+        // have reached the server (a favourite, a watched flag, progress) is not.
+        fake::reset();
+        int calls = 0;
+        fake::handler = [&calls](const http::Request &r) {
+                calls++;
+                CHECK_EQ(r.method, std::string("POST"));
+                http::Response down; // transport fault: no HTTP status at all
+                down.error = "Couldn't connect to server";
+                return down;
+        };
+        bool done = false, ok = true;
+        std::string error;
+        jellyfin::set_favorite(jellyfin_connection(), "m1", true, [&](bool answered, const std::string &err) {
+                done = true;
+                ok = answered;
+                error = err;
+        });
+        fake::settle();
+        CHECK(done);
+        CHECK(!ok);
+        CHECK_EQ(calls, 1);
+        CHECK(!error.empty());
+}
+
+TEST(jellyfin_request_ignores_a_trailing_slash_on_the_address) {
+        fake::reset();
+        providers::Connection c = jellyfin_connection();
+        c.base_url = "https://jelly.example/";
+        fake::handler = [](const http::Request &r) {
+                CHECK_EQ(r.url, std::string("https://jelly.example/Users/user1/Views"));
+                return fake::json(R"({"Items":[]})");
+        };
+        bool ok = false;
+        jellyfin::fetch_views(c, [&](bool good, std::vector<jellyfin::Library> &, const std::string &) { ok = good; });
+        fake::settle();
+        CHECK(ok);
+        // A saved server address loses its trailing slashes on load.
+        providers::Connection saved = jellyfin_connection();
+        saved.base_url = "https://jelly.example///";
+        providers::Store store;
+        store.add(saved);
+        CHECK_EQ(store.all()[0].base_url, std::string("https://jelly.example"));
 }

@@ -150,6 +150,13 @@ bool audio_codec_playable_hardware(const std::string &codec);
 std::string artwork_backdrop(const std::string &base_url, const Item &item, int max_width,
                 const std::string &scope);
 
+// The episodes that provably belong to series_id: the server's own SeriesId
+// must name that series. Episodes that name another series are dropped, so an
+// episode list that carries a foreign item can never hand back another show's
+// episode. A list in which the server named no series at all is returned as it
+// is (older servers omit the field); a list that names only other series
+// returns nothing.
+std::vector<Item> owned_episodes(const std::vector<Item> &episodes, const std::string &series_id);
 // The episode a show card should start: the requested season/episode when the
 // list has it, otherwise the first unwatched regular episode, otherwise the
 // first episode. nullptr when the list is empty.

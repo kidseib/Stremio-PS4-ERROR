@@ -6,6 +6,7 @@
 #include "../core/diagnostics.h"
 #include "../core/failure.h"
 #include "../core/stream_selection.h"
+#include "../platform/platform.h"
 #include "../providers/provider.h"
 #include "../providers/youtube.h"
 #include "details_screen.h"
@@ -46,9 +47,14 @@ void resolve_series(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                         failed(error.empty() ? "The server did not list this show's episodes." : error);
                                         return;
                                 }
-                                const jellyfin::Item *chosen = jellyfin::choose_episode(episodes, season, episode);
+                                // Only episodes the server itself assigns to this series count:
+                                // a foreign item in the list must never play another show.
+                                const std::vector<jellyfin::Item> own = jellyfin::owned_episodes(episodes, series.id);
+                                const jellyfin::Item *chosen = jellyfin::choose_episode(own, season, episode);
                                 if (!chosen) {
-                                        failed("This show has no episodes the server can play.");
+                                        failed(own.empty() && !episodes.empty()
+                                                        ? "The server listed episodes for another show, not this one."
+                                                        : "This show has no episodes the server can play.");
                                         return;
                                 }
                                 jellyfin::Item copy = *chosen;
@@ -142,6 +148,13 @@ void negotiate_item(Fonts &fonts, Navigator &nav, const providers::Connection &c
                                 }
                                 diagnostics::record(diagnostics::Event::NativeRoute, best->width, best->height,
                                         choice.transcode ? 3 : best->play_method == "DirectStream" ? 2 : 1);
+                                // One line per played server copy: the item, the source and the route,
+                                // without the token or the query, so a log shows which item opened.
+                                const std::string played_url = choice.transcode ? best->transcoding_url : best->direct_url;
+                                platform::log("native play: name='%s' item='%s' source='%s' method='%s' url=%s",
+                                        item.name.c_str(), item.id.c_str(), best->id.c_str(),
+                                        choice.transcode ? "Transcode" : best->play_method.c_str(),
+                                        played_url.substr(0, played_url.find('?')).c_str());
                                 PlayerScreen::Args args;
                                 args.stream.source = StreamItem::URL;
                                 args.stream.url = choice.transcode ? best->transcoding_url : best->direct_url;

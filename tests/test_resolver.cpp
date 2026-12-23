@@ -174,3 +174,130 @@ TEST(resolver_autoplay_reuses_confirmed_series_not_previous_episode) {
 	providers::store() = original;
 	std::remove(path.c_str());
 }
+
+TEST(resolver_title_fallback_folds_and_against_ampersand) {
+	const auto film = target("The Suite Life of Zack and Cody", "movie", 2005);
+	CHECK(media_resolver::title_only_match(film, "The Suite Life of Zack & Cody", "movie", 2005));
+	// A different show is still not a title match, with or without "and".
+	CHECK(!media_resolver::title_only_match(film, "The Suite Life on Deck", "movie", 2005));
+	CHECK(!media_resolver::title_only_match(film, "The Suite Life on Deck", "movie", 2008));
+}
+
+TEST(resolver_refuses_a_server_item_that_carries_another_shows_imdb_id) {
+	// A server item can carry the wrong IMDb id (The Suite Life on Deck holding
+	// The Suite Life of Zack & Cody's tt0426371). An id lookup that hands back an
+	// item with another show's name must not be offered or played for this title.
+	fake::reset();
+	const auto original = providers::store();
+	providers::store() = providers::Store();
+	providers::Connection connection;
+	connection.id = "resolver-name-guard";
+	connection.kind = providers::Kind::JELLYFIN;
+	connection.label = "Test";
+	connection.base_url = "https://jelly.example";
+	connection.user_id = "user";
+	connection.token = "test-token";
+	connection = providers::store().add(connection);
+	const std::string path = "/tmp/prism-name-guard-test.json";
+	std::remove(path.c_str());
+	confirmed_matches::set_store_path_for_tests(path);
+
+	media_resolver::Target t;
+	t.meta_id = "tt0426371";
+	t.imdb_id = "tt0426371";
+	t.title = "The Suite Life of Zack & Cody";
+	t.type = "movie";
+	t.year = 2005;
+	auto alive = std::make_shared<int>(1);
+
+	fake::handler = [](const http::Request &r) {
+		CHECK(r.url.find("AnyProviderIdEquals=Imdb.tt0426371") != std::string::npos);
+		return fake::json(R"({"Items":[{"Id":"deck-item","Name":"The Suite Life on Deck","Type":"Movie","ProductionYear":2008,"ProviderIds":{"Imdb":"tt0426371"}}]})");
+	};
+	media_resolver::Outcome result;
+	int completed = 0;
+	media_resolver::resolve(t, alive, [&](media_resolver::Outcome outcome) {
+		result = std::move(outcome);
+		++completed;
+	});
+	fake::settle();
+	CHECK_EQ(completed, 1);
+	CHECK(result.sources.empty());
+
+	// The same id on the item that IS this show is still accepted as identified.
+	fake::handler = [](const http::Request &) {
+		return fake::json(R"({"Items":[{"Id":"zack-item","Name":"The Suite Life of Zack & Cody","Type":"Movie","ProductionYear":2005,"ProviderIds":{"Imdb":"tt0426371"}}]})");
+	};
+	result = {};
+	completed = 0;
+	media_resolver::resolve(t, alive, [&](media_resolver::Outcome outcome) {
+		result = std::move(outcome);
+		++completed;
+	});
+	fake::settle();
+	CHECK_EQ(completed, 1);
+	CHECK_EQ(result.sources.size(), size_t(1));
+	if (!result.sources.empty()) {
+		CHECK_EQ(result.sources[0].item_id, std::string("zack-item"));
+		CHECK(result.sources[0].confidence == media_resolver::Confidence::IDENTIFIED);
+	}
+	providers::store() = original;
+	std::remove(path.c_str());
+}
+
+TEST(resolver_ignores_a_remembered_copy_with_another_shows_name) {
+	// Confirming a Jellyfin copy on a card whose id belongs to another show must
+	// not make the real owner of that id play the wrong show later: a remembered
+	// match saved under tt1181917 (The Suite Life on Deck's id) with the title
+	// The Suite Life of Zack & Cody is not used for The Suite Life on Deck.
+	fake::reset();
+	const auto original = providers::store();
+	providers::store() = providers::Store();
+	providers::Connection connection;
+	connection.id = "resolver-confirmed-name";
+	connection.kind = providers::Kind::JELLYFIN;
+	connection.label = "Test";
+	connection.base_url = "https://jelly.example";
+	connection.user_id = "user";
+	connection.token = "test-token";
+	connection = providers::store().add(connection);
+	const std::string path = "/tmp/prism-confirmed-name-test.json";
+	std::remove(path.c_str());
+	confirmed_matches::set_store_path_for_tests(path);
+	confirmed_matches::Match saved;
+	saved.connection_id = connection.id;
+	saved.item_id = "sl-zack-e1";
+	saved.type = "episode";
+	saved.title = "The Suite Life of Zack & Cody";
+	saved.profile_id = profile_controls::current().profile_id;
+	saved.season = 1;
+	saved.episode = 1;
+	CHECK(confirmed_matches::remember("tt1181917", saved));
+
+	media_resolver::Target t;
+	t.meta_id = "tt1181917";
+	t.imdb_id = "tt1181917";
+	t.title = "The Suite Life on Deck";
+	t.type = "series";
+	t.season = 1;
+	t.episode = 1;
+	auto alive = std::make_shared<int>(1);
+	fake::handler = [](const http::Request &r) {
+		if (r.url.find("/Items/sl-zack-e1?") != std::string::npos)
+			return fake::json(R"({"Id":"sl-zack-e1","Name":"Hotel Hangout","Type":"Episode","SeriesId":"sl-zack","SeriesName":"The Suite Life of Zack & Cody","ParentIndexNumber":1,"IndexNumber":1})");
+		// The server's id lookup answers with the same wrong-id item; it must be
+		// refused too, because its name is another show.
+		return fake::json(R"({"Items":[{"Id":"sl-zack","Name":"The Suite Life of Zack & Cody","Type":"Series","ProductionYear":2005,"ProviderIds":{"Imdb":"tt1181917"}}]})");
+	};
+	media_resolver::Outcome result;
+	int completed = 0;
+	media_resolver::resolve(t, alive, [&](media_resolver::Outcome outcome) {
+		result = std::move(outcome);
+		++completed;
+	});
+	fake::settle();
+	CHECK_EQ(completed, 1);
+	CHECK(result.sources.empty());
+	providers::store() = original;
+	std::remove(path.c_str());
+}

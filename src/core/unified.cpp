@@ -95,7 +95,66 @@ std::vector<const providers::Connection *> selected(const providers::Store &stor
 	return out;
 }
 
-std::string title_key(const std::string &title) { return normalized_title(title); }
+namespace {
+// A trailing bracket note, "(US)", "(2005)", "[UK]": where it starts and its
+// own key. npos and an empty note when the title has none.
+size_t bracket_note_start(const std::string &title, std::string &note) {
+	note.clear();
+	const size_t end = title.find_last_not_of(" \t");
+	if (end == std::string::npos) return std::string::npos;
+	const char close = title[end];
+	if (close != ')' && close != ']') return std::string::npos;
+	const size_t start = title.rfind(close == ')' ? '(' : '[', end - 1);
+	if (start == std::string::npos) return std::string::npos;
+	note = normalized_title(title.substr(start + 1, end - start - 1));
+	return start;
+}
+
+// The key without the word "and": "zack and cody" and "zack & cody" are the
+// same title on two sources that punctuate it differently.
+std::string without_and(const std::string &key) {
+	std::string out;
+	size_t start = 0;
+	while (start <= key.size()) {
+		const size_t space = key.find(' ', start);
+		const std::string token = key.substr(start, space == std::string::npos ? std::string::npos : space - start);
+		if (token != "and") {
+			if (!out.empty()) out += ' ';
+			out += token;
+		}
+		if (space == std::string::npos) break;
+		start = space + 1;
+	}
+	return out;
+}
+} // namespace
+
+std::string title_key(const std::string &title) {
+	std::string note;
+	const size_t start = bracket_note_start(title, note);
+	std::string key = normalized_title(start == std::string::npos ? title : title.substr(0, start));
+	// "Marvel's Daredevil" is "Daredevil" on sources that drop the brand.
+	for (const char *brand : { "marvel s ", "marvels " }) {
+		const std::string prefix(brand);
+		if (key.size() > prefix.size() && key.compare(0, prefix.size(), prefix) == 0) {
+			key.erase(0, prefix.size());
+			break;
+		}
+	}
+	return key;
+}
+
+bool titles_agree(const std::string &a, const std::string &b) {
+	const std::string ta = title_key(a), tb = title_key(b);
+	if (ta.empty() || tb.empty()) return false;
+	// "The Office (US)" and "The Office (UK)" are two shows, not one. A note on
+	// only one side ("The Office" against "The Office (US)") is a naming habit.
+	std::string na, nb;
+	bracket_note_start(a, na);
+	bracket_note_start(b, nb);
+	if (!na.empty() && !nb.empty() && na != nb) return false;
+	return ta == tb || without_and(ta) == without_and(tb);
+}
 
 std::string identity_of(const Item &item) {
 	if (episode(item)) {
@@ -125,7 +184,13 @@ bool same_title(const Item &a, const Item &b) {
 	const int tmdb = id_relation(a.tmdb_id, b.tmdb_id);
 	const int tvdb = id_relation(a.tvdb_id, b.tvdb_id);
 	if (imdb == 0 || tmdb == 0 || tvdb == 0) return false;
-	if (imdb == 1 || tmdb == 1 || tvdb == 1) return true;
+	if (imdb == 1 || tmdb == 1 || tvdb == 1) {
+		// A shared id is not enough when the names are two different shows. A
+		// server item can carry another show's id (a metadata mix-up, seen on
+		// real servers), and merging them let a card play the other show's copy.
+		if (!a.title.empty() && !b.title.empty() && !titles_agree(a.title, b.title)) return false;
+		return true;
+	}
 	// No shared id namespace (or one side has no ids at all): a normalized
 	// title with the same year and type is the only remaining evidence.
 	// A missing year never matches, because "Dune" alone is ambiguous.
